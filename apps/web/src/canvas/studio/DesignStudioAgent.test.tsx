@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import {
@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesignBlock } from "../blocks/DesignBlock";
 import { DesignStudio } from "./DesignStudio";
+import { StudioExploreDialog, StudioStartFromDialog } from "./StudioAgentDialogs";
 import { DesignStudioHostContext, type DesignStudioHost } from "./designStudioHost";
 
 function design(extra: Record<string, unknown> = {}): CanvasDesignBlock {
@@ -375,10 +376,21 @@ describe("Design Studio with the agent", () => {
     expect(await screen.findByText(/Asked the agent for Card/)).toBeTruthy();
   });
 
+  it("counts what a section lists, and says nothing of one that is empty", () => {
+    render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Prototype" }));
+    const panel = screen.getByRole("tabpanel", { name: "Prototype" });
+    expect(within(panel).getByText("Links in this frame").parentElement).toHaveTextContent(
+      /^Links in this frame1$/,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Assets" }));
+    expect(screen.getByText("Components").parentElement).toHaveTextContent(/^Components$/);
+  });
+
   it("lists the links that move between frames in Prototype", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     fireEvent.click(screen.getByRole("tab", { name: "Prototype" }));
-    expect(screen.getByRole("button", { name: "#cta → Pricing" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Link · Pricing → Pricing" })).toBeTruthy();
   });
 
   it("sets the motion a link enters its frame with, and names it on that frame, in Prototype", async () => {
@@ -398,7 +410,7 @@ describe("Design Studio with the agent", () => {
     expect(current.frames[0]?.html).toMatch(/href="#pricing"[^>]*data-octant-transition="push"/);
 
     rerender(<DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />);
-    expect(screen.getByRole("button", { name: "#cta → Pricing · Push" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Link · Pricing → Pricing · Push" })).toBeTruthy();
     expect(screen.getByTestId("design-studio-entrance-pricing").textContent).toBe("Push in");
 
     await user.click(screen.getByRole("combobox", { name: "How Play moves to Pricing" }));
@@ -441,16 +453,18 @@ describe("Design Studio with the agent", () => {
     expect(screen.queryByTestId("design-studio-connect-handle")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Prototype" }));
 
-    const handle = screen.getByRole("button", { name: "Link #headline to a frame" });
+    const handle = screen.getByRole("button", { name: /^Link to a frame: Heading/ });
     fireEvent.click(handle);
     expect(handle.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByText(/drop it on one, or choose Link here/)).toBeTruthy();
+    expect(
+      screen.getByText(/^“Heading.*”: drop the link on a frame, or choose Link here/),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Link to Pricing" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("button", { name: "Link to Pricing" })).toBeNull();
     expect(onUpdateBlock).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Link #headline to a frame" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Link to a frame: Heading/ }));
     fireEvent.click(screen.getByRole("button", { name: "Link to Pricing" }));
     expect(current.frames[0]?.html).toMatch(/data-octant-id="headline-link"[^>]*href="#pricing"/);
     expect(screen.queryByRole("button", { name: "Link to Pricing" })).toBeNull();
@@ -558,5 +572,37 @@ describe("Design Studio with the agent", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Agent" })).toBeNull();
     expect(screen.queryByTestId("design-studio-ask")).toBeNull();
+  });
+
+  it("keeps Recreate disabled until a valid picture path is entered", async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn(async () => ({ status: "sent" as const }));
+    render(<StudioStartFromDialog onClose={vi.fn()} onStart={onStart} />);
+
+    const submit = screen.getByRole("button", { name: "Recreate" });
+    const input = screen.getByRole("textbox", { name: "Path in the Project" });
+    expect(submit).toBeDisabled();
+
+    await user.type(input, "../outside.png");
+    expect(submit).toBeDisabled();
+    expect(screen.getByText("Name the picture by its path inside the Project.")).toBeVisible();
+
+    await user.clear(input);
+    await user.type(input, "screens/home.png");
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    expect(onStart).toHaveBeenCalledWith({ kind: "project-file", path: "screens/home.png" }, "");
+  });
+
+  it("surfaces duplicate direction names in Explore even while another brief is still empty", () => {
+    render(<StudioExploreDialog onClose={vi.fn()} onStart={vi.fn()} providerGroups={[]} />);
+
+    const secondName = screen.getByRole("textbox", { name: "Direction 2 name" });
+    const submit = screen.getByRole("button", { name: "Explore 2 directions" });
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(secondName, { target: { value: "Calm" } });
+    expect(screen.getByText("Give each direction its own name.")).toBeVisible();
+    expect(submit).toBeDisabled();
   });
 });

@@ -25,7 +25,10 @@ import type { ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
 import type { ActiveWorkWaiting } from "../activeWork/activeWorkRows";
 import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
-import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestRow,
+} from "@octant/contracts";
 import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import { useMinuteTick } from "../polling/useMinuteTick";
@@ -58,11 +61,12 @@ import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
 import {
   codeProjectAgentsMayComment,
+  codeProjectAgentsMayReplaceOwnBranch,
   codeProjectAgentsMayMerge,
   codeProjectAgentsMayUpdateIssues,
 } from "@octant/domain/project-policy";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
-import type { TodosPageProps } from "../todos/TodosView";
+import type { TodosPageProps } from "../todos/TodosPage";
 import { githubLoginsByProject } from "../home/forgeLogins";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
 import type { buildReviewEntries, ReviewEntry } from "../review/reviewModel";
@@ -146,6 +150,7 @@ export interface ReaderPagesContainerProps {
     | "setCodeAgentMerge"
     | "setCodeAgentPullRequestComments"
     | "setCodeAgentDefaultBranchPush"
+    | "setCodeAgentOwnBranchReplace"
     | "setCodeIssueUpdates"
     | "setCodePullRequestsOpen"
     | "setDraftError"
@@ -224,7 +229,7 @@ export interface ReaderPagesContainerProps {
   readonly decisionAccess?: DecisionAccess;
   readonly inboxAttentionItems: ReturnType<typeof buildInboxAttentionItems>;
   readonly inboxOpen: boolean;
-  /** Present while the To-dos page is open. */
+  /** Present while Notebook is open. */
   readonly todosPage?: TodosPageProps;
   readonly isNarrow: boolean;
   /** The computers this window is paired with, for the Agents page's active work. */
@@ -1002,7 +1007,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     workerCoordinatorTitles,
   ]);
 
-  const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
+  const renderProjectPullRequestDetail = (
+    row: CodeProjectPullRequestRow,
+    onRead: (read: CodeProjectPullRequestDetailView) => void,
+  ) => {
     const query = {
       projectId: row.projectId,
       repositoryOwner: row.repositoryOwner,
@@ -1031,7 +1039,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }
         onSendLineNotes={actions.sendPullRequestLineNotes}
         query={query}
-        refresh={(command) => checkoutThreadClient.refreshProjectPullRequestDetail(command)}
+        refresh={async (command) => {
+          const read = await checkoutThreadClient.refreshProjectPullRequestDetail(command);
+          onRead(read);
+          return read;
+        }}
+        unlisted={row.state === "unknown"}
         updatedAt={row.updatedAt}
         loadPullRequests={(next) => checkoutThreadClient.queryProjectPullRequests(next)}
         {...(checkoutThreadClient.mergeProjectPullRequestStack === undefined
@@ -1249,6 +1262,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               ),
             setEnabled: (projectId, enabled) =>
               actions.setCodeAgentDefaultBranchPush(projectId, enabled ? "enabled" : "disabled"),
+          },
+          ownBranchReplace: {
+            enabledFor: (projectId) =>
+              projects.some(
+                (project) =>
+                  String(project.id) === String(projectId) &&
+                  codeProjectAgentsMayReplaceOwnBranch(project),
+              ),
+            setEnabled: (projectId, enabled) =>
+              actions.setCodeAgentOwnBranchReplace(projectId, enabled ? "enabled" : "disabled"),
           },
           keepLinkedIssuesCurrent: {
             enabledFor: (projectId) =>

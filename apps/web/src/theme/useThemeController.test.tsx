@@ -1,5 +1,9 @@
 import { ThemeClientFailure, type ThemeClient } from "@octant/client-runtime/theme-client";
-import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import {
+  decodeThemeSemanticOverrides,
+  DEFAULT_THEME_SETTINGS,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { overridesForAccent } from "./accentSwatches";
@@ -387,6 +391,148 @@ describe("useThemeController", () => {
     expect(view.result.current.settings).toMatchObject({ mode: "dark", appBackground: flowing });
   });
 
+  it("saves a landscape on a host from before Strength, and still what it knows of the others", async () => {
+    const strong = (settings: ThemeSettings) =>
+      JSON.stringify(settings.appBackground).includes('"strength"');
+    const { client, sent } = refusingClient(strong);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    const faint: ThemeSettings["appBackground"] = {
+      ...flowing,
+      remembered: {
+        pixels: { print: { effectCell: 5, effectTones: 8, strength: 40 as never } },
+        builtin: { presetId: "soft-glow", print: { effectCell: 3, effectTones: 8 } },
+      },
+    };
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ appBackground: faint })).toBe(true);
+    });
+    expect(view.result.current.settings?.appBackground.remembered).toEqual({
+      pixels: { print: { effectCell: 5, effectTones: 8 } },
+      builtin: { presetId: "soft-glow", print: { effectCell: 3, effectTones: 8 } },
+    });
+
+    // The host is known now: the next one goes out once, without the field.
+    await act(async () => {
+      const appBackground = { ...DEFAULT_THEME_SETTINGS.appBackground, strength: 40 as never };
+      expect(await view.result.current.applyPatch({ appBackground })).toBe(true);
+    });
+    expect(sent.map(strong)).toEqual([true, false, false]);
+    expect(view.result.current.settings?.appBackground).toEqual(
+      DEFAULT_THEME_SETTINGS.appBackground,
+    );
+  });
+
+  it.each([
+    ["scenery", { scene: "aurora" }],
+    ["picture", { kind: "builtin", presetId: "tide" }],
+  ] as const)(
+    "puts the %s back that an older host does not have, and says where to update",
+    async (_, chosen) => {
+      const { client, sent } = refusingClient(
+        ({ appBackground }) =>
+          appBackground.scene === "aurora" ||
+          (appBackground.kind === "builtin" && appBackground.presetId === "tide"),
+      );
+      const view = mount(client);
+      await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+      await act(async () => {
+        const appBackground = { ...DEFAULT_THEME_SETTINGS.appBackground, ...chosen };
+        expect(await view.result.current.applyPatch({ appBackground })).toBe(false);
+      });
+      expect(view.result.current.draft).toEqual(DEFAULT_THEME_SETTINGS);
+      expect(view.result.current.error).toMatch(/is older and does not have this background/);
+
+      // Left in the draft, it would have every later change refused with it.
+      await act(async () => {
+        expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
+      });
+      expect(sent).toHaveLength(2);
+      expect(view.result.current.error).toBeUndefined();
+    },
+  );
+
+  const pines: ThemeSettings["appBackground"] = {
+    ...DEFAULT_THEME_SETTINGS.appBackground,
+    scene: "pines",
+  };
+  const plain: ThemeSettings["appBackground"] = {
+    ...DEFAULT_THEME_SETTINGS.appBackground,
+    kind: "none",
+    previous: { kind: "pixels" },
+  };
+  const choices: ReadonlyArray<readonly [string, Partial<ThemeSettings>, Partial<ThemeSettings>]> =
+    [
+      ["None", { appBackground: { ...plain, scene: "pines" } }, { appBackground: plain }],
+      ["another setting", { density: "compact" }, { density: "compact" }],
+    ];
+  it.each(choices)(
+    "saves %s chosen before an older host refused a scenery, and every change after it",
+    async (_, chosen, expected) => {
+      const { client } = refusingClient((theme) => JSON.stringify(theme).includes('"pines"'));
+      const view = mount(client);
+      await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+      await act(async () => {
+        const first = view.result.current.applyPatch({ appBackground: pines });
+        const second = view.result.current.applyPatch(chosen);
+        expect(await Promise.all([first, second])).toEqual([false, true]);
+      });
+      const saved = { ...DEFAULT_THEME_SETTINGS, ...expected };
+      expect(view.result.current.settings).toEqual(saved);
+      expect(view.result.current.draft).toEqual(saved);
+      // The scenery went back, and why stays to be read until the next press.
+      expect(view.result.current.error).toMatch(/is older and does not have this background/);
+
+      await act(async () => {
+        expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
+      });
+      expect(view.result.current.settings).toEqual({ ...saved, mode: "dark" });
+      expect(view.result.current.error).toBeUndefined();
+    },
+  );
+
+  it("says nothing more of a change that failed once a later save holds it too", async () => {
+    let asked = 0;
+    const client = {
+      bootstrap: async () => ({ settings: DEFAULT_THEME_SETTINGS, version: 1 }),
+      execute: async (command: { readonly settings: ThemeSettings }) => {
+        asked += 1;
+        if (asked === 1)
+          throw new ThemeClientFailure({ category: "unavailable", message: "Not reachable." });
+        return { settings: command.settings, version: 1 + asked };
+      },
+    } as unknown as ThemeClient;
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    await act(async () => {
+      const first = view.result.current.applyPatch({ density: "compact" });
+      const second = view.result.current.applyPatch({ mode: "dark" });
+      expect(await Promise.all([first, second])).toEqual([false, true]);
+    });
+    expect(view.result.current.settings).toMatchObject({ density: "compact", mode: "dark" });
+    expect(view.result.current.error).toBeUndefined();
+  });
+
+  it("does not call the host older when it is a colour that it refuses", async () => {
+    const { client } = refusingClient(({ semanticOverrides }) => semanticOverrides.length > 0);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    // The dark page's own colour, so text in it could not be read there.
+    const unreadable = decodeThemeSemanticOverrides([
+      { role: "text-primary", color: "#131417", mode: "dark" },
+    ]);
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ semanticOverrides: unreadable })).toBe(false);
+      expect(await view.result.current.applyPatch({ appBackground: pines })).toBe(false);
+    });
+    expect(view.result.current.error).toBe("Theme command is invalid.");
+  });
+
   it("puts a choice back that is refused without that too, so the next one is saved", async () => {
     const saved = { ...DEFAULT_THEME_SETTINGS, appBackground: flowingAfterPixels };
     const { client, sent } = refusingClient(({ density }) => density === "compact", saved);
@@ -406,6 +552,23 @@ describe("useThemeController", () => {
     // This host reads the field, so one refusal does not cost the person theirs.
     expect(view.result.current.settings).toEqual({ ...saved, mode: "dark" });
     expect(sent).toHaveLength(3);
+  });
+
+  it("hands over the ground as it is drawn, not the retired one it was saved as", async () => {
+    const saved: ThemeSettings = {
+      ...DEFAULT_THEME_SETTINGS,
+      appBackground: {
+        ...DEFAULT_THEME_SETTINGS.appBackground,
+        kind: "characters",
+        scene: "dunes",
+      },
+    };
+    const { client } = refusingClient(() => false, saved);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    const handed = JSON.parse(view.result.current.exportJson() ?? "{}");
+    expect(JSON.stringify(handed)).not.toContain("characters");
+    expect(JSON.stringify(handed)).toContain('"kind":"pixels"');
   });
 
   it("asks once, and keeps the choice on the page, when the host cannot be reached", async () => {

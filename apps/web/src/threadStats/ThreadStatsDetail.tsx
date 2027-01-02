@@ -146,5 +146,5 @@ function DetailSection(props: {
 function formatClock(iso: string, timestampFormat?: TimestampFormatPreference): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return formatClockTime(date, { hour: "2-digit", minute: "2-digit" }, timestampFormat);
+  return formatClockTime(date, { timeStyle: "short" }, timestampFormat);
 }

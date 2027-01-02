@@ -33,7 +33,7 @@ export function FilterMenu(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         aria-label={props.count === 0 ? label : `${label}, ${String(props.count)} active`}
-        className={octantButtonClassName({ variant: "outline", size: "default" })}
+        className={octantButtonClassName({ variant: "secondary", size: "default" })}
       >
         <Filter aria-hidden="true" size={16} />
         {label}
@@ -65,7 +65,12 @@ export function FilterMenu(props: {
 /** A labelled single-choice group of a Filter menu; the menu stays open so choices can combine. */
 export function FilterMenuGroup<T extends string>(props: {
   readonly label: string;
-  readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
+  readonly options: ReadonlyArray<{
+    readonly value: T;
+    readonly label: string;
+    /** How many rows the choice would list. */
+    readonly count?: number;
+  }>;
   readonly value: T;
   readonly onChange: (value: T) => void;
   /** Draws a rule above the group; the first group of a menu has none. */
@@ -92,6 +97,9 @@ export function FilterMenuGroup<T extends string>(props: {
               value={option.value}
             >
               {option.label}
+              {option.count === undefined ? null : (
+                <span className="oct-meta filter-menu__number">{option.count}</span>
+              )}
             </OctantMenuRadioItem>
           ))}
         </OctantMenuRadioGroup>

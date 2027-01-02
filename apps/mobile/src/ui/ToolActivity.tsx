@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { callArgument, toolDisplayName, toolKind, toolPreview } from "@octant/domain/tool-kinds";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
+import { DotSpinner } from "./StateDots";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { shortenHomeFolder } from "../security/homeFolder";
@@ -101,9 +102,6 @@ function useActivityStyles() {
           borderRadius: MARK_SIZE / 2,
           alignItems: "center",
           justifyContent: "center",
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
-          backgroundColor: colors.glassFillThin,
         },
         body: { flex: 1, minWidth: 0 },
         top: { minHeight: ROW_HEIGHT, flexDirection: "row", alignItems: "center", gap: space.xs },
@@ -150,7 +148,7 @@ function useActivityStyles() {
           marginBottom: space.xs,
           padding: space.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           borderRadius: radii.sm,
           backgroundColor: colors.instrumentWell,
           gap: 6,
@@ -250,20 +248,16 @@ function CallRow(props: {
     call.status === "failed"
       ? colors.danger
       : call.status === "running"
-        ? colors.attention
+        ? colors.textSecondary
         : colors.textTertiary;
   const mark =
     call.status === "running" ? (
-      <ActivityIndicator
-        color={colors.attention}
-        size="small"
-        style={{ transform: [{ scale: 0.6 }] }}
-      />
+      <DotSpinner color={colors.progress} size={12} />
     ) : ended || call.status === "denied" ? (
       <Icon color={colors.textTertiary} name="ellipse-outline" size={12} />
     ) : (
       <Icon
-        color={call.status === "failed" ? colors.danger : colors.success}
+        color={call.status === "failed" ? colors.danger : colors.textTertiary}
         name={call.status === "failed" ? "close" : "checkmark"}
         size={12}
       />

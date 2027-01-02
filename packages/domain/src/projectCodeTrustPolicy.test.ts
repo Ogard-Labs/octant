@@ -96,4 +96,27 @@ describe("a Project's own code and its trust", () => {
       }),
     ).toEqual({ status: "none" });
   });
+
+  it("asks to trust a Project that holds Grok Build compatibility entries without flagging CLAUDE.md", () => {
+    expect(
+      projectCodeTrust({
+        driverKind: "grok",
+        projectType: "code",
+        trusted: false,
+        present: [".cursor/mcp.json", ".cursor/cli.json", ".claude/skills", "CLAUDE.md"],
+      }),
+    ).toEqual({
+      status: "untrusted",
+      provider: "grok",
+      found: ["skills", "settings", "mcp-servers"],
+    });
+    expect(
+      projectCodeTrust({
+        driverKind: "grok",
+        projectType: "code",
+        trusted: false,
+        present: ["CLAUDE.md"],
+      }),
+    ).toEqual({ status: "none" });
+  });
 });

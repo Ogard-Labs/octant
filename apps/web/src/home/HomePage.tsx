@@ -1,12 +1,7 @@
 import type { HomeCustomReadWidget } from "@octant/contracts/home-widgets";
 import type { HomeCardCustomization, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
-import {
-  deleteCustomHomeWidget,
-  hideHomeSection,
-  moveHomeSection,
-  resetHomeSections,
-} from "@octant/domain";
+import { deleteCustomHomeWidget, hideHomeSection, resetHomeSections } from "@octant/domain";
 import { addHomeSection, homeSectionsOf, saveCustomHomeWidget } from "@octant/domain/home-sections";
 import { useEffect, useRef, useState } from "react";
 import { offerUndo } from "../app/threadRestUndoStore";
@@ -18,9 +13,10 @@ import { Plus, SlidersHorizontal, SquarePen } from "../ui/icons";
 import { ActivityTimeframeField } from "./CodeHomeActivity";
 import { homeDetail, homeGreeting, type HomeThreadCounts } from "./homeCounts";
 import { waitingRequestCount } from "./homeOutline";
-import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
+import { HomeSectionsView, type HomeAge, type HomeArranging } from "./sections/HomeSectionsView";
 import { HomeWidgetGallery } from "./sections/HomeWidgetGallery";
 import type { HomeReadSources } from "./sections/reads/sources";
+import { HomeScenery } from "../theme/Scenery";
 
 export interface HomePageProps {
   readonly sources: HomeReadSources;
@@ -33,8 +29,6 @@ export interface HomePageProps {
   readonly onNewThread: () => void;
   /** The person's name from their profile, which the greeting takes the first of. */
   readonly displayName?: string | undefined;
-  /** Which Projects the numbers cover, while the window leaves some out. */
-  readonly scope?: string | undefined;
 }
 
 function sameSections(left: HomeSections, right: HomeSections): boolean {
@@ -42,7 +36,9 @@ function sameSections(left: HomeSections, right: HomeSections): boolean {
     left.length === right.length &&
     left.every(
       (section, index) =>
-        section.id === right[index]?.id && section.column === right[index]?.column,
+        section.id === right[index]?.id &&
+        section.column === right[index]?.column &&
+        section.width === right[index]?.width,
     )
   );
 }
@@ -89,15 +85,10 @@ export function HomePage(props: HomePageProps) {
   const [arranging, setArranging] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
-  // What the page still shows after a refresh that failed is from before it,
-  // whatever else that refresh did bring in.
-  const [updatedBefore, setUpdatedBefore] = useState<number | undefined>(undefined);
+  const [age, setAge] = useState<HomeAge>({ at: undefined, stale: false });
   const [refreshing, setRefreshing] = useState(false);
-  const [stale, setStale] = useState(false);
   const refresh = () => {
     setRefreshing(true);
-    if (!stale) setUpdatedBefore(updatedAt);
     setGeneration((count) => count + 1);
     props.sources.board.reread();
   };
@@ -139,8 +130,7 @@ export function HomePage(props: HomePageProps) {
   const { needsYou } = props.sources;
   const requests = waitingRequestCount(needsYou?.shared, needsYou);
   const arrangingSections: HomeArranging = {
-    onMove: (id, to) => arrange(moveHomeSection(sections, id, to)),
-    onHide: (id) => arrange(hideHomeSection(sections, id)),
+    onArrange: arrange,
     addRef,
     activitySource:
       props.sources.activity === undefined
@@ -150,10 +140,11 @@ export function HomePage(props: HomePageProps) {
             onChange: (source) => change({ ...choices, activity: { ...activity, source } }),
           },
   };
-  return (
+  const page = (
     <Surface
       ariaLabel="Home"
       className="home-page"
+      foot={arranging ? "Home shows a section when it has something in it." : undefined}
       header={
         arranging ? (
           <>
@@ -188,17 +179,21 @@ export function HomePage(props: HomePageProps) {
                     onClick={() => (galleryOpen ? closeGallery() : setGalleryOpen(true))}
                     ref={addRef}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     <Plus aria-hidden="true" size={16} />
                     Add a widget
                   </OctantButton>
-                  <OctantButton onClick={() => switchArranging(false)} ref={doneRef} type="button">
+                  <OctantButton
+                    onClick={() => switchArranging(false)}
+                    ref={doneRef}
+                    type="button"
+                    variant="secondary"
+                  >
                     Done
                   </OctantButton>
                 </>
               }
-              detail="Drag a section to move it. Home shows a section when it has something in it."
               title="Customize Home"
               titleRef={titleRef}
             />
@@ -242,9 +237,9 @@ export function HomePage(props: HomePageProps) {
             detail={homeDetail(now, props.counts, requests)}
             refresh={{
               label: "Refresh Home",
-              updatedAt: stale ? updatedBefore : updatedAt,
+              updatedAt: age.at,
               busy: refreshing,
-              failed: stale,
+              failed: age.stale,
               onRefresh: refresh,
             }}
             title={homeGreeting(now, props.displayName)}
@@ -259,11 +254,8 @@ export function HomePage(props: HomePageProps) {
         counts={props.counts}
         {...(choices.customWidgets === undefined ? {} : { customWidgets: choices.customWidgets })}
         generation={generation}
-        onAnswered={(at) => {
-          setRefreshing(false);
-          if (at !== undefined) setUpdatedAt(at);
-        }}
-        onStale={setStale}
+        onAge={setAge}
+        onAnswered={() => setRefreshing(false)}
         onRefresh={refresh}
         sections={sections}
         sources={props.sources}
@@ -273,9 +265,12 @@ export function HomePage(props: HomePageProps) {
           )
         }
       />
-      {arranging || props.scope === undefined ? null : (
-        <p className="home-page__scope oct-meta">{props.scope}</p>
-      )}
     </Surface>
+  );
+  return (
+    <>
+      <HomeScenery />
+      {page}
+    </>
   );
 }

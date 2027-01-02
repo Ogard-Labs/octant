@@ -7,6 +7,7 @@ import type { WorkflowRunsAccess } from "../automation/workflows/workflowRunsAcc
 import type { workflowQuestionCommands } from "./workflowQuestionCommands";
 import { commandThreadDetail, type CommandThread } from "./buildOctantCommands";
 import {
+  approvedInRow,
   approvedOnlyInThread,
   childRequestHeadline,
   isChildPendingRequest,
@@ -61,13 +62,14 @@ export interface NeedsYouWorkflowQuestions {
   readonly commands: typeof workflowQuestionCommands;
 }
 
-/** A palette row is one line; the full request stays in the thread. */
+/** The longest ask a row says whole. A longer one is shortened, and gets no Approve here. */
 const MAX_TEXT_CHARACTERS = 64;
 
 /**
- * One row per waiting thread, oldest wait first, plus an Approve and a Deny
- * command for each approval and one command per option of a decision, so
- * typing an option's words finds it. A question's choices are not listed:
+ * One row per waiting thread, oldest wait first, plus a Deny command for each
+ * approval, an Approve command where the row says the whole ask, and one
+ * command per option of a decision, so typing an option's words finds it. An
+ * approval without Approve is allowed in its thread, which its row opens. A question's choices are not listed:
  * answering one needs the whole question on screen, so its row opens the
  * thread instead. A decision's options are short words the agent offered for
  * its next turn, and its row says the ask. A waiting subagent gets one Review
@@ -115,6 +117,12 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
         "decision",
         first.threadTitle,
         ...requests.flatMap((request) => (request.kind === "decision" ? [request.text] : [])),
+        // An approval with no Approve command is found by that word on its thread's row.
+        ...(requests.some(
+          (request) => request.kind === "approval" && !approvedInRow(request, MAX_TEXT_CHARACTERS),
+        )
+          ? ["approve"]
+          : []),
       ],
       action: {
         kind: "run",
@@ -168,13 +176,20 @@ export function buildNeedsYouCommands(sources: NeedsYouSources): ReadonlyArray<O
       // agent's own approval: its card shows the plan and the level it sets.
       if (request.kind !== "approval" || approvedOnlyInThread(request)) continue;
       const detail = `${project} · ${shorten(request.text)}`;
-      for (const decision of ["approved", "denied"] as const) {
+      const decisions: ReadonlyArray<"approved" | "denied"> = approvedInRow(
+        request,
+        MAX_TEXT_CHARACTERS,
+      )
+        ? ["approved", "denied"]
+        : ["denied"];
+      for (const decision of decisions) {
         const verb = decision === "approved" ? "Approve" : "Deny";
         commands.push({
           id: `needs-you:${decision}:${request.mode}:${approvalKey(request)}`,
           title: `${verb}: ${request.threadTitle}`,
           group: "Needs you",
           detail,
+          ...(decision === "approved" ? { wholeDetail: true as const } : {}),
           keywords: [verb, "approval", request.threadTitle],
           action: { kind: "run", run: () => sources.onAnswerApproval(request, decision) },
         });

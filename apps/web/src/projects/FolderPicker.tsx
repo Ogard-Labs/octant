@@ -260,9 +260,7 @@ export function FolderPicker(props: FolderPickerProps) {
     props.hint ??
     (several !== undefined
       ? `Tick the folders to add, up to ${String(several.max)}. Each becomes its own Project.`
-      : props.mode === THREAD_ROUTE.checkout
-        ? "Navigate into a folder, then Select the directory to bind."
-        : "Navigate into a folder, then Select the confined project root.");
+      : undefined);
   const gitRepositoriesHere =
     result?.candidates.filter(
       (candidate) =>
@@ -274,16 +272,18 @@ export function FolderPicker(props: FolderPickerProps) {
   return (
     <OctantDialog
       className="folder-picker"
-      describedBy={hintId}
+      {...(hint === undefined ? {} : { describedBy: hintId })}
       label={title}
       labelledBy={titleId}
       onClose={requestClose}
       open
     >
       <OctantDialogHeader title={title} titleId={titleId} />
-      <p className="folder-picker__hint" id={hintId}>
-        {hint}
-      </p>
+      {hint === undefined ? null : (
+        <p className="folder-picker__hint" id={hintId}>
+          {hint}
+        </p>
+      )}
       <div className="folder-picker__search">
         <Search aria-hidden="true" size={16} />
         <OctantInput
@@ -335,7 +335,7 @@ export function FolderPicker(props: FolderPickerProps) {
             onClick={() => tickGitRepositoriesHere(gitRepositoriesHere, several.max)}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {gitRepositoriesHere.length === 1
               ? "Tick the Git repository here"
@@ -410,7 +410,7 @@ export function FolderPicker(props: FolderPickerProps) {
                   onClick={() => void selectCandidate(candidate)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Select
                 </OctantButton>
@@ -420,7 +420,7 @@ export function FolderPicker(props: FolderPickerProps) {
                   onClick={() => navigateInto(candidate)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Open
                 </OctantButton>
@@ -446,7 +446,7 @@ export function FolderPicker(props: FolderPickerProps) {
         </label>
       ) : null}
       <OctantDialogFooter>
-        <OctantButton disabled={selecting} onClick={requestClose} type="button" variant="outline">
+        <OctantButton disabled={selecting} onClick={requestClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         {several !== undefined ? (

@@ -74,6 +74,8 @@ import {
 import * as stashStorage from "./composer/composerStashStore";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { chooseFromPlus } from "./composer/plusMenuTestSupport";
+import { stageStorageFile } from "./storage/storageDraft";
+import type { StorageRequest } from "./storage/storageHost";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
@@ -1775,6 +1777,95 @@ describe("New thread's drafts", () => {
     await choose("No Project", /^Octant/);
     await waitFor(() => expect(option()).toHaveAttribute("aria-pressed", "false"));
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Plan the release");
+  });
+
+  it("checks the selected original before creating a folderless Project thread and binds the fresh selection to its first message", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const shell = client(folderlessShellBootstrap());
+    const base = chats({ threadProjectId: planningProjectId });
+    const execute = vi.fn<typeof base.execute>(async (command) => {
+      if (command.kind !== THREAD_COMMAND.text.changeProvider) return base.execute(command);
+      const { thread } = await base.thread(command.threadId);
+      return {
+        kind: "thread-updated",
+        thread: {
+          ...thread,
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+        },
+      };
+    });
+    const request = vi.fn<StorageRequest>().mockResolvedValue({ outcome: "ok" });
+    const select = async (choiceExpiresAt: number) => {
+      const file = new File(["Report"], "Report.md", { type: "text/markdown" });
+      const choiceId = crypto.randomUUID();
+      stageStorageFile(file, {
+        choiceId,
+        choiceExpiresAt,
+        host: { request, changes: new EventTarget() },
+        projectId: planningProjectId,
+        provider: "90000000-0000-4000-8000-000000000001",
+        model: "gpt-5",
+      });
+      await user.upload(screen.getByLabelText("Choose attachment file"), file);
+      return choiceId;
+    };
+    render(
+      <App
+        folderlessThreadClient={{ ...base, execute }}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects(twoMemoryProjects())}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shell}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
+    await act(() => vi.dynamicImportSettled());
+    await screen.findByRole("button", { name: "Project: Planning" });
+    const message = screen.getByRole("textbox", { name: "First message" });
+    await user.type(message, "Revise");
+    await select(Date.now() - 1);
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(await screen.findByText(/original selection expired/)).toBeVisible();
+    expect(execute).not.toHaveBeenCalled();
+    expect(message).toHaveValue("Revise");
+    await user.click(screen.getByRole("button", { name: "Remove Report.md" }));
+    const choiceId = await select(Date.now() + 120_000);
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(base.upload).toHaveBeenCalledOnce());
+    const attachmentId = vi.mocked(base.upload).mock.calls[0]?.[0].attachmentId;
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.create,
+        projectId: planningProjectId,
+      }),
+    );
+    expect(shell.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "thread", threadId: createdFolderlessThreadId }),
+        }),
+      }),
+    );
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith({
+        kind: "link",
+        choiceId,
+        threadId: createdFolderlessThreadId,
+        attachmentId,
+      }),
+    );
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: createdFolderlessThreadId,
+        attachmentIds: [attachmentId],
+      }),
+    );
   });
 
   it("keeps a draft started from a Project's row in that Project", async () => {

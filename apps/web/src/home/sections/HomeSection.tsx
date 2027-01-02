@@ -4,15 +4,7 @@ import type {
   HomeWidgetView,
 } from "@octant/contracts/home-widgets";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
-import {
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FocusEvent,
-  type ReactNode,
-} from "react";
+import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import {
   PullRequestContextMenu,
   PullRequestMoreMenu,
@@ -20,6 +12,8 @@ import {
 } from "../../checkout/PullRequestActionsMenu";
 import { pullRequestLabel } from "../../checkout/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
+import { useTimestampFormat } from "../../theme/ThemeSettingsProvider";
+import { formatClockTime } from "../../theme/timestampFormat";
 import { useMinuteTick } from "../../polling/useMinuteTick";
 import { ProjectMark, ProjectNamed } from "../../projects/ProjectMark";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
@@ -33,7 +27,6 @@ import {
   CalendarClock,
   ChevronRight,
   Issue,
-  CircleX,
   Folder,
   Forward,
   GitBranch,
@@ -41,11 +34,15 @@ import {
   MessageSquare,
   Pin,
   Radio,
+  StateFailed,
   type IconComponent,
 } from "../../ui/icons";
+import { DOT_GRID_FINE, dotBar, dotRows } from "../../ui/dotBar";
+import { DotMeter, DotMeterPace } from "../../ui/DotMeter";
 import { StatusGlyph } from "../../ui/StatusGlyph";
 import { homeListMetaLine } from "../homeListModel";
 import { factLine } from "../../surface/factLine";
+import { markHolds } from "../../ui/holds";
 import { HomeRowsSkeleton } from "../HomeRowsSkeleton";
 import { HomeSectionEnd, HomeSectionGrip, type HomeSectionArrange } from "./HomeSectionArrange";
 import {
@@ -77,7 +74,7 @@ const KIND_GLYPHS: { readonly [Glyph in HomeRowKindGlyph]: IconComponent } = {
   computer: Monitor,
   automation: CalendarClock,
   handover: Forward,
-  "check-failed": CircleX,
+  "check-failed": StateFailed,
   repository: Folder,
   branch: GitBranch,
   pin: Pin,
@@ -222,10 +219,8 @@ export function HomeSection(props: HomeSectionProps) {
         : {
             draggable: true,
             "data-dragging": arrange.drag.dragging ? "true" : undefined,
-            "data-drop-target": arrange.drag.target ? "true" : undefined,
+            "data-drop-target": arrange.drag.target,
             onDragStart: arrange.drag.onDragStart,
-            onDragOver: arrange.drag.onDragOver,
-            onDrop: arrange.drag.onDrop,
             onDragEnd: arrange.drag.onDragEnd,
           })}
     >
@@ -267,7 +262,8 @@ export function HomeSection(props: HomeSectionProps) {
 
 function HomeSectionBody(props: HomeSectionProps & { readonly state: HomeSectionState }) {
   const { reading, state, today, view } = props;
-  if (state === "loading") return <HomeRowsSkeleton rows={props.loadingRows ?? 2} />;
+  if (state === "loading")
+    return <HomeRowsSkeleton rows={props.loadingRows ?? 2} section={props.id} />;
   if (state !== "ready") {
     if (reading.status === "unavailable" && reading.action !== undefined) {
       return <HomeNote action={reading.action} sentence={reading.sentence} />;
@@ -371,8 +367,8 @@ function HomeCountLine(props: { readonly count: HomeCount }) {
 
 /**
  * How much of a plan's window is left, as the rail's account card draws it:
- * the window and what is left, one track, and when it resets. The words
- * carry the standing, so the track's warning ink is never the only sign.
+ * the window and what is left, one meter, and when it resets. The words
+ * carry the standing, so the meter's ink is never the only sign.
  */
 function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
   const { meter } = props;
@@ -392,9 +388,8 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
     >
       <span className="home-meter__head">
         <ProviderGlyph driverKind={meter.driverKind} displayName={meter.caption} size={16} />
-        <span className="home-meter__caption" title={meter.caption}>
-          {meter.caption}
-        </span>
+        {/* A dot ends the line it breaks, and never begins the next. */}
+        <span className="home-meter__caption">{meter.caption.replaceAll(" · ", "\u00a0· ")}</span>
         {meter.note === undefined ? null : (
           <span className="home-meter__note" id={noteId} title={meter.note}>
             {meter.note}
@@ -402,21 +397,18 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
         )}
         <span className="home-meter__standing">{meter.standing}</span>
       </span>
-      <span className="home-meter__track">
-        <span className="home-meter__fill" style={{ width: `${String(percent)}%` }} />
+      <DotMeter level={meter.level} share={percent / 100}>
         {meter.pace === undefined || meter.pace <= 0.02 || meter.pace >= 0.98 ? null : (
-          <span
-            aria-hidden="true"
-            className="home-meter__pace"
-            style={{ insetInlineStart: `${String(Math.round(meter.pace * 100))}%` }}
-          />
+          <DotMeterPace share={meter.pace} />
         )}
-      </span>
+      </DotMeter>
     </div>
   );
 }
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+/** How many rows of dots the busiest hour has. */
+const HOUR_ROWS = 35;
 const TICKS = [0, 6, 12, 18];
 
 /** What each series counts, after the headline figure. */
@@ -450,7 +442,9 @@ function todayAt(hour: number): Date {
  */
 function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: HomeWidgetSeries }) {
   const { chart, series } = props;
-  const hourLabel = useMemo(() => new Intl.DateTimeFormat(undefined, { hour: "numeric" }), []);
+  const timestampFormat = useTimestampFormat();
+  const hourLabel = (hour: number) =>
+    formatClockTime(todayAt(hour), { hour: "numeric" }, timestampFormat);
   const currentHour = useMinuteTick().getHours();
   const [focusedHour, setFocusedHour] = useState<number>();
   const values = chart.hours[series];
@@ -482,7 +476,7 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
         {HOURS.map((hour) => {
           const value = values[hour] ?? 0;
           const unit = series === "turns" && value === 1 ? "turn" : SERIES_WORDS[series];
-          const detail = `${hourLabel.format(todayAt(hour))} · ${value} ${unit}`;
+          const detail = `${hourLabel(hour)} · ${value} ${unit}`;
           return (
             <OctantTooltip
               key={hour}
@@ -499,8 +493,8 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
                 tabIndex={hour === (focusedHour ?? currentHour) ? 0 : -1}
               >
                 <span
-                  className="home-chart__bar"
-                  style={{ height: `${String((value / highest) * 100)}%` }}
+                  className="home-chart__bar dot-bar"
+                  style={dotBar(DOT_GRID_FINE, dotRows(value / highest, HOUR_ROWS))}
                 />
               </span>
             </OctantTooltip>
@@ -510,7 +504,7 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
       <div aria-hidden="true" className="home-chart__axis">
         {TICKS.map((hour) => (
           <span className="home-chart__tick" key={hour}>
-            {hourLabel.format(todayAt(hour))}
+            {hourLabel(hour)}
           </span>
         ))}
       </div>
@@ -525,7 +519,7 @@ function HomeChartPiece(props: { readonly chart: HomeChart; readonly series: Hom
         <tbody>
           {HOURS.map((hour) => (
             <tr key={hour}>
-              <th scope="row">{hourLabel.format(todayAt(hour))}</th>
+              <th scope="row">{hourLabel(hour)}</th>
               <td>{values[hour] ?? 0}</td>
             </tr>
           ))}
@@ -545,7 +539,7 @@ export function HomeNote(props: { readonly sentence: string; readonly action: Ho
         onClick={props.action.onSelect}
         size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {props.action.label}
       </OctantButton>
@@ -759,7 +753,11 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
       data-tone={glyphTone}
       role="img"
     >
-      {isKindGlyph(row.glyph) ? kindGlyph(row.glyph) : <StatusGlyph glyph={row.glyph} size={16} />}
+      {isKindGlyph(row.glyph) ? (
+        kindGlyph(row.glyph, row.Icon)
+      ) : (
+        <StatusGlyph glyph={row.glyph} size={16} />
+      )}
     </span>
   );
   // A row is led by the state it is in. A thread at rest has none to say, so
@@ -811,7 +809,7 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
           {face}
         </OctantButton>
       )}
-      <span className="home-section__end">
+      <span className="home-section__end" ref={markHolds}>
         {row.chip === undefined ? null : (
           <OctantStatusChip
             tone={row.tone}
@@ -840,7 +838,7 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
   );
 }
 
-function kindGlyph(glyph: HomeRowKindGlyph): ReactNode {
-  const Glyph = KIND_GLYPHS[glyph];
+function kindGlyph(glyph: HomeRowKindGlyph, own?: IconComponent): ReactNode {
+  const Glyph = own ?? KIND_GLYPHS[glyph];
   return <Glyph aria-hidden="true" size={16} />;
 }

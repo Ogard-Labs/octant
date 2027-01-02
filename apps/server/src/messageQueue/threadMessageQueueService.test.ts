@@ -672,6 +672,48 @@ describe("durable ordinary thread queue", () => {
     expect(next?.codeOperationId).toEqual(expect.any(String));
     expect(next?.codeOperationId).not.toBe(attempt?.codeOperationId);
   });
+  it("tells a window which messages turns took, by which Code turn, and none that was put back or removed", async () => {
+    const f = fixture();
+    const codeScope = { ...scope, mode: "code" } as const;
+    const inCode = (queued: object) =>
+      decodeThreadMessageQueueCommand({
+        ...queued,
+        scope: codeScope,
+        ...("payload" in queued ? { payload: { mode: "code", prompt: "Check the tests." } } : {}),
+      });
+    const queue = async () => {
+      const read = await f.service.read(windowId, codeScope);
+      if (read.status !== "ready") throw new Error(read.reason);
+      return read.snapshot;
+    };
+    const first = enqueue();
+    f.p.admit.mockResolvedValueOnce({ status: "refused", reason: "admission-refused" });
+    await f.service.execute(windowId, inCode(first));
+    await f.service.tick();
+    const putBack = await queue();
+    expect(putBack).toMatchObject({ items: [{ status: "queued" }] });
+    expect(putBack.taken).toBeUndefined();
+
+    await f.service.execute(windowId, inCode(command("resume", putBack.version)));
+    await f.service.tick();
+    // The turn of the attempt that began, not of the one that was refused.
+    const operationId = f.p.admit.mock.calls[1]?.[0].codeOperationId;
+    expect(operationId).toEqual(expect.any(String));
+    const taken = [{ messageId: first.messageId, operationId }];
+    expect(await queue()).toMatchObject({ items: [{ status: "accepted" }], taken });
+
+    const second = enqueue((await queue()).version);
+    await f.service.execute(windowId, inCode(second));
+    const { version } = await queue();
+    await f.service.execute(
+      windowId,
+      inCode(command("remove", version, { messageId: second.messageId })),
+    );
+    // A turn's answer can be read after the queue is done with the message.
+    f.p.reconcile.mockResolvedValue({ status: "completed" });
+    await f.service.tick();
+    expect(await queue()).toMatchObject({ items: [], taken });
+  });
   it("allows an acknowledged old failure but holds new failures and target changes", async () => {
     const f = fixture();
     f.p.setInspection({
@@ -1115,6 +1157,10 @@ describe("durable ordinary thread queue", () => {
       .prepare("SELECT status FROM thread_message_queue_identity WHERE message_id IN (?, ?)")
       .all(first.messageId, second.messageId);
     expect(settled).toEqual([{ status: "steered" }, { status: "steered" }]);
+    expect((await snapshot(f.service)).taken).toEqual([
+      { messageId: first.messageId },
+      { messageId: second.messageId },
+    ]);
     f.p.setInspection({
       status: "ready",
       binding: "authorized-target",

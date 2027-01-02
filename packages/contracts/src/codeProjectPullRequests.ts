@@ -119,9 +119,8 @@ export const MAX_CODE_PROJECT_PULL_REQUEST_FAILING_CHECKS = 8;
 
 /**
  * Cached read of the host-local Project-scoped active pull-request projection.
- * There is no refresh flag: GitHub is reached only by an explicit refresh
- * command or, for Projects that opted in, the bounded background refresh
- * cadence.
+ * There is no refresh flag: GitHub is reached only by a refresh command or, for
+ * Projects that opted in, the bounded background refresh cadence.
  */
 export const CodeProjectPullRequestQuery = Schema.Struct({
   version: Schema.Literal(1),
@@ -138,6 +137,13 @@ export const CodeProjectPullRequestRefreshCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("refresh-all"),
     forges: Schema.optional(RequestedForges),
+    /**
+     * A person opened a list of pull requests rather than pressed Refresh. The
+     * host then reads only the Projects whose last read is old, and not again
+     * the merged and closed pull requests it knows. An older host refuses a
+     * field it lacks, so only a window on the host's own computer sends it.
+     */
+    occasion: Schema.optional(Schema.Literal("opened")),
   }),
   Schema.Struct({
     kind: Schema.Literal("refresh-project"),

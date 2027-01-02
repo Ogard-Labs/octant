@@ -1,18 +1,23 @@
 import { useMemo, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { withAlpha } from "../../design-system/tone";
 import { Icon } from "./Icon";
 import { SIDEBAR_ROW } from "./sidebarRow";
 import { tNumber } from "../language/translate";
 
+const BAR_HEIGHT = 36;
+/** The bar is under the least a finger needs, and the room around it takes the rest. */
+const BAR_SLOP = { top: 6, bottom: 4 } as const;
+const HEADING_WASH = 0.045;
+
 /**
  * The one heading over a group of rows on a page: Threads' groups and shelves,
- * Pull requests' groups, Inbox's recent notifications, Home's computers. They
- * were three looks for one job (a plain label ruled to the edge, a semibold
- * one, and a smaller grey one), so a page with two of them read as two lists
- * (2026-11-30). A grouped list keeps the same type over its card
- * (`ListSection`). A group that folds is a button with a chevron.
+ * Pull requests' groups, Inbox's recent notifications, Home's computers. It is
+ * the desktop's slim bar: the name, its count right after it, and at the end
+ * what acts on the group. In the workbench's sidebar it is words alone. A
+ * group that folds is a button with a chevron.
  */
 export function GroupHeading(props: {
   readonly label: string;
@@ -20,6 +25,8 @@ export function GroupHeading(props: {
   readonly count?: number | undefined;
   /** Inside the workbench's sidebar, where rows stand in from the edge. */
   readonly inset?: boolean | undefined;
+  /** One of the shelves at a list's foot, which stand close so the list keeps its room. */
+  readonly shelf?: boolean | undefined;
   readonly folded?: boolean | undefined;
   /** A mark of the group's own ahead of its name, such as a folder's. */
   readonly mark?: ReactNode;
@@ -38,44 +45,47 @@ export function GroupHeading(props: {
     () =>
       StyleSheet.create({
         heading: {
-          minHeight: inset ? 32 : 40,
+          minHeight: BAR_HEIGHT,
           flexDirection: "row",
-          alignItems: "flex-end",
+          alignItems: "center",
           justifyContent: "space-between",
           gap: space.sm,
-          paddingHorizontal: inset ? SIDEBAR_ROW.edge : space.md,
-          paddingBottom: 6,
-          marginTop: space.sm,
+          marginTop: props.shelf ? space.xs : inset ? space.sm : 12,
+          ...(inset
+            ? { paddingHorizontal: SIDEBAR_ROW.edge }
+            : {
+                // The words start on the rows' edge, and the bar reaches past them.
+                marginHorizontal: space.sm,
+                marginBottom: props.shelf ? 0 : space.xs,
+                paddingHorizontal: space.sm,
+                borderRadius: radii.sm,
+                backgroundColor: withAlpha(colors.washInk, HEADING_WASH),
+              }),
         },
         label: {
           flexShrink: 1,
-          color: colors.textSecondary,
-          fontSize: typography.section.fontSize,
-          fontWeight: typography.section.fontWeight,
-          letterSpacing: typography.section.letterSpacing,
-          textTransform: typography.section.textTransform,
+          color: inset ? colors.textSecondary : colors.textStrong,
+          ...typography.section,
         },
         named: { flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: 6 },
         count: {
           color: colors.textTertiary,
-          fontSize: typography.meta.fontSize,
+          fontSize: typography.section.fontSize,
           fontVariant: ["tabular-nums"],
         },
         note: { flexShrink: 0, fontSize: typography.meta.fontSize, fontWeight: "600" },
         marked: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm },
         name: { flex: 1, flexDirection: "row", alignItems: "baseline", gap: 6 },
-        own: { alignItems: "center", paddingBottom: 0 },
-        more: { width: 44, height: 40, alignItems: "center", justifyContent: "center" },
-        fold: { height: 40, justifyContent: "center" },
-        grouped: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+        more: { width: 44, height: BAR_HEIGHT, alignItems: "center", justifyContent: "center" },
+        fold: { height: BAR_HEIGHT, justifyContent: "center" },
+        grouped: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm },
         action: {
           color: colors.accent,
           fontSize: typography.detail.fontSize,
-          fontWeight: "600",
-          paddingTop: 4,
+          fontWeight: "500",
         },
       }),
-    [colors, inset],
+    [colors, inset, props.shelf],
   );
   const folded = props.folded === true;
   const count = props.count === undefined ? undefined : tNumber(props.count);
@@ -91,7 +101,11 @@ export function GroupHeading(props: {
   );
   const chevron =
     props.onToggle === undefined ? null : (
-      <Icon color={colors.textTertiary} name={folded ? "chevron-down" : "chevron-up"} size={15} />
+      <Icon
+        color={colors.textTertiary}
+        name={folded ? "chevron-forward" : "chevron-down"}
+        size={15}
+      />
     );
   const content = (
     <>
@@ -101,13 +115,14 @@ export function GroupHeading(props: {
   );
   if (props.mark !== undefined || props.more !== undefined) {
     return (
-      <View style={[styles.heading, styles.own]}>
+      <View style={styles.heading}>
         <Pressable
           accessibilityLabel={spoken}
           accessibilityRole={props.onToggle === undefined ? "header" : "button"}
           accessibilityState={props.onToggle === undefined ? {} : { expanded: !folded }}
           disabled={props.onToggle === undefined}
           onLongPress={props.more?.onPress}
+          hitSlop={BAR_SLOP}
           onPress={props.onToggle}
           style={styles.marked}
           testID={props.testID}
@@ -165,6 +180,7 @@ export function GroupHeading(props: {
             accessibilityLabel={spoken}
             accessibilityRole="button"
             accessibilityState={{ expanded: !folded }}
+            hitSlop={BAR_SLOP}
             onPress={props.onToggle}
             style={styles.grouped}
             testID={props.testID}
@@ -198,6 +214,7 @@ export function GroupHeading(props: {
       accessibilityLabel={spoken}
       accessibilityRole="button"
       accessibilityState={{ expanded: !folded }}
+      hitSlop={BAR_SLOP}
       onPress={props.onToggle}
       style={styles.heading}
       testID={props.testID}

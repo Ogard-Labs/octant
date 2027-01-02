@@ -48,6 +48,8 @@ const mocks = vi.hoisted(() => ({
   modeConfigurations: [] as Array<readonly [string, unknown]>,
   workerDefinitions: [] as ReadonlyArray<unknown>,
   decorationsSet: vi.fn(),
+  registerTokensProviderFactory: vi.fn(),
+  colorize: vi.fn(async () => "<span>coloured</span>"),
   defineTheme: vi.fn(),
   setTheme: vi.fn(),
   mouseDownListeners: [] as Array<
@@ -142,6 +144,7 @@ vi.mock("monaco-editor", () => ({
       };
     }),
     createModel: mocks.createModel,
+    colorize: mocks.colorize,
     defineTheme: mocks.defineTheme,
     setTheme: mocks.setTheme,
     getModel: mocks.getModel,
@@ -180,6 +183,11 @@ vi.mock("monaco-editor", () => ({
     }),
   },
   languages: {
+    getLanguages: () => [
+      { id: "json", aliases: ["JSON"], extensions: [".json"] },
+      { id: "typescript", aliases: ["TypeScript"], extensions: [".ts", ".tsx"] },
+    ],
+    registerTokensProviderFactory: mocks.registerTokensProviderFactory,
     registerDefinitionProvider: (
       _languages: unknown,
       provider: (typeof mocks.definitionProviders)[number],
@@ -195,8 +203,8 @@ vi.mock("./monacoEnvironment", () => ({
 }));
 
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
-import { LIGHT_SEARCH_HIT, resolveEditorColorProjection } from "@octant/theme/editor-colors";
-import { mount, mountDiff } from "./monacoRuntime";
+import { SEARCH_HIT, resolveEditorColorProjection } from "@octant/theme/editor-colors";
+import { colorizeCode, mount, mountDiff } from "./monacoRuntime";
 
 describe("Monaco runtime", () => {
   beforeEach(() => {
@@ -311,15 +319,14 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         base: "vs",
-        inherit: true,
         colors: expect.objectContaining({
-          "editor.background": "#ffffff",
-          "editor.foreground": "#2a2d35",
+          "editor.background": "#fdfcf9",
+          "editor.foreground": "#37352f",
           // A find's matches wear the app's one search mark, their words in ink.
-          "editor.findMatchBackground": LIGHT_SEARCH_HIT.current,
-          "editor.findMatchForeground": "#2a2d35",
-          "editor.findMatchHighlightBackground": `${LIGHT_SEARCH_HIT.match}e6`,
-          "editor.findMatchHighlightForeground": "#2a2d35",
+          "editor.findMatchBackground": SEARCH_HIT.current,
+          "editor.findMatchForeground": "#37352f",
+          "editor.findMatchHighlightBackground": `${SEARCH_HIT.match}e6`,
+          "editor.findMatchHighlightForeground": "#37352f",
         }),
       }),
     );
@@ -333,11 +340,110 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         base: "vs-dark",
-        colors: expect.objectContaining({ "editor.background": "#141519" }),
+        colors: expect.objectContaining({
+          "editor.background": "#131417",
+          "editor.findMatchBackground": SEARCH_HIT.current,
+          "editor.findMatchForeground": "#131417",
+        }),
       }),
     );
     expect(mocks.setTheme).toHaveBeenLastCalledWith("octant");
     session.dispose();
+  });
+
+  it("draws every language in the app's own code colours and none of the editor's", () => {
+    const light = resolveEditorColorProjection({ mode: "light", tokens: DEFAULT_LIGHT_TOKENS });
+    const colors = resolveEditorColorProjection({ mode: "dark", tokens: DEFAULT_DARK_TOKENS });
+    // Colours that already stand are not given to the editor again.
+    const session = mount(document.createElement("div"), options({ colors: light }));
+    session.setColors?.(colors);
+    const [, theme] = mocks.defineTheme.mock.lastCall as [
+      string,
+      {
+        readonly inherit: boolean;
+        readonly rules: ReadonlyArray<{ readonly token: string; readonly foreground?: string }>;
+        readonly colors: Readonly<Record<string, string>>;
+      },
+    ];
+    // An inherited rule names one language, and the narrower rule wins.
+    expect(theme.inherit).toBe(false);
+    // A rule covers the narrower tokens under it, as the editor reads them.
+    const inkOf = (token: string): string | undefined =>
+      theme.rules
+        .filter((rule) => token === rule.token || token.startsWith(`${rule.token}.`))
+        .toSorted((left, right) => right.token.length - left.token.length)[0]?.foreground;
+    expect({
+      "keyword.ts": inkOf("keyword.ts"),
+      "string.python": inkOf("string.python"),
+      "type.identifier.ts": inkOf("type.identifier.ts"),
+      "number.go": inkOf("number.go"),
+      "comment.line.json": inkOf("comment.line.json"),
+      "string.key.json": inkOf("string.key.json"),
+      "string.value.json": inkOf("string.value.json"),
+      "keyword.json": inkOf("keyword.json"),
+      "identifier.ts": inkOf("identifier.ts"),
+    }).toEqual({
+      "keyword.ts": colors.codeKeyword,
+      "string.python": colors.codeString,
+      "type.identifier.ts": colors.codeName,
+      "number.go": colors.codeValue,
+      "comment.line.json": colors.codeComment,
+      "string.key.json": colors.codeName,
+      "string.value.json": colors.codeString,
+      // `true` and `null` are values there, not words of the language.
+      "keyword.json": colors.codeValue,
+      "identifier.ts": undefined,
+    });
+    // Brackets are read, not counted by colour.
+    expect(theme.colors["editorBracketHighlight.foreground1"]).toBe(colors.foreground);
+    expect(theme.colors["editorBracketHighlight.foreground6"]).toBe(colors.foreground);
+    session.dispose();
+  });
+
+  it("marks in the margin the lines the last commit does not have, and nothing once there are none", () => {
+    const session = mount(document.createElement("div"), options());
+    session.setChangedLines?.([
+      { start: 2, end: 4 },
+      { start: 9, end: 9 },
+    ]);
+    expect(mocks.decorationsSet).toHaveBeenLastCalledWith([
+      expect.objectContaining({
+        range: expect.objectContaining({ startLineNumber: 2, endLineNumber: 4 }),
+        options: expect.objectContaining({ linesDecorationsClassName: "code-changed-line" }),
+      }),
+      expect.objectContaining({
+        range: expect.objectContaining({ startLineNumber: 9, endLineNumber: 9 }),
+      }),
+    ]);
+    session.setChangedLines?.([]);
+    expect(mocks.decorationsSet).toHaveBeenLastCalledWith([]);
+    session.dispose();
+  });
+
+  it("colours a reply's JSON before any JSON file was open", async () => {
+    const colors = resolveEditorColorProjection({ mode: "dark", tokens: DEFAULT_DARK_TOKENS });
+    expect(await colorizeCode('{ "retries": 3 }', "json", colors)).toBe("<span>coloured</span>");
+    await colorizeCode("{}", "JSON", colors);
+    expect(mocks.registerTokensProviderFactory).toHaveBeenCalledTimes(1);
+    const [language, factory] = mocks.registerTokensProviderFactory.mock.calls[0] as [
+      string,
+      {
+        readonly create: () => Promise<{
+          readonly getInitialState: () => unknown;
+          readonly tokenize: (
+            line: string,
+            state: unknown,
+          ) => { readonly tokens: ReadonlyArray<{ readonly scopes: string }> };
+        }>;
+      },
+    ];
+    expect(language).toBe("json");
+    // The editor's own reader, whose names the code colours are given by.
+    const reader = await factory.create();
+    const { tokens } = reader.tokenize('{ "retries": 3, "on": true }', reader.getInitialState());
+    expect(tokens.map((token) => token.scopes)).toEqual(
+      expect.arrayContaining(["string.key.json", "number.json", "keyword.json"]),
+    );
   });
 
   it("boxes the current line only while the editor has the keyboard", () => {
@@ -377,9 +483,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#b9bdc7",
-          "scrollbarSlider.hoverBackground": "#6c717d",
-          "scrollbarSlider.activeBackground": "#6c717d",
+          "scrollbarSlider.background": "#bdb8ac",
+          "scrollbarSlider.hoverBackground": "#75716a",
+          "scrollbarSlider.activeBackground": "#75716a",
         }),
       }),
     );
@@ -388,9 +494,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#44464f",
-          "scrollbarSlider.hoverBackground": "#8b8e99",
-          "scrollbarSlider.activeBackground": "#8b8e99",
+          "scrollbarSlider.background": "#45464d",
+          "scrollbarSlider.hoverBackground": "#8c8c92",
+          "scrollbarSlider.activeBackground": "#8c8c92",
         }),
       }),
     );

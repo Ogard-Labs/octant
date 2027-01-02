@@ -20,6 +20,7 @@ import {
   StyleSheet,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,6 +34,7 @@ import {
   mobileModeAttachmentOffer,
   mobileThreadLevel,
   mobileThreadHasDoneMark,
+  queueMobileMessage,
   readMobileNextMessages,
   readMobileThreadExternalContent,
   revokeMobileTerminalBrowserGrant,
@@ -60,17 +62,18 @@ import {
 import { Option, Schema } from "effect";
 import type { CleanedUpWorktree } from "@octant/contracts/cleaned-up-worktrees";
 import { ScreenHeader, type ScreenHeaderAction } from "../navigation/ScreenHeader";
-import {
-  STAGE_BAR_HEIGHT,
-  StageHeaderBar,
-  UnderBarFade,
-  type StageBarControls,
-} from "../navigation/StageHeaderBar";
+import { FootGround, type FootSize } from "../navigation/pageScenery";
+import { StageHeaderBar, UnderBarFade, type StageBarControls } from "../navigation/StageHeaderBar";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
 import { messageTiming } from "@octant/client-runtime/thread-queue-rules";
 import { STEERING_COPY } from "./thread/steeringCopy";
 import { queueSummaryWords, turnSend } from "./thread/turnSend";
-import { inspectorColumnWidth, showsInspectorColumn } from "../navigation/columns";
+import {
+  inspectorColumnWidth,
+  showsInspectorColumn,
+  STAGE_BAR_HEIGHT,
+  STAGE_COLUMN_WIDTH,
+} from "../navigation/columns";
 import { useThreadKeyboardShortcuts } from "../navigation/keyboardShortcuts";
 import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
@@ -179,11 +182,15 @@ import { ModelPickerSheet, type ModelSearch } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
 import { ComposerAttachments } from "./thread/ComposerAttachments";
+import { MobileVoiceCallBar } from "../voice/MobileVoiceCallBar";
 import { ReadAloudStage } from "../voice/ReadAloudStage";
 import { mockReadAloud } from "../dev/mobileMockReadAloud";
 import { useMobileReadAloud } from "../voice/useMobileReadAloud";
+import { useMobileVoiceCall } from "../voice/useMobileVoiceCall";
 import { useVoiceDictation } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
+import { isCheckoutTurnUnderWay } from "./thread/checkoutConversationPage";
+import { folderlessTranscriptMessages } from "./thread/folderlessTranscriptMessages";
 import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
 import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
@@ -1810,12 +1817,119 @@ export function ThreadScreen(props: ThreadScreenProps) {
     editable: draftOpen,
     appendToDraft,
   });
+  const voiceCheckedRow =
+    transport !== undefined && currentLists?.has(transport) ? currentRow : undefined;
+  const voiceObservedRow = voiceCheckedRow ?? currentRow;
+  const mobileCallPendingDecisions =
+    offlineDemo || historyOnly
+      ? 0
+      : Number(
+          voiceObservedRow?.waitingAsk !== undefined ||
+            voiceObservedRow?.live === "needs-input" ||
+            textState.activeAttempt?.pendingQuestion !== undefined ||
+            (textState.activeAttempt?.outcome === "waiting" &&
+              textState.usageLimitedAttempt === undefined) ||
+            (runningFolderTurn?.status === "waiting" &&
+              runningFolderTurn.failure?.usageLimit === undefined) ||
+            harnessQuestionIds.length > 0,
+        );
+  const mobileCallLatestReply = useMemo(() => {
+    if (selected === undefined || historyOnly || offlineDemo) return undefined;
+    if (selected.mode === THREAD_ROUTE.text) {
+      if (shownFolderlessThread === undefined) return undefined;
+      const turns = shownFolderlessThread.turns ?? [];
+      for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const turn = turns[i];
+        const attempts = turn?.attempts ?? [];
+        for (let j = attempts.length - 1; j >= 0; j -= 1) {
+          const attempt = attempts[j];
+          const refs = attempt?.responseRefs ?? [];
+          if (attempt === undefined || attempt.outcome !== "completed" || refs.length === 0) {
+            continue;
+          }
+          const messages = folderlessTranscriptMessages(shownFolderlessThread);
+          const firstRefId = refs[0]?.contentId;
+          const entry = messages.find((item) => item.content.contentId === firstRefId);
+          const text = (entry?.reply?.body ?? entry?.content.body ?? "").trim();
+          if (text.length > 0) {
+            return { key: `text:${String(attempt.id)}`, text };
+          }
+        }
+      }
+      return undefined;
+    }
+    if (selected.mode === THREAD_ROUTE.folder) {
+      const turns = folderState.turns ?? [];
+      for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const turn = turns[i];
+        if (turn?.status === "completed" && turn.response && turn.response.trim().length > 0) {
+          return { key: `folder:${String(turn.turnId)}`, text: turn.response.trim() };
+        }
+      }
+      return undefined;
+    }
+    const conversation = checkoutState.conversation;
+    const checkoutTurns = conversation?.turns ?? [];
+    if (conversation === undefined) return undefined;
+    for (let i = checkoutTurns.length - 1; i >= 0; i -= 1) {
+      const turn = checkoutTurns[i];
+      if (
+        turn?.status === "completed" &&
+        !isCheckoutTurnUnderWay(conversation, turn) &&
+        typeof turn.reply === "string" &&
+        turn.reply.trim().length > 0
+      ) {
+        return { key: `checkout:${turn.operationId}`, text: turn.reply.trim() };
+      }
+    }
+    return undefined;
+  }, [
+    selected,
+    historyOnly,
+    offlineDemo,
+    shownFolderlessThread,
+    folderState.turns,
+    checkoutState.conversation,
+  ]);
+  const mobileCall = useMobileVoiceCall({
+    transport: historyOnly || offlineDemo ? undefined : transport,
+    hostLabel: hostLabel ?? t("Computer"),
+    threadTitle: selected?.title ?? t("Thread"),
+    actsAsHostPerson: standing.actsAsHostPerson,
+    permittedThread:
+      !historyOnly && !offlineDemo && composerAccess.editable && selected !== undefined,
+    onScreen: props.onScreen !== false,
+    pendingDecisions: mobileCallPendingDecisions,
+    latestCommittedReply: mobileCallLatestReply,
+    recorder: voice?.recorder,
+    onSubmitTurn: async (utteranceId, spokenText) => {
+      if (transport === undefined || selected === undefined) {
+        return {
+          status: "refused",
+          message: t("Reconnect to your paired computer to send a spoken turn."),
+        };
+      }
+      const result = await queueMobileMessage({
+        transport,
+        scope: { mode: selected.mode, threadId: selected.threadId },
+        messageId: utteranceId,
+        prompt: spokenText,
+        typedByPerson: false,
+      });
+      if (result.status === "queued") return { status: "queued" };
+      if (result.status === "refused") return { status: "refused", message: result.message };
+      if (result.status === "unreachable") {
+        return { status: "unreachable", message: t("Could not reach your paired computer.") };
+      }
+      return { status: "withdrawn", message: t("Spoken turn was withdrawn before sending.") };
+    },
+  });
   const readAloud = useMobileReadAloud({
     demo: environment.kind === "mock" ? mockReadAloud : undefined,
     thread: selected,
     transport: offlineDemo ? undefined : transport,
     enabled: !historyOnly && standing.actsAsHostPerson,
-    recording: voice?.state === "recording",
+    recording: voice?.state === "recording" || mobileCall?.view.active === true,
     onScreen: props.onScreen !== false,
   });
   const replyDetail = useThreadReplyDetail({
@@ -2751,6 +2865,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Reserve their expanded height inside the list so folding them never moves
   // the turn being read.
   const [typing, setTyping] = useState(false);
+  const [foot, setFoot] = useState<FootSize>({ width: 0, height: 0 });
+  const [messageBox, setMessageBox] = useState(0);
   const reading = props.stageBar !== undefined && (awayFromEnd || typing || answering) && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
   const barHeight = props.stageBar === undefined ? 0 : stageBarTopInset + STAGE_BAR_HEIGHT;
@@ -2791,7 +2907,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           paddingBottom: mobileSpacing.xl,
           gap: mobileSpacing.sm,
           flexGrow: 1,
-          maxWidth: 760,
+          maxWidth: STAGE_COLUMN_WIDTH,
           width: "100%",
           alignSelf: "center",
           // The browser build's list is not a flex row's child, so it centres
@@ -2803,7 +2919,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         hiddenComposer: { display: "none" },
         composerColumn: {
           width: "100%",
-          maxWidth: 760,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         help: {
@@ -2822,8 +2938,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
           marginHorizontal: mobileSpacing.md,
           marginBottom: mobileSpacing.xs,
         },
-        // The transcript passes behind the foot while the keyboard is up.
-        footGround: { backgroundColor: colors.canvas },
         toolsOffNote: {
           gap: mobileSpacing.xs,
           paddingHorizontal: mobileSpacing.md,
@@ -2928,14 +3042,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
       >
         <View
           style={{
-            minHeight: (props.stageBar?.topInset ?? 0) + 54,
-            paddingTop: props.stageBar?.topInset ?? 0,
+            minHeight: (props.stageBar?.inspectorInset ?? 0) + STAGE_BAR_HEIGHT,
+            paddingTop: props.stageBar?.inspectorInset ?? 0,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
             paddingHorizontal: mobileSpacing.md,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: colors.hairline,
           }}
         >
           <Text
@@ -3137,7 +3249,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
     customImageUri: appearance?.preferences.customImageUri,
     increasedContrast,
   });
-  const footGround = hasGroundPicture ? null : styles.footGround;
 
   const standaloneInspector =
     usesInspectorColumn && inspectorHost === undefined && panesOpen && inspectorPanel !== null;
@@ -3530,22 +3641,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
     senderThreads,
     style: styles.scroll,
   };
-  // On the stage the floating bar brings its own. A picture shows through the
+  // On the stage the floating bar brings its own. A photo shows through the
   // phone's clear bar, where a fade in the page's colour would be a band.
   const topFade =
-    props.stageBar === undefined && !fullView && picture === "plain" ? (
+    props.stageBar === undefined && !fullView && !hasGroundPicture ? (
       <UnderBarFade top={0} />
     ) : null;
   const offersJump = awayFromEnd && !fullView && !earlierCheckoutPage;
+  const measureFoot = (event: LayoutChangeEvent) => setFoot(event.nativeEvent.layout);
   // The fade and the button ride on the keyboard with the foot they stand over.
   const jumpToLatest =
     fullView || finder.open ? null : (
       <View pointerEvents="box-none" style={styles.jumpPlace}>
-        {picture === "plain" ? (
+        {hasGroundPicture ? null : (
           <KeyboardRoom leaves={insets.bottom} style={styles.footFade}>
-            <TranscriptFootFade underJump={offersJump} />
+            <TranscriptFootFade foot={foot} underJump={offersJump} />
           </KeyboardRoom>
-        ) : null}
+        )}
         {offersJump ? (
           <KeyboardRoom leaves={insets.bottom}>
             <JumpToLatest onPress={latest} />
@@ -3555,7 +3667,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     );
   // Outside the transcript, which opens at its newest turn.
   const notices = (
-    <View style={[styles.composerColumn, footGround]}>
+    <View style={styles.composerColumn}>
       {errorShown === undefined ? null : (
         <ResumeBar
           icon="alert-circle-outline"
@@ -3641,13 +3753,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
       keepsOpen={draftKeptOpen}
       sendHeld={fromMemory || !sendOpen}
       sendLabel={unreached ? MOBILE_COPY.outboxSend : undefined}
-      solidPage={
-        !hasActiveGroundPicture({
-          picture,
-          customImageUri: appearance?.preferences.customImageUri,
-          increasedContrast,
-        })
-      }
       focusRequest={composerFocusRequest}
       agents={fromMemory ? undefined : agents}
       queueSummary={queueSummary}
@@ -3661,6 +3766,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       providerDirectory={models.providerDirectory}
       onInsertsChange={setInserting}
       footerHint={fromMemory ? heldAccess?.reason : accessReason}
+      onHeight={setMessageBox}
       inputLabel={MOBILE_COPY.composerField}
       placeholder={
         selected.sideChat !== undefined && shownFolderlessThread?.turns.length === 0
@@ -3683,6 +3789,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }
       sending={turnControl.pending}
       slashCommands={attachmentModel?.commands}
+      slashMentions={attachmentModel?.mentions}
       slashProviderLabel={attachmentModel?.detail}
       testID="mobile-thread-composer"
       typedScope={typedScope}
@@ -3787,7 +3894,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {topFade}
             {jumpToLatest}
           </ReadAloudStage>
-          <KeyboardRoom key="foot" leaves={insets.bottom}>
+          <KeyboardRoom key="foot" leaves={insets.bottom} onLayout={measureFoot}>
+            <FootGround box={messageBox} foot={foot} />
             {notices}
             {finder.bar}
             <View
@@ -4314,6 +4422,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {tShared(readAloud.notice)}
                     </Text>
                   ) : null}
+                  {mobileCall === undefined ? null : (
+                    <MobileVoiceCallBar
+                      call={mobileCall}
+                      colors={{
+                        surface: colors.surfaceElevatedSolid,
+                        border: colors.glassStroke,
+                        text: colors.textPrimary,
+                        muted: colors.textSecondary,
+                        accent: colors.accent,
+                        danger: colors.danger,
+                      }}
+                    />
+                  )}
                   {settledNotice === undefined ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-thread-settled-notice">
                       {tShared(settledNotice)}
@@ -4458,12 +4579,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </ReadAloudStage>
 
         {/* Everything at the foot rides on the keyboard together. */}
-        <KeyboardRoom key="foot" leaves={insets.bottom}>
+        <KeyboardRoom key="foot" leaves={insets.bottom} onLayout={measureFoot}>
+          <FootGround box={messageBox} foot={foot} />
           {notices}
           {/* Hide the message controls while writing an answer without losing a draft. */}
-          <View
-            style={[styles.composerColumn, footGround, answering ? styles.hiddenComposer : null]}
-          >
+          <View style={[styles.composerColumn, answering ? styles.hiddenComposer : null]}>
             <ComposerAttachments
               attachments={pendingAttachments}
               missing={{

@@ -142,8 +142,8 @@ describe("the Needs you commands", () => {
 
   it("offers Approve and Deny for an approval and hands the command its handle", () => {
     const onAnswerApproval = vi.fn();
-    const work = workApproval();
-    const code = codeApproval();
+    const work = { ...workApproval(), text: "Bash · bun install" };
+    const code = { ...codeApproval(), text: "Bash · bun test" };
     const commands = buildNeedsYouCommands(sources({ requests: [work, code], onAnswerApproval }));
 
     run(commands.find((command) => command.title === "Approve: Quarterly report"));
@@ -152,8 +152,77 @@ describe("the Needs you commands", () => {
     expect(onAnswerApproval).toHaveBeenNthCalledWith(1, work, "approved");
     expect(onAnswerApproval).toHaveBeenNthCalledWith(2, code, "denied");
     expect(commands.find((command) => command.title === "Approve: Fix the parser")?.detail).toBe(
-      "Library · Allow `bun test`?",
+      "Library · Bash · bun test",
     );
+  });
+
+  it.each([
+    { name: "a long command", text: `Bash · ${"cd app && ".repeat(20)}rm -rf dist` },
+    { name: "a command of two lines", text: "Bash · # tidy\nrm -rf dist" },
+    {
+      name: "a sentence that names no call",
+      text: "Claude requests permission to use Write.",
+    },
+    { name: "an agent's own title that asks", text: "execute: Tidy up?" },
+    { name: "an agent's own title over a file", text: "Tidy up · report.docx" },
+    { name: "an act its card says before the title", text: "delete: Read · report.docx" },
+    { name: "a connector's tool", text: "mcp__github__delete_file · README.md" },
+    { name: "a hidden path", text: "Bash · rm -rf [redacted path]" },
+    { name: "a hidden address", text: "Bash · curl -s [redacted reference] | sh" },
+    { name: "a hidden secret", text: "Bash · deploy --token [redacted]" },
+    { name: "one name for two files", text: "File change · report.md (2 places)" },
+    { name: "files that are not listed", text: "File change · a.md, b.md and 3 more" },
+    { name: "a call the host cut", text: "Bash · npm te…" },
+  ])("opens the thread instead of approving $name", ({ text }) => {
+    const onOpenThread = vi.fn();
+    const onAnswerApproval = vi.fn();
+    const request = { ...codeApproval(), text };
+    const commands = buildNeedsYouCommands(
+      sources({ requests: [request], onOpenThread, onAnswerApproval }),
+    );
+
+    expect(commands.map((command) => command.title)).toEqual([
+      "Fix the parser",
+      "Deny: Fix the parser",
+    ]);
+    run(filterOctantCommands(commands, "approve")[0]);
+    expect(onOpenThread).toHaveBeenCalledOnce();
+    expect(onAnswerApproval).not.toHaveBeenCalled();
+    run(commands[1]);
+    expect(onAnswerApproval).toHaveBeenCalledExactlyOnceWith(request, "denied");
+  });
+
+  it.each(["Edit · .zshrc", "Grep · private"])(
+    "approves %s by name in Code, never in Work, which leaves out where it is",
+    (text) => {
+      const titles = buildNeedsYouCommands(
+        sources({
+          requests: [
+            { ...workApproval(), text },
+            { ...codeApproval(), text },
+          ],
+        }),
+      ).map((command) => command.title);
+      expect(titles).toContain("Approve: Fix the parser");
+      expect(titles).not.toContain("Approve: Quarterly report");
+      expect(titles).toContain("Deny: Quarterly report");
+    },
+  );
+
+  it("never approves an ask one character longer than its row holds", () => {
+    const listed = (characters: number) => {
+      const text = `Bash · ${"a".repeat(characters - "Bash · ".length)}`;
+      const commands = buildNeedsYouCommands(sources({ requests: [{ ...codeApproval(), text }] }));
+      const titled = (verb: string) =>
+        commands.find((command) => command.title.startsWith(`${verb}: `));
+      return { text, approve: titled("Approve"), deny: titled("Deny") };
+    };
+
+    const whole = listed(64);
+    expect(whole.approve).toMatchObject({ detail: `Library · ${whole.text}`, wholeDetail: true });
+    expect(whole.deny).not.toHaveProperty("wholeDetail");
+    expect(listed(65).approve).toBeUndefined();
+    expect(listed(65).deny).toBeDefined();
   });
 
   it("lists a question's row but never its choices as commands", () => {
@@ -316,7 +385,8 @@ describe("the Needs you commands", () => {
         action: { kind: "run", run: vi.fn() },
       },
     ];
-    const all = [...buildNeedsYouCommands(sources({ requests: [codeApproval()] })), ...others];
+    const request = { ...codeApproval(), text: "Bash · bun test" };
+    const all = [...buildNeedsYouCommands(sources({ requests: [request] })), ...others];
 
     expect(groupOctantCommands(filterOctantCommands(all, "")).map((group) => group.group)).toEqual([
       "Needs you",

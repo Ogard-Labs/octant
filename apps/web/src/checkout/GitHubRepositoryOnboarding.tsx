@@ -1098,7 +1098,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             reason="Choose a repository first."
             reasonId="github-single-pick-reason"
           >
-            <OctantButton onClick={props.onDone} type="button" variant="outline">
+            <OctantButton onClick={props.onDone} type="button" variant="secondary">
               Cancel
             </OctantButton>
             <OctantButton aria-describedby="github-single-pick-reason" disabled type="button">
@@ -1187,7 +1187,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   <OctantButton
                     onClick={() => setUseHostManagedFolder((value) => !value)}
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     {useHostManagedFolder ? "Choose custom folder" : "Use default folder"}
                   </OctantButton>
@@ -1315,14 +1315,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       : useHostManagedFolder ||
                         (defaultFolder !== undefined && !defaultFolderSpent);
                   return (
-                    <li
-                      className={
-                        itemFolderSpent || defaultFolderSpent
-                          ? "github-bulk__item github-bulk__item--error"
-                          : "github-bulk__item"
-                      }
-                      key={item.key}
-                    >
+                    <li className="github-bulk__item" key={item.key}>
                       <div className="github-bulk__item-head">
                         <span className="github-bulk__item-repo">
                           {item.repository.owner}/{item.repository.name}
@@ -1473,7 +1466,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             both columns: under the queue alone it read as the queue's own.
             Why the step waits is said once, at the footer's leading edge. */}
         <OctantDialogFooter reason={reviewHeldReason} reasonId="github-bulk-review-hint">
-          <OctantButton onClick={props.onDone} type="button" variant="outline">
+          <OctantButton onClick={props.onDone} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
@@ -1566,7 +1559,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
           <OctantButton
             onClick={() => backFromBatchConfirm(phase.entries)}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Back
           </OctantButton>
@@ -1668,7 +1661,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   setPhase({ kind: "pick" });
                 }}
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Clone more
               </OctantButton>
@@ -1680,7 +1673,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             <OctantButton
               onClick={() => cancelRemainingBatch(phase.entries)}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Cancel remaining
             </OctantButton>
@@ -1796,7 +1789,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
             <OctantButton
               onClick={() => props.onCancelClone(phase.operation)}
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Cancel clone
             </OctantButton>
@@ -1813,7 +1806,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
             <OctantButton
               onClick={props.onBackToPicker}
               type="button"
-              variant={props.onBackToDestination === undefined ? "default" : "outline"}
+              variant={props.onBackToDestination === undefined ? "default" : "secondary"}
             >
               Choose another repository
             </OctantButton>
@@ -1836,7 +1829,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
             attached; any staging remains quarantined on this computer.
           </p>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onBackToPicker} type="button" variant="outline">
+            <OctantButton onClick={props.onBackToPicker} type="button" variant="secondary">
               Choose another repository
             </OctantButton>
             {props.onBackToDestination === undefined ? (
@@ -1856,7 +1849,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
         <div className="github-onboarding__body">
           <p role="status">The clone was cancelled. Nothing was attached.</p>
           <OctantDialogFooter>
-            <OctantButton onClick={props.onBackToPicker} type="button" variant="outline">
+            <OctantButton onClick={props.onBackToPicker} type="button" variant="secondary">
               Choose another repository
             </OctantButton>
             {props.onBackToDestination === undefined ? (
@@ -1949,8 +1942,7 @@ function DestinationStep(props: {
     <div className="github-onboarding__body">
       <h2 className="github-onboarding__heading">Where should it be cloned?</h2>
       <p className="github-onboarding__note">
-        {props.repository.owner}/{props.repository.name} will be cloned into a folder you choose on{" "}
-        {props.hostName}.
+        {props.repository.owner}/{props.repository.name} on {props.hostName}
       </p>
       <p className="project-dialog__field-label" id="github-clone-parent-label">
         Clone into
@@ -1984,7 +1976,7 @@ function DestinationStep(props: {
         value={props.folderName}
       />
       <OctantDialogFooter reason={heldReason} reasonId="github-clone-destination-reason">
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton
@@ -2064,7 +2056,7 @@ function ConfirmationCard(props: {
         </label>
       ) : null}
       <OctantDialogFooter>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton onClick={props.onConfirm} type="button">

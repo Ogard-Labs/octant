@@ -20,7 +20,7 @@
  * 2026-11-16).
  */
 export const menuRow =
-  "relative flex min-h-(--oct-menu-row-h) has-[.oct-menu-detail]:min-h-(--oct-menu-row-two-h) cursor-default items-center gap-(--oct-menu-row-gap) rounded-md px-(--oct-menu-row-inset) py-1 oct-menu-option outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--oct-disabled-opacity) data-highlighted:bg-accent data-highlighted:text-accent-foreground active:bg-(--octant-float-pressed) [&>svg]:shrink-0 [&>svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) data-destructive:text-destructive data-destructive:data-highlighted:text-destructive data-destructive:[&_svg]:text-destructive";
+  "relative flex min-h-(--oct-menu-row-h) has-[.oct-menu-detail]:min-h-(--oct-menu-row-two-h) cursor-default items-center gap-(--oct-menu-row-gap) rounded-(--oct-radius-md) px-(--oct-menu-row-inset) py-1 oct-menu-option outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--oct-disabled-opacity) data-highlighted:bg-accent data-highlighted:text-accent-foreground active:bg-(--octant-float-pressed) [&>svg]:shrink-0 [&>svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) data-destructive:text-destructive data-destructive:data-highlighted:text-destructive data-destructive:[&_svg]:text-destructive";
 
 /** The 16px box an icon stands in, so labels without one can reserve it. */
 export const menuIconColumn =
@@ -30,12 +30,12 @@ export const menuIconColumn =
 export const menuGroupLabel =
   "oct-nav-group flex h-(--oct-space-6) items-center px-(--oct-menu-row-inset)";
 
-/** One hairline, as wide as the rows: it stands in from the popup's edge by the same inset as they do. */
-export const menuSeparator = "my-1 h-px bg-border";
+/** Mostly room, with a faint line on the rows' own inset: it parts two groups and never cuts the panel. */
+export const menuSeparator = "mx-(--oct-menu-row-inset) my-1 h-px bg-(--octant-float-rule)";
 
 /*
  * A list of two-line choice cards: each row leads with an optional semantic
- * icon, stacks the choice's name (+ optional pill badge) above its description,
+ * icon, stacks the choice's name (+ one quiet word) above its description,
  * and aligns the check on the chosen row's trailing edge.
  */
 export const menuChoiceList = "flex flex-col gap-px";
@@ -43,6 +43,7 @@ export const menuChoiceList = "flex flex-col gap-px";
 /*
  * Added to `menuRow` for a row of `menuChoiceList`: top-aligned so leading
  * icons and the trailing check sit on the title line while the description
- * wraps comfortably within a compact popup width.
+ * wraps comfortably within a compact popup width. As tall as any row with a
+ * second line.
  */
-export const menuChoiceRow = "group items-start gap-2 py-2";
+export const menuChoiceRow = "group items-start gap-2 py-1";

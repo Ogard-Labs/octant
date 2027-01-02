@@ -1,6 +1,6 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { ReviewDiffShownContext, ReviewToolbarSlotContext } from "../checkout/reviewToolbarSlot";
+import { ReviewToolbarSlotContext, ReviewViewShownContext } from "../checkout/reviewToolbarSlot";
 import { createGitHistoryClient } from "@octant/client-runtime/git-history-client";
 import type { DockReviewToolProps } from "../shell/DockReviewTool";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -16,6 +16,13 @@ const WorkingTree = lazy(() =>
 const History = lazy(() =>
   import("./GitHistoryPanel").then((module) => ({ default: module.GitHistoryPanel })),
 );
+
+/** Review's three views, in the order its switch shows them. */
+export const REVIEW_VIEWS = [
+  { id: "changes", label: "Working tree" },
+  { id: "local", label: "Local commits" },
+  { id: "history", label: "History" },
+] as const;
 
 export interface ReviewWorkspaceProps extends DockReviewToolProps {
   readonly agentRunClient?: Pick<AgentRunClient, "review">;
@@ -85,11 +92,7 @@ function BoundReview(props: DockReviewToolProps) {
       kind: "choice",
       id: "view",
       label: "Review view",
-      options: [
-        { id: "changes", label: "Working tree" },
-        { id: "local", label: "Local commits" },
-        { id: "history", label: "History" },
-      ],
+      options: REVIEW_VIEWS,
       value: view,
       onChange: select,
     },
@@ -107,9 +110,11 @@ function BoundReview(props: DockReviewToolProps) {
                 if (selected) select(selected);
               }}
             >
-              <OctantToggleGroupItem value="changes">Working tree</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="local">Local commits</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="history">History</OctantToggleGroupItem>
+              {REVIEW_VIEWS.map((each) => (
+                <OctantToggleGroupItem key={each.id} value={each.id}>
+                  {each.label}
+                </OctantToggleGroupItem>
+              ))}
             </OctantToggleGroup>
             {view === "changes" ? (
               <div className="git-history__toolbar-actions" ref={setSlot} />
@@ -118,9 +123,9 @@ function BoundReview(props: DockReviewToolProps) {
         )}
         <div className="git-history__list git-history__list--changes" hidden={view !== "changes"}>
           <Suspense fallback={<OctantEmpty state="loading" title="Loading changes" />}>
-            <ReviewDiffShownContext.Provider value={view === "changes"}>
+            <ReviewViewShownContext.Provider value={view === "changes"}>
               <WorkingTree {...props} />
-            </ReviewDiffShownContext.Provider>
+            </ReviewViewShownContext.Provider>
           </Suspense>
         </div>
         {openedLocal ? (
@@ -132,11 +137,13 @@ function BoundReview(props: DockReviewToolProps) {
                 message="Reconnect to this checkout to see its local commits."
               />
             ) : (
-              <LocalCommitsPanel
-                reader={reader}
-                threadId={props.threadId}
-                checkoutId={props.checkoutId}
-              />
+              <ReviewViewShownContext.Provider value={view === "local"}>
+                <LocalCommitsPanel
+                  reader={reader}
+                  threadId={props.threadId}
+                  checkoutId={props.checkoutId}
+                />
+              </ReviewViewShownContext.Provider>
             )}
           </div>
         ) : null}
@@ -150,7 +157,13 @@ function BoundReview(props: DockReviewToolProps) {
               />
             ) : (
               <Suspense fallback={<OctantEmpty state="loading" title="Loading history" />}>
-                <History reader={reader} threadId={props.threadId} checkoutId={props.checkoutId} />
+                <ReviewViewShownContext.Provider value={view === "history"}>
+                  <History
+                    reader={reader}
+                    threadId={props.threadId}
+                    checkoutId={props.checkoutId}
+                  />
+                </ReviewViewShownContext.Provider>
               </Suspense>
             )}
           </div>

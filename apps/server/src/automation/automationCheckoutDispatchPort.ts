@@ -62,7 +62,7 @@ export interface AutomationCodeOperationService {
 }
 
 export interface AutomationCodeEvidencePort {
-  readonly put: (text: string) => CodeEvidenceReference;
+  readonly put: (text: string, metadata?: { readonly sentFor?: ThreadId }) => CodeEvidenceReference;
 }
 
 export type AutomationSourceBranch =
@@ -368,7 +368,7 @@ async function startOrRecover(
       : // The run's id and size only: a playbook's name is the person's or an
         // agent's text, and the turn is the host's own words.
         `${promptText}\n\nThis automation started playbook run ${playbook.playbookRunId} (${String(playbook.steps)} steps). Read it and drive it with octant_playbooks.`;
-  const prompt = options.evidence.put(turnText);
+  const prompt = options.evidence.put(turnText, { sentFor: input.threadId });
   const operationId = automationCodeOperationId(input.run);
   const sessionId = input.firstTurnRequestId;
   const command: CodeOperationCommand = {

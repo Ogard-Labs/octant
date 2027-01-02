@@ -16,6 +16,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ComposerSurface } from "../ui/ComposerSurface";
 import { Icon } from "../ui/Icon";
+import { DotSpinner, StateDots } from "../ui/StateDots";
 import { ListRow } from "../ui/NativeChrome";
 import {
   groupSubagents,
@@ -45,12 +46,32 @@ function useToneColour(): (tone: SubagentTone) => string {
   const { colors } = useTheme();
   return (tone) =>
     tone === "working"
-      ? colors.accent
+      ? colors.progress
       : tone === "done"
         ? colors.success
         : tone === "failed"
           ? colors.danger
           : colors.textTertiary;
+}
+
+/** A task's state in dots, on its title's first line. */
+function TaskMark(props: { readonly tone: SubagentTone; readonly color: string }) {
+  if (props.tone === "working")
+    return <DotSpinner color={props.color} size={14} style={styles.mark} />;
+  return (
+    <StateDots
+      color={props.color}
+      name={
+        props.tone === "done"
+          ? "state-finished"
+          : props.tone === "failed"
+            ? "state-failed"
+            : "state-paused"
+      }
+      size={14}
+      style={styles.mark}
+    />
+  );
 }
 
 /** "11 done", over the composer; it opens the thread's subagents. */
@@ -121,7 +142,7 @@ export function SubagentsSheet(props: {
     | ((subagent: MobileSubagent, message: string) => Promise<string | undefined>)
     | undefined;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const toneColour = useToneColour();
   const [openId, setOpenId] = useState<string>();
   const [showFinished, setShowFinished] = useState(false);
@@ -215,12 +236,12 @@ export function SubagentsSheet(props: {
         }}
         style={({ pressed }) => [
           styles.row,
-          { borderBottomColor: colors.hairline },
+          { borderBottomColor: colors.edge },
           pressed ? { backgroundColor: colors.controlPressed } : null,
         ]}
         testID={`mobile-subagent-${subagent.id}`}
       >
-        <View style={[styles.dot, { backgroundColor: toneColour(status.tone) }]} />
+        <TaskMark color={toneColour(status.tone)} tone={status.tone} />
         <View style={styles.rowBody}>
           <View style={styles.rowHead}>
             <Text
@@ -236,7 +257,9 @@ export function SubagentsSheet(props: {
           </View>
           {/* The status leads its own line, so a long task never cuts it off. */}
           <Text numberOfLines={1} style={[styles.meta, { color: colors.textSecondary }]}>
-            <Text style={{ color: toneColour(status.tone) }}>{status.label}</Text>
+            <Text style={status.tone === "failed" ? { color: colors.danger } : null}>
+              {status.label}
+            </Text>
             {route.length === 0 ? "" : ` · ${route}`}
           </Text>
           {parent === undefined ? null : (
@@ -283,7 +306,9 @@ export function SubagentsSheet(props: {
           {subagent.task.trim().length === 0 ? subagentTitle(subagent) : subagent.task.trim()}
         </Text>
         <Text style={[styles.meta, { color: colors.textSecondary, marginTop: space.xs }]}>
-          <Text style={{ color: toneColour(status.tone) }}>{status.label}</Text>
+          <Text style={status.tone === "failed" ? { color: colors.danger } : null}>
+            {status.label}
+          </Text>
           {[time, route].filter((part) => part.length > 0).map((part) => ` · ${part}`)}
         </Text>
         {parent === undefined ? null : (
@@ -316,7 +341,11 @@ export function SubagentsSheet(props: {
               style={[
                 styles.noteField,
                 typography.body,
-                { borderColor: colors.hairline, color: colors.textPrimary },
+                {
+                  backgroundColor: colors.field,
+                  borderColor: colors.edge,
+                  color: colors.textPrimary,
+                },
               ]}
               testID="mobile-subagent-note"
               value={tShared(note)}
@@ -356,7 +385,7 @@ export function SubagentsSheet(props: {
             accessibilityRole="button"
             disabled={stopping}
             onPress={() => confirm(MOBILE_COPY.subagentStopTitle, () => onStop(subagent))}
-            style={[styles.stop, { borderColor: colors.danger, opacity: stopping ? 0.5 : 1 }]}
+            style={[styles.stop, { backgroundColor: colors.control, opacity: stopping ? 0.5 : 1 }]}
             testID="mobile-subagent-stop"
           >
             <Icon color={colors.danger} name="stop" size={14} />
@@ -483,11 +512,8 @@ export function SubagentsSheet(props: {
                   {MOBILE_COPY.subagentsBackgroundTasks}
                 </Text>
                 {props.liveTasks.map((task) => (
-                  <View
-                    key={task.taskId}
-                    style={[styles.row, { borderBottomColor: colors.hairline }]}
-                  >
-                    <View style={[styles.dot, { backgroundColor: colors.accent }]} />
+                  <View key={task.taskId} style={[styles.row, { borderBottomColor: colors.edge }]}>
+                    <TaskMark color={colors.progress} tone="working" />
                     <Text
                       numberOfLines={2}
                       style={[styles.rowTitle, { color: colors.textPrimary }]}
@@ -503,7 +529,7 @@ export function SubagentsSheet(props: {
                     onPress={() => confirm(MOBILE_COPY.liveTasksStopTitle, onStopLiveTasks)}
                     style={[
                       styles.stop,
-                      { borderColor: colors.danger, opacity: stopping ? 0.5 : 1 },
+                      { backgroundColor: colors.control, opacity: stopping ? 0.5 : 1 },
                     ]}
                     testID="mobile-live-tasks-stop"
                   >
@@ -541,7 +567,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  dot: { width: 8, height: 8, borderRadius: radii.pill, marginTop: 7 },
+  mark: { marginTop: 4 },
   rowBody: { flex: 1, gap: 2 },
   rowHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   rowTitle: { ...typography.body, flex: 1, fontWeight: "500" },
@@ -553,7 +579,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginTop: space.md,
     marginBottom: space.xs,
-    textTransform: "uppercase",
   },
   back: { flexDirection: "row", alignItems: "center", gap: 2, marginBottom: space.sm },
   stop: {
@@ -564,7 +589,6 @@ const styles = StyleSheet.create({
     marginTop: space.lg,
     paddingVertical: 10,
     borderRadius: radii.sm,
-    borderWidth: 1,
   },
   notice: { ...typography.detail, marginBottom: space.sm },
   note: { marginTop: space.lg, gap: space.xs },

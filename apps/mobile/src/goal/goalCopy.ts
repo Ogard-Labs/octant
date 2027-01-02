@@ -5,7 +5,7 @@ import { t, tNumber, tSense } from "../language/translate";
 export const GOAL_COPY = {
   title: t("Goal"),
   none: t("No Goal is set for this thread."),
-  complete: t("This Goal is complete. Set the next one when you are ready."),
+  complete: t("This Goal is complete."),
   objective: t("Goal objective"),
   objectivePlaceholder: t("What should this thread finish?"),
   set: t("Set Goal"),

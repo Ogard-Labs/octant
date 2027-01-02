@@ -20,6 +20,7 @@ import {
   TerminalShellContext,
   TerminalSlotContext,
 } from "../shell/terminalSlot";
+import { useSideGlass } from "../theme/sideGlass";
 import { useTerminalColorProjection } from "../theme/ThemeSettingsProvider";
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -188,6 +189,8 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   const contextualTypography = useTypographyProjection("terminal");
   const typography = props.typography ?? contextualTypography;
   const colors = useTerminalColorProjection();
+  // The engine reads the pane's tone from the document, which changes with it.
+  const paneGround = useSideGlass()?.ground;
   const [runtimeUnavailable, setRuntimeUnavailable] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const element = useRef<HTMLDivElement>(null);
@@ -483,7 +486,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   }, [props.output]);
   useLayoutEffect(() => session.current?.setInteractive(props.interactive), [props.interactive]);
   useEffect(() => session.current?.setTypography?.(typography), [typography]);
-  useEffect(() => session.current?.setColors?.(colors), [colors]);
+  useEffect(() => session.current?.setColors?.(colors), [colors, paneGround]);
   useEffect(
     () => session.current?.setScrollback?.(preferences.scrollbackLines),
     [preferences.scrollbackLines],
@@ -523,6 +526,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       <section
         aria-describedby={hintId}
         aria-label={displayLabelText(props.ariaLabel, displayMask)}
+        className="terminal-output"
         data-read-only={!props.interactive}
         {...{ [TERMINAL_SURFACE_ATTRIBUTE]: "" }}
         onBlur={(event) => {

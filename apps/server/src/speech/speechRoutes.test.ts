@@ -20,7 +20,7 @@ import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { AppleSpeechEngine } from "./appleSpeechEngine";
 import type { SpeechAdapter } from "./speechAdapter";
-import { createSpeechRouteHandler } from "./speechRoutes";
+import { createSpeechRouteHandler, type CoordinatorVoiceRoutePort } from "./speechRoutes";
 
 const nowMs = Date.parse("2026-09-05T10:00:00.000Z");
 const now = "2026-09-05T10:00:00.000Z";
@@ -83,7 +83,11 @@ function setup(
   } = {},
 ) {
   const windowAuthorityStore = new WindowAuthorityStore();
-  windowAuthorityStore.register({ windowId: windowId as never, capability, now: nowMs });
+  windowAuthorityStore.register({
+    windowId: windowId as never,
+    capability,
+    now: options.now?.() ?? nowMs,
+  });
   const transcribe = vi.fn(
     options.adapter?.transcribe ?? (async () => ({ status: "completed" as const, text: "hi" })),
   );
@@ -1003,5 +1007,1159 @@ describe("on-device transcription", () => {
     first?.();
     expect((await dictate(handler, clip(pcmClip(pcm))))?.status).toBe(200);
     second?.();
+  });
+});
+
+describe("OpenAI text-to-speech shutdown protection", () => {
+  const beforeCutoff = Date.parse("2027-01-05T23:59:59.000Z");
+  const atCutoff = Date.parse("2027-01-06T00:00:00.000Z");
+  const customHostId = "00000000-0000-4000-8000-00000000c010";
+  const mistralId = "00000000-0000-4000-8000-00000000c011";
+  const chatGptPlanId = "00000000-0000-4000-8000-00000000c012";
+
+  const customHost = decodeProviderInstance({
+    id: customHostId,
+    displayName: "Local TTS",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "http://127.0.0.1:7401/v1",
+      authentication: "none",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const mistralHost = decodeProviderInstance({
+    id: mistralId,
+    displayName: "Mistral",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.mistral.ai/v1",
+      authentication: "bearer",
+      protocol: "auto",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const chatGptPlanHost = decodeProviderInstance({
+    id: chatGptPlanId,
+    displayName: "ChatGPT plan",
+    driverKind: "openai-compatible",
+    configuration: {
+      kind: "openai-compatible-http",
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer",
+      oauthDescriptorId: "chatgpt-plan",
+      protocol: "responses",
+      manualModelIds: [],
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  it.each([
+    "gpt-4o-mini-tts",
+    "gpt-4o-mini-tts-2025-12-15",
+    "tts-1",
+    "tts-1-1106",
+    "tts-1-hd",
+    "tts-1-hd-1106",
+  ])(
+    "rejects retired OpenAI TTS model %s locally from January 6, 2027 onward with zero outbound calls for desktop and paired devices",
+    async (modelId) => {
+      let currentNow = beforeCutoff;
+      const settings: VoiceSettings = {
+        synthesis: {
+          providerInstanceId: compatibleId as never,
+          modelId: modelId as never,
+          voice: "alloy" as never,
+        },
+      };
+      const { handler, synthesize } = setup({
+        settings,
+        instances: [compatible()],
+        now: () => currentNow,
+      });
+
+      const beforeStatus = decodeSpeechStatusResponse(
+        await (await handler(request("/api/speech/status")))?.json(),
+      );
+      expect(beforeStatus.synthesis.status).toBe("ready");
+      const beforeReply = await handler(
+        request("/api/speech/synthesis", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Still working before shutdown." }),
+        }),
+      );
+      expect(beforeReply?.status).toBe(200);
+      expect(synthesize).toHaveBeenCalledTimes(1);
+
+      currentNow = atCutoff;
+      const afterStatus = decodeSpeechStatusResponse(
+        await (await handler(request("/api/speech/status")))?.json(),
+      );
+      expect(afterStatus.synthesis).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/January 6, 2027/),
+        settingsTarget: { section: "voice", setting: "synthesis" },
+      });
+
+      const afterLocal = await handler(
+        request("/api/speech/synthesis", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Must not leave the host." }),
+        }),
+      );
+      expect(afterLocal?.status).toBe(412);
+      expect(decodeSpeechFailureResponse(await afterLocal?.json())).toEqual({
+        error: expect.stringMatching(/January 6, 2027/),
+        category: "unavailable",
+        settingsTarget: { section: "voice", setting: "synthesis" },
+      });
+
+      const afterPairedStatus = decodeSpeechStatusResponse(
+        await (
+          await handler(
+            pairedRequest("/api/speech/status", { admittedBy: "host-person", accessLevel: "full" }),
+          )
+        )?.json(),
+      );
+      expect(afterPairedStatus.synthesis).toEqual({
+        status: "unavailable",
+        reason: expect.stringMatching(/January 6, 2027/),
+        settingsTarget: { section: "voice", setting: "synthesis" },
+      });
+      const afterPaired = await handler(
+        pairedRequest("/api/speech/synthesis", {
+          method: "POST",
+          admittedBy: "host-person",
+          accessLevel: "full",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "Must not leave the host from phone." }),
+        }),
+      );
+      expect(afterPaired?.status).toBe(412);
+      expect(synthesize).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("refuses ChatGPT plan sign-in independently of date and preserves custom hosts and Mistral after cutoff", async () => {
+    const planSetup = setup({
+      settings: {
+        synthesis: {
+          providerInstanceId: chatGptPlanId as never,
+          modelId: "gpt-4o-mini-tts" as never,
+          voice: "alloy" as never,
+        },
+      },
+      instances: [chatGptPlanHost],
+      now: () => beforeCutoff,
+    });
+    const planRes = await planSetup.handler(
+      request("/api/speech/synthesis", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Hello" }),
+      }),
+    );
+    expect(planRes?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await planRes?.json())).toMatchObject({
+      category: "unavailable",
+      error: expect.stringMatching(/ChatGPT plan/),
+      settingsTarget: { section: "voice", setting: "synthesis" },
+    });
+    expect(planSetup.synthesize).not.toHaveBeenCalled();
+
+    const customSetup = setup({
+      settings: {
+        synthesis: {
+          providerInstanceId: customHostId as never,
+          modelId: "gpt-4o-mini-tts" as never,
+          voice: "alloy" as never,
+        },
+      },
+      instances: [customHost],
+      now: () => atCutoff,
+    });
+    expect(
+      (
+        await customSetup.handler(
+          request("/api/speech/synthesis", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ text: "Private server reusing tts ID." }),
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(customSetup.synthesize).toHaveBeenCalledTimes(1);
+
+    const mistralSetup = setup({
+      settings: {
+        synthesis: {
+          providerInstanceId: mistralId as never,
+          modelId: "voxtral-mini-tts-2603" as never,
+          voice: "lars" as never,
+        },
+      },
+      instances: [mistralHost],
+      now: () => atCutoff,
+    });
+    expect(
+      (
+        await mistralSetup.handler(
+          request("/api/speech/synthesis", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ text: "Third-party voice works." }),
+          }),
+        )
+      )?.status,
+    ).toBe(200);
+    expect(mistralSetup.synthesize).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses retired OpenAI transcription models locally at Jan 20 and Feb 26 cutoffs with zero requests for local and paired callers", async () => {
+    const jan20 = Date.parse("2027-01-20T00:00:00.000Z");
+    const feb26 = Date.parse("2027-02-26T00:00:00.000Z");
+    const snapshotSettings: VoiceSettings = {
+      transcription: {
+        providerInstanceId: compatibleId as never,
+        modelId: "gpt-4o-mini-transcribe-2025-03-20" as never,
+      },
+    };
+    const legacySettings: VoiceSettings = {
+      transcription: {
+        providerInstanceId: compatibleId as never,
+        modelId: "whisper-1" as never,
+      },
+    };
+
+    const jan20Setup = setup({ settings: snapshotSettings, now: () => jan20 });
+    const jan20Status = decodeSpeechStatusResponse(
+      await (await jan20Setup.handler(request("/api/speech/status")))?.json(),
+    );
+    expect(jan20Status.transcription).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/January 20, 2027/),
+      settingsTarget: { section: "voice", setting: "transcription" },
+    });
+    const form = new FormData();
+    form.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const jan20Post = await jan20Setup.handler(
+      request("/api/speech/transcriptions", { method: "POST", body: form }),
+    );
+    expect(jan20Post?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await jan20Post?.json())).toMatchObject({
+      category: "unavailable",
+      error: expect.stringMatching(/January 20, 2027/),
+      settingsTarget: { section: "voice", setting: "transcription" },
+    });
+    expect(jan20Setup.transcribe).not.toHaveBeenCalled();
+
+    const feb26Setup = setup({ settings: legacySettings, now: () => feb26 });
+    const pairedForm = new FormData();
+    pairedForm.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const pairedReq = pairedRequest("/api/speech/transcriptions", {
+      method: "POST",
+      body: pairedForm,
+    });
+    const feb26Post = await feb26Setup.handler(pairedReq);
+    expect(feb26Post?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await feb26Post?.json())).toMatchObject({
+      category: "unavailable",
+      error: expect.stringMatching(/February 26, 2027/),
+    });
+    expect(feb26Setup.transcribe).not.toHaveBeenCalled();
+
+    const gptTranscribeSetup = setup({
+      settings: {
+        transcription: {
+          providerInstanceId: compatibleId as never,
+          modelId: "gpt-transcribe" as never,
+        },
+        language: "no",
+        languages: ["no", "en"],
+      },
+      now: () => feb26,
+    });
+    const okForm = new FormData();
+    okForm.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const okRes = await gptTranscribeSetup.handler(
+      request("/api/speech/transcriptions", { method: "POST", body: okForm }),
+    );
+    expect(okRes?.status).toBe(200);
+    expect(gptTranscribeSetup.transcribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("streaming dictation routes", () => {
+  it("runs local streaming dictation end-to-end, refuses paired devices and route changes, and releases slots on finish or cancel", async () => {
+    const cancelSpy = vi.fn();
+    const listeners = new Set<(event: unknown) => void>();
+    const localEngine = {
+      status: vi.fn(async () => ({ status: "ready" as const, language: "nb-NO" as never })),
+      download: vi.fn(async () => ({ status: "ready" as const, language: "nb-NO" as never })),
+      transcribe: vi.fn(async () => ({ status: "completed" as const, text: "" })),
+      startStream: vi.fn(async () => ({
+        status: "ready" as const,
+        session: {
+          route: "local" as const,
+          language: "nb-NO",
+          subscribe(listener: (event: unknown) => void) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          sendFrame: vi.fn(async () => ({ status: "accepted" as const })),
+          finish: vi.fn(async () => ({
+            status: "completed" as const,
+            text: "Hei fra Octant.",
+          })),
+          cancel: cancelSpy,
+        },
+      })),
+      dispose: vi.fn(),
+    };
+
+    let currentSettings: Record<string, unknown> = { transcriptionEngine: "apple-speech" };
+    const { handler } = setup({
+      settings: currentSettings as never,
+      engine: localEngine as never,
+    });
+
+    // Paired devices are refused streaming (they remain on bounded clips).
+    const pairedAttempt = await handler(
+      pairedRequest("/api/speech/transcriptions/streams", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ captureRevision: 1, sampleRate: 16_000 }),
+      }),
+    );
+    expect(pairedAttempt?.status).toBe(403);
+
+    // Local window starts stream, uploads a valid frame, rejects mismatched revision, and finishes.
+    const startRes = await handler(
+      request("/api/speech/transcriptions/streams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ captureRevision: 7, sampleRate: 16_000 }),
+      }),
+    );
+    expect(startRes?.status).toBe(201);
+    const started = (await startRes?.json()) as {
+      readonly sessionId: string;
+      readonly route: string;
+    };
+    expect(started.route).toBe("local");
+
+    const mismatch = await handler(
+      request(`/api/speech/transcriptions/streams/${started.sessionId}/frames`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-octant-capture-revision": "99",
+        },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(mismatch?.status).toBe(409);
+
+    const frameRes = await handler(
+      request(`/api/speech/transcriptions/streams/${started.sessionId}/frames`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/octet-stream",
+          "x-octant-capture-revision": "7",
+        },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(frameRes?.status).toBe(204);
+
+    const finishRes = await handler(
+      request(`/api/speech/transcriptions/streams/${started.sessionId}/finish`, {
+        method: "POST",
+      }),
+    );
+    expect(finishRes?.status).toBe(200);
+    expect(await finishRes?.json()).toEqual({ text: "Hei fra Octant." });
+
+    // Start a second stream to verify the slot was released, then cancel via DELETE.
+    const secondRes = await handler(
+      request("/api/speech/transcriptions/streams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ captureRevision: 8, sampleRate: 16_000 }),
+      }),
+    );
+    expect(secondRes?.status).toBe(201);
+    const second = (await secondRes?.json()) as { readonly sessionId: string };
+    const delRes = await handler(
+      request(`/api/speech/transcriptions/streams/${second.sessionId}`, { method: "DELETE" }),
+    );
+    expect(delRes?.status).toBe(204);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+    void currentSettings;
+  });
+
+  it("refuses direct paired-device ElevenLabs transcription and synthesis with zero credential or network calls, and lists ElevenLabs voices for local windows", async () => {
+    const elevenLabsId = "00000000-0000-4000-8000-00000000e111";
+    const elevenLabsInstance = decodeProviderInstance({
+      id: elevenLabsId,
+      displayName: "ElevenLabs",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://api.elevenlabs.io/v1",
+        authentication: "bearer",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-30T00:00:00.000Z",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith("/v1/voices")) {
+        return Response.json({
+          voices: [{ voice_id: "v_nord", name: "Nord", labels: { language: "nb", accent: "no" } }],
+        });
+      }
+      return new Response("unexpected", { status: 500 });
+    });
+    const resolveCred = vi.fn(async () => "el-secret-key");
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => ({
+        transcription: {
+          providerInstanceId: elevenLabsId as never,
+          modelId: "scribe_v2" as never,
+        },
+        synthesis: {
+          providerInstanceId: elevenLabsId as never,
+          modelId: "eleven_multilingual_v2" as never,
+          voice: "v_nord" as never,
+        },
+      }),
+      listInstances: () => [elevenLabsInstance],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: resolveCred },
+      fetch: fetchMock,
+      now: () => nowMs,
+    });
+
+    // Paired transcription is blocked before touching credentials or network.
+    const form = new FormData();
+    form.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const pairedStt = await handler(
+      pairedRequest("/api/speech/transcriptions", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        body: form,
+      }),
+    );
+    expect(pairedStt?.status).toBe(412);
+
+    // Paired synthesis is blocked before touching credentials or network.
+    const pairedTts = await handler(
+      pairedRequest("/api/speech/synthesis", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Blocked from phone." }),
+      }),
+    );
+    expect(pairedTts?.status).toBe(412);
+    expect(resolveCred).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Paired voice listing is forbidden (403).
+    const pairedVoices = await handler(
+      pairedRequest(`/api/speech/voices?providerInstanceId=${elevenLabsId}`, {
+        method: "GET",
+        admittedBy: "host-person",
+        accessLevel: "full",
+      }),
+    );
+    expect(pairedVoices?.status).toBe(403);
+
+    // Local window lists real ElevenLabs voices cleanly.
+    const localVoices = await handler(
+      request(`/api/speech/voices?providerInstanceId=${elevenLabsId}`, {
+        method: "GET",
+      }),
+    );
+    expect(localVoices?.status).toBe(200);
+    expect(await localVoices?.json()).toEqual({
+      voices: [
+        {
+          id: "v_nord",
+          name: "Nord",
+          language: "nb",
+          accent: "no",
+          requiresSampleConfirmation: true,
+        },
+      ],
+    });
+  });
+
+  it("enforces Hugging Face OAuth inference-api scope via subscriptionOAuthHost before sending any request", async () => {
+    const hfId = "00000000-0000-4000-8000-00000000af01";
+    const hfInstance = decodeProviderInstance({
+      id: hfId,
+      displayName: "Hugging Face",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://router.huggingface.co/v1",
+        authentication: "bearer",
+        oauthDescriptorId: "huggingface",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-30T00:00:00.000Z",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    const pointer = JSON.stringify({
+      kind: "subscription-oauth",
+      credentialRef: "11111111-1111-4111-8111-111111111111",
+      descriptorId: "huggingface",
+      accountLabel: "Hugging Face account",
+    });
+    let grantedScopes: ReadonlyArray<string> = ["openid", "profile"];
+    const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const auth = (init?.headers as Record<string, string> | undefined)?.authorization;
+      expect(auth).toBe("Bearer hf-live-access-token");
+      return Response.json({ text: "Hei fra Hugging Face" });
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => ({
+        transcription: {
+          providerInstanceId: hfId as never,
+          modelId: "openai/whisper-large-v3-turbo" as never,
+        },
+      }),
+      listInstances: () => [hfInstance],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => pointer },
+      subscriptionOAuthHost: {
+        refresh: async () => ({ kind: "refreshed" }),
+        access: async () => ({
+          kind: "granted",
+          accessToken: "hf-live-access-token",
+          grantedScopes,
+        }),
+      },
+      fetch: fetchMock,
+      now: () => nowMs,
+    });
+
+    // Identity-only scopes fail closed with zero outbound network call.
+    const form1 = new FormData();
+    form1.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const denied = await handler(
+      request("/api/speech/transcriptions", {
+        method: "POST",
+        body: form1,
+      }),
+    );
+    expect(denied?.status).toBe(501);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Grant with inference-api resolves the short-lived bearer token and succeeds.
+    grantedScopes = ["openid", "profile", "inference-api"];
+    const form2 = new FormData();
+    form2.set("audio", new Blob([wav], { type: "audio/wav" }), "clip.wav");
+    const ok = await handler(
+      request("/api/speech/transcriptions", {
+        method: "POST",
+        body: form2,
+      }),
+    );
+    expect(ok?.status).toBe(200);
+    expect(await ok?.json()).toEqual({ text: "Hei fra Hugging Face" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("enforces authoritative target admission, 1-session cap, bidirectional audio/interrupt/tool-result, and SSE disconnect teardown for live sessions", async () => {
+    const sockets: Array<{
+      readyState: number;
+      sent: Array<string>;
+      closed: boolean;
+      listeners: Map<string, Array<(arg: { readonly data?: unknown }) => void>>;
+      emit: (event: string, arg?: { readonly data?: unknown }) => void;
+    }> = [];
+    const makeSocket = () => {
+      const sock = {
+        readyState: 0,
+        sent: [] as Array<string>,
+        closed: false,
+        listeners: new Map<string, Array<(arg: { readonly data?: unknown }) => void>>(),
+        addEventListener(event: string, cb: (arg: { readonly data?: unknown }) => void) {
+          this.listeners.set(event, [...(this.listeners.get(event) ?? []), cb]);
+        },
+        send(data: string | Uint8Array) {
+          this.sent.push(typeof data === "string" ? data : Buffer.from(data).toString("utf8"));
+        },
+        close() {
+          this.closed = true;
+          this.readyState = 3;
+        },
+        emit(event: string, arg: { readonly data?: unknown } = {}) {
+          if (event === "open") this.readyState = 1;
+          for (const cb of this.listeners.get(event) ?? []) cb(arg);
+        },
+      };
+      sockets.push(sock);
+      queueMicrotask(() => sock.emit("open"));
+      return sock;
+    };
+
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    let allowTarget = false;
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => configured,
+      listInstances: () => [compatible()],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => "sk-live-test" },
+      createWebSocket: makeSocket,
+      verifyCallTarget: () =>
+        allowTarget
+          ? { ok: true }
+          : {
+              ok: false,
+              message: "Voice calls require an active thread not marked Done.",
+              status: 409,
+            },
+      now: () => nowMs,
+    });
+
+    const startPayload = {
+      backend: "gpt-live",
+      providerInstanceId: compatibleId,
+      modelId: "gpt-realtime-2.1-mini",
+      target: {
+        mode: "code",
+        threadId: "11111111-1111-4111-8111-111111111111",
+        title: "Voice test",
+        agentLabel: "Claude Code",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+    };
+
+    // Refuses Done/unauthorized target BEFORE opening any upstream WebSocket.
+    const refused = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(startPayload),
+      }),
+    );
+    expect(refused?.status).toBe(409);
+    expect(sockets).toHaveLength(0);
+
+    // Admitted target opens one session, blocks a second concurrent session, and routes audio/interrupt/tool-result.
+    allowTarget = true;
+    const startedRes = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(startPayload),
+      }),
+    );
+    expect(startedRes?.status).toBe(201);
+    const { sessionId } = (await startedRes?.json()) as { readonly sessionId: string };
+    expect(sockets).toHaveLength(1);
+
+    const secondRes = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(startPayload),
+      }),
+    );
+    expect(secondRes?.status).toBe(409);
+
+    const audioRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/audio`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(audioRes?.status).toBe(204);
+
+    sockets[0]!.emit("message", { data: JSON.stringify({ type: "response.created" }) });
+    const interruptRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/interrupt`, { method: "POST" }),
+    );
+    expect(interruptRes?.status).toBe(204);
+
+    const toolRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/tool-result`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ callUtteranceId: "fn-1", summary: "Tests passed." }),
+      }),
+    );
+    expect(toolRes?.status).toBe(204);
+    expect(sockets[0]!.sent.some((m) => m.includes("input_audio_buffer.append"))).toBe(true);
+    expect(sockets[0]!.sent.some((m) => m.includes("response.cancel"))).toBe(true);
+    expect(sockets[0]!.sent.some((m) => m.includes("function_call_output"))).toBe(true);
+
+    // Connecting SSE and then cancelling tears down the upstream WebSocket immediately.
+    const sseRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/events`, { method: "GET" }),
+    );
+    expect(sseRes?.status).toBe(200);
+    await sseRes?.body?.cancel();
+    expect(sockets[0]!.closed).toBe(true);
+  });
+
+  it("serves Code and Work coordinator voice briefings and idempotent follow-ups over authenticated routes", async () => {
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const sendToWorker = vi.fn<CoordinatorVoiceRoutePort["sendToWorker"]>(async () => ({
+      receiptId: "rcpt-coord-1",
+    }));
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => configured,
+      listInstances: () => [compatible()],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      coordinatorVoice: {
+        readEvidence: async ({ mode }) => ({
+          ok: true,
+          items: [
+            {
+              workerId: mode === "folder" ? "work-1" : "code-1",
+              workerTitle: "Build worker",
+              projectId: "proj-1",
+              projectName: "Octant",
+              mode,
+              linked: true,
+              grantActive: true,
+              visibleToCaller: true,
+              hostReachable: true,
+              status: "completed",
+              summary: "Finished unit tests.",
+              updatedAtMs: nowMs - 60_000,
+              evidenceKey: `${mode}:ev-1`,
+            },
+            {
+              workerId: "offline-2",
+              workerTitle: "Remote worker",
+              projectId: "proj-2",
+              projectName: "Studio",
+              mode,
+              linked: true,
+              grantActive: true,
+              visibleToCaller: true,
+              hostReachable: false,
+              status: "running",
+              summary: "Linked computer is offline.",
+              updatedAtMs: nowMs - 120_000,
+              stale: true,
+              evidenceKey: `${mode}:ev-2`,
+            },
+          ],
+        }),
+        sendToWorker,
+      },
+      now: () => nowMs,
+    });
+
+    // Paired devices are refused coordinator voice routes (403).
+    const pairedBrief = await handler(
+      pairedRequest("/api/speech/coordinator/briefing", {
+        method: "POST",
+        admittedBy: "host-person",
+        accessLevel: "full",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "folder", coordinatorThreadId: "coord-work-1" }),
+      }),
+    );
+    expect(pairedBrief?.status).toBe(403);
+
+    // Work coordinator briefing returns spoken summary + inspectable sources (including disconnected host).
+    const briefRes = await handler(
+      request("/api/speech/coordinator/briefing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "folder", coordinatorThreadId: "coord-work-1" }),
+      }),
+    );
+    expect(briefRes?.status).toBe(200);
+    const brief = (await briefRes?.json()) as {
+      readonly spokenText: string;
+      readonly evidenceKeys: ReadonlyArray<string>;
+      readonly sources: ReadonlyArray<{ readonly threadId: string; readonly mode: string }>;
+    };
+    expect(brief.spokenText).toContain("Octant");
+    expect(brief.sources.some((s) => s.threadId === "work-1" && s.mode === "work")).toBe(true);
+    expect(brief.sources.some((s) => s.threadId === "offline-2")).toBe(true);
+
+    // Second on-demand "Brief me" with unchanged evidence still replies concisely instead of going silent.
+    const briefRepeatRes = await handler(
+      request("/api/speech/coordinator/briefing", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "folder",
+          coordinatorThreadId: "coord-work-1",
+          announcedEvidenceKeys: brief.evidenceKeys,
+        }),
+      }),
+    );
+    expect(briefRepeatRes?.status).toBe(200);
+    const briefRepeat = (await briefRepeatRes?.json()) as { readonly spokenText: string };
+    expect(briefRepeat.spokenText).toContain("No new changes");
+
+    // Follow-up dispatches strictly once across retries with the same utteranceId.
+    const follow1 = await handler(
+      request("/api/speech/coordinator/follow-up", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "folder",
+          coordinatorThreadId: "coord-work-1",
+          utteranceId: "utt-coord-1",
+          spokenTarget: "Build worker",
+          spokenText: "Run integration tests next",
+        }),
+      }),
+    );
+    expect(follow1?.status).toBe(200);
+    expect(await follow1?.json()).toMatchObject({ status: "dispatch", receiptId: "rcpt-coord-1" });
+
+    const followDup = await handler(
+      request("/api/speech/coordinator/follow-up", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "folder",
+          coordinatorThreadId: "coord-work-1",
+          utteranceId: "utt-coord-1",
+          spokenTarget: "Build worker",
+          spokenText: "Run integration tests next",
+        }),
+      }),
+    );
+    expect(followDup?.status).toBe(200);
+    expect(await followDup?.json()).toMatchObject({ status: "duplicate-ignored" });
+    expect(sendToWorker).toHaveBeenCalledTimes(1);
+
+    // Words a worker may take later say so. Those of a refusal that stands do not.
+    for (const mayResend of [true, undefined] as const) {
+      sendToWorker.mockResolvedValueOnce({
+        status: "refused",
+        message: "Octant Harness is off.",
+        ...(mayResend === undefined ? {} : { mayResend }),
+      });
+      const refused = await handler(
+        request("/api/speech/coordinator/follow-up", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "folder",
+            coordinatorThreadId: "coord-work-1",
+            utteranceId: "utt-coord-2",
+            spokenTarget: "Build worker",
+            spokenText: "Tidy up",
+          }),
+        }),
+      );
+      expect(await refused?.json()).toEqual({
+        status: "refused",
+        spokenReply: "Octant Harness is off.",
+        mayResend,
+      });
+    }
+  });
+
+  it("prevents concurrent live-session admission races, enforces ordered audio seq, and emits ended before closing SSE", async () => {
+    let releaseVerify!: () => void;
+    const verifyGate = new Promise<void>((resolve) => {
+      releaseVerify = resolve;
+    });
+    const makeSocket = () => {
+      const listeners = new Map<string, Array<(arg: { readonly data?: unknown }) => void>>();
+      const sock = {
+        readyState: 0,
+        addEventListener(event: string, cb: (arg: { readonly data?: unknown }) => void) {
+          listeners.set(event, [...(listeners.get(event) ?? []), cb]);
+        },
+        send() {},
+        close() {
+          this.readyState = 3;
+        },
+      };
+      queueMicrotask(() => {
+        sock.readyState = 1;
+        for (const cb of listeners.get("open") ?? []) cb({});
+      });
+      return sock;
+    };
+
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => configured,
+      listInstances: () => [compatible()],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => "sk-live-race" },
+      createWebSocket: makeSocket,
+      verifyCallTarget: async () => {
+        await verifyGate;
+        return { ok: true };
+      },
+      now: () => nowMs,
+    });
+
+    const payload = JSON.stringify({
+      backend: "gpt-live",
+      providerInstanceId: compatibleId,
+      modelId: "gpt-realtime-2.1-mini",
+      target: {
+        mode: "code",
+        threadId: "11111111-1111-4111-8111-111111111111",
+        title: "Race check",
+        agentLabel: "Claude Code",
+        hostLabel: "This Mac",
+      },
+      billingConsentAccepted: true,
+    });
+
+    const firstStart = handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: payload,
+      }),
+    );
+    const secondStart = handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: payload,
+      }),
+    );
+    releaseVerify();
+    const [res1, res2] = await Promise.all([firstStart, secondStart]);
+    expect([res1?.status, res2?.status].sort()).toEqual([201, 409]);
+
+    const winner = res1?.status === 201 ? res1 : res2;
+    const { sessionId } = (await winner?.json()) as { readonly sessionId: string };
+
+    // Attach SSE events before teardown and verify monotonic audio sequence check.
+    const sseRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/events`, { method: "GET" }),
+    );
+    expect(sseRes?.status).toBe(200);
+    const reader = sseRes?.body?.getReader();
+
+    const seq1 = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/audio`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream", "x-octant-frame-seq": "2" },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(seq1?.status).toBe(204);
+
+    const outOfOrder = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/audio`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream", "x-octant-frame-seq": "1" },
+        body: new Uint8Array(320),
+      }),
+    );
+    expect(outOfOrder?.status).toBe(409);
+
+    // POST /mode toggles Hold-to-Talk turn detection cleanly.
+    const modeRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/mode`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ holdToTalk: true }),
+      }),
+    );
+    expect(modeRes?.status).toBe(204);
+
+    // POST /commit triggers Hold-to-Talk turn commit cleanly.
+    const commitRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/commit`, { method: "POST" }),
+    );
+    expect(commitRes?.status).toBe(204);
+
+    // Deleting the session MUST push an "ended" SSE event BEFORE closing the stream.
+    const del = await handler(
+      request(`/api/speech/live-sessions/${sessionId}`, { method: "DELETE" }),
+    );
+    expect(del?.status).toBe(204);
+
+    let sseText = "";
+    if (reader !== undefined) {
+      const dec = new TextDecoder();
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        sseText += dec.decode(chunk.value, { stream: true });
+      }
+    }
+    expect(sseText).toContain('"kind":"ended"');
+  });
+
+  it("maps prefixed and arbitrary voice utterance IDs deterministically to valid ThreadMessageQueue GUIDs", async () => {
+    const { utteranceIdToQueueGuid } = await import("../wiring/workFiles");
+    const { decodeThreadMessageQueueCommand } = await import("@octant/contracts");
+    const { THREAD_ROUTE } = await import("@octant/contracts/thread-protocol");
+
+    const prefixed = utteranceIdToQueueGuid("call-utt-550e8400-e29b-41d4-a716-446655440000");
+    expect(prefixed).toBe("550e8400-e29b-41d4-a716-446655440000");
+
+    const arbitraryA = utteranceIdToQueueGuid("fn_live_call_abc123");
+    const arbitraryB = utteranceIdToQueueGuid("fn_live_call_abc123");
+    expect(arbitraryA).toBe(arbitraryB);
+    expect(arbitraryA).not.toBe(prefixed);
+
+    // Both decode cleanly through the real ThreadMessageQueue command schema.
+    for (const id of [prefixed, arbitraryA]) {
+      const cmd = decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope: { mode: THREAD_ROUTE.checkout, threadId: "550e8400-e29b-41d4-a716-446655440001" },
+        requestId: "550e8400-e29b-41d4-a716-446655440002",
+        expectedVersion: 0,
+        messageId: id,
+        payload: { mode: THREAD_ROUTE.checkout, prompt: "Re-run tests" },
+      });
+      expect(cmd.kind).toBe("enqueue");
+    }
+  });
+
+  it("refuses POST /mode with 409 for active Gemini Live sessions", async () => {
+    const geminiId = "00000000-0000-4000-8000-000000009911";
+    const geminiInstance = decodeProviderInstance({
+      id: geminiId,
+      displayName: "Google AI",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        authentication: "bearer",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-12-30T00:00:00.000Z",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    const store = new WindowAuthorityStore();
+    store.register({ windowId: windowId as never, capability, now: nowMs });
+    const handler = createSpeechRouteHandler({
+      gates: createSpeechGates(),
+      readVoiceSettings: () => ({}),
+      listInstances: () => [geminiInstance],
+      readStrict: () => false,
+      windowAuthorityStore: store,
+      credentialResolver: { has: async () => true, resolve: async () => "goog-secret" },
+      createWebSocket: () => {
+        const listeners = new Map<string, Array<(arg: { readonly data?: unknown }) => void>>();
+        const sock = {
+          readyState: 0,
+          addEventListener(event: string, cb: (arg: { readonly data?: unknown }) => void) {
+            listeners.set(event, [...(listeners.get(event) ?? []), cb]);
+          },
+          send() {},
+          close() {
+            this.readyState = 3;
+          },
+        };
+        queueMicrotask(() => {
+          sock.readyState = 1;
+          for (const cb of listeners.get("open") ?? []) cb({});
+        });
+        return sock;
+      },
+      now: () => nowMs,
+    });
+    const startRes = await handler(
+      request("/api/speech/live-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          backend: "gemini-live",
+          providerInstanceId: geminiId,
+          modelId: "gemini-2.5-flash-native-audio",
+          holdToTalk: true,
+          target: {
+            mode: "code",
+            threadId: "code-gem-409",
+            title: "Gemini mode lock",
+            agentLabel: "Claude Code",
+            hostLabel: "This Mac",
+          },
+          billingConsentAccepted: true,
+        }),
+      }),
+    );
+    expect(startRes?.status).toBe(201);
+    const { sessionId } = (await startRes!.json()) as { readonly sessionId: string };
+
+    const modeRes = await handler(
+      request(`/api/speech/live-sessions/${sessionId}/mode`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ holdToTalk: false }),
+      }),
+    );
+    expect(modeRes?.status).toBe(409);
+
+    const del = await handler(
+      request(`/api/speech/live-sessions/${sessionId}`, { method: "DELETE" }),
+    );
+    expect(del?.status).toBe(204);
   });
 });

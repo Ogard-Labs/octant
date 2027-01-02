@@ -913,6 +913,123 @@ describe("createCodeHomeForgeRead", () => {
     expect(observe).not.toHaveBeenCalled();
   });
 
+  it("asks about four repositories at once, keeps their order, and shares one answer between two Projects", async () => {
+    const names = ["One", "Two", "Three", "Four", "Five", "Six"];
+    const answers = new Map(names.map((name) => [name, deferred<GhHomeActivityResult>()]));
+    let inFlight = 0;
+    let most = 0;
+    const { forgeRead, observe } = fixture({
+      repositories: [
+        ...names.map((name) => ({ ...repository, repositoryName: name })),
+        { ...repository, projectId: deniedProject, repositoryName: "Six" },
+      ],
+      observe: async ({ name }) => {
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        const answer = await answers.get(name)!.promise;
+        inFlight -= 1;
+        return answer;
+      },
+    });
+    const reading = read(forgeRead);
+    await vi.waitFor(() => expect(observe).toHaveBeenCalledTimes(4));
+    // The last one to start answers first; the rows still stand in the order
+    // the Projects do once they share a time.
+    for (const name of names.toReversed()) {
+      answers.get(name)!.resolve({ status: "ready", rows: [mergedRow] });
+    }
+    const result = await reading;
+    expect(most).toBe(4);
+    expect(observe).toHaveBeenCalledTimes(names.length);
+    expect(result.status).toBe("ready");
+    if (result.status !== "ready") return;
+    expect(result.records.map((entry) => `${entry.projectId}|${entry.repositoryKey}`)).toEqual(
+      expect.arrayContaining([
+        `${projectId}|octant-dev/six`,
+        `${deniedProject}|octant-dev/six`,
+        `${projectId}|octant-dev/one`,
+      ]),
+    );
+    expect(result.records).toHaveLength(names.length + 1);
+  });
+
+  it("asks no further repository once GitHub says it was asked too often, and none for the rest of that minute", async () => {
+    let limited = false;
+    const { forgeRead, observe, advance } = fixture({
+      repositories: Array.from({ length: 20 }, (_, index) => ({
+        ...repository,
+        repositoryName: `Repo-${index}`,
+      })),
+      observe: async () =>
+        limited
+          ? { status: "unavailable", reason: "rate-limited" }
+          : { status: "ready", rows: [mergedRow] },
+    });
+    const first = await read(forgeRead);
+    expect(first).toMatchObject({ status: "ready", checkedAt: START_CHECKED_AT });
+
+    limited = true;
+    const asked = async (input?: Parameters<typeof read>[1]) => {
+      observe.mockClear();
+      const result = await read(forgeRead, input);
+      // What was read before the limit still counts, as of when it was read.
+      expect(result).toMatchObject({ status: "partial", checkedAt: START_CHECKED_AT });
+      if (result.status === "partial") expect(result.records).toHaveLength(20);
+      return observe.mock.calls.length;
+    };
+    advance(61_000);
+    expect(await asked()).toBe(4);
+    advance(10_000);
+    expect(await asked()).toBe(0);
+    // The person's own refresh asks again, and stops at the same answer.
+    expect(await asked({ refresh: true })).toBe(4);
+    advance(59_000);
+    expect(await asked()).toBe(0);
+    advance(1_000);
+    expect(await asked()).toBe(4);
+
+    limited = false;
+    advance(60_000);
+    observe.mockClear();
+    expect(await read(forgeRead)).toMatchObject({ status: "ready" });
+    expect(observe).toHaveBeenCalledTimes(20);
+  });
+
+  it("keeps a limit to the sign-in and host that reached it", async () => {
+    const onEnterprise = { ...repository, repositoryName: "Inner", host: "github.example.com" };
+    const { forgeRead, observe } = fixture({
+      repositories: [repository, onEnterprise],
+      hostProfile: async (host) => ({ host, login: "work", active: true }),
+      observe: async ({ name }) =>
+        name === "Inner"
+          ? { status: "ready", rows: [{ ...mergedRow, mergedBy: "work" }] }
+          : { status: "unavailable", reason: "rate-limited" },
+    });
+    // The second read has Enterprise's rows from its own minute.
+    for (const calls of [2, 0]) {
+      observe.mockClear();
+      const result = await read(forgeRead);
+      expect(result).toMatchObject({ status: "partial" });
+      if (result.status === "partial") expect(result.records).toHaveLength(1);
+      expect(observe).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it("asks about no further repository once GitHub is turned off during the read", async () => {
+    const { forgeRead, observe, setEffective } = fixture({
+      repositories: ["One", "Two", "Three", "Four", "Five", "Six"].map((name) => ({
+        ...repository,
+        repositoryName: name,
+      })),
+      observe: async () => {
+        setEffective(false);
+        return { status: "ready", rows: [mergedRow] };
+      },
+    });
+    expect(await read(forgeRead)).toMatchObject({ status: "unavailable" });
+    expect(observe.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+
   it("stops between repositories the moment admission is lost", async () => {
     const { forgeRead, observe } = fixture({
       repositories: [repository, { ...repository, repositoryName: "Second" }],

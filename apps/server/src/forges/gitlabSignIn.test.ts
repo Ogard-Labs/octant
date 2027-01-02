@@ -270,6 +270,14 @@ describe("GitLab sign-in", () => {
       signInCommand: "glab auth login --hostname gitlab.com",
     });
     expect(Date.now() - started).toBeLessThan(3_000);
+    // Whoever reads GitLab meanwhile is not told that nobody is signed in, on a host
+    // whose name does not say GitLab either.
+    for (const host of ["gitlab.com", "code.acme.example"]) {
+      await expect(reader.callSignIn(host, "acme/tools", signal), host).resolves.toEqual({
+        status: "refused",
+        reason: "timeout",
+      });
+    }
   });
 
   it("an altssh.gitlab.com remote resolves to gitlab.com", async () => {
@@ -347,6 +355,15 @@ describe("GitLab sign-in", () => {
     });
     for (const host of ["gitlab.com.evil.com", "code.acme.example"]) {
       await expect(reader.repositoryOf(https(host), signal), host).resolves.toBeUndefined();
+    }
+  });
+
+  it("a glab that hangs has not said whose address it is", async () => {
+    const reader = signIn(fakeGlab("exec sleep 600"));
+    for (const transport of ["https", "ssh"] as const) {
+      await expect(
+        reader.repositoryOf({ host: "code.acme.example", path: "team/app", transport }, signal),
+      ).resolves.toEqual({ status: "unanswered" });
     }
   });
 

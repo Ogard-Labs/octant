@@ -1,5 +1,6 @@
 import type { StatusGlyph, StatusTone } from "@octant/theme/status-presentation";
 import type { ReactNode } from "react";
+import type { IconComponent } from "../ui/icons";
 
 /**
  * A row as Home's list reads build it, before a section places it:
@@ -50,6 +51,8 @@ export interface HomeListRow {
   /** Stable across reads, so a row keeps its slot when a read answers again. */
   readonly id: string;
   readonly glyph: HomeListGlyph;
+  /** The glyph's own drawing, for an issue whose tracker tells more states apart. */
+  readonly Icon?: IconComponent;
   readonly tone: HomeListTone;
   /**
    * A pull request row's own state. Its glyph is coloured by that alone; the

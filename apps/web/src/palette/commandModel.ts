@@ -26,6 +26,7 @@ export type OctantCommandGroup =
   | "Settings"
   | "Provider commands"
   | "Artifacts"
+  | "Prompts"
   | "Messages";
 
 /**
@@ -63,6 +64,10 @@ export interface OctantCommand {
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
+  /** Running the command allows what `detail` says, so its row wraps it and never cuts it. */
+  readonly wholeDetail?: true;
+  /** Shown where `detail` stands, and never searched: a saved text's first words. */
+  readonly preview?: string;
   /** The Project whose mark stands before the title, on a thread's or a Project's own row. */
   readonly mark?: { readonly name: string; readonly projectId?: string };
   /** What a waiting row asks for, drawn as the mark the sidebar gives that wait. */
@@ -70,6 +75,8 @@ export interface OctantCommand {
   /** How long ago a thread last moved, at its row's end where other rows have their keys. */
   readonly age?: string;
   readonly keywords?: ReadonlyArray<string>;
+  /** Shown but not chosen; `detail` then explains why. */
+  readonly unavailable?: true;
   readonly action: OctantCommandAction;
 }
 
@@ -105,8 +112,35 @@ export function parseSlashCommandToken(
 }
 
 /**
- * Remove the `/` token once its command has been chosen, leaving any prose the
- * user had already typed after it untouched.
+ * Find the `$` skill token the caret sits inside, at any word boundary.
+ * Consumes the rest of the skill identifier after the caret (preserving
+ * trailing punctuation and surrounding prose) so mid-token completion replaces
+ * the whole token instead of leaving its suffix behind.
+ */
+export function parseSkillMentionToken(
+  draft: string,
+  caretIndex: number | null,
+): SlashCommandToken | undefined {
+  if (caretIndex === null) return undefined;
+  const caret = Math.max(0, Math.min(caretIndex, draft.length));
+  const before = draft.slice(0, caret);
+  const sigil = before.lastIndexOf("$");
+  if (sigil === -1) return undefined;
+  const preceding = sigil === 0 ? "" : before.charAt(sigil - 1);
+  if (preceding !== "" && !/\s/.test(preceding)) return undefined;
+  const query = before.slice(sigil + 1);
+  if (/\s/.test(query)) return undefined;
+  const tail =
+    draft
+      .slice(caret)
+      .match(/^[A-Za-z0-9:_.-]*/u)?.[0]
+      ?.replace(/\.$/, "") ?? "";
+  return { query, start: sigil, end: caret + tail.length };
+}
+
+/**
+ * Remove the `/` or `$` token once its command or skill has been chosen,
+ * leaving any prose the user had already typed after it untouched.
  */
 export function applySlashCommandToken(
   draft: string,
@@ -133,6 +167,34 @@ export function filterOctantCommands(
   for (const command of commands) {
     const rank = scoreCommand(command, needle);
     if (rank !== undefined) scored.push({ command, rank });
+  }
+  return scored
+    .map((entry, index) => ({ ...entry, index }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .slice(0, MAX_RESULTS)
+    .map((entry) => entry.command);
+}
+
+/**
+ * Name-only skill filter for mid-sentence `$` autocomplete so prose such as
+ * `$50`, `$HOME`, or `$PATH` never opens the menu via description or provider
+ * label matches.
+ */
+export function filterSkillCommands(
+  commands: ReadonlyArray<OctantCommand>,
+  query: string,
+): ReadonlyArray<OctantCommand> {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return commands.slice(0, MAX_RESULTS);
+  const scored: Array<{ readonly command: OctantCommand; readonly rank: number }> = [];
+  for (const command of commands) {
+    const names = [
+      (command.rankedTitle ?? command.title).replace(/^[/\$]/, ""),
+      command.title.replace(/^[/\$]/, ""),
+      ...(command.formerTitles ?? []).map((title) => title.replace(/^[/\$]/, "")),
+    ];
+    const ranks = names.flatMap((name) => scoreTitle(name, needle) ?? []);
+    if (ranks.length > 0) scored.push({ command, rank: Math.min(...ranks) });
   }
   return scored
     .map((entry, index) => ({ ...entry, index }))

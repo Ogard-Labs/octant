@@ -1,4 +1,6 @@
 import { contrastRatio, type TerminalPalette } from "@octant/theme";
+import { mixHex } from "@octant/theme/contrast";
+import { SEARCH_HIT } from "@octant/theme/editor-colors";
 import { xterm256Hex, type TerminalColour, type TerminalStyle } from "./terminalScreen";
 
 const PALETTE_ORDER = [
@@ -59,6 +61,32 @@ export function terminalRunColours(
     ink = (safeContrast(fallback, ground) ?? 0) >= ratio ? fallback : ink;
   }
   return fill === undefined ? { color: ink } : { color: ink, backgroundColor: fill };
+}
+
+/** A line that holds what is searched for. Where `ink` is given the whole line is in it. */
+export interface TerminalHit {
+  readonly fill: string;
+  readonly ink?: string;
+}
+
+/** How much of the yellow a dark page takes, as the stylesheet's `--oct-hit`. */
+const HIT_WASH = 0.26;
+
+/**
+ * The marks of a find, as every search draws them: a line that matches stands
+ * on a wash its own colours are read through, and the one the find is at on
+ * solid yellow, where only a dark ink reads.
+ */
+export function terminalHits(
+  palette: TerminalPalette,
+  scheme: "light" | "dark",
+): { readonly match: TerminalHit; readonly current: TerminalHit } {
+  const { current, match } = SEARCH_HIT;
+  return {
+    match: { fill: scheme === "light" ? match : mixHex(palette.background, match, HIT_WASH) },
+    // Black is the darker of the theme's ink and page in either scheme.
+    current: { fill: current, ink: palette.black },
+  };
 }
 
 /** A token that is not a plain hex colour is drawn as given, without the floor. */

@@ -191,10 +191,11 @@ function selectRows(
   }
   // The authority scope narrows the same bounded query, so it can never be
   // widened by a filter and never truncates rows the caller may see in favour
-  // of rows it may not.
+  // of rows it may not. The host's own person reads every row, so theirs adds
+  // no condition.
   if (projectScope.kind === "unfiled") {
     conditions.push(usageUnfiledConditionSql(dashboardScope));
-  } else {
+  } else if (projectScope.kind === "projects") {
     if (projectScope.projectIds.length === 0) return { rows: [], truncated: false };
     conditions.push(usageProjectConditionSql(projectScope.projectIds.length, dashboardScope));
     params.push(...usageProjectConditionParams(projectScope.projectIds, dashboardScope));

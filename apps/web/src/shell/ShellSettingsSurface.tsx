@@ -58,7 +58,7 @@ import type { ThemeController } from "../theme/useThemeController";
 import { SettingsSurfaceErrorBoundary } from "./SettingsSurfaceErrorBoundary";
 import { SettingsLoading } from "./SettingsLoading";
 import type { OctantHostBridge } from "./hostBridge";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import type { BackgroundImageLibrary } from "../settings/PhotoTiles";
 
 const LazySettingsView = lazy(async () => {
   const module = await import("./SettingsView");
@@ -156,8 +156,6 @@ export interface ShellSettingsSurfaceProps {
     target: ProjectLinearTarget | null,
   ) => Promise<boolean>;
   readonly usageClient: UsageClient;
-  /** Which Projects Requests and Turn health cover, when not all of them. */
-  readonly usageScope?: string | undefined;
   readonly checkoutProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly providerUsageLimitsClient?: ProviderUsageLimitsClient;
   readonly localUsageHistoryClient?: LocalUsageHistoryClient;
@@ -333,7 +331,6 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             ? {}
             : { onProjectLinearTargetChange: props.onProjectLinearTargetChange })}
           usageClient={props.usageClient}
-          usageScope={props.usageScope}
           {...(props.checkoutProjects === undefined
             ? {}
             : { checkoutProjects: props.checkoutProjects })}

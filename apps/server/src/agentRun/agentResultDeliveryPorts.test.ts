@@ -1,4 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeAgentRun,
@@ -14,6 +15,7 @@ import {
   createCheckoutAgentResultDeliveryPort,
   createAgentResultSteering,
   createFolderAgentResultDeliveryPort,
+  holdWhileHarnessOff,
 } from "./agentResultDeliveryPorts";
 import {
   agentResultDeliveryBatchPrompt,
@@ -318,6 +320,48 @@ describe("agent result delivery to a Work or Code parent", () => {
       detail: "Code Project is not active.",
     });
     expect(code.executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("holds a result while Octant Harness is off for the parent's account, staging nothing, then delivers it", async () => {
+    let off = true;
+    const accountRefusal = vi.fn(() => (off ? OCTANT_HARNESS_OFF_MESSAGE : undefined));
+    const work = workPort();
+    const code = codePort();
+    const heldWork = holdWhileHarnessOff(work.port, accountRefusal);
+    const heldCode = holdWhileHarnessOff(code.port, accountRefusal);
+    const held = { kind: "deferred", detail: OCTANT_HARNESS_OFF_MESSAGE };
+
+    expect(await heldWork.dispatch([run])).toEqual(held);
+    expect(await heldCode.dispatch([run])).toEqual(held);
+    expect(accountRefusal).toHaveBeenCalledWith(String(run.parentThreadId));
+    expect(work.startFirstTurn).not.toHaveBeenCalled();
+    expect(code.stageEvidence).not.toHaveBeenCalled();
+
+    off = false;
+    expect(await heldWork.dispatch([run])).toMatchObject({ kind: "dispatched" });
+    expect(await heldCode.dispatch([run])).toMatchObject({ kind: "dispatched" });
+  });
+
+  it("holds a result whose turn was refused because Octant Harness went off meanwhile, and fails any other refusal", async () => {
+    const code = codePort();
+    const port = holdWhileHarnessOff(code.port, () => undefined);
+    code.executeOperation.mockRejectedValueOnce(
+      new CheckoutThreadServiceError({
+        category: "unavailable",
+        message: OCTANT_HARNESS_OFF_MESSAGE,
+      }),
+    );
+
+    expect(await port.dispatch([run])).toEqual({
+      kind: "deferred",
+      detail: OCTANT_HARNESS_OFF_MESSAGE,
+    });
+
+    code.stageEvidence.mockRejectedValueOnce(new Error("Code Project is not active."));
+    expect(await port.dispatch([run])).toEqual({
+      kind: "refused",
+      detail: "Code Project is not active.",
+    });
   });
 });
 

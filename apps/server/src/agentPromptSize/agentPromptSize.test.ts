@@ -109,6 +109,20 @@ describe("agent prompt size", () => {
     expect(schemaOf("text", "octant_zen")).not.toBe(undefined);
   });
 
+  it("counts the editable storage tool once on each lead turn and never on child runs", () => {
+    const tools = AGENT_PROMPT_CONTEXTS.flatMap((context) =>
+      promptTools(context)
+        .filter((tool) => tool.name === "octant_storage")
+        .map((tool) => ({ context, schema: tool.inputSchema })),
+    );
+    expect(tools.map(({ context }) => context)).toEqual(["text", "folder", "checkout"]);
+    for (const { schema } of tools) {
+      expect(schema).toMatchObject({
+        properties: { kind: { enum: expect.arrayContaining(["propose"]) } },
+      });
+    }
+  });
+
   it("counts the editable repository tool only for the Code lead", () => {
     const tools = AGENT_PROMPT_CONTEXTS.flatMap((context) =>
       promptTools(context)

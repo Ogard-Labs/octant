@@ -238,7 +238,7 @@ export function createZenClient(options: ZenClientOptions): ZenClient {
             "x-octant-window-capability": options.windowCapability,
             "x-octant-zen-space-id": input.spaceId,
             "x-octant-zen-expected-version": String(input.expectedVersion),
-            "x-octant-zen-background-display-name": input.displayName,
+            "x-octant-zen-background-display-name": nameForHeader(input.displayName),
           },
           body: input.bytes as unknown as BodyInit,
         });
@@ -297,16 +297,22 @@ async function zenRequest(
   return body;
 }
 
+/** Zen's own routes give the reason as `error`, the ones for a picture as `message`. */
 function zenErrorMessage(body: unknown): string {
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    "error" in body &&
-    typeof body.error === "string"
-  ) {
-    return body.error;
+  if (typeof body === "object" && body !== null) {
+    if ("error" in body && typeof body.error === "string") return body.error;
+    if ("message" in body && typeof body.message === "string") return body.message;
   }
   return "Zen request failed.";
+}
+
+/**
+ * A header carries plain characters only, and a request with any other is never
+ * sent. macOS names each screenshot with a narrow space. The host keeps the name
+ * beside the picture and shows it nowhere, and it takes at most 200 characters.
+ */
+function nameForHeader(name: string): string {
+  return name.replace(/[^\x20-\x7e]+/gu, "_").slice(0, 200);
 }
 
 function validateLoopbackBaseUrl(baseUrl: string): void {

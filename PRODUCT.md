@@ -12,11 +12,11 @@ Octant first serves solo power users who coordinate many active projects and rep
 
 ## Product Purpose
 
-Octant is a local-first agent development environment for Work (chats and folder work) and Code across multiple AI providers. It succeeds when one person can supervise concurrent project work, use thread-owned tools beside the conversation, check the results, and decide which conversations still need attention.
+Octant is a local-first agent development environment for conversations, folder work and code across multiple AI providers. It succeeds when one person can supervise concurrent project work, use thread-owned tools beside the conversation, check the results, and decide which conversations still need attention.
 
 ## Positioning
 
-Octant makes the host authoritative for mode, Project, thread, provider, approval, workspace, and agent-run state. Providers remain replaceable execution engines behind one durable hierarchy, while project data, credentials, journals, and tools stay on machines the user controls.
+Octant makes the host authoritative for Project, thread, provider, approval, workspace, and agent-run state. Providers remain replaceable execution engines behind one durable hierarchy, while project data, credentials, journals, and tools stay on machines the user controls.
 
 ## Operating Context
 
@@ -24,15 +24,15 @@ Users work across repositories and document projects with long-running threads, 
 
 ## Capabilities and Constraints
 
-- One list and one New thread action serve Chat, Work and Code. The host preserves the authority of each thread.
-- Work and Code Projects bind OS-confined roots; Chat Projects grant no filesystem authority.
+- There is one kind of thread, one list and one New thread action. What a thread can do follows from what it is given: nothing, a folder or a checkout. The host checks that each time ([architecture](docs/architecture.md#one-thread-and-its-bindings)).
+- A folder or checkout is an approved root; a thread without one has no filesystem authority.
 - Child AgentRuns inherit or narrow parent authority and use one provider-neutral hierarchy.
 - Project and thread state is local-first, journaled, rebuildable, and server-authoritative.
 - The interface must remain usable with many Projects and concurrent runs.
 - Tool regions must never obscure ownership or starve the active thread.
 - Unsupported, stale, denied, unavailable, and failed states must remain explicit.
-- The app-managed core tools stay provider-neutral. Tier-1 providers (Claude Code, Codex, and the Octant Harness) carry deep native workflow support, while generic and ACP providers (OpenCode, Pi, Mistral Vibe, and other ACP agents) run cleanly on their honest generic capabilities and native setup without chasing bespoke per-CLI parity ([architecture](docs/architecture.md#overview-and-principles)).
-- Guardrails are on by default and a person may lower them to Full access (no sandbox, no prompts) globally, per Project, or per thread; first run asks which mode new threads start in, pre-selects Auto, and never defaults to Full access; Work and Code share one capability set and differ in focus; Octant is never stricter than a key provider's own app. Privacy, signed updates, host-side authority checks, and the rule that an agent merges or force-pushes only when the person asked never change ([architecture](docs/architecture.md#overview-and-principles)).
+- The app-managed core tools stay provider-neutral. Tier-1 providers (Claude Code and Codex) carry deep native workflow support, while generic and ACP providers (OpenCode, Pi, Mistral Vibe, and other ACP agents) run cleanly on their honest generic capabilities and native setup without chasing bespoke per-CLI parity ([architecture](docs/architecture.md#overview-and-principles)). Octant's own agent, Octant Harness, is experimental and off until a person turns it on.
+- Guardrails are on by default and a person may lower them to Full access (no sandbox, no prompts) globally, per Project, or per thread; first run asks which mode new threads start in, pre-selects Auto, and never defaults to Full access; threads with a folder share one capability set; Octant is never stricter than a key provider's own app. Privacy, signed updates, host-side authority checks, and the rule that an agent force-pushes only on the person's say never change ([architecture](docs/architecture.md#overview-and-principles)).
 
 ## Brand Commitments
 

@@ -1866,6 +1866,25 @@ const ProviderModelConfiguration = Schema.Struct({
   ),
 });
 
+/** The most a price may be: a mistyped figure past it is refused rather than billed against. */
+export const MAX_MODEL_PRICE_USD_PER_MILLION = 10_000;
+const UsdPerMillionTokens = Schema.Finite.check(
+  Schema.isBetween({ minimum: 0, maximum: MAX_MODEL_PRICE_USD_PER_MILLION }),
+);
+
+/**
+ * What a person says a model costs, in US dollars per million tokens. Octant
+ * uses it to estimate a turn whose endpoint reported no cost of its own; it
+ * never changes what the endpoint bills.
+ */
+export const ProviderModelPrice = Schema.Struct({
+  input: UsdPerMillionTokens,
+  output: UsdPerMillionTokens,
+  /** Input read from the endpoint's cache. Absent prices it as ordinary input, which can only overstate. */
+  cachedInput: Schema.optional(UsdPerMillionTokens),
+});
+export type ProviderModelPrice = typeof ProviderModelPrice.Type;
+
 const ProviderModelFields = {
   id: ProviderModelId,
   displayName: NonEmptyTrimmedString,
@@ -1889,6 +1908,12 @@ const ProviderModelFields = {
    * every automatic source; absent means the window is resolved automatically.
    */
   contextWindowOverride: Schema.optional(PositiveInt),
+  /**
+   * The price a person typed into the model's details. It wins over Octant's
+   * own price list; absent means the list decides, and a model in neither has
+   * no price.
+   */
+  priceOverride: Schema.optional(ProviderModelPrice),
   /**
    * The longest window the model was trained for, when its runtime names it
    * apart from the window it reports for use. A runtime that never loads more
@@ -2150,6 +2175,12 @@ export const ProviderContextBlock = Schema.Struct({
     "person-instructions",
     "project-instructions",
     "orchestration-instructions",
+    "harness-instructions",
+    /**
+     * The instruction files a repository keeps for agents, read by the host
+     * for a runtime that does not read them itself. Not the person's words.
+     */
+    "repository-instructions",
     "review-flows",
     "person-memory",
     "project-memory",
@@ -2532,12 +2563,18 @@ export const MAX_PROVIDER_SLASH_COMMANDS = 256;
 export const ProviderMentionScope = Schema.Literals(["account", "project"]);
 export type ProviderMentionScope = typeof ProviderMentionScope.Type;
 
+/** Sigil the runtime's own composer uses when referencing a provider skill or plugin. */
+export const ProviderMentionInvocation = Schema.Literals(["/", "$", "@"]);
+export type ProviderMentionInvocation = typeof ProviderMentionInvocation.Type;
+
 /**
- * One of the provider's own skills or plugins a composer's `@` menu offers,
- * as its runtime listed it: Codex's `skills/list` and `plugin/installed`.
- * Choosing it writes the runtime's own reference into the draft (`$name` for
- * a skill, `@name` for a plugin); the driver resolves that reference against
- * its own listing at send and grants nothing on the client's word.
+ * One of the provider's own skills or plugins a composer offers, as its
+ * runtime listed or discovered it: Codex's `skills/list` and
+ * `plugin/installed`, or Claude Code's native skill and command folders.
+ * Choosing it writes the runtime's own reference into the draft (default `$name`
+ * for a skill or `/name` when `invocation` is `"/"`, and `@name` for a plugin);
+ * the driver resolves that reference at send and grants nothing on the client's
+ * word.
  */
 export const ProviderMention = Schema.Struct({
   kind: Schema.Literals(["skill", "plugin"]),
@@ -2547,6 +2584,7 @@ export const ProviderMention = Schema.Struct({
   ),
   description: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
   scope: Schema.optional(ProviderMentionScope),
+  invocation: Schema.optional(ProviderMentionInvocation),
 });
 export type ProviderMention = typeof ProviderMention.Type;
 export const MAX_PROVIDER_MENTIONS = 256;
@@ -2601,6 +2639,14 @@ export const ProviderObservedState = Schema.Struct({
    * never sets it. Absent for image profiles, which run no turns.
    */
   integration: Schema.optional(ProviderRuntimeIntegration),
+  /**
+   * Attached by the server when it reports a runtime to a client; a driver
+   * never sets it. Present when this account may run no thread or agent on
+   * this host although it is on and ready: Octant Harness, which runs it, is
+   * off here. Speech, pictures, titles and summaries that borrow the endpoint
+   * are not threads and go on.
+   */
+  threadsOff: Schema.optional(Schema.Literal("octant-harness-off")),
   message: Schema.optional(NonEmptyTrimmedString),
   reason: Schema.optional(ProviderRefusalReason),
   /**
@@ -2620,6 +2666,13 @@ export const ProviderRegistrySnapshot = Schema.Struct({
   instances: Schema.Array(ProviderInstance),
   defaults: ProviderDefaults,
   observedStates: Schema.Array(ProviderObservedState),
+  /**
+   * The accounts whose threads and agents wait because Octant Harness is off on
+   * this host. Each one's observation says so too (`threadsOff`), but an account
+   * has none before its first check or while it is checked again, and its
+   * threads wait then as well.
+   */
+  threadsOffInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   catalogs: Schema.optional(Schema.Array(ProviderCatalogSnapshot)),
 });
 export type ProviderRegistrySnapshot = typeof ProviderRegistrySnapshot.Type;

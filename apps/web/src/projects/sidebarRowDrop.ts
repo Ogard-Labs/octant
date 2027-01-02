@@ -36,8 +36,10 @@ export type SidebarRowDropAction =
 export interface SidebarRowDropState {
   readonly pinned?: boolean;
   readonly shelf?: "snoozed" | "completed";
-  /** The row was dragged from the Pinned group, not just a pinned thread elsewhere. */
+  /** The row was dragged from among the pinned rows, not just a pinned thread elsewhere. */
   readonly fromPinned?: boolean;
+  /** The list draws a pinned thread in its group, so moving it between groups keeps its pin. */
+  readonly pinStays?: boolean;
   /** A Project conversation: its Project owns everything but its pin. */
   readonly pinOnly?: boolean;
   /** An ordinary Code thread a coordinator of its Project can take. */

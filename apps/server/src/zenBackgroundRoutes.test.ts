@@ -1,11 +1,13 @@
-import { decodeWindowId } from "@octant/contracts";
+import { decodeWindowId, ZenError } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
+import { ZenBackgroundStoreError } from "./zen/zenBackgroundStore";
 import { createZenBackgroundRouteHandler } from "./zenBackgroundRoutes";
 import { MAX_ZEN_BACKGROUND_BYTES, readRequestBodyWithinLimit } from "./zenBackgroundRoutes";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000121");
 const assetId = "00000000-0000-4000-8000-000000000122";
+const stillAssetId = "00000000-0000-4000-8000-000000000124";
 const capability = `${"A".repeat(42)}A`;
 const zenSpaceId = "00000000-0000-4000-8000-000000000123" as never;
 
@@ -144,11 +146,21 @@ describe("Zen background routes", () => {
     expect(handleCommand).not.toHaveBeenCalled();
   });
 
-  it("reconciles a staged asset when the durable Zen update fails", async () => {
+  it.each([
+    ["the durable Zen update fails", 503, new Error("projection unavailable")],
+    [
+      "the space moved on while the file was written",
+      409,
+      new ZenError({ reason: "stale-version", spaceId: zenSpaceId }),
+    ],
+  ])("takes away only the picture that was added when %s", async (_, status, refusal) => {
     const authority = new WindowAuthorityStore();
     authority.register({ windowId, capability, now: 0 });
     const reconcile = vi.fn(async () => undefined);
-    const deleteAsset = vi.fn();
+    // Gone already, which is not what the person should be told.
+    const deleteAsset = vi.fn(async () => {
+      throw new Error("Zen background is unavailable.");
+    });
     const current = {
       spaceId: zenSpaceId,
       version: 1,
@@ -156,14 +168,14 @@ describe("Zen background routes", () => {
     };
     const response = await createZenBackgroundRouteHandler({
       store: {
-        stage: vi.fn(async () => ({ assetId })),
+        stage: vi.fn(async () => ({ assetId, stillAssetId })),
         reconcile,
         delete: deleteAsset,
       } as never,
       zenService: {
         bootstrap: vi.fn(() => ({ space: current })),
         handleCommand: vi.fn(() => {
-          throw new Error("projection unavailable");
+          throw refusal;
         }),
       } as never,
       windowAuthorityStore: authority,
@@ -183,13 +195,55 @@ describe("Zen background routes", () => {
       }),
     );
 
-    expect(response?.status).toBe(503);
-    expect(reconcile).toHaveBeenNthCalledWith(2, new Map(), {
-      ownerWindowId: windowId,
-      spaceId: zenSpaceId,
-    });
-    expect(deleteAsset).not.toHaveBeenCalled();
+    expect(response?.status).toBe(status);
+    expect(deleteAsset.mock.calls).toEqual([
+      [assetId, windowId],
+      [stillAssetId, windowId],
+    ]);
+    // Only as the host starts. Clearing up after this space would take the picture it
+    // had before, which a person can still go back to.
+    expect(reconcile.mock.calls).toEqual([[new Map()]]);
   });
+
+  it.each([
+    ["invalid", 400, "That file is empty.", "That file is empty."],
+    ["unavailable", 404, "Kept for another window.", "Zen background is unavailable."],
+  ] as const)(
+    "says what is wrong with a file that is %s, and never why a stored one cannot be had",
+    async (reason, status, known, said) => {
+      const authority = new WindowAuthorityStore();
+      authority.register({ windowId, capability, now: 0 });
+      const response = await createZenBackgroundRouteHandler({
+        store: {
+          reconcile: vi.fn(async () => undefined),
+          stage: vi.fn(async () => {
+            throw new ZenBackgroundStoreError(reason, known);
+          }),
+        } as never,
+        zenService: {
+          bootstrap: vi.fn(() => ({ space: { spaceId: zenSpaceId, version: 1 } })),
+        } as never,
+        windowAuthorityStore: authority,
+        liveAssets: () => new Map(),
+        now: () => 0,
+      })(
+        new Request("http://127.0.0.1/api/zen/backgrounds", {
+          method: "POST",
+          headers: {
+            "content-type": "image/png",
+            "x-octant-window-capability": capability,
+            "x-octant-zen-space-id": zenSpaceId,
+            "x-octant-zen-expected-version": "1",
+            "x-octant-zen-background-display-name": "background.png",
+          },
+          body: new Uint8Array([1]),
+        }),
+      );
+
+      expect(response?.status).toBe(status);
+      expect(await response?.json()).toEqual({ category: reason, message: said });
+    },
+  );
 
   it("does not call the store for an unauthenticated asset request", async () => {
     const read = vi.fn();

@@ -91,6 +91,7 @@ import {
   projectExtraFolderRoots,
   resolveStrict,
   threadReachesCheckout,
+  withHandLinkedPullRequests,
 } from "@octant/domain";
 import {
   createCheckoutThreadExtraFolderResolver,
@@ -128,7 +129,6 @@ import {
   pullRequestIdentitiesFromHistory,
   gitlabCreatesFromHistory,
   touchedIssuesFromHistory,
-  type CheckoutThreadKnownPullRequest,
 } from "../checkout/checkoutThreadMetadataService";
 import {
   type CodeProjectPullRequestDetailPort,
@@ -2064,6 +2064,9 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             snapshot: (windowId) => projectPullRequestService.navigationSnapshot(windowId),
           },
           projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
+          pullRequestLinkRefusal: (windowId, target) =>
+            projectPullRequestService.linkRefusal(windowId, target),
+          onPullRequestLinksChanged: () => projectPullRequestService.threadLinksChanged(),
           touchedIssues: {
             issuesFor: (threadId, givenThread) =>
               touchedIssuesOfThread(
@@ -2168,7 +2171,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
         readonly repository: { readonly owner: string; readonly name: string };
         readonly checkoutId: string;
         readonly deliveryBranch: string;
-        readonly pullRequestNumbers: ReadonlyArray<CheckoutThreadKnownPullRequest>;
+        readonly pullRequestNumbers: ReturnType<typeof withHandLinkedPullRequests>;
         readonly unlinkedPullRequests?: ReadonlyArray<ThreadUnlinkedPullRequest>;
       }> = [];
       const eligible = persistence.readThreadsWithCheckout().flatMap((thread) => {
@@ -2188,9 +2191,12 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           repository: { owner, name },
           checkoutId: String(thread.checkoutId),
           deliveryBranch: thread.deliveryTarget.branchIntent,
-          pullRequestNumbers: pullRequestIdentitiesFromHistory(
-            histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
-            { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
+          pullRequestNumbers: withHandLinkedPullRequests(
+            pullRequestIdentitiesFromHistory(
+              histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),
+              { host: projectPullRequestService.repositoryHost(thread.projectId), owner, name },
+            ),
+            thread.linkedPullRequests,
           ),
           ...(thread.unlinkedPullRequests === undefined
             ? {}
@@ -2561,11 +2567,12 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       repositoryBootstrapRoutes,
       repositoryBootstrapService,
       isCodeProviderModelAllowed,
-      // The host-owned repository scope a Code Home activity read may draw
-      // from: connected repositories of Projects the window admits now.
+      // The repositories Home's activity counts cover: every active Project's.
+      // Only the host's own person reaches that read, and a Project a window
+      // has not opened is as much theirs as the one it has.
       listActivityRepositories: async (windowId: WindowId) =>
         (await projectPullRequestService.listConnectedRepositories(windowId)).filter((repository) =>
-          canAccessCheckoutProject(windowId, repository.projectId),
+          codeProjectAccess.hasActiveCheckoutProject(repository.projectId),
         ),
       onPullRequestSnapshotRefreshed,
       bindPullRequestSwitchReconciler,

@@ -8,7 +8,6 @@ import {
   decodeBlockedToolsResult,
   decodeBlockedToolsSettings,
   type BlockableToolProvider,
-  type BlockedTool,
   type BlockedToolsCommand,
   type BlockedToolsResult,
   type BlockedToolsSettings,
@@ -26,6 +25,9 @@ import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 const BLOCKED_TOOLS_AGGREGATE_ID = "00000000-0000-4000-8000-0000000000db";
 const MAX_BLOCKED_TOOLS = 256;
 const OCTANT_OWN_SERVER = "octant";
+
+/** One blocked tool as the host keeps it, whichever part of an answer it is told in. */
+type HeldBlockedTool = Pick<ProviderToolBlockedSet, "provider" | "tool">;
 
 const decodeSet = Schema.decodeUnknownSync(ProviderToolBlockedSet);
 const decodeServerSet = Schema.decodeUnknownSync(ProviderServerOffSet);
@@ -53,7 +55,7 @@ export interface BlockedToolsServiceDependencies {
  */
 export class BlockedToolsService {
   readonly #dependencies: BlockedToolsServiceDependencies;
-  #tools: ReadonlyArray<BlockedTool> = [];
+  #tools: ReadonlyArray<HeldBlockedTool> = [];
   #serversOff: ReadonlyArray<ProviderServerOff> = [];
   #version = 0;
   #updatedAt: UtcTimestamp | undefined;
@@ -88,7 +90,8 @@ export class BlockedToolsService {
   settings(): BlockedToolsSettings {
     return decodeBlockedToolsSettings({
       kind: "blocked-tools-settings",
-      tools: this.#tools,
+      tools: this.#tools.filter((entry) => entry.provider !== "octant-harness"),
+      harnessTools: this.toolsFor("octant-harness"),
       serversOff: this.#serversOff,
       version: this.#version,
       ...(this.#updatedAt === undefined ? {} : { updatedAt: this.#updatedAt }),

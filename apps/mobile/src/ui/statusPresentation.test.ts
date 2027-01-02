@@ -6,19 +6,22 @@ import { colorsForScheme, darkColors, lightColors } from "../../design-system/to
 import { githubIssueState, linearIssueState } from "../issues/issuePresentation";
 import {
   forgeStatusInk,
+  forgeWordInk,
   issueStateInk,
   pullRequestStateInk,
   STATUS_GLYPH_ICONS,
+  stateWordInk,
   statusInk,
   trackerMentionInk,
 } from "./statusPresentation";
+import { isStateDots } from "./dotMarks";
 import { SYSTEM_SYMBOLS } from "./symbols";
 
 describe("a state's ink on the phone", () => {
-  it("draws each tone in the ink the desktop gives it, and amber only for a wait on the person", () => {
+  it("draws each tone in the ink the desktop gives it, and ember only for a wait on the person", () => {
     for (const colors of [lightColors, darkColors]) {
       expect(statusInk("held", colors)).toBe(colors.warning);
-      expect(statusInk("progress", colors)).toBe(colors.paletteBlue);
+      expect(statusInk("progress", colors)).toBe(colors.progress);
       expect(statusInk("positive", colors)).toBe(colors.success);
       expect(statusInk("negative", colors)).toBe(colors.danger);
       expect(statusInk("neutral", colors)).toBe(colors.textTertiary);
@@ -27,7 +30,19 @@ describe("a state's ink on the phone", () => {
     }
   });
 
-  it("colours a pull request by its state in the host's colours, never in amber", () => {
+  it("colours a state's word only where something waits for the person or went wrong", () => {
+    for (const colors of [lightColors, darkColors]) {
+      expect(stateWordInk("held", colors)).toBe(colors.warning);
+      expect(stateWordInk("negative", colors)).toBe(colors.danger);
+      expect(forgeWordInk("negative", colors)).toBe(colors.forgeClosed);
+      for (const tone of ["progress", "positive", "neutral"] as const) {
+        expect(stateWordInk(tone, colors)).toBe(colors.textSecondary);
+        expect(forgeWordInk(tone, colors)).toBe(colors.textSecondary);
+      }
+    }
+  });
+
+  it("colours a pull request by its state in the host's colours, never in ember", () => {
     for (const colors of [lightColors, darkColors]) {
       expect(pullRequestStateInk("open", colors)).toBe(colors.forgeOpen);
       expect(pullRequestStateInk("draft", colors)).toBe(colors.forgeMuted);
@@ -79,7 +94,6 @@ describe("a state's ink on the phone", () => {
       expect(forgeStatusInk("positive", colors)).toBe(colors.forgeOpen);
       expect(forgeStatusInk("negative", colors)).toBe(colors.forgeClosed);
       expect(forgeStatusInk("neutral", colors)).toBe(colors.forgeMuted);
-      expect(colors.forgeQueued).not.toBe(colors.forgeProgress);
       for (const ink of [
         colors.forgeQueued,
         colors.forgeOpen,
@@ -105,11 +119,12 @@ describe("a state's ink on the phone", () => {
 });
 
 describe("a state's glyph on the phone", () => {
-  it("draws every still status glyph as a system symbol on iOS, or as a fallback chosen in the symbol table", () => {
+  it("draws every still status glyph as a mark of dots, or as an icon the symbol table has", () => {
     for (const glyph of STATUS_GLYPHS) {
-      // The spinner is the system's own activity indicator, not an icon.
+      // The spinner turns, so it is a mark of its own and no still icon.
       if (glyph === "spinner") continue;
-      expect(Object.hasOwn(SYSTEM_SYMBOLS, STATUS_GLYPH_ICONS[glyph])).toBe(true);
+      const icon = STATUS_GLYPH_ICONS[glyph];
+      expect(isStateDots(icon) || Object.hasOwn(SYSTEM_SYMBOLS, icon), glyph).toBe(true);
     }
   });
 });

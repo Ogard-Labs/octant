@@ -3,6 +3,7 @@ import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { hasLiveComposerDrafts } from "../composer/liveComposerDrafts";
 import type { NewTaskDrafts } from "../composer/useNewTaskPrompt";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { hasStoredNoteDrafts } from "../todos/noteDraftStorage";
 import { confirmFilesClose, filesCloseAsking } from "./filesCloseGuard";
 import { hasStoredPullRequestLineDrafts } from "./pullRequestLineDrafts";
 
@@ -18,7 +19,9 @@ async function frontendHasDrafts(
     drafts?.hasContent() ||
     hasLiveComposerDrafts() ||
     hasStoredPullRequestLineDrafts() ||
-    (preview ? composerThreadDrafts.getSnapshot().size > 0 : composerThreadDrafts.hasLocalDrafts());
+    (preview
+      ? composerThreadDrafts.getSnapshot().size > 0 || hasStoredNoteDrafts()
+      : composerThreadDrafts.hasLocalDrafts());
   // Only a preview loses the entire origin, including saved drafts and
   // previously recovered replies. The bundled store can span other windows.
   if (hasDrafts()) return true;

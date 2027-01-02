@@ -9,31 +9,19 @@ import {
 import { createPortal } from "react-dom";
 
 /**
- * The two rows a thread's composer lends to the card that waits above it: the
- * note for a running lead and the message queue's line. While a card stands
- * in the stack above the composer they are the card's last rows, under its
- * answers, so the foot of a thread is two blocks (the card and the composer)
- * and not four (maintainer decision, 2026-12-18). With no card they stay in
- * the composer, where they always stood. A request folded to its line takes the
- * note with it, words and all, so the foot is one line; the queue is then the
- * composer's own pill again (maintainer decision, 2026-12-25).
+ * The row a thread's composer lends to the card that waits above it: the note
+ * for a running lead. While a card stands in the stack above the composer the
+ * note is the card's last row, under its answers, so a person meets one field
+ * there and not two. With no card it is a pill of the composer's. A request
+ * folded to its line takes the note with it, words and all.
  */
-export interface CardFootSlots {
-  readonly note: HTMLElement;
-  /** Absent while the card is folded. */
-  readonly queue?: HTMLElement;
-}
-
-const CardFootContext = createContext<CardFootSlots | undefined>(undefined);
+const CardFootContext = createContext<HTMLElement | undefined>(undefined);
 
 export const CardFootProvider = CardFootContext.Provider;
 
 /** Draws its children in the waiting card's foot when one stands above, in place otherwise. */
-export function InCardFoot(props: {
-  readonly slot: keyof CardFootSlots;
-  readonly children: ReactNode;
-}) {
-  const slot = useContext(CardFootContext)?.[props.slot];
+export function InCardFoot(props: { readonly children: ReactNode }) {
+  const slot = useContext(CardFootContext);
   return slot === undefined ? props.children : createPortal(props.children, slot);
 }
 
@@ -42,16 +30,9 @@ export function useNoteInCard(): boolean {
   return useContext(CardFootContext) !== undefined;
 }
 
-/** Whether the message queue's line is the waiting card's last row now. */
-export function useQueueInCard(): boolean {
-  return useContext(CardFootContext)?.queue !== undefined;
-}
-
 interface Tail {
   readonly element: HTMLElement;
-  /** What a card that shows takes, and what one folded to its line takes. */
-  readonly open: CardFootSlots;
-  readonly folded: CardFootSlots;
+  readonly note: HTMLElement;
 }
 
 function makeTail(): Tail | undefined {
@@ -60,10 +41,8 @@ function makeTail(): Tail | undefined {
   element.className = "ask-card__tail";
   const note = document.createElement("div");
   note.className = "ask-card__tail-note";
-  const queue = document.createElement("div");
-  queue.className = "ask-card__tail-queue";
-  element.append(note, queue);
-  return { element, open: { note, queue }, folded: { note } };
+  element.append(note);
+  return { element, note };
 }
 
 /** The card the person reads now: shown, and not a card inside another card. */
@@ -85,9 +64,9 @@ function shownCard(stack: Element): HTMLElement | undefined {
 export function useCardFoot(
   composer: RefObject<HTMLElement | null>,
   enabled: boolean,
-): CardFootSlots | undefined {
+): HTMLElement | undefined {
   const [tail] = useState(makeTail);
-  const [lent, setLent] = useState<CardFootSlots>();
+  const [lent, setLent] = useState<HTMLElement>();
   useLayoutEffect(() => {
     const frame = composer.current;
     if (!enabled || frame === null || tail === undefined) return;
@@ -107,7 +86,7 @@ export function useCardFoot(
         return;
       }
       if (tail.element.parentElement !== card) card.append(tail.element);
-      setLent(folded ? tail.folded : tail.open);
+      setLent(tail.note);
     };
     place();
     const observer = new MutationObserver(place);

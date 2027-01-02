@@ -1,6 +1,7 @@
 import { decodeThreadWithCheckout, type ThreadWithCheckout } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CredentialRequests } from "./credentialRequests";
 import { registeredCredentialOperations } from "./credentialRequestTools";
 import { createCredentialTool, type CredentialToolSource } from "./credentialTool";
@@ -223,6 +224,275 @@ describe("credential tool: registered operations", () => {
       await tools.execute({ name: "octant_credential", inputJson: '{"operation":"list"}' }),
     ).toMatchObject({ result: { status: "refused" }, isError: true });
     expect(service.view("window", String(thread.id)).requests).toEqual([]);
+    service.close();
+  });
+});
+
+describe("registered credential operations across text, folder and checkout bindings", () => {
+  const nonReadOnlyOp: CredentialOperation = {
+    id: "example-mutating-action",
+    label: "Mutating token",
+    reason: "Perform a mutating API call",
+    consumer: "Example",
+    actionLabel: "Run action",
+    request: { url: "https://api.example.com/mutate", body: "{}", authorization: "bearer" },
+    readOnly: false,
+    accepted: () => true,
+  };
+
+  it.each([
+    { label: "text thread without Project memory", mode: THREAD_ROUTE.text, projectId: undefined },
+    {
+      label: "text thread with Project memory",
+      mode: THREAD_ROUTE.text,
+      projectId: "40000000-0000-4000-8000-000000000010",
+    },
+    {
+      label: "folder thread (Work)",
+      mode: THREAD_ROUTE.folder,
+      projectId: "40000000-0000-4000-8000-000000000020",
+    },
+    {
+      label: "checkout thread (Code)",
+      mode: THREAD_ROUTE.checkout,
+      projectId: "40000000-0000-4000-8000-000000000030",
+    },
+  ] as const)(
+    "runs linear-account-check via managed 1Password in a $label with Bots off",
+    async ({ mode, projectId }) => {
+      let lookups = 0;
+      const bindingId = "10000000-0000-4000-8000-000000000001";
+      const fetch = vi.fn(
+        async (_request: Request) => new Response('{"data":{"viewer":{"id":"viewer-1"}}}'),
+      );
+      const service = new CredentialRequests({
+        fetch,
+        resolveManaged: async (request) => {
+          lookups += 1;
+          expect(request).toEqual({
+            bindingId,
+            bindingRevision: "rev-1",
+            operationId: "linear-account-check",
+          });
+          return { status: "read", value: "lin_api_fixture_token" };
+        },
+        verifyManagedBindingCurrent: async () => true,
+      });
+      const threadId =
+        mode === THREAD_ROUTE.checkout
+          ? "20000000-0000-4000-8000-000000000030"
+          : `thread-${mode}-${projectId ?? "unfiled"}`;
+      const providerInstanceId = "60000000-0000-4000-8000-000000000001";
+      const authority =
+        mode === THREAD_ROUTE.text
+          ? {
+              mode: THREAD_ROUTE.text,
+              threadId,
+              projectId,
+              providerInstanceId,
+              modelId: "model-a",
+              readThread: () => ({
+                lifecycle: "active",
+                toolsOff: false,
+                projectId,
+                providerInstanceId,
+                modelId: "model-a",
+              }),
+            }
+          : mode === THREAD_ROUTE.folder
+            ? {
+                mode: THREAD_ROUTE.folder,
+                threadId,
+                projectId,
+                bindingRevisionId: "70000000-0000-4000-8000-000000000009",
+                providerInstanceId,
+                modelId: "model-a",
+                readThread: () => ({
+                  lifecycle: "active",
+                  projectId,
+                  bindingRevisionId: "70000000-0000-4000-8000-000000000009",
+                  providerInstanceId,
+                  modelId: "model-a",
+                  executionPolicy: "approval-gated",
+                }),
+              }
+            : {
+                mode: THREAD_ROUTE.checkout,
+                thread: checkoutThread({ id: threadId, projectId }),
+                readThread: () => checkoutThread({ id: threadId, projectId }),
+              };
+      const tools = createCredentialTool({
+        registered: registeredCredentialOperations({
+          service,
+          windowId: "window-local",
+          authority,
+          operations: () => [linearCredentialOperation, nonReadOnlyOp],
+          windowCurrent: () => true,
+        }),
+      });
+      expect(tools.definitions.map((d) => d.name)).toEqual(["octant_credential"]);
+      expect(tools.definitions[0]?.inputSchema).toMatchObject({
+        properties: { operation: { enum: ["help", "list", "request"] } },
+      });
+
+      const listed = await tools.execute({
+        name: "octant_credential",
+        inputJson: '{"operation":"list"}',
+      });
+      expect(listed.isError).toBe(false);
+      const listedIds = (
+        listed.result as { operations: ReadonlyArray<{ id: string }> }
+      ).operations.map((entry) => entry.id);
+      if (mode === THREAD_ROUTE.text) {
+        // Chat gets ONLY enabled read-only operations.
+        expect(listedIds).toEqual(["linear-account-check"]);
+        expect(
+          await tools.execute({
+            name: "octant_credential",
+            inputJson: '{"operation":"request","id":"example-mutating-action"}',
+          }),
+        ).toMatchObject({ result: { status: "unsupported-operation" }, isError: true });
+      } else {
+        expect(listedIds).toEqual(["linear-account-check", "example-mutating-action"]);
+      }
+
+      // Pending request produces zero lookups.
+      const pending = tools.execute({
+        name: "octant_credential",
+        inputJson: '{"operation":"request","id":"linear-account-check"}',
+      });
+      const cards = service.view("window-local", threadId).requests;
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.threadRoute).toBe(mode);
+      expect(lookups).toBe(0);
+      expect(fetch).not.toHaveBeenCalled();
+
+      // Allow once triggers exactly 1 lookup and 1 HTTPS dispatch, returning status only.
+      expect(
+        await service.answer(
+          "window-paired-owner",
+          {
+            id: cards[0]?.id ?? "",
+            action: "allow-managed",
+            bindingId,
+            bindingRevision: "rev-1",
+          },
+          { ownerAuthorized: true },
+        ),
+      ).toBe(true);
+      const outcome = await pending;
+      expect(outcome).toEqual({ result: { status: "used" }, isError: false });
+      expect(JSON.stringify(outcome)).not.toContain("lin_api_fixture_token");
+      expect(lookups).toBe(1);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0]?.[0].url).toBe("https://api.linear.app/graphql");
+      expect(fetch.mock.calls[0]?.[0].headers.get("authorization")).toBe("lin_api_fixture_token");
+      service.close();
+    },
+  );
+
+  it("refuses Chat when Tools off, Side Chat, archived, or only non-read-only operations exist", async () => {
+    const service = new CredentialRequests();
+    const cases = [
+      {
+        name: "toolsOff",
+        sideChat: false,
+        toolsOff: true,
+        lifecycle: "active",
+        ops: [linearCredentialOperation],
+      },
+      {
+        name: "sideChat",
+        sideChat: true,
+        toolsOff: false,
+        lifecycle: "active",
+        ops: [linearCredentialOperation],
+      },
+      {
+        name: "archived",
+        sideChat: false,
+        toolsOff: false,
+        lifecycle: "archived",
+        ops: [linearCredentialOperation],
+      },
+      {
+        name: "nonReadOnlyOnly",
+        sideChat: false,
+        toolsOff: false,
+        lifecycle: "active",
+        ops: [nonReadOnlyOp],
+      },
+    ] as const;
+    for (const c of cases) {
+      const tools = createCredentialTool({
+        registered: registeredCredentialOperations({
+          service,
+          windowId: "window",
+          authority: {
+            mode: THREAD_ROUTE.text,
+            threadId: `chat-${c.name}`,
+            providerInstanceId: "p1",
+            modelId: "m1",
+            sideChat: c.sideChat,
+            readThread: () => ({
+              lifecycle: c.lifecycle,
+              toolsOff: c.toolsOff,
+              providerInstanceId: "p1",
+              modelId: "m1",
+            }),
+          },
+          operations: () => c.ops,
+          windowCurrent: () => true,
+        }),
+      });
+      expect(tools.definitions, c.name).toEqual([]);
+      expect(
+        await tools.execute({
+          name: "octant_credential",
+          inputJson: '{"operation":"request","id":"linear-account-check"}',
+        }),
+        c.name,
+      ).toMatchObject({ isError: true });
+    }
+    service.close();
+  });
+
+  it("refuses Work folder threads in Plan, archived, or rebound states", async () => {
+    const service = new CredentialRequests();
+    for (const state of ["plan", "archived", "rebound"] as const) {
+      const tools = createCredentialTool({
+        registered: registeredCredentialOperations({
+          service,
+          windowId: "window",
+          authority: {
+            mode: THREAD_ROUTE.folder,
+            threadId: `work-${state}`,
+            projectId: "proj-1",
+            bindingRevisionId: "rev-a",
+            providerInstanceId: "p1",
+            modelId: "m1",
+            readThread: () => ({
+              lifecycle: state === "archived" ? "archived" : "active",
+              projectId: "proj-1",
+              bindingRevisionId: state === "rebound" ? "rev-b" : "rev-a",
+              providerInstanceId: "p1",
+              modelId: "m1",
+              executionPolicy: state === "plan" ? "plan" : "approval-gated",
+            }),
+          },
+          operations: () => [linearCredentialOperation],
+          windowCurrent: () => true,
+        }),
+      });
+      expect(tools.definitions, state).toEqual([]);
+      expect(
+        await tools.execute({
+          name: "octant_credential",
+          inputJson: '{"operation":"request","id":"linear-account-check"}',
+        }),
+        state,
+      ).toMatchObject({ result: { status: "refused" }, isError: true });
+    }
     service.close();
   });
 });

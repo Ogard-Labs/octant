@@ -65,8 +65,10 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
+  SettingGroup,
   SettingRow,
   SettingsAddRow,
+  SettingsCompactRow,
   SettingsEmptyRow,
   SettingsFold,
   SettingsLinkedSetting,
@@ -213,7 +215,19 @@ export type ProviderSettingsListProps = Pick<
   readonly showReorder?: boolean;
   /** Names the provider whose page is open, or undefined back on the list. */
   readonly onDetailChange?: (providerName: string | undefined) => void;
+  /**
+   * Octant Harness among the providers. It is no account in the registry, so
+   * it comes as its row and what the summary counts it as: with the configured
+   * ones while it is on, with the other providers while it is off.
+   */
+  readonly harness?: ProviderListHarness;
 };
+
+export interface ProviderListHarness {
+  /** `opening` while it isn't known whether it is on; the summary then leaves it out. */
+  readonly standing: "ready" | "needs-setup" | "off" | "opening";
+  readonly row: ReactNode;
+}
 
 export function ProviderSettingsList(props: ProviderSettingsListProps) {
   const [reordering, setReordering] = useState(false);
@@ -266,6 +280,15 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
     const remaining = props.instances.filter((instance) => !explicitSet.has(instance.id));
     return [...orderedInstances, ...remaining];
   }, [props.instances, props.defaults.providerOrder]);
+  // The pool follows the list above it, then the providers listed elsewhere.
+  const poolInstances = useMemo(
+    () => [
+      ...ordered,
+      ...(props.agentEligibleInstances ?? []).filter((instance) => !ordered.includes(instance)),
+    ],
+    [ordered, props.agentEligibleInstances],
+  );
+  const harnessStanding = props.harness?.standing;
   const readinessSummary = useMemo(() => {
     let ready = 0;
     let needsSetup = 0;
@@ -286,8 +309,11 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         needsSetup += 1;
       }
     }
+    if (harnessStanding === "ready") ready += 1;
+    else if (harnessStanding === "needs-setup") needsSetup += 1;
+    else if (harnessStanding === "off") off += 1;
     return { ready, needsSetup, off };
-  }, [ordered, presentationObserved, props.updatingIds]);
+  }, [harnessStanding, ordered, presentationObserved, props.updatingIds]);
 
   function move(index: number, direction: -1 | 1) {
     const next = index + direction;
@@ -542,8 +568,15 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
       <SettingsAddRow>{props.addAction}</SettingsAddRow>
     );
 
+  // Its place among the providers is not one a person sorts, and a provider's
+  // own page is about that provider alone.
+  const harness = reordering || detailInstance !== undefined ? undefined : props.harness;
+  const harnessOn = harness === undefined || harness.standing === "off" ? null : harness.row;
+  const harnessOff = harness?.standing === "off" ? harness.row : null;
+  const nothingListed = ordered.length === 0 && props.harness === undefined;
+
   if (props.status !== "ready" && ordered.length === 0) return null;
-  if (ordered.length === 0 && props.setupCard !== undefined) return props.setupCard;
+  if (nothingListed && props.setupCard !== undefined) return props.setupCard;
   return (
     <>
       {/* The pane is already titled "Providers"; this label names the list
@@ -551,7 +584,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           name "Providers". The readiness summary is the label's description. */}
       <SettingsSection
         actions={
-          ordered.length === 0 ||
+          nothingListed ||
           (props.scan === undefined &&
             (props.showReorder === false || ordered.length < 2)) ? undefined : (
             <>
@@ -585,24 +618,20 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         className={
           detailInstance === undefined ? "provider-list" : "provider-list provider-list--detail"
         }
-        {...(note === undefined && readiness === ""
+        {...(readiness === ""
           ? {}
           : {
-              description: (
-                <>
-                  {note}
-                  {readiness === "" ? null : (
-                    <span
-                      aria-label="Provider readiness summary"
-                      className="provider-settings__summary"
-                      role="status"
-                    >
-                      {readiness}
-                    </span>
-                  )}
-                </>
+              badge: (
+                <span
+                  aria-label="Provider readiness summary"
+                  className="provider-settings__summary"
+                  role="status"
+                >
+                  {readiness}
+                </span>
               ),
             })}
+        {...(note === undefined ? {} : { description: note })}
         title={props.heading ?? "Configured providers"}
       >
         {detailInstance === undefined ? null : (
@@ -618,7 +647,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
             Providers
           </OctantButton>
         )}
-        {ordered.length === 0 ? (
+        {nothingListed ? (
           <div className="provlist setgroup">
             <SettingsEmptyRow
               {...(props.addAction === undefined ? {} : { action: props.addAction })}
@@ -634,6 +663,8 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           // list's last row, not a button loose under the card.
           <div className="provlist setgroup">
             {ordered.map((instance, index) => renderProviderRow(instance, index))}
+            {harnessOn}
+            {harnessOff}
             {addRow}
             {createRow}
           </div>
@@ -641,15 +672,20 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
           // Each group's list is a direct child of its section so it takes the
           // Settings grouped-row surface, the same as every other row list.
           <>
-            {groups.configured.length === 0 ? (
-              <SettingsEmptyRow
-                {...(props.addAction === undefined ? {} : { action: props.addAction })}
-              >
-                No provider is switched on yet.
-              </SettingsEmptyRow>
+            {/* One provider's page is about that provider: that no other is on yet
+                belongs to the list. */}
+            {groups.configured.length === 0 && harnessOn === null ? (
+              detailInstance !== undefined ? null : (
+                <SettingsEmptyRow
+                  {...(props.addAction === undefined ? {} : { action: props.addAction })}
+                >
+                  No provider is switched on yet.
+                </SettingsEmptyRow>
+              )
             ) : (
               <div className="provlist setgroup">
                 {groups.configured.map(({ instance, index }) => renderProviderRow(instance, index))}
+                {harnessOn}
                 {addRow}
               </div>
             )}
@@ -667,27 +703,29 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
                 </div>
               </SettingsSection>
             )}
-            {groups.other.length === 0 ? null : (
+            {groups.other.length === 0 && harnessOff === null ? null : (
               <SettingsSection
                 title="Other providers"
                 {...(otherScanNote === undefined ? {} : { description: otherScanNote })}
               >
                 <div className="provlist setgroup">
                   {groups.other.map(({ instance, index }) => renderProviderRow(instance, index))}
+                  {harnessOff}
                 </div>
               </SettingsSection>
             )}
           </>
         )}
-        {ordered.length === 0 || !showDetectionGroups ? null : createRow}
+        {nothingListed || !showDetectionGroups ? null : createRow}
       </SettingsSection>
-      {ordered.length === 0 ||
+      {(harnessOn === null && ordered.length === 0) ||
+      poolInstances.length === 0 ||
       props.showAgentEligibleModels === false ||
       detailInstance !== undefined ? null : (
         <AgentEligibleModelsControls
           agentEligibleModels={props.defaults.agentEligibleModels}
           busy={busy}
-          instances={props.agentEligibleInstances ?? props.instances}
+          instances={poolInstances}
           observedByInstance={props.observedByInstance}
           onAgentEligibleModelsChange={props.onAgentEligibleModelsChange}
         />
@@ -702,6 +740,22 @@ function agentEligibleModelKey(ref: {
 }): string {
   return `${ref.providerInstanceId}:${ref.modelId}`;
 }
+
+/** One provider's part of the pool: the models it offers, then those it no longer does. */
+interface AgentEligibleGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly mark?: ReactNode;
+  readonly models: ReadonlyArray<{
+    readonly id: ProviderModelId;
+    readonly name: string;
+    readonly offered: boolean;
+    /** What its switch turns on or off. Several removed providers can have had one model. */
+    readonly refs: ReadonlyArray<AgentEligibleModelRef>;
+  }>;
+}
+
+const REMOVED_PROVIDERS = "removed";
 
 /**
  * Settings-defined default agent-eligible pool. Membership is a
@@ -723,39 +777,64 @@ function AgentEligibleModelsControls(props: {
     () => new Set(selected.map(agentEligibleModelKey)),
     [props.agentEligibleModels],
   );
-  const available = useMemo(() => {
-    const rows: Array<{
-      readonly providerInstanceId: ProviderInstanceId;
-      readonly providerName: string;
-      readonly modelId: ProviderModelId;
-      readonly modelName: string;
-    }> = [];
-    for (const instance of props.instances) {
-      if (!instance.enabled || isMediaProfileDriverKind(instance.driverKind)) continue;
-      const observed = props.observedByInstance.get(instance.id);
-      if (observed === undefined) continue;
-      for (const model of observed.models) {
-        if (!modelCanTakeDelegatedWork(instance.driverKind, observed, model.id)) continue;
-        rows.push({
-          providerInstanceId: instance.id,
-          providerName: instance.displayName,
-          modelId: model.id,
-          modelName: model.displayName,
-        });
-      }
+  const groups = useMemo(() => {
+    const listed: Array<AgentEligibleGroup> = props.instances.map((instance) => {
+      const observed =
+        instance.enabled && !isMediaProfileDriverKind(instance.driverKind)
+          ? props.observedByInstance.get(instance.id)
+          : undefined;
+      const offered =
+        observed === undefined
+          ? []
+          : observed.models.filter((model) =>
+              modelCanTakeDelegatedWork(instance.driverKind, observed, model.id),
+            );
+      return {
+        id: instance.id,
+        name: instance.displayName,
+        mark: <ProviderGlyph displayName={instance.displayName} driverKind={instance.driverKind} />,
+        models: offered.map((model) => ({
+          id: model.id,
+          name: readableModelId(model.displayName),
+          offered: true,
+          refs: [{ providerInstanceId: instance.id, modelId: model.id }],
+        })),
+      };
+    });
+    // A stored model its provider no longer lists stays on show and can be
+    // turned off, so a stale default never silently lingers. Two stored ids can
+    // read as one name ("anthropic/…"), which is then one row with one switch.
+    listed.push({ id: REMOVED_PROVIDERS, name: "Removed providers", models: [] });
+    for (const ref of selected) {
+      const own = listed.findIndex((group) => group.id === ref.providerInstanceId);
+      const at = own < 0 ? listed.length - 1 : own;
+      const group = listed[at];
+      if (group === undefined) continue;
+      if (group.models.some((model) => model.offered && model.id === ref.modelId)) continue;
+      const name = readableModelId(String(ref.modelId));
+      const same = group.models.find((model) => !model.offered && model.name === name);
+      const gone = {
+        id: same?.id ?? ref.modelId,
+        name,
+        offered: false,
+        refs: [...(same?.refs ?? []), ref],
+      };
+      const models =
+        same === undefined
+          ? [...group.models, gone]
+          : group.models.map((model) => (model === same ? gone : model));
+      listed[at] = { ...group, models };
     }
-    return rows;
-  }, [props.instances, props.observedByInstance]);
-  const availableKeys = useMemo(() => new Set(available.map(agentEligibleModelKey)), [available]);
-  // Stored refs whose model is no longer observed remain visible and
-  // removable so a stale default never silently lingers.
-  const stale = selected.filter((ref) => !availableKeys.has(agentEligibleModelKey(ref)));
+    return listed.filter((group) => group.models.length > 0);
+  }, [props.agentEligibleModels, props.instances, props.observedByInstance]);
+  const isOn = (model: AgentEligibleGroup["models"][number]) =>
+    model.refs.some((ref) => selectedKeys.has(agentEligibleModelKey(ref)));
+  const chosen = groups.flatMap((group) => group.models).filter(isOn).length;
 
-  function toggle(ref: AgentEligibleModelRef, enabled: boolean) {
-    const next = enabled
-      ? [...selected, ref]
-      : selected.filter((value) => agentEligibleModelKey(value) !== agentEligibleModelKey(ref));
-    void props.onAgentEligibleModelsChange(next);
+  function toggle(refs: ReadonlyArray<AgentEligibleModelRef>, enabled: boolean) {
+    const named = new Set(refs.map(agentEligibleModelKey));
+    const others = selected.filter((value) => !named.has(agentEligibleModelKey(value)));
+    void props.onAgentEligibleModelsChange(enabled ? [...others, ...refs] : others);
   }
 
   // The shared fold row in a group of its own: a card whose chevron sat on
@@ -763,75 +842,44 @@ function AgentEligibleModelsControls(props: {
   return (
     <section aria-label="Agent-eligible models" className="setgroup agent-eligible-models">
       <SettingsFold
-        state={
-          selected.length === 0
-            ? "None"
-            : `${selected.length} ${selected.length === 1 ? "model" : "models"}`
-        }
+        state={chosen === 0 ? "None" : `${chosen} ${chosen === 1 ? "model" : "models"}`}
         settingId="agent-eligible-models"
         title="Agent-eligible models"
       >
-        {/* One sentence, then the models as rows with switches named in
-            words, as Models on a provider's page: a paragraph of routing
-            terms over native checkboxes reading "Atlas — atlas-large" was a
-            form of its own. The id stays in the name's tooltip. */}
         <p className="settings-section-note" id="agent-eligible-models-list">
           The models the composer offers when one message goes to several.
         </p>
-        {available.length === 0 && stale.length === 0 ? (
+        {groups.length === 0 ? (
           <SettingsEmptyRow>
             No model is ready yet. A provider lists its models once it is connected.
           </SettingsEmptyRow>
         ) : null}
-        {available.map((row) => {
-          const ref: AgentEligibleModelRef = {
-            providerInstanceId: row.providerInstanceId,
-            modelId: row.modelId,
-          };
-          const key = agentEligibleModelKey(ref);
-          const name = readableModelId(row.modelName);
-          return (
-            <SettingRow
-              accessibleLabel={name}
-              description={row.providerName}
-              key={key}
-              label={<span title={String(row.modelId)}>{name}</span>}
-              scope="host"
-              settingId={`agent-eligible-${key}`}
-            >
-              <OctantSwitch
-                checked={selectedKeys.has(key)}
-                disabled={props.busy}
-                label={`${name} from ${row.providerName}`}
-                onCheckedChange={(checked) => toggle(ref, checked)}
-              />
-            </SettingRow>
-          );
-        })}
-        {stale.map((ref) => {
-          const providerName =
-            props.instances.find((instance) => instance.id === ref.providerInstanceId)
-              ?.displayName ?? String(ref.providerInstanceId);
-          const key = agentEligibleModelKey(ref);
-          const name = readableModelId(String(ref.modelId));
-          return (
-            <SettingRow
-              accessibleLabel={name}
-              description={`${providerName} · No longer offered`}
-              key={key}
-              label={<span title={String(ref.modelId)}>{name}</span>}
-              scope="host"
-              settingId={`agent-eligible-${key}`}
-            >
-              <OctantSwitch
-                checked
-                disabled={props.busy}
-                label={`${name} from ${providerName}, no longer offered`}
-                onCheckedChange={() => toggle(ref, false)}
-              />
-            </SettingRow>
-          );
-        })}
+        {groups.map((group) => (
+          <SettingGroup key={group.id} label={group.name} mark={group.mark}>
+            {group.models.map((model) => {
+              const key = `${group.id}:${model.id}`;
+              const provider = group.id === REMOVED_PROVIDERS ? "a removed provider" : group.name;
+              const name = `${model.name} from ${provider}`;
+              return (
+                <SettingsCompactRow
+                  key={key}
+                  label={model.name}
+                  labelWraps
+                  meta={model.offered ? undefined : "No longer offered"}
+                  settingId={`agent-eligible-${key}`}
+                  tooltip={String(model.id)}
+                >
+                  <OctantSwitch
+                    checked={isOn(model)}
+                    disabled={props.busy}
+                    label={model.offered ? name : `${name}, no longer offered`}
+                    onCheckedChange={(checked) => toggle(model.refs, checked)}
+                  />
+                </SettingsCompactRow>
+              );
+            })}
+          </SettingGroup>
+        ))}
       </SettingsFold>
     </section>
   );
@@ -1089,9 +1137,7 @@ function ProviderRow(props: ProviderRowProps) {
     props.observed,
   );
   const hasSetupGuidance =
-    detectedButDisabled ||
-    usesCredential ||
-    (setupGuidance !== null && setupGuidance !== undefined);
+    usesCredential || (setupGuidance !== null && setupGuidance !== undefined);
   const ownCliSignIn = props.instance.enabled && signsInWithOwnCli(props.instance);
   // A standalone logout can target the computer's personal login.
   const isolated = isIsolatedAcpAuthentication(acpInstance?.configuration.authentication);
@@ -1365,9 +1411,6 @@ function ProviderRow(props: ProviderRowProps) {
               aria-label={`Setup for ${name}`}
               className="provider-details__section provider-details__section--connection"
             >
-              {detectedButDisabled ? (
-                <p className="provider-card__guidance">Detected on this computer — enable to use</p>
-              ) : null}
               {!browserClaudeKeySetup ||
               readiness !== "unauthenticated" ||
               providerRefusalGuidance(props.instance, props.observed) !== undefined
@@ -1461,7 +1504,6 @@ function ProviderRow(props: ProviderRowProps) {
           >
             <div>
               <h4 className="oct-section-label">Connection</h4>
-              <p className="oct-row-detail">How Octant reaches it and runs it.</p>
             </div>
             <div className="provider-card__actions">
               {updateAvailable === undefined ? null : (
@@ -1693,7 +1735,7 @@ function ProviderRow(props: ProviderRowProps) {
                     scope="host"
                     settingId={`provider-${props.instance.id}-binary-path`}
                   >
-                    <span className="provider-card__rename-actions">
+                    <span className="provider-card__rename-actions provider-card__rename-actions--path">
                       <OctantInput
                         aria-label={`Program path for ${props.instance.displayName}`}
                         className="settings-view__text-input"
@@ -1862,11 +1904,10 @@ function ProviderRow(props: ProviderRowProps) {
                     <h4 className="oct-section-label" id={`models-${props.instance.id}`}>
                       Models
                     </h4>
-                    <p className="oct-row-detail">Choose which models appear in new selections.</p>
                   </div>
                   <span className="provider-model-visibility__count" aria-live="polite">
                     {props.observed.models.length === 0
-                      ? "No models"
+                      ? ""
                       : modelSearch === ""
                         ? `${props.observed.models.length} model${props.observed.models.length === 1 ? "" : "s"} · ${shownModelCount} shown`
                         : visibleModelRows.length === 0
@@ -1926,7 +1967,6 @@ function ProviderRow(props: ProviderRowProps) {
                           {props.onModelContextWindowChange === undefined ||
                           (!isHttp && !isAnthropicHttp && !isFoundry && !isOllama) ? null : (
                             <ModelContextWindowField
-                              disabled={disabled}
                               model={model}
                               onChange={(contextWindow) =>
                                 props.onModelContextWindowChange?.(
@@ -2106,7 +2146,11 @@ function ProviderRow(props: ProviderRowProps) {
                 </div>
               )}
               {props.usageLimitsClient !== undefined &&
-              (isClaude || isCodex || props.instance.driverKind === "antigravity") ? (
+              (isClaude ||
+                isCodex ||
+                props.instance.driverKind === "antigravity" ||
+                (props.instance.driverKind === "grok" &&
+                  props.instance.configuration.authentication !== "api-key")) ? (
                 <ProviderUsageLimitsPanel
                   client={props.usageLimitsClient}
                   compact
@@ -2302,7 +2346,6 @@ function ProviderRow(props: ProviderRowProps) {
                 <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
                   Capabilities
                 </h4>
-                <p className="oct-row-detail">Reported by the last connection check.</p>
                 <dl>
                   {capabilityLabels.map(([key, label]) => (
                     <div key={key}>
@@ -2406,7 +2449,6 @@ function ProviderRemoval(props: {
       : `the choices for its ${props.modelCount} ${props.modelCount === 1 ? "model" : "models"}`;
   return (
     <div className="provider-details__danger">
-      <span className="oct-row-detail">Removes this provider from Octant.</span>
       <OctantButton
         aria-haspopup="dialog"
         aria-label={`Remove ${name}…`}

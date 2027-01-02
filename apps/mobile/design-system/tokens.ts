@@ -4,10 +4,25 @@ import {
   type ThemePresetId,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallback";
-import { contrastRatio, oklchToHex } from "@octant/theme/color";
-import { mixHex, readableAccent, readableText } from "@octant/theme/contrast";
+import {
+  resolveEffectiveTokens,
+  safeFallbackTheme,
+  type ResolvedTheme,
+} from "@octant/theme/fallback";
+import { contrastRatio, hexToOklch, oklchToHex } from "@octant/theme/color";
+import { resolveEditorColorProjection } from "@octant/theme/editor-colors";
+import {
+  mixHex,
+  paintedRoles,
+  readableAccent,
+  readableText,
+  workspaceSurfaces,
+} from "@octant/theme/contrast";
 import { THEME_PRESETS, type ThemePreset } from "@octant/theme";
+import {
+  resolveTerminalColorProjection,
+  type TerminalColorProjection,
+} from "@octant/theme/terminal-colors";
 import { GROUND_LIFT, GROUND_VEIL } from "./groundLegibility";
 import { withAlpha } from "./tone";
 import {
@@ -16,7 +31,7 @@ import {
   getDefaultToken,
   MONO_STYLE_TOKENS,
 } from "@octant/theme/tokens";
-import type { GroundEffect, GroundPicture } from "./groundPrint";
+import { isGroundLandscape, type GroundEffect, type GroundPicture } from "./groundPrint";
 import type {
   AccentStylePreference,
   CustomAccentId,
@@ -42,6 +57,7 @@ const PICTURE_PEAK: Readonly<
   "soft-glow": { light: "#abcdff", dark: "#25717d" },
   "soft-graphite": { light: "#dad9df", dark: "#3c3b41" },
   "soft-sunset": { light: "#f6bacc", dark: "#efa63d" },
+  signal: { light: "#0d1427", dark: "#f8ffff" },
   atmosphere: { light: "#d1d1d1", dark: "#ffffff" },
 };
 /** A person's own photo may hold black or white. */
@@ -52,7 +68,11 @@ export function picturePeak(picture: GroundPicture, scheme: ThemeScheme): string
   return (PICTURE_PEAK[picture] ?? PHOTO_PEAK)[scheme];
 }
 
-/** Whether a background picture is actively drawn for the current accessibility state. */
+/**
+ * Whether a background picture is actively drawn behind what is read, for the
+ * current accessibility state. A landscape is not: a page over one is a sheet
+ * of its own (`landscape.ts`).
+ */
 export function hasActiveGroundPicture(input: {
   readonly picture?: GroundPicture | undefined;
   readonly customImageUri?: string | undefined;
@@ -60,7 +80,7 @@ export function hasActiveGroundPicture(input: {
 }): boolean {
   if (input.increasedContrast === true) return false;
   const picture = input.picture ?? "plain";
-  if (picture === "plain") return false;
+  if (picture === "plain" || isGroundLandscape(picture)) return false;
   if (picture === "custom") return input.customImageUri !== undefined;
   return true;
 }
@@ -636,10 +656,23 @@ export function isMobileThemePresetId(value: unknown): value is MobileThemePrese
   );
 }
 
+/** A theme as the desktop's window paints it: its surfaces, and every role on them. */
+type PaintedTheme = Pick<ResolvedTheme, "surfaces" | "tokens" | "painted">;
+
+/** The desktop's own sums for a theme that only the phone has. */
+function paintTheme(
+  tokens: Readonly<Record<string, string>>,
+  scheme: ThemeScheme,
+  increasedContrast: boolean,
+): PaintedTheme {
+  const surfaces = workspaceSurfaces(tokens, scheme, { increasedContrast });
+  return { surfaces, tokens, painted: paintedRoles(tokens, surfaces, scheme) };
+}
+
 function resolveCustomThemeTokens(
   scheme: ThemeScheme,
   customTheme: MobileCustomTheme,
-): { readonly resolved: Pick<ResolvedTheme, "tokens">; readonly mono: boolean } {
+): { readonly tokens: Readonly<Record<string, string>>; readonly mono: boolean } {
   const tone =
     CUSTOM_SURFACE_TONES.find((entry) => entry.id === customTheme.surfaceTone) ??
     CUSTOM_SURFACE_TONES[0];
@@ -656,19 +689,16 @@ function resolveCustomThemeTokens(
     ...(tone.oled ? { oled: true } : {}),
     ...(accent.mono ? { mono: true } : {}),
   });
-  return {
-    resolved: { tokens },
-    mono: accent.mono === true,
-  };
+  return { tokens, mono: accent.mono === true };
 }
 
 export type ThemeColors = {
-  /** Workspace canvas (light) / app ground (dark). */
+  /** The page, in the desktop's own page colour. */
   canvas: string;
   canvasSoft: string;
   /** The sidebar stands a deliberate tonal step off the reading stage, separated by a hairline. */
   sidebar: string;
-  /** Active/selected row highlight fill (DESIGN.md › Selection). */
+  /** A chosen item's fill on a card or a sheet. A list row's is in `openRowColors`. */
   selection: string;
   /** Primary ink. */
   ink: string;
@@ -679,14 +709,25 @@ export type ThemeColors = {
   hairline: string;
   hairlineSoft: string;
   hairlineStrong: string;
+  /** The line round a field, a button or a card, whose fill marks it off: drawn only with increased contrast. */
+  edge: string;
   /** Recessed instrument well for terminal, live preview stages, and ask-card detail wells. */
   instrumentWell: string;
+  /** What a person types in: the desktop's field fill, with no line round it. */
+  field: string;
+  /** The ink every wash, fill and hairline is mixed from: the desktop's `--oct-wash-ink`. */
+  washInk: string;
   /** Primary proceed button fill on cards above the composer (`text-strong`, never the accent). */
   proceedFill: string;
   /** Contrasting ink drawn on top of `proceedFill`. */
   proceedLabel: string;
+  /** The answer that lets waiting work go on: the ink of what waits, over a wash of it. */
+  askFill: string;
+  askInk: string;
   /** Brand accent: the desktop's colour-style accent (or monochrome ink in Mono style). */
   primary: string;
+  /** `primary` where the system writes on it in white, as iOS does in a tab's count. */
+  primaryUnderWhite: string;
   primaryActive: string;
   primarySoft: string;
   /** Timeline pastels (status stages). */
@@ -755,14 +796,23 @@ export type ThemeColors = {
   danger: string;
   success: string;
   warning: string;
+  /** Work under way: one calm blue, on its mark and on a thread row's word and time. */
+  progress: string;
   merged: string;
   /** Repository and tracker states keep their meaning across presets, including Mono. */
   forgeOpen: string;
   forgeClosed: string;
   forgeMerged: string;
   forgeMuted: string;
+  /** In line to be merged: the host's amber. */
   forgeQueued: string;
   forgeProgress: string;
+  /** Code's hues, one set wherever it is read: the language's words, its text, what is named, plain values. */
+  codeKeyword: string;
+  codeString: string;
+  codeName: string;
+  codeValue: string;
+  codeComment: string;
   attention: string;
   backdrop: string;
   /** Legacy aliases */
@@ -772,8 +822,11 @@ export type ThemeColors = {
   border: string;
   separator: string;
   composer: string;
+  /** A card that asks, in the message box's own tint. */
   decision: string;
+  /** A card on the page: a step above it in dark, and a step below it in light. */
   surfaceSolid: string;
+  /** What floats: a sheet, a menu, a bar over a list. */
   surfaceElevatedSolid: string;
   /** Default canvas gradient mid stop. */
   canvasMid: string;
@@ -787,7 +840,8 @@ export type ThemeColors = {
   /**
    * The furthest a background may push the veiled stage and sidebar from their
    * own paint. Backgrounds are held inside it, and with one showing every ink
-   * reads on it (`groundLegibility.ts`).
+   * reads on it (`groundLegibility.ts`). Under a landscape it is the furthest
+   * the landscape does push them (`landscape.ts`).
    */
   stageLit: string;
   sidebarLit: string;
@@ -800,6 +854,16 @@ export interface ThemeColorOptions {
   readonly surfaceStyle?: SurfaceStylePreference | undefined;
   /** A background shows through the page, so the inks must read on it too. */
   readonly overPicture?: boolean | undefined;
+  /** What a landscape behind them makes of the page and the sidebar. */
+  readonly lit?: LitGrounds | undefined;
+}
+
+export interface LitGrounds {
+  /** The page and the sidebar where they come nearest the ink. */
+  readonly stage: string;
+  readonly sidebar: string;
+  /** The page halfway down, whose hue the fills on it take. */
+  readonly middle: string;
 }
 
 function shared(role: string, scheme: ThemeScheme): string {
@@ -812,74 +876,112 @@ function pickContrastInk(background: string, darkInk: string, lightInk: string):
     : darkInk;
 }
 
+/** The least a control's fill differs from what it lies on: under this it reads as nothing there. */
+const MIN_FILL_STEP = 1.1;
+/** And a card, which holds words and not a press. */
+const MIN_CARD_STEP = 1.05;
+
+/** Shares of the wash ink over what it lies on, as the desktop's fills have them. */
+const WASH = { control: 0.08, field: 0.06, message: 0.06, well: 0.04 } as const;
+
 /**
- * Resolves layered mobile surfaces directly from the theme's role ladder so
- * dark mode keeps deep obsidian (or true OLED black) ground, light mode keeps
- * crisp paper ground with white cards, sidebar and stage carry a deliberate
- * tonal separation, and hairlines remain crisp rather than muddy.
+ * The ink washes are mixed from. A light theme's near-black loses its hue at a
+ * few per cent and leaves a plain grey, so it has more of its own there.
+ */
+function washInk(strong: string, light: boolean): string {
+  if (!light) return strong;
+  const { c, h } = hexToOklch(strong);
+  return oklchToHex({ l: 0.3, c: Math.min(0.07, c * 7), h });
+}
+
+/**
+ * The phone's colours from a theme as the desktop paints it, so both draw one
+ * page, one card, one sidebar and the same inks. What is mixed here is only
+ * what a touch screen has and the window does not: fills that must stand off
+ * both the page and a card, and inks that must read on those too.
  */
 function resolveMobileColors(
   scheme: ThemeScheme,
   accentStyle: AccentStylePreference,
-  resolved?: Pick<ResolvedTheme, "tokens">,
-  increasedContrast = false,
-  surfaceStyle: SurfaceStylePreference = "glass",
-  overPicture = false,
+  theme: PaintedTheme = safeFallbackTheme(scheme === "dark"),
+  shown: Omit<ThemeColorOptions, "presetId" | "customTheme"> = {},
 ): ThemeColors {
-  const token = (role: string) => resolved?.tokens[role] ?? shared(role, scheme);
+  const { increasedContrast = false, lit, overPicture = false, surfaceStyle = "glass" } = shown;
+  const { painted, surfaces } = theme;
+  const token = (role: string) => painted[role] ?? shared(role, scheme);
   const light = scheme === "light";
   const mono = accentStyle === "mono" || increasedContrast;
   const solidSurfaces = surfaceStyle === "flat" || increasedContrast;
 
-  const rawWorkspace = token("workspace");
-  const rawAppBackground = token("app-background");
-  const rawSidebar = token("sidebar");
-  const rawFloating = token("floating");
-
-  // Light mode lays white cards over the off-white paper canvas (`app-background`),
-  // while dark mode uses the rich obsidian/tinted `workspace` canvas with elevated
-  // `floating` cards and a deeper `sidebar` beside it.
-  const canvas = light ? rawAppBackground : rawWorkspace;
-  const sidebar =
-    rawSidebar.toLowerCase() === canvas.toLowerCase()
-      ? mixHex(canvas, "#000000", light ? 0.035 : 0.22)
-      : rawSidebar;
-  const card = light ? rawWorkspace : mixHex(canvas, rawFloating, 0.72);
-  const elevated = light ? rawWorkspace : rawFloating;
-  const decision = elevated;
+  const { base: canvas, composer, popup: elevated } = surfaces;
+  const sidebar = token("sidebar");
+  const decision = composer;
   const strongRaw = token("text-strong");
   const strong = increasedContrast ? (light ? "#000000" : "#ffffff") : strongRaw;
-  const composer = light ? rawWorkspace : mixHex(elevated, strong, 0.045);
+  const wash = washInk(strong, light);
+
+  // A landscape gives a page many tones, and what scrolls passes over them all.
+  // So a fill is past the one nearest the ink: between two it would be lighter
+  // than the page at one height and darker at the next.
+  const past = (fill: string, under: string, middle: string, step = MIN_FILL_STEP) => {
+    const passes = (candidate: string) =>
+      contrastRatio(strong, under) >= contrastRatio(strong, candidate) * step;
+    let share = 0;
+    let passing = fill;
+    while (share < 0.4 && !passes(passing)) {
+      share += 0.01;
+      passing = mixHex(middle, wash, share);
+    }
+    return passing;
+  };
+  const card = lit ? past(surfaces.card, lit.stage, lit.middle, MIN_CARD_STEP) : surfaces.card;
 
   const controlBase = token("control");
-  const control =
-    controlBase.toLowerCase() === canvas.toLowerCase()
-      ? mixHex(canvas, strong, light ? 0.05 : 0.08)
-      : controlBase;
-  const controlHover = token("control-hover");
-  const controlPressed = token("control-pressed");
+  // Nothing draws a line round a control, so its fill alone must stand off the
+  // page and a card alike. One that does not is the page under the least wash
+  // that does.
+  const standsOff = (fill: string) => {
+    const stands = (candidate: string) =>
+      [canvas, card].every((under) => contrastRatio(candidate, under) >= MIN_FILL_STEP);
+    if (stands(fill)) return fill;
+    let share: number = WASH.control;
+    while (share < 0.3 && !stands(mixHex(canvas, wash, share))) share += 0.01;
+    return mixHex(canvas, wash, share);
+  };
+  const control = lit ? past(controlBase, card, lit.middle) : standsOff(controlBase);
+  const controlHover =
+    control === controlBase ? token("control-hover") : mixHex(control, wash, 0.04);
+  const controlPressed =
+    control === controlBase ? token("control-pressed") : mixHex(control, wash, 0.09);
+  const rawSelection = lit
+    ? past(past(token("selection"), card, lit.middle), lit.sidebar, lit.middle)
+    : standsOff(token("selection"));
   const selection =
-    token("selection").toLowerCase() === sidebar.toLowerCase()
-      ? mixHex(sidebar, strong, light ? 0.08 : 0.12)
-      : token("selection");
+    rawSelection.toLowerCase() === sidebar.toLowerCase()
+      ? mixHex(sidebar, wash, light ? 0.08 : 0.12)
+      : rawSelection;
+  const message = mixHex(canvas, wash, WASH.message);
+  const userBubble = lit ? past(message, lit.stage, lit.middle) : message;
 
   const border = increasedContrast ? token("border-strong") : token("border");
   const borderStrong = increasedContrast ? token("divider-strong") : token("border-strong");
 
   const lift = GROUND_LIFT[scheme];
-  const stageLit = mixHex(canvas, strong, lift);
-  const sidebarLit = mixHex(sidebar, strong, lift);
+  const stageLit = lit?.stage ?? mixHex(canvas, strong, lift);
+  const sidebarLit = lit?.sidebar ?? mixHex(sidebar, strong, lift);
+  const shinesThrough = overPicture || lit !== undefined;
   const veil = GROUND_VEIL[scheme];
   const grounds = [
     canvas,
     sidebar,
     card,
     elevated,
-    decision,
     composer,
     control,
     selection,
-    ...(overPicture ? [stageLit, sidebarLit] : []),
+    userBubble,
+    ...[canvas, card, composer, elevated].map((under) => mixHex(under, wash, WASH.field)),
+    ...(shinesThrough ? [stageLit, sidebarLit] : []),
   ];
 
   const primaryText = readableText(
@@ -899,11 +1001,13 @@ function resolveMobileColors(
   );
 
   const monoTokens = MONO_STYLE_TOKENS[scheme];
-  const primary = mono ? (monoTokens.accent ?? strong) : token("accent");
+  // A theme that has a fill of its own keeps it in Mono, where only the inks turn neutral.
+  const primary = token("accent");
   const link = mono ? strong : readableAccent(token("accent-text"), scheme, grounds);
   const accent = mono ? strong : link;
   const accentForeground = pickContrastInk(accent, light ? "#0d0d0f" : "#0b0b0c", "#ffffff");
   const switchTrackOff = light ? token("divider-strong") : controlPressed;
+  const primaryUnderWhite = readableAccent(primary, "light", ["#ffffff"]);
   const switchThumbOn = pickContrastInk(primary, "#0b0b0c", "#ffffff");
   const switchThumbOff = pickContrastInk(switchTrackOff, "#0b0b0c", "#ffffff");
   const sendLabel = pickContrastInk(strong, "#0b0b0c", "#ffffff");
@@ -913,29 +1017,64 @@ function resolveMobileColors(
   const success = readableAccent(token("success-text"), scheme, grounds);
   const warningRaw = mono ? (monoTokens["warning-text"] ?? strong) : token("warning-text");
   const warning = readableText(warningRaw, strong, grounds);
+  const progress = mono ? secondary : readableAccent(token("progress-text"), scheme, grounds);
+  // Mixed rather than see-through, so the ink on it is measured on what is drawn.
+  const askFill = mixHex(decision, warning, light ? 0.16 : 0.2);
   const paletteBlue = mono ? secondary : readableAccent(token("palette-blue"), scheme, grounds);
   const paletteGreen = readableAccent(token("palette-green"), scheme, grounds);
   const paletteOrange = readableAccent(token("palette-orange"), scheme, grounds);
   const palettePurple = readableAccent(token("palette-purple"), scheme, grounds);
   const paletteTeal = readableAccent(token("palette-teal"), scheme, grounds);
-  const paletteRed = readableAccent(token("palette-red"), scheme, grounds);
-  const paletteYellow = readableAccent(token("palette-yellow"), scheme, grounds);
-  const palettePink = readableAccent(token("palette-pink"), scheme, grounds);
+  // These three are only ever marks, which need less contrast than words do, so a
+  // dark page has the desktop's own. On a light one a file's mark is lifted from
+  // here (`fileHue`) and has nothing to spare.
+  const markInk = (role: string) => {
+    const hue = token(role);
+    return !light && grounds.every((ground) => contrastRatio(hue, ground) >= 3)
+      ? hue
+      : readableAccent(hue, scheme, grounds);
+  };
+  const paletteRed = markInk("palette-red");
+  const paletteYellow = markInk("palette-yellow");
+  const palettePink = markInk("palette-pink");
 
   // Start with the desktop's repository colours. Allow for the 14% state
   // tint as well as the surfaces on which the same ink appears unfilled.
-  const forgeGrounds = [...grounds, mixHex(overPicture ? stageLit : canvas, strong, 0.14)];
+  const forgeGrounds = [...grounds, mixHex(shinesThrough ? stageLit : canvas, strong, 0.14)];
   const forgeInk = (onLight: string, onDark: string) =>
     readableAccent(light ? onLight : onDark, scheme, forgeGrounds);
 
+  const instrumentWell = light ? mixHex(card, wash, WASH.well) : mixHex(canvas, "#000000", 0.34);
+  // A reply and a diff draw code on a card, and an artifact in a well.
+  const code = resolveEditorColorProjection(
+    {
+      mode: scheme,
+      tokens: painted,
+      painted: {
+        ...painted,
+        workspace: card,
+        sidebar: instrumentWell,
+        control,
+        "addition-text": success,
+        "deletion-text": danger,
+        "text-primary": primaryText,
+        "text-muted": muted,
+      },
+    },
+    { increasedContrast },
+  );
+
   const glassFillThin = withAlpha(card, light ? 0.64 : 0.56);
-  const glassFillRegular = withAlpha(elevated, light ? 0.8 : 0.72);
+  const glassFillRegular = withAlpha(card, light ? 0.8 : 0.72);
   const glassFillThick = withAlpha(composer, light ? 0.88 : 0.82);
   const glassFillChrome = withAlpha(elevated, light ? 0.82 : 0.76);
-  const glassStroke = increasedContrast ? borderStrong : withAlpha(strong, light ? 0.1 : 0.13);
-  const glassStrokeStrong = increasedContrast
+  // The one edge of everything that floats: the desktop's `--octant-glass-edge`.
+  const glassStroke = increasedContrast
     ? borderStrong
-    : withAlpha(strong, light ? 0.17 : 0.21);
+    : light
+      ? "rgba(70, 50, 20, 0.08)"
+      : "rgba(255, 255, 255, 0.07)";
+  const glassStrokeStrong = increasedContrast ? borderStrong : withAlpha(wash, 0.13);
 
   return {
     canvas,
@@ -951,10 +1090,17 @@ function resolveMobileColors(
     hairline: border,
     hairlineSoft: border,
     hairlineStrong: borderStrong,
-    instrumentWell: light ? mixHex(canvas, strong, 0.05) : mixHex(canvas, "#000000", 0.38),
+    edge: increasedContrast ? borderStrong : "transparent",
+    instrumentWell,
+    // See-through, as the desktop's `--oct-fill-3`, so it stands off a page, a card and a sheet.
+    field: withAlpha(wash, WASH.field),
+    washInk: wash,
     proceedFill: strong,
     proceedLabel: sendLabel,
+    askFill,
+    askInk: readableText(warning, strong, [askFill]),
     primary,
+    primaryUnderWhite,
     primaryActive: controlPressed,
     primarySoft: withAlpha(strong, light ? 0.08 : 0.1),
     stageThinking: paletteBlue,
@@ -978,7 +1124,7 @@ function resolveMobileColors(
     textTertiary: muted,
     send: strong,
     sendLabel,
-    userBubble: control,
+    userBubble,
     userBubbleText: primaryText,
     onBubbleMuted: secondary,
     onBubbleFill: withAlpha(strong, light ? 0.06 : 0.07),
@@ -987,9 +1133,7 @@ function resolveMobileColors(
     control,
     controlHover,
     controlPressed,
-    primaryForeground: mono
-      ? (monoTokens["primary-foreground"] ?? sendLabel)
-      : token("primary-foreground"),
+    primaryForeground: token("primary-foreground"),
     shadow: "#000000",
     paletteBlue,
     paletteOrange,
@@ -1010,18 +1154,25 @@ function resolveMobileColors(
     danger,
     success,
     warning,
+    progress,
     merged: palettePurple,
     forgeOpen: forgeInk("#1a7f37", "#3fb950"),
     forgeClosed: forgeInk("#cf222e", "#f85149"),
     forgeMerged: forgeInk("#8250df", "#a371f7"),
     forgeMuted: forgeInk("#59636e", "#9198a1"),
     forgeQueued: forgeInk("#9a6700", "#d29922"),
-    forgeProgress: forgeInk("#1e5fae", "#74b0f3"),
+    // A check that runs is work under way.
+    forgeProgress: progress,
+    codeKeyword: code.codeKeyword,
+    codeString: code.codeString,
+    codeName: code.codeName,
+    codeValue: code.codeValue,
+    codeComment: code.codeComment,
     attention: paletteBlue,
     backdrop: light ? "rgba(0, 0, 0, 0.30)" : "rgba(0, 0, 0, 0.58)",
     border,
     separator: borderStrong,
-    surface: solidSurfaces ? elevated : glassFillRegular,
+    surface: solidSurfaces ? card : glassFillRegular,
     surfaceElevated: solidSurfaces ? composer : glassFillThick,
     composer,
     decision,
@@ -1039,70 +1190,117 @@ function resolveMobileColors(
   };
 }
 
+/** Shares of the strong ink over the list: the desktop's `--oct-wash-selected` and `-pressed`. */
+const ROW_WASH = { open: 0.095, pressed: 0.125 } as const;
+
+/** What a list row draws in a colour of its own: an unread dot, a state, a Project, a repository. */
+const ROW_INKS = [
+  "accent",
+  "link",
+  "danger",
+  "success",
+  "warning",
+  "progress",
+  "paletteBlue",
+  "paletteGreen",
+  "paletteOrange",
+  "palettePurple",
+  "paletteTeal",
+  "forgeOpen",
+  "forgeClosed",
+  "forgeMerged",
+  "forgeMuted",
+  "forgeQueued",
+  "forgeProgress",
+] as const satisfies ReadonlyArray<keyof ThemeColors>;
+
+/**
+ * The theme's colours on the row a list is showing. A theme's `selection` is
+ * made for a row on white, and in light mode it came within a tenth of the
+ * list's own tone (1.02:1 by default), so the open thread could not be told
+ * from the others. There the row takes the desktop's wash. The meta line
+ * speaks in the secondary ink, and an ink that is too pale for the fill
+ * deepens until it reads.
+ */
+export function openRowColors(
+  colors: ThemeColors,
+  scheme: ThemeScheme,
+  /** The list's own tone: the one in its middle, where a landscape gives it several. */
+  list: string = colors.sidebar,
+  /** And the one of them nearest the ink, which the row passes too. */
+  nearest: string = list,
+): ThemeColors {
+  const wash = (share: number) => mixHex(list, colors.washInk, share);
+  const ink = (ground: string) => contrastRatio(colors.textStrong, ground);
+  let more = 0;
+  while (
+    more < 0.2 &&
+    nearest !== list &&
+    ink(nearest) < ink(wash(ROW_WASH.open + more)) * MIN_FILL_STEP
+  )
+    more += 0.01;
+  const standsOff = (fill: string) => contrastRatio(fill, list);
+  const washed = standsOff(wash(ROW_WASH.open + more)) > standsOff(colors.selection);
+  const selection = washed ? wash(ROW_WASH.open + more) : colors.selection;
+  const secondary = readableText(colors.textSecondary, colors.textStrong, [selection]);
+  const row: ThemeColors = {
+    ...colors,
+    selection,
+    controlHover: washed ? wash(ROW_WASH.pressed + more) : colors.controlHover,
+    textSecondary: secondary,
+    textTertiary: secondary,
+  };
+  for (const role of ROW_INKS) row[role] = readableAccent(colors[role], scheme, [selection]);
+  return row;
+}
+
 export const lightColors: ThemeColors = resolveMobileColors("light", "colour");
 export const darkColors: ThemeColors = resolveMobileColors("dark", "colour");
 
 /** @deprecated Prefer useTheme().colors — static light fallback for tests. */
 export const colors = lightColors;
 
-export function colorsForScheme(
+/** The theme that is chosen, and how it is shown. It is the phone's own where none is named. */
+function chosenTheme(
   scheme: ThemeScheme,
-  accentStyle: AccentStylePreference = "colour",
-  settings?: ThemeSettings,
-  options?: ThemeColorOptions,
-): ThemeColors {
+  accentStyle: AccentStylePreference,
+  settings: ThemeSettings | undefined,
+  options: ThemeColorOptions | undefined,
+): {
+  readonly theme: PaintedTheme | undefined;
+  readonly accentStyle: AccentStylePreference;
+  readonly increasedContrast: boolean;
+} {
   const increasedContrast =
     options?.increasedContrast === true || settings?.increasedContrast === true;
-  const surfaceStyle: SurfaceStylePreference = increasedContrast
-    ? "flat"
-    : (options?.surfaceStyle ?? "glass");
-  const overPicture = options?.overPicture === true && !increasedContrast;
   if (settings) {
     // Follow the computer's palette for the phone's current appearance. Mode,
     // wallpaper, type size and transparency remain native to this device.
     const effectiveSettings = increasedContrast
       ? { ...settings, mode: scheme, increasedContrast: true }
       : { ...settings, mode: scheme };
-    const resolved = resolveEffectiveTokens(effectiveSettings, scheme === "dark");
-    const effectiveAccent: AccentStylePreference =
-      settings.style === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(
-      scheme,
-      effectiveAccent,
-      resolved,
+    return {
+      theme: resolveEffectiveTokens(effectiveSettings, scheme === "dark"),
+      accentStyle: settings.style === "mono" || increasedContrast ? "mono" : "colour",
       increasedContrast,
-      surfaceStyle,
-      overPicture,
-    );
+    };
   }
 
   if (options?.customTheme !== undefined) {
-    const { resolved, mono } = resolveCustomThemeTokens(scheme, options.customTheme);
-    const effectiveAccent: AccentStylePreference =
-      mono || accentStyle === "mono" || increasedContrast ? "mono" : "colour";
-    return resolveMobileColors(
-      scheme,
-      effectiveAccent,
-      resolved,
+    const { tokens, mono } = resolveCustomThemeTokens(scheme, options.customTheme);
+    return {
+      theme: paintTheme(tokens, scheme, increasedContrast),
+      accentStyle: mono || accentStyle === "mono" || increasedContrast ? "mono" : "colour",
       increasedContrast,
-      surfaceStyle,
-      overPicture,
-    );
+    };
   }
 
   const presetId = options?.presetId;
   if (presetId !== undefined && presetId !== "system") {
     const extended = EXTENDED_PRESET_MAP.get(presetId);
     if (extended !== undefined) {
-      const tokens = extended.tokens[scheme] ?? {};
-      return resolveMobileColors(
-        scheme,
-        accentStyle,
-        { tokens },
-        increasedContrast,
-        surfaceStyle,
-        overPicture,
-      );
+      const theme = paintTheme(extended.tokens[scheme] ?? {}, scheme, increasedContrast);
+      return { theme, accentStyle, increasedContrast };
     }
     const localSettings = decodeThemeSettings({
       ...DEFAULT_THEME_SETTINGS,
@@ -1112,27 +1310,52 @@ export function colorsForScheme(
       lightPresetId: presetId,
       darkPresetId: presetId,
     });
-    const resolved = resolveEffectiveTokens(localSettings, scheme === "dark");
-    return resolveMobileColors(
-      scheme,
-      accentStyle,
-      resolved,
-      increasedContrast,
-      surfaceStyle,
-      overPicture,
-    );
+    const theme = resolveEffectiveTokens(localSettings, scheme === "dark");
+    return { theme, accentStyle, increasedContrast };
   }
+  return { theme: undefined, accentStyle, increasedContrast };
+}
 
-  if (accentStyle === "colour" && !increasedContrast && !overPicture && surfaceStyle === "glass") {
-    return scheme === "dark" ? darkColors : lightColors;
-  }
-  return resolveMobileColors(
-    scheme,
-    accentStyle,
-    undefined,
+export function colorsForScheme(
+  scheme: ThemeScheme,
+  accentStyle: AccentStylePreference = "colour",
+  settings?: ThemeSettings,
+  options?: ThemeColorOptions,
+): ThemeColors {
+  const chosen = chosenTheme(scheme, accentStyle, settings, options);
+  const { increasedContrast } = chosen;
+  const surfaceStyle: SurfaceStylePreference = increasedContrast
+    ? "flat"
+    : (options?.surfaceStyle ?? "glass");
+  const shown = {
     increasedContrast,
     surfaceStyle,
-    overPicture,
+    overPicture: options?.overPicture === true && !increasedContrast,
+    lit: increasedContrast ? undefined : options?.lit,
+  };
+  const plain = !increasedContrast && !shown.overPicture && shown.lit === undefined;
+  if (chosen.theme === undefined && accentStyle === "colour" && plain && surfaceStyle === "glass") {
+    return scheme === "dark" ? darkColors : lightColors;
+  }
+  return resolveMobileColors(scheme, chosen.accentStyle, chosen.theme, shown);
+}
+
+/** What a terminal draws in, from the same theme. Its hues are a program's own, so Mono keeps them. */
+export function terminalColorsForScheme(
+  scheme: ThemeScheme,
+  accentStyle: AccentStylePreference,
+  settings?: ThemeSettings,
+  options?: ThemeColorOptions,
+): TerminalColorProjection {
+  const { increasedContrast, theme = safeFallbackTheme(scheme === "dark") } = chosenTheme(
+    scheme,
+    accentStyle,
+    settings,
+    options,
+  );
+  return resolveTerminalColorProjection(
+    { mode: scheme, tokens: theme.tokens, painted: theme.painted },
+    { increasedContrast },
   );
 }
 
@@ -1276,13 +1499,11 @@ export const typography = {
     lineHeight: 14,
     fontWeight: "400" as const,
   },
-  /** A group heading over a list: small capitals, spaced, in the secondary ink. */
+  /** A heading over a part of a list, as the desktop sets one. */
   section: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "700" as const,
-    letterSpacing: 0.9,
-    textTransform: "uppercase" as const,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600" as const,
   },
   mono: {
     fontSize: 13,

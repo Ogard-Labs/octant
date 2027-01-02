@@ -70,6 +70,13 @@ export const SECRET_SERVICE_CLOUD_MACHINE_CREDENTIAL_ATTRIBUTE =
  * the sign-in's key reference.
  */
 export const SECRET_SERVICE_CONNECT_KEY_ATTRIBUTE = "octant.connect-keys.v1";
+/**
+ * Service account tokens for managed 1Password read-only vaults, keyed by an
+ * opaque managed account id. Served only inside the broker; no generic
+ * credential route reads, lists or exports one.
+ */
+export const SECRET_SERVICE_ONEPASSWORD_SERVICE_ACCOUNT_ATTRIBUTE =
+  "octant.onepassword-service-accounts.v1";
 const NAMESPACES = {
   provider: { attribute: SECRET_SERVICE_ATTRIBUTE, label: "Octant provider credential" },
   "replica-device-key": {
@@ -116,9 +123,21 @@ const NAMESPACES = {
     attribute: "octant.cloud-documents.v1",
     label: "Octant cloud document grant",
   },
+  "storage-vault-key": {
+    attribute: "octant.storage-vault-keys.v1",
+    label: "Octant private storage key",
+  },
+  "storage-account-credential": {
+    attribute: "octant.storage-account-credentials.v1",
+    label: "Octant storage account",
+  },
   "connect-key": {
     attribute: SECRET_SERVICE_CONNECT_KEY_ATTRIBUTE,
     label: "Octant Connect key",
+  },
+  "onepassword-service-account": {
+    attribute: SECRET_SERVICE_ONEPASSWORD_SERVICE_ACCOUNT_ATTRIBUTE,
+    label: "Octant managed 1Password service account",
   },
 } as const;
 export type SecretServiceNamespace = keyof typeof NAMESPACES;

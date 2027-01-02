@@ -640,19 +640,18 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
     return takesKey && typed !== "" ? { action: "enter", key: typed } : undefined;
   }
 
-  const headingId = `desktop-recipe-${props.project.id}`;
   return (
-    <section aria-labelledby={headingId} className="project-provider-policy project-desktop-recipe">
+    <section
+      aria-label="Disposable desktop"
+      className="project-provider-policy project-desktop-recipe"
+    >
       <div className="project-provider-policy__header">
-        <div>
-          <h2 id={headingId}>Disposable desktop</h2>
-          <p>
-            Set a recipe, and agents in this Project can use the Desktop tool to start a temporary
-            Linux desktop. It holds only the files an agent sends it and starts offline unless
-            network access is allowed. Removing the recipe or changing its provider ends this
-            Project's running desktops.
-          </p>
-        </div>
+        <p>
+          Set a recipe, and agents in this Project can use the Desktop tool to start a temporary
+          Linux desktop. It holds only the files an agent sends it and starts offline unless network
+          access is allowed. Removing the recipe or changing its provider ends this Project's
+          running desktops.
+        </p>
       </div>
       {offered.status === "loading" ? (
         <p className="project-provider-policy__empty" role="status">

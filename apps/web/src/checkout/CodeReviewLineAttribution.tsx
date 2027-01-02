@@ -10,7 +10,8 @@ import {
   type CodeLineOrigin,
 } from "@octant/contracts/code-operations";
 import { OctantButton } from "../ui/base/OctantButton";
-import { providerModelLabel } from "../providers/providerModelLabel";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { handoffEndpointLabel } from "../transcript/TranscriptHandoff";
 import { attributionTime, lineOriginLabel } from "./lineAttributionAction";
 import { CheckoutTurnAttributionRevealContext } from "./checkoutTurnAttributionReveal";
 import { diffModelRowSources, type ParsedDiffFile } from "./unifiedDiff";
@@ -47,6 +48,7 @@ export function useCodeReviewLineAttribution(input: {
   readonly workingTree: boolean;
 }) {
   const presentation = useContext(CheckoutTurnAttributionRevealContext);
+  const accounts = useHostProviderAccounts();
   const [requested, setRequested] = useState<Request>();
   const [answer, setAnswer] = useState<Answer>();
   const read = input.read;
@@ -106,7 +108,7 @@ export function useCodeReviewLineAttribution(input: {
           label:
             turn === undefined
               ? lineOriginLabel(origin)
-              : `${attributionTime(turn.at)} · ${providerModelLabel(presentation?.providers ?? [], turn)}`,
+              : `${attributionTime(turn.at)} · ${handoffEndpointLabel(presentation?.providers ?? [], accounts, turn)}`,
         };
         legend.set(key, mark);
       }
@@ -124,7 +126,7 @@ export function useCodeReviewLineAttribution(input: {
             message: `History unavailable before ${attributionTime(unavailable.at)}.`,
           }),
     };
-  }, [presentation, request, result]);
+  }, [accounts, presentation, request, result]);
 
   /** Starts or stops reading the file's line origins; absent where none can be read. */
   function toggle(file: ParsedDiffFile): (() => void) | undefined {

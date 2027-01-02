@@ -1,16 +1,21 @@
 import type { ZenBackgroundMediaType } from "@octant/contracts/zen";
 
+/** As large as a photo in Settings, which the same window draws. */
 export const MAX_ZEN_BACKGROUND_WIDTH = 4096;
 export const MAX_ZEN_BACKGROUND_HEIGHT = 4096;
-export const MAX_ZEN_BACKGROUND_PIXELS = 12_000_000;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 
+/** Its words are read by the person who added the file. */
 export class ZenBackgroundMediaError extends Error {
   override readonly name = "ZenBackgroundMediaError";
   constructor(message: string) {
     super(message);
   }
+}
+
+function damaged(): ZenBackgroundMediaError {
+  return new ZenBackgroundMediaError("That file is damaged, so Octant cannot read it.");
 }
 
 export interface ZenBackgroundMediaInspection {
@@ -43,7 +48,8 @@ export function sniffZenBackgroundMedia(bytes: Uint8Array): ZenBackgroundMediaTy
 
 export function inspectZenBackgroundMedia(bytes: Uint8Array): ZenBackgroundMediaInspection {
   const mediaType = sniffZenBackgroundMedia(bytes);
-  if (mediaType === null) throw new ZenBackgroundMediaError("Zen background format is invalid.");
+  if (mediaType === null)
+    throw new ZenBackgroundMediaError("That file is not a PNG, JPEG, WebP or GIF picture.");
   if (mediaType === "image/png") {
     return {
       mediaType,
@@ -62,14 +68,11 @@ export function inspectZenBackgroundMedia(bytes: Uint8Array): ZenBackgroundMedia
 }
 
 export function validateZenBackgroundDimensions(width: number, height: number): void {
-  if (
-    width < 1 ||
-    height < 1 ||
-    width > MAX_ZEN_BACKGROUND_WIDTH ||
-    height > MAX_ZEN_BACKGROUND_HEIGHT ||
-    width * height > MAX_ZEN_BACKGROUND_PIXELS
-  ) {
-    throw new ZenBackgroundMediaError("Zen background dimensions exceed the safe limit.");
+  if (width < 1 || height < 1) throw damaged();
+  if (width > MAX_ZEN_BACKGROUND_WIDTH || height > MAX_ZEN_BACKGROUND_HEIGHT) {
+    throw new ZenBackgroundMediaError(
+      `That picture is ${width}×${height}. It can be up to ${MAX_ZEN_BACKGROUND_WIDTH}×${MAX_ZEN_BACKGROUND_HEIGHT}.`,
+    );
   }
 }
 
@@ -141,11 +144,11 @@ function jpegDimensions(bytes: Uint8Array): { readonly width: number; readonly h
     if (length < 2 || offset + 2 + length > bytes.length) break;
     offset += 2 + length;
   }
-  throw new ZenBackgroundMediaError("JPEG dimensions are malformed.");
+  throw damaged();
 }
 
 function gifDimensions(bytes: Uint8Array): { readonly width: number; readonly height: number } {
-  if (bytes.length < 10) throw new ZenBackgroundMediaError("GIF dimensions are malformed.");
+  if (bytes.length < 10) throw damaged();
   return { width: readUint16LE(bytes, 6), height: readUint16LE(bytes, 8) };
 }
 
@@ -163,7 +166,7 @@ function countGifFrames(bytes: Uint8Array): number {
 
 function extractGifStillFrame(bytes: Uint8Array): Uint8Array {
   const first = [...iterateGifBlocks(bytes)].find((block) => block.kind === "image");
-  if (first === undefined) throw new ZenBackgroundMediaError("GIF frame is malformed.");
+  if (first === undefined) throw damaged();
   const packed = bytes[10] ?? 0;
   const tableSize = packed & 0x80 ? 3 * (2 << (packed & 0x07)) : 0;
   const output = new Uint8Array(13 + tableSize + first.bytes.byteLength + 1);
@@ -211,11 +214,11 @@ function iterateGifBlocks(
 }
 
 function webpDimensions(bytes: Uint8Array): { readonly width: number; readonly height: number } {
-  if (bytes.length < 30) throw new ZenBackgroundMediaError("WebP dimensions are malformed.");
+  if (bytes.length < 30) throw damaged();
   const fourcc = ascii(bytes, 12, 16);
   if (fourcc === "VP8 ") {
     if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) {
-      throw new ZenBackgroundMediaError("WebP header is malformed.");
+      throw damaged();
     }
     return { width: readUint16LE(bytes, 26) & 0x3fff, height: readUint16LE(bytes, 28) & 0x3fff };
   }
@@ -226,7 +229,7 @@ function webpDimensions(bytes: Uint8Array): { readonly width: number; readonly h
     const packed = readUint32LE(bytes, 21);
     return { width: (packed & 0x3fff) + 1, height: ((packed >>> 14) & 0x3fff) + 1 };
   }
-  throw new ZenBackgroundMediaError("WebP variant is unsupported.");
+  throw damaged();
 }
 
 function webpIsAnimated(bytes: Uint8Array): boolean {
@@ -236,7 +239,7 @@ function webpIsAnimated(bytes: Uint8Array): boolean {
 function extractWebpStillFrame(bytes: Uint8Array): Uint8Array {
   const vp8x = readWebpChunk(bytes, 12);
   if (vp8x === undefined || vp8x.fourcc !== "VP8X") {
-    throw new ZenBackgroundMediaError("WebP frame is malformed.");
+    throw damaged();
   }
   const stillFlags = new Uint8Array(vp8x.payload);
   stillFlags[0] = (stillFlags[0] ?? 0) & ~0x02;
@@ -248,12 +251,12 @@ function extractWebpStillFrame(bytes: Uint8Array): Uint8Array {
     if (chunk.fourcc === "ANMF") {
       const bitstream = chunk.payload.subarray(16);
       const frame = readWebpChunk(bitstream, 0);
-      if (frame === undefined) throw new ZenBackgroundMediaError("WebP frame is malformed.");
+      if (frame === undefined) throw damaged();
       return wrapWebp([stillVp8x, webpChunk(frame.fourcc, frame.payload)]);
     }
     offset = chunk.end;
   }
-  throw new ZenBackgroundMediaError("WebP frame is malformed.");
+  throw damaged();
 }
 
 function readWebpChunk(

@@ -461,7 +461,7 @@ export function MachineConnectionsMap({
           ) : null}
           {node.kind === "this-computer"
             ? node.origin !== undefined
-              ? `Remote access · ${node.pathLabel}`
+              ? `Remote access: ${node.pathLabel}`
               : "Remote access off"
             : connectionWords(node)}
         </p>
@@ -531,11 +531,7 @@ export function MachineConnectionsMap({
         // The one empty line of Settings, as the group's first row: a bold
         // title over a sentence read as a fourth empty style on this page.
         <div className="setgroup" data-setting-id="machine-connections-map">
-          <SettingsEmptyRow>
-            {onStartDirectPairing === undefined
-              ? "No other computers. Computers paired with this one appear here with how they connect."
-              : "No other computers. Add one to pair with it and see here how they connect."}
-          </SettingsEmptyRow>
+          <SettingsEmptyRow>No other computers.</SettingsEmptyRow>
         </div>
       ) : null}
       {alone && !(hub && localNode && !fixture) ? null : (

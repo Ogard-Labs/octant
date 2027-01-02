@@ -79,8 +79,8 @@ function Line(props: {
           paddingHorizontal: 12,
           paddingVertical: 6,
           backgroundColor: colors.surfaceSolid,
-          borderColor: colors.hairline,
-          borderRadius: radii.pill,
+          borderColor: colors.edge,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
         },
         name: {

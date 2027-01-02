@@ -50,8 +50,6 @@ import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import { MovePhoneApprovals } from "./movePhoneApprovals";
 import { PersonalThreadMoves } from "./personalThreadMoves";
 import { personalFolderMoves } from "./personalFolderMoves";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { receivedMoves } from "./receivedMoves";
 import { scratchDocuments } from "./scratchDocuments";
 
@@ -1430,29 +1428,12 @@ async function moveWork(
         expect(target.projection.list()).toHaveLength(1);
         const [moved] = target.projection.list();
         if (!moved) throw new Error("Expected a thread");
-        const workspace = defaultWindowWorkspace(target.windowId);
-        const received = {
-          persistence: b,
-          self: target.id,
-          sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
-          listsFolderless: () => false,
-        };
-        expect(receivedMoves({ ...received, workspace })).toEqual([]);
         expect(
           receivedMoves({
-            ...received,
-            workspace: {
-              ...workspace,
-              contextByMode: {
-                ...workspace.contextByMode,
-                work: contextKeyForProject(
-                  "work",
-                  LOCAL_HOST_ID,
-                  target.projectId,
-                  join(root, "target"),
-                ),
-              },
-            },
+            persistence: b,
+            self: target.id,
+            sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
+            listsFolderless: () => false,
           }),
         ).toEqual([{ mode: "work", threadId: moved.id, from: "Laptop" }]);
         expect(moved).toMatchObject({

@@ -189,6 +189,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   );
   const scrollElementRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement | null>(null);
+  const findAnchorRef = useRef<HTMLDivElement>(null);
   const leadRef = useRef<HTMLDivElement>(null);
   const trailRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -546,7 +547,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (list === null || scroll === null) return;
     const updateChrome = () => {
       frameSizeRef.current = frameSize(scroll);
-      setScrollMargin(computeScrollMargin(scroll, leadRef.current));
+      setScrollMargin(computeScrollMargin(scroll, findAnchorRef.current, leadRef.current));
       refreshOutline(true);
       const trail = trailRef.current;
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
@@ -582,7 +583,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (leadRef.current !== null) observer.observe(leadRef.current);
     if (trailRef.current !== null) observer.observe(trailRef.current);
     return () => observer.disconnect();
-  }, [align, hasLead, hasTrail]);
+  }, [align, findActive, hasLead, hasTrail]);
 
   useLayoutEffect(() => {
     const scroll = scrollElementRef.current;
@@ -888,8 +889,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       ) {
         findReturnFocusRef.current = document.activeElement;
       }
-      // Only the bar mounts synchronously; row indexing yields between batches.
-      flushSync(() => setFindActive(true));
+      showFind(true);
       findInputRef.current?.focus();
       findInputRef.current?.select();
     }
@@ -984,10 +984,25 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     virtualItemsKey,
   ]);
 
+  /**
+   * The bar has a line of its own over the first turn, so nothing there is
+   * under it. Further down, what is read stays where it is when the line comes
+   * and goes. Only the bar mounts synchronously; row indexing yields between
+   * batches.
+   */
+  function showFind(shown: boolean): void {
+    const scroll = scrollElementRef.current;
+    const top = scroll?.scrollTop ?? 0;
+    const line = findAnchorRef.current?.offsetHeight ?? 0;
+    flushSync(() => setFindActive(shown));
+    const moved = (findAnchorRef.current?.offsetHeight ?? 0) - line;
+    if (scroll !== null && top > 0 && moved !== 0) scroll.scrollTop = Math.max(0, top + moved);
+  }
+
   function closeFind(): void {
     const returnTo = findReturnFocusRef.current;
     findReturnFocusRef.current = null;
-    flushSync(() => setFindActive(false));
+    showFind(false);
     setFindIndex(undefined);
     // Back to what the person was on; the transcript itself when that is gone.
     if (returnTo !== null && returnTo.isConnected && returnTo !== document.body) {
@@ -1365,7 +1380,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         style={props.style}
       >
         {findActive ? (
-          <div className="transcript-find-anchor">
+          <div className="transcript-find-anchor" ref={findAnchorRef}>
             <TranscriptFindBar
               count={findCount}
               current={currentFindIndex}
@@ -1428,7 +1443,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
             onClick={jumpToLatest}
             size="icon"
             title="Jump to latest"
-            variant="outline"
+            variant="secondary"
           >
             <ArrowDown aria-hidden="true" />
           </OctantButton>
@@ -1603,8 +1618,14 @@ function isAtContentEnd(element: HTMLElement): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_THRESHOLD_PX;
 }
 
-function computeScrollMargin(scrollParent: HTMLElement, lead: HTMLElement | null): number {
+function computeScrollMargin(
+  scrollParent: HTMLElement,
+  ...above: ReadonlyArray<HTMLElement | null>
+): number {
   const paddingTop = Number.parseFloat(getComputedStyle(scrollParent).paddingTop);
-  const leadHeight = lead === null ? 0 : lead.offsetHeight;
-  return (Number.isFinite(paddingTop) ? paddingTop : 0) + leadHeight;
+  const heights = above.map((part) => part?.offsetHeight ?? 0);
+  return heights.reduce(
+    (sum, height) => sum + height,
+    Number.isFinite(paddingTop) ? paddingTop : 0,
+  );
 }

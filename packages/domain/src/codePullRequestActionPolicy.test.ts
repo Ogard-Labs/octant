@@ -17,16 +17,14 @@ describe("push branch policy", () => {
     ).toEqual({ decision: "allow" });
   });
 
-  it("lets a force-with-lease replace only the expected head of its own branch", () => {
+  it("lets an approved force-with-lease replace only the expected head of its own branch", () => {
     const force = { mode: "with-lease", expectedRemoteOid: "a".repeat(40) } as const;
-    expect(
-      decidePushBranch({
-        ...branches,
-        remoteBranch: "feature/a",
-        force,
-        approvedForThisAct: false,
-      }),
-    ).toEqual({ decision: "allow" });
+    const own = { ...branches, remoteBranch: "feature/a", force };
+    expect(decidePushBranch({ ...own, approvedForThisAct: true })).toEqual({ decision: "allow" });
+    expect(decidePushBranch({ ...own, approvedForThisAct: false })).toEqual({
+      decision: "refuse",
+      reason: "needs-the-persons-request",
+    });
     expect(
       decidePushBranch({
         ...branches,
@@ -270,6 +268,42 @@ describe("pull-request merge policy", () => {
         defaultBranchAllowedByProject: true,
       }),
     ).toEqual({ decision: "refuse", reason: "needs-the-persons-request" });
+  });
+
+  it("lets the Project's choice replace the thread's own branch, and nothing else", () => {
+    const lease = { mode: "with-lease", expectedRemoteOid: "c".repeat(40) } as const;
+    const chosen = {
+      ...branches,
+      remoteBranch: "feature/a",
+      force: lease,
+      approvedForThisAct: false,
+      ownBranchReplace: { allowedByProject: true, isDefaultBranch: false },
+    };
+    const needsThePerson = { decision: "refuse", reason: "needs-the-persons-request" };
+    expect(decidePushBranch(chosen)).toEqual({ decision: "allow" });
+    expect(
+      decidePushBranch({
+        ...chosen,
+        ownBranchReplace: { allowedByProject: false, isDefaultBranch: false },
+      }),
+    ).toEqual(needsThePerson);
+    expect(
+      decidePushBranch({
+        ...chosen,
+        ownBranchReplace: { allowedByProject: true, isDefaultBranch: true },
+      }),
+    ).toEqual(needsThePerson);
+    // The base, also when it is the branch the thread works on.
+    expect(decidePushBranch({ ...chosen, remoteBranch: "main" })).toEqual(needsThePerson);
+    expect(decidePushBranch({ ...chosen, baseBranch: "feature/a" })).toEqual(needsThePerson);
+    expect(decidePushBranch({ ...chosen, remoteBranch: "feature/other" })).toEqual({
+      decision: "refuse",
+      reason: "not-own-branch",
+    });
+    expect(decidePushBranch({ ...chosen, force: { mode: "with-lease" } })).toEqual({
+      decision: "refuse",
+      reason: "lease-missing",
+    });
   });
 });
 

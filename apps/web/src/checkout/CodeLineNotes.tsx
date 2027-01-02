@@ -1,4 +1,5 @@
 import "./code-line-notes.css";
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLiveComposerDraft } from "../composer/liveComposerDrafts";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -81,6 +82,9 @@ interface Draft {
   readonly through: string;
 }
 
+/** The line a note is being written on. */
+export type CodeLineNoteDraftLine = Pick<CodeLineNoteAnchor, "path" | "side" | "line">;
+
 /**
  * Notes on a turn's changed lines, held here until the person sends them
  * together. They are unsent drafts of this view: nothing is journaled, and
@@ -88,6 +92,10 @@ interface Draft {
  */
 export function CodeLineNotes(props: {
   readonly anchor?: CodeLineNoteAnchor;
+  /** Where the note being written is drawn: under its own line, in the diff. */
+  readonly formHost?: HTMLElement | undefined;
+  /** The line a note is being written on, and nothing once it is closed. */
+  readonly onDraftLine?: (line: CodeLineNoteDraftLine | undefined) => void;
   readonly onSend?: (message: string) => Promise<CodeLineNotesSendResult>;
   /** Why sending is not possible right now; the notes stay either way. */
   readonly sendUnavailable?: string;
@@ -142,11 +150,42 @@ export function CodeLineNotes(props: {
       text: "",
       through: "",
     });
-    queueMicrotask(() => {
-      noteFieldRef.current?.scrollIntoView?.({ block: "nearest" });
-      noteFieldRef.current?.focus();
-    });
   };
+
+  // The diff opens the row the form stands in after it hears which line it is.
+  const openedFrom = useRef<Element | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const { path, side, startLine } = draft?.anchor ?? {};
+  const onDraftLine = useRef(props.onDraftLine);
+  onDraftLine.current = props.onDraftLine;
+  useEffect(() => {
+    onDraftLine.current?.(
+      path === undefined || side === undefined || startLine === undefined
+        ? undefined
+        : { path, side, line: startLine },
+    );
+  }, [path, side, startLine]);
+  useEffect(() => {
+    if (path === undefined || noteFieldRef.current === null) return;
+    // Moving the form under its line drops the keyboard to the page for a moment.
+    const from = document.activeElement;
+    if (from !== document.body && formRef.current?.contains(from) !== true)
+      openedFrom.current = from;
+    noteFieldRef.current.focus({ preventScroll: true });
+    // On its way to a row of the diff, or its line would scroll out of sight.
+    if (props.formHost === undefined && onDraftLine.current !== undefined) return;
+    // The whole form, not only the field the keyboard is in.
+    formRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [path, side, startLine, props.formHost]);
+
+  function closeDraft() {
+    setDraft(undefined);
+    setPendingAnchor(undefined);
+    // The keyboard goes back to the line it came from.
+    const opener = openedFrom.current;
+    openedFrom.current = null;
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }
 
   const anchor = props.anchor;
   useEffect(() => {
@@ -186,7 +225,7 @@ export function CodeLineNotes(props: {
         ? [...current, note]
         : current.map((entry) => (entry.id === draft.editingId ? note : entry)),
     );
-    setDraft(undefined);
+    closeDraft();
   }
 
   function commentOnGitHub() {
@@ -197,8 +236,7 @@ export function CodeLineNotes(props: {
       endLine: draft.through.trim().length === 0 ? draft.anchor.startLine : Number(draft.through),
       text: draft.text.trim(),
     });
-    setDraft(undefined);
-    setPendingAnchor(undefined);
+    closeDraft();
     setNotice(`Drafted for ${forgeName}. Submit your review comments from the Timeline tab.`);
   }
 
@@ -231,137 +269,132 @@ export function CodeLineNotes(props: {
     ? "Save or cancel the note you are editing before sending."
     : props.sendUnavailable;
   const pendingLabel = notes.length === 1 ? "Send 1 note" : `Send ${notes.length} notes`;
+  const form =
+    draft === undefined ? null : (
+      <div aria-label="New note" className="code-line-notes__form" ref={formRef} role="group">
+        <p className="code-line-notes__anchor">
+          {lineNoteAnchorLabel({ ...draft.anchor, endLine: draft.anchor.startLine })}
+        </p>
+        {draft.anchor.excerpt.length === 0 || props.formHost !== undefined ? null : (
+          <code className="code-line-notes__excerpt">{draft.anchor.excerpt}</code>
+        )}
+        <label className="code-delivery-pane__field" htmlFor={throughFieldId}>
+          Through line (optional)
+        </label>
+        <OctantInput
+          id={throughFieldId}
+          inputMode="numeric"
+          aria-invalid={!throughValid}
+          value={draft.through}
+          onChange={(event) => setDraft({ ...draft, through: event.target.value })}
+        />
+        {throughValid ? null : (
+          <p className="code-line-notes__hint" role="status">
+            {`Enter a line on the same side, ${draft.anchor.startLine} or later.`}
+          </p>
+        )}
+        <label className="code-delivery-pane__field" htmlFor={noteFieldId}>
+          Note
+        </label>
+        <OctantTextarea
+          id={noteFieldId}
+          ref={noteFieldRef}
+          value={draft.text}
+          onChange={(event) => setDraft({ ...draft, text: event.target.value })}
+        />
+        {pendingAnchor === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            <span>
+              You have an unsaved note. Switch to{" "}
+              {lineNoteAnchorLabel({
+                path: pendingAnchor.path,
+                side: pendingAnchor.side,
+                startLine: pendingAnchor.line,
+                endLine: pendingAnchor.line,
+              })}
+              ?
+            </span>
+            <div className="code-line-notes__actions">
+              <OctantButton
+                onClick={() => openDraftForAnchor(pendingAnchor)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Discard draft and switch
+              </OctantButton>
+              <OctantButton
+                onClick={() => setPendingAnchor(undefined)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Keep editing
+              </OctantButton>
+            </div>
+          </OctantAlert>
+        )}
+        <div className="code-line-notes__actions">
+          <OctantButton
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={draft.text.trim().length === 0 || !throughValid}
+            onClick={saveDraft}
+          >
+            {draft.editingId === undefined ? "Add note" : "Save note"}
+          </OctantButton>
+          <OctantButton type="button" size="sm" variant="ghost" onClick={closeDraft}>
+            Cancel
+          </OctantButton>
+          {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={
+                draft.text.trim().length === 0 ||
+                !throughValid ||
+                throughOutsideHunk ||
+                props.commentOnGitHubUnavailable !== undefined
+              }
+              onClick={commentOnGitHub}
+            >
+              {`Comment on ${forgeName}`}
+            </OctantButton>
+          )}
+        </div>
+        {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
+          <p className="code-line-notes__hint" role="status">
+            {props.commentOnGitHubUnavailable ??
+              (throughOutsideHunk
+                ? `${forgeName} only takes lines inside this hunk, up to ${String(githubLimit)}.${
+                    props.notesReachThreads === false
+                      ? ""
+                      : " Add note still keeps it for a thread."
+                  }`
+                : null) ??
+              (props.notesReachThreads === false
+                ? `Comment on ${forgeName} drafts it for your review.`
+                : `Add note keeps it for a thread. Comment on ${forgeName} drafts it for your review.`)}
+          </p>
+        )}
+      </div>
+    );
   return (
     <section aria-label="Line notes" className="code-line-notes">
       <h3 className="code-line-notes__title">Line notes</h3>
-      {draft === undefined ? (
+      {form === null ? (
         notes.length === 0 ? (
           <p className="code-line-notes__hint">
             Select a line number in the diff to leave a note. Notes stay here until you send them
             together as one message.
           </p>
         ) : null
+      ) : props.formHost === undefined ? (
+        form
       ) : (
-        <div className="code-line-notes__form">
-          <p className="code-line-notes__anchor">
-            {lineNoteAnchorLabel({ ...draft.anchor, endLine: draft.anchor.startLine })}
-          </p>
-          {draft.anchor.excerpt.length === 0 ? null : (
-            <code className="code-line-notes__excerpt">{draft.anchor.excerpt}</code>
-          )}
-          <label className="code-delivery-pane__field" htmlFor={throughFieldId}>
-            Through line (optional)
-          </label>
-          <OctantInput
-            id={throughFieldId}
-            inputMode="numeric"
-            aria-invalid={!throughValid}
-            value={draft.through}
-            onChange={(event) => setDraft({ ...draft, through: event.target.value })}
-          />
-          {throughValid ? null : (
-            <p className="code-line-notes__hint" role="status">
-              {`Enter a line on the same side, ${draft.anchor.startLine} or later.`}
-            </p>
-          )}
-          <label className="code-delivery-pane__field" htmlFor={noteFieldId}>
-            Note
-          </label>
-          <OctantTextarea
-            id={noteFieldId}
-            ref={noteFieldRef}
-            value={draft.text}
-            onChange={(event) => setDraft({ ...draft, text: event.target.value })}
-          />
-          {pendingAnchor === undefined ? null : (
-            <OctantAlert layout="row" tone="warning">
-              <span>
-                You have an unsaved note. Switch to{" "}
-                {lineNoteAnchorLabel({
-                  path: pendingAnchor.path,
-                  side: pendingAnchor.side,
-                  startLine: pendingAnchor.line,
-                  endLine: pendingAnchor.line,
-                })}
-                ?
-              </span>
-              <div className="code-line-notes__actions">
-                <OctantButton
-                  onClick={() => openDraftForAnchor(pendingAnchor)}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Discard draft and switch
-                </OctantButton>
-                <OctantButton
-                  onClick={() => setPendingAnchor(undefined)}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Keep editing
-                </OctantButton>
-              </div>
-            </OctantAlert>
-          )}
-          <div className="code-line-notes__actions">
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={draft.text.trim().length === 0 || !throughValid}
-              onClick={() => {
-                saveDraft();
-                setPendingAnchor(undefined);
-              }}
-            >
-              {draft.editingId === undefined ? "Add note" : "Save note"}
-            </OctantButton>
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setDraft(undefined);
-                setPendingAnchor(undefined);
-              }}
-            >
-              Cancel
-            </OctantButton>
-            {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
-              <OctantButton
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={
-                  draft.text.trim().length === 0 ||
-                  !throughValid ||
-                  throughOutsideHunk ||
-                  props.commentOnGitHubUnavailable !== undefined
-                }
-                onClick={commentOnGitHub}
-              >
-                {`Comment on ${forgeName}`}
-              </OctantButton>
-            )}
-          </div>
-          {props.onCommentOnGitHub === undefined || draft.editingId !== undefined ? null : (
-            <p className="code-line-notes__hint" role="status">
-              {props.commentOnGitHubUnavailable ??
-                (throughOutsideHunk
-                  ? `${forgeName} only takes lines inside this hunk, up to ${String(githubLimit)}.${
-                      props.notesReachThreads === false
-                        ? ""
-                        : " Add note still keeps it for a thread."
-                    }`
-                  : null) ??
-                (props.notesReachThreads === false
-                  ? `Comment on ${forgeName} drafts it for your review.`
-                  : `Add note keeps it for a thread. Comment on ${forgeName} drafts it for your review.`)}
-            </p>
-          )}
-        </div>
+        createPortal(form, props.formHost)
       )}
       {notes.length === 0 ? null : (
         <>

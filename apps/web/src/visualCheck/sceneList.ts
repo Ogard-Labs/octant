@@ -13,10 +13,12 @@ import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { EMPTY_PAGE_SCENES } from "./emptyPageSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
+import { FIRST_RUN_SCENES } from "./firstRunSceneList";
 import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
 import { SMALL_DESKS, ZEN_SCENES } from "./zenSceneList";
 import { MENU_SCENES } from "./menuSceneList";
+import { REVIEW_SCENES } from "./reviewSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -53,8 +55,8 @@ export interface SceneMeta {
   /**
    * How far a colour channel may move before a pixel counts as changed, when
    * the scene needs a finer eye than the check's default. The ground scenes
-   * do: the ASCII field inks at most 38 of 255 and sits under a half-opacity
-   * backdrop, so clearing it moves a pixel by about 19, inside the default.
+   * do: a ground sits under a half-opacity backdrop, so clearing it moves a
+   * pixel by less than the default.
    */
   readonly tolerance?: number;
   /**
@@ -118,7 +120,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-paired-devices-confirm",
     narrow: true,
-    open: '[aria-label="Every device"] .device-row__controls > button:nth-last-child(2)',
+    open: '[aria-label="Every device"] .device-row:nth-child(2) .device-row__controls > button',
   },
   { id: "qa-device-self-read-only", narrow: true },
   { id: "qa-device-self-full", narrow: true },
@@ -137,12 +139,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "new-thread-commands", open: ".composer-input" },
   // The same menu with Octant's artifact commands, narrowed to two of them.
   { id: "new-thread-artifact-commands", open: ".composer-input" },
+  // The same menu with the person's saved prompts last.
+  { id: "new-thread-prompts", open: ".composer-input" },
+  { id: "new-thread-draft-menu" },
   { id: "new-thread-model-picker", open: ".composer-model-picker__trigger" },
   // A thread's composer holding a Markdown prompt, drawn as it will read once
   // the fenced block's colours have landed.
   { id: "thread-composer-markdown", waitFor: "[data-composer-token]" },
-  // A running thread's strip with everything it can hold: the branch, a
-  // computer that was chosen, the model, its level and Full access.
+  // A running thread's row with everything it can hold: the server it runs on,
+  // a computer that was chosen, the model, its level and Full access.
   { id: "thread-composer-strip", narrow: true, measureAt: [{ width: 390, height: 844 }] },
   // Messages the person did not write, received and sent, with the first open.
   {
@@ -157,15 +162,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "thread-model-picker-three" },
   { id: "thread-model-picker-seven" },
   // The picker over three Claude accounts' plan readings and Codex, which
-  // reports none: a ring of each standing round a logo, the account's bar
-  // under it, and the tooltip of the account near its limit.
+  // reports none: what is left beside the names that are running out, the open
+  // account's window under its models, and the tooltip of the one near its limit.
   {
     id: "thread-model-picker-usage",
-    waitFor: ".rail-usage-ring[data-fit='logo']",
+    waitFor: ".composer-model-picker__rail-low",
     hover: ".composer-model-picker__rail-item[aria-label^='Claude Team']",
   },
   // The picker of a thread a person started with Choose agent models per
-  // thread on: the Agents row above the model's own settings, its menu open.
+  // thread on: the Agents row under the model's own settings, its menu open.
   {
     id: "thread-model-picker-agents",
     narrow: true,
@@ -190,9 +195,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "new-thread-environment",
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
   },
-  { id: "first-run", narrow: true },
-  { id: "first-run-no-provider" },
   { id: "code-side-panel", narrow: true },
+  { id: "code-link-pull-request", narrow: true, waitFor: ".linked-prs__found" },
   // A Word paragraph edited beside its thread, refused because the file changed.
   { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
   { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
@@ -271,7 +275,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-background-picture" },
   {
     id: "settings-background-custom",
-    open: ".settings-app-background__adjust > summary",
+    scrollTo: '[data-setting-id="app-background-effect"]',
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
@@ -295,8 +299,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-coordinators", narrow: true },
   // The same roles and flows as a paired browser's page draws them.
   { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
-  // The Advisor's row among the model endpoints it belongs to.
-  { id: "settings-advisor", scrollTo: '[data-setting-id="advisor"]' },
+  // Octant Harness's own page: its switch, endpoints, models and Advisor, then
+  // what it is told, what it may use and how long it waits.
+  { id: "settings-harness", narrow: true },
+  { id: "settings-harness-tools", scrollTo: '[data-setting-id="harness-instructions"]' },
+  // Its one row among the providers.
+  { id: "settings-harness-provider" },
   // A Project's own Models opened: the roles it can choose for itself, then
   // whether its threads follow the review flows.
   { id: "project-page-models", narrow: true },
@@ -398,7 +406,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-sign-in-check",
     scrollTo: '[aria-label="Incoming sign-in requests"]',
-    open: '[aria-label="Incoming sign-in requests"] button',
+    open: '[aria-label="Incoming sign-in requests"] button:last-child',
     waitFor: ".settings-section .callout--row",
   },
   // Artifacts kept in step through Octant Connect, then what is asked before a
@@ -465,6 +473,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The Board, the Inbox and Active work, each with finished threads to settle.
   ...FINISHED_THREAD_SCENES,
   ...EMPTY_PAGE_SCENES,
+  ...FIRST_RUN_SCENES,
+  ...REVIEW_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions", narrow: true },
   { id: "routine-webhook-condition-problems" },
@@ -491,19 +501,28 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-builtin-everywhere-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-builtin-pixelate", tolerance: GROUND_TOLERANCE },
   { id: "ground-builtin-dither-subtle", tolerance: GROUND_TOLERANCE },
-  { id: "ground-builtin-ascii", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-everywhere-subtle-tint", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-pixelate", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-dither-strong", tolerance: GROUND_TOLERANCE },
-  { id: "ground-photo-ascii-strong-tint", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters-everywhere", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters-subtle", tolerance: GROUND_TOLERANCE },
-  { id: "ground-characters-everywhere-strong-tint", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-start", narrow: true, tolerance: GROUND_TOLERANCE },
-  { id: "ground-pixels-ridges-pixelate-everywhere", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-aurora", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-dunes", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-fjord", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-lighthouse", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-lighthouse-waits", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-undersea", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-undersea-waits", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-pines", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-snowfall", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-skyline", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-clouds", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-orbit", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-signal", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-signal-everywhere", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-dunes-everywhere", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-fjord-everywhere", narrow: true, tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-burst-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-picture-subtle", tolerance: GROUND_TOLERANCE },
   { id: "ground-flowing", tolerance: GROUND_TOLERANCE },
@@ -524,19 +543,26 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     tolerance: GROUND_TOLERANCE,
   },
   {
-    id: "float-ground-characters-glass-model-picker",
+    id: "float-ground-pixels-glass-model-picker",
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
   // A quiet Home, which is open to the ground as a start screen is.
-  { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-quiet-home", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-quiet-home", tolerance: GROUND_TOLERANCE },
   { id: "ground-photo-quiet-home-everywhere-strong", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-empty-home", tolerance: GROUND_TOLERANCE },
   // A busy Home over a ground: its rows and hairlines flat on the page's veil.
-  { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
+  { id: "cards-ground-pixels-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
+  // Zen's desk over a scenery of its own.
+  {
+    id: "zen-ground-scenery",
+    waitFor: '.app-backdrop[data-placement="zen"] canvas[data-ready="true"]',
+    full: true,
+    tolerance: GROUND_TOLERANCE,
+  },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   // The composer's Outside content mark at rest in the plain window, under
@@ -547,6 +573,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "composer-outside-mark-mono" },
   // The suggested next message must not read as words already written.
   { id: "composer-suggestion" },
+  // The provider the next message goes to, as a row of the drawer over the box.
+  { id: "composer-handoff", narrow: true },
   { id: "outside-content-dialog" },
   { id: "composer-attachments", narrow: true },
   // A PDF attachment open in its dialog: its pages drawn by the PDF renderer,
@@ -573,6 +601,16 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // Deny, its reason field open on the first of two approvals.
   { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
+  // A plan as a document, its end, the field for changes to it, and a plan whose steps a
+  // document would number otherwise, shown as it was written.
+  { id: "ask-plan", narrow: true },
+  { id: "ask-plan-end" },
+  { id: "ask-plan-changes", open: ".provider-approval__decline" },
+  {
+    id: "ask-plan-as-written",
+    open: '.ask-card:not([hidden]) [aria-label="Next request"]',
+    waitFor: '.ask-card:not([hidden]) [aria-label="Previous request"]:enabled',
+  },
   // Visit the second request, where session access is the only grant.
   {
     id: "session-answer-card",
@@ -663,6 +701,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     open: ".composer-pills > .thread-pill:first-of-type > .work-pill__open",
   },
+  // Three threads side by side: the whole message box and the controls stand in
+  // the one the person is in, and the others say what they do and rest as a line.
+  { id: "threads-side-by-side", full: true },
   // What a reply offered next, as cards over the composer and narrower than it.
   { id: "composer-follow-ups", narrow: true },
   // Links and references in a thread, each kind in one recipe.
@@ -686,6 +727,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home while the person arranges it: the same page, with a grip and Hide on
   // each section and the empty ones saying what they would hold.
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
+  // Home with sections beside each other: halves and quarters on a wide page.
+  { id: "home-widths", full: true },
+  // The same Home while it is arranged, each section's width on its bar. The
+  // narrow one draws quarters as halves.
+  {
+    id: "home-widths-customize",
+    narrow: true,
+    open: "button[aria-label='Customize Home']",
+  },
   // The widget gallery: what Home does not show first, a line for each, search.
   { id: "home-widget-gallery" },
   // The Inbox when a paired computer's requests cannot be read: the computer
@@ -695,12 +745,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "files-pane",
     narrow: true,
-    open: "button[aria-label^='package.json']",
-    // Monaco renders plain text while its JSON tokenizer loads.
-    waitFor: ".code-editor-pane .monaco-editor .view-line span[class^='mtk']:not(.mtk1)",
+    // Monaco renders plain text while its tokenizer loads, and the changed
+    // lines are marked once the host has answered.
+    waitFor: ".code-files-viewer:has(.code-changed-line) .view-line span[class^='mtk']:not(.mtk1)",
   },
   { id: "review-pane", narrow: true },
   { id: "thread-auto-fix-offer", narrow: true },
+  { id: "thread-parallel-review", narrow: true },
   { id: "pull-request-side-panel", narrow: true },
   {
     id: "pull-request-redraft",
@@ -770,7 +821,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "shell-reader-scrolled",
-    scrollTo: ".inbox-layer .inbox-group:last-of-type .inbox-row:last-child",
+    scrollTo: ".inbox-layer .page-section:last-of-type .inbox-row:last-child",
     waitFor: READER_READY,
   },
   { id: "shell-panel-tabs", waitFor: ".rail-usage-ring" },
@@ -792,6 +843,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Environment pinned to the thread: the flush column on the pane's line,
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
   { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },
+  // Environment with everything it can hold, as the card and as the column.
+  { id: "shell-environment-full", narrow: true, waitFor: ".environment-subagents__time" },
+  { id: "shell-environment-full-pinned", waitFor: ".environment-subagents__time" },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-environment-browser-cards", waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
@@ -800,11 +854,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // wait for: a capture taken on the rows alone drew the face without it.
   { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
+  { id: "shell-sidebar-full", waitFor: ".thread-folder__rows button[data-thread-id]" },
   { id: "shell-project-tree", waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-groups", waitFor: ".thread-folder__naming input" },
   {
     id: "shell-sidebar-archived",
-    open: 'button[aria-label^="Project view filters"]',
+    open: 'button[aria-label^="List options"]',
     waitFor: '[data-group="archived-threads"] button[data-thread-id]',
   },
   {
@@ -815,9 +870,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
   // The guided tour's three cards, each beside the control it speaks of.
-  { id: "shell-tour-start", waitFor: ".guided-tour__picture-art .gt-accent" },
-  { id: "shell-tour-threads", waitFor: ".guided-tour__picture-art .gt-working" },
-  { id: "shell-tour-tools", waitFor: ".guided-tour__picture-art .gt-added" },
+  { id: "shell-tour-start", waitFor: '.guided-tour__card[data-step="compose"]' },
+  { id: "shell-tour-threads", waitFor: '.guided-tour__card[data-step="threads"]' },
+  { id: "shell-tour-tools", waitFor: '.guided-tour__card[data-step="tools"]' },
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
   // What a thread says about itself, in the pill at its composer: one message,
   // three with the most serious shown and the rest counted, and all three in
@@ -895,11 +950,14 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   // the margin: the thread keeps its whole pane (2026-12-27).
   { id: "shell-environment-browser-brief", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  { id: "shell-environment-server", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   // An edit, a question and a sign-in that wait on Zen's desk at once, and a
   // thread that waits in a paused card, in windows with room for some of them.
   { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
+  // Turn health with a week of turns: its tables are the widest on the page.
+  { id: "settings-usage-health", measureAt: [NARROW] },
   // Threads with the rows a computer's own thread settings draw, Access first.
   { id: "settings-threads-access", measureAt: [NARROW] },
   // The search services a person added, with the row that adds one more.
@@ -921,6 +979,37 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
     waitFor: ".octant-instructions-field textarea",
     measureAt: [NARROW],
   },
+  // Octant Harness turned off, on with no endpoint yet, and where a person turns it on.
+  { id: "settings-harness-off", measureAt: [NARROW] },
+  { id: "settings-harness-empty", measureAt: [NARROW] },
+  { id: "settings-harness-provider-off", measureAt: [NARROW] },
+  { id: "settings-harness-experimental", measureAt: [NARROW] },
+  // Add provider's first step: the harness beside the accounts found on the computer.
+  {
+    id: "settings-harness-add-provider",
+    open: '.provider-settings button[aria-haspopup="dialog"]',
+    waitFor: '[aria-describedby="wizard-card-octant-harness-detail"]',
+    measureAt: [NARROW],
+  },
+  // The form that puts a Project on a server, offering the harness its threads run on.
+  // The link this scene follows opens it, and a folded form would measure nothing.
+  {
+    id: "settings-harness-server-project",
+    waitFor: ".server-projects__bind[open] .harness-offer",
+    scrollTo: ".server-projects__bind",
+    measureAt: [NARROW],
+  },
+  // What the harness's models look like where they are used: in a thread's picker
+  // while it is on, and in Chat and Model roles while it is off.
+  {
+    id: "thread-model-picker-harness",
+    open: ".composer-model-picker__trigger",
+    measureAt: [NARROW],
+  },
+  { id: "thread-harness-off", measureAt: [NARROW] },
+  { id: "settings-harness-roles-off", measureAt: [NARROW] },
+  // The same page in a browser the computer's own person paired.
+  { id: "remote-harness", measureAt: [NARROW] },
   // The connectors a person can add, which the Settings page's own scene has none of.
   { id: "connector-library", measureAt: [NARROW] },
 ];

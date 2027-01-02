@@ -1,5 +1,8 @@
-import type { AgentRunCenterSummary } from "@octant/contracts";
-import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import type { AgentRunCenterResponse, AgentRunCenterSummary } from "@octant/contracts";
+import {
+  AgentRunClientFailure,
+  type AgentRunClient,
+} from "@octant/client-runtime/agent-run-client";
 import { isAgentRunActiveStatus } from "@octant/domain";
 import { useEffect, useState } from "react";
 
@@ -9,10 +12,9 @@ const ACTIVE_RUN_LIMIT = 50;
 type ActiveRuns = ReadonlyArray<AgentRunCenterSummary>;
 
 /**
- * The one read this window shares between every start-screen surface that
- * lists runs: Home's Working and Computers, and the Running tab.
- * Each of them used to read on its own, so one change to the thread lists cost
- * the host up to three AgentRun center reads.
+ * The one read this window shares between the Home sections that list runs,
+ * Working and Computers. Each of them used to read on its own, so one change to
+ * the thread lists cost the host an AgentRun center read for each.
  */
 interface SharedActiveRunRead {
   readonly listeners: Set<(runs: ActiveRuns) => void>;
@@ -24,6 +26,27 @@ interface SharedActiveRunRead {
 }
 
 const sharedReads = new WeakMap<AgentRunClient, SharedActiveRunRead>();
+
+/** The clients whose host is older than the whole computer's list, until the window is loaded again. */
+const windowListOnly = new WeakSet<AgentRunClient>();
+
+/**
+ * The runs in progress on the whole computer. A host older than this window
+ * refuses the word that asks for them, and lists those of the threads the
+ * window has open, as it did before.
+ */
+async function readActiveRuns(client: AgentRunClient): Promise<AgentRunCenterResponse> {
+  const asked = { status: "active", mode: "all", limit: ACTIVE_RUN_LIMIT } as const;
+  if (windowListOnly.has(client)) return client.center(asked);
+  try {
+    return await client.center({ ...asked, scope: "host" });
+  } catch (error) {
+    if (!(error instanceof AgentRunClientFailure) || error.code !== "invalid") throw error;
+    const answer = await client.center(asked);
+    windowListOnly.add(client);
+    return answer;
+  }
+}
 
 function sharedReadFor(client: AgentRunClient): SharedActiveRunRead {
   const existing = sharedReads.get(client);
@@ -43,8 +66,7 @@ function sharedReadFor(client: AgentRunClient): SharedActiveRunRead {
 function runSharedRead(client: AgentRunClient, read: SharedActiveRunRead): void {
   read.inFlight = true;
   read.pending = false;
-  client
-    .center({ status: "active", mode: "all", limit: ACTIVE_RUN_LIMIT })
+  readActiveRuns(client)
     .then(
       (response) => {
         if (read.closed) return;
@@ -66,8 +88,9 @@ function runSharedRead(client: AgentRunClient, read: SharedActiveRunRead): void 
 }
 
 /**
- * The agent runs in progress, from the AgentRun projection the Agents Center
- * reads. One read when the first surface mounts, and one more whenever the
+ * The agent runs in progress in every Project, whichever the window has open,
+ * from the AgentRun projection the Agents Center reads. Home only opens their
+ * threads. One read when the first surface mounts, and one more whenever the
  * thread lists change (`revision`), which is the cadence the sidebar already
  * follows: this adds no timer. `undefined` until the first answer, and a
  * refused read keeps the last answer, so the card keeps listing what it can see,

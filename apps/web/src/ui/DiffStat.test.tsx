@@ -14,4 +14,15 @@ describe("DiffStat", () => {
     expect(getByText("−0")).not.toHaveAttribute("data-diff-kind");
     expect(container.querySelectorAll("[data-diff-kind]")).toHaveLength(1);
   });
+
+  it.each([
+    [1200, 3, "+1,200 −3"],
+    [38, 0, "+38"],
+    [0, 1, "−1"],
+  ])("in a list draws the sides that changed only: %d and %d", (additions, deletions, drawn) => {
+    const { container } = render(
+      <DiffStat additions={additions} deletions={deletions} sides="changed" />,
+    );
+    expect(container.textContent).toBe(drawn);
+  });
 });

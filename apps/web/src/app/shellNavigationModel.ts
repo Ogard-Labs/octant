@@ -1,6 +1,7 @@
 import type { CoordinatorProgressLine } from "@octant/contracts";
 import type { ThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
 import type { sidebarThreadGroupsForMode } from "../shell/shellModeRouting";
+import type { PaneThreadStates } from "../shell/paneThreadStates";
 
 /**
  * The thread rows the shell derives once per navigation change for every
@@ -8,7 +9,7 @@ import type { sidebarThreadGroupsForMode } from "../shell/shellModeRouting";
  * overview and the pane headers. One model, so a row cannot say one thing in
  * the sidebar and another in the pane.
  */
-export interface ShellNavigationModel {
+export interface ShellNavigationModel extends PaneThreadStates {
   readonly hiddenProjectWorkers: ReadonlyMap<
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
@@ -32,12 +33,6 @@ export interface ShellNavigationModel {
   readonly markedFolderlessThreadNavigation: ReadonlyArray<ThreadNavigationItem>;
   readonly markedThreadGroups: ReturnType<typeof sidebarThreadGroupsForMode>;
   readonly providerByThreadId: ReadonlyMap<string, ThreadProviderIdentity>;
-  readonly runningThreadIds: ReadonlySet<string>;
-  /** Threads parked on the person, by what each asks: not running, needing an answer. */
-  readonly needsPersonByThreadId: ReadonlyMap<
-    string,
-    NonNullable<ThreadNavigationItem["awaitingKind"]>
-  >;
   readonly withProviderMark: (thread: ThreadNavigationItem) => ThreadNavigationItem;
   /**
    * The Work rows every list and count reads. A Project's own conversation

@@ -1,5 +1,17 @@
 import { octantSettingsNavigation } from "./octantSettingsNavigation";
-import { createSettingsRegistry, settingId, type SettingsRegistry } from "./registry";
+import {
+  createSettingsRegistry,
+  settingId,
+  type SettingsRegistry,
+  type SettingsSectionEntry,
+} from "./registry";
+
+/** Octant Harness's switch under Experimental. */
+const HARNESS_SWITCH = settingId("octant-harness");
+
+/** What people look for on Octant Harness's page, in the words they type. */
+const HARNESS_PAGE_WORDS =
+  "model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter api key base url sign in with chatgpt plan subscription verify check tools price context window advisor instructions system prompt agents.md claude.md commands bash shell output time limit timeout retry tries busy rate limit silent stopped answering";
 
 /**
  * Durable Octant Settings registry.
@@ -163,21 +175,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.appearance,
       keywords:
-        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency background wallpaper backdrop photo picture image scene effect pixels characters behind start screen plain",
+        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency scenery landscape background wallpaper backdrop photo picture image scene effect dots pixels behind message box start screen plain",
       settings: [
-        {
-          id: settingId("sidebar-material"),
-          label: "Transparency",
-          scope: "app",
-          keywords:
-            "transparency opacity glass translucent translucency window sidebar material vibrancy frosted system solid opaque",
-        },
-        {
-          id: settingId("glass-tint"),
-          label: "Opacity",
-          scope: "app",
-          keywords: "opacity transparency glass tint see-through darkness window sidebar vibrancy",
-        },
         {
           id: settingId("appearance.scheme.mode"),
           label: "Theme",
@@ -185,29 +184,83 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "color colour scheme system light dark theme mode",
         },
         {
-          id: settingId("appearance.scheme.light-preset"),
-          label: "Light preset",
+          id: settingId("reset-appearance"),
+          label: "Reset theme",
           scope: "app",
-          keywords: "color colour scheme system light dark theme mode preset octant palette",
+          keywords: "reset appearance defaults theme restore background text fonts",
         },
         {
-          id: settingId("appearance.scheme.dark-preset"),
-          label: "Dark preset",
-          scope: "app",
-          keywords: "color colour scheme system light dark theme mode preset octant palette",
-        },
-        {
-          id: settingId("appearance.scheme.contrast"),
-          label: "Contrast",
-          scope: "app",
-          keywords: "preset contrast slider borders controls muted text soft sharp",
-        },
-        {
-          id: settingId("appearance.custom"),
-          label: "Custom theme",
+          id: settingId("app-background"),
+          label: "Background",
           scope: "app",
           keywords:
-            "custom theme preset ground ink accent contrast soft standard firm colours seeds",
+            "background backgrounds scenery landscape ridges dunes aurora fjord lighthouse undersea pines trees forest snowfall snow village clouds sky orbit planet space skyline city signal wave ribbon sea coast lamp jellyfish kelp sun sunrise dots ground wallpaper welcome start screen pattern dither abstract tide relief helix halo bloom soft glow graphite sunset gradient flowing colour color burst rays drift streaks photo photos image picture pictures library upload add your own fjord lofoten ridge valley spruce wood ash oak walnut none plain catalog",
+        },
+        {
+          id: settingId("app-background-dots"),
+          label: "Dots",
+          scope: "app",
+          keywords: "scenery background dots size fine medium coarse pixel dither grain",
+        },
+        {
+          id: settingId("app-background-strength"),
+          label: "Strength",
+          scope: "app",
+          keywords: "scenery background photo strength opacity faint strong show through",
+        },
+        {
+          id: settingId("app-background-motion"),
+          label: "Background motion",
+          scope: "app",
+          keywords:
+            "scenery background motion still moving wave animate animated move drift pixels flowing",
+        },
+        {
+          id: settingId("app-background-scope"),
+          label: "Show behind",
+          scope: "app",
+          keywords:
+            "scenery background show behind message box start screens every page everywhere everything",
+        },
+        {
+          id: settingId("app-background-effect"),
+          label: "Background effect",
+          scope: "app",
+          keywords:
+            "background effect pixels pixelated dithered dither two tones two-tone picture photo",
+        },
+        {
+          id: settingId("app-background-effect-cell"),
+          label: "Pixel size",
+          scope: "app",
+          keywords: "background pixel size square cell dither",
+        },
+        {
+          id: settingId("app-background-effect-tones"),
+          label: "Background colors",
+          scope: "app",
+          keywords: "background colours colors tones shades dither bold",
+        },
+        {
+          id: settingId("glass-tint"),
+          label: "Glass",
+          scope: "app",
+          keywords:
+            "glass transparency transparent translucent translucency opacity tint see-through vibrancy frosted blur wallpaper solid opaque window sidebar",
+        },
+        {
+          id: settingId("sidebar-material"),
+          label: "Glass area",
+          scope: "app",
+          keywords:
+            "glass transparency translucent window sidebar material vibrancy frosted whole system solid opaque",
+          partOf: settingId("glass-tint"),
+        },
+        {
+          id: settingId("appearance.scheme.accent"),
+          label: "Accent color",
+          scope: "app",
+          keywords: "accent colour color highlight theme",
         },
         {
           id: settingId("appearance.density"),
@@ -222,34 +275,47 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "workspace shadows highlights flat subtle raised cards elevation",
         },
         {
+          id: settingId("appearance.scheme.light-preset"),
+          label: "Light preset",
+          scope: "app",
+          keywords: "color colour scheme system light dark theme mode preset octant palette",
+        },
+        {
+          id: settingId("appearance.scheme.dark-preset"),
+          label: "Dark preset",
+          scope: "app",
+          keywords: "color colour scheme system light dark theme mode preset octant palette",
+        },
+        {
+          id: settingId("appearance.custom"),
+          label: "Custom theme",
+          scope: "app",
+          keywords:
+            "custom theme preset ground ink accent contrast soft standard firm colours seeds",
+        },
+        {
+          id: settingId("appearance.scheme.contrast"),
+          label: "Contrast",
+          scope: "app",
+          keywords: "preset contrast slider borders controls muted text soft sharp",
+        },
+        {
           id: settingId("appearance.scheme.style"),
           label: "Style",
           scope: "app",
           keywords: "style colour color colourful mono monochrome grey vivid tiles accent",
         },
         {
+          id: settingId("appearance.theme-import-export"),
+          label: "Import or export theme",
+          scope: "app",
+          keywords: "theme file json import export vscode safe",
+        },
+        {
           id: settingId("appearance.accessibility.increased-contrast"),
           label: "Accessibility",
           scope: "app",
           keywords: "accessibility increased contrast reduced motion reduced transparency",
-        },
-        {
-          id: settingId("appearance.theme-import-export"),
-          label: "Import or export theme",
-          scope: "app",
-          keywords: "theme json import export vscode safe",
-        },
-        {
-          id: settingId("reset-appearance"),
-          label: "Reset theme",
-          scope: "app",
-          keywords: "reset appearance defaults theme restore background text fonts",
-        },
-        {
-          id: settingId("appearance.scheme.accent"),
-          label: "Accent color",
-          scope: "app",
-          keywords: "accent colour color highlight theme",
         },
         {
           id: settingId("appearance.accessibility.reduced-motion"),
@@ -262,89 +328,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Reduce transparency",
           scope: "app",
           keywords: "reduce reduced transparency glass opaque accessibility",
-        },
-        {
-          id: settingId("app-background"),
-          label: "Background",
-          scope: "app",
-          keywords:
-            "background ground welcome start screen everywhere sidebar theme pattern dither photo image upload opacity speed intensity flowing colour none",
-        },
-        {
-          id: settingId("app-background-motion"),
-          label: "Background motion",
-          scope: "app",
-          keywords:
-            "background motion still wave animate animated move click ripple bounce pixels flowing",
-        },
-        {
-          id: settingId("app-background-effect"),
-          label: "Background effect",
-          scope: "app",
-          keywords:
-            "background effect pixels pixelated dithered dither ascii characters text picture photo",
-        },
-        {
-          id: settingId("app-background-effect-cell"),
-          label: "Pixel size",
-          scope: "app",
-          keywords: "background pixel size square cell dither",
-        },
-        {
-          id: settingId("app-background-scene"),
-          label: "Background scene",
-          scope: "app",
-          keywords:
-            "background pixel ground scene ridges mountains burst rays drift streaks dither",
-        },
-        {
-          id: settingId("app-background-effect-tones"),
-          label: "Background colors",
-          scope: "app",
-          keywords: "background colours colors tones shades dither bold",
-        },
-        {
-          id: settingId("app-background-characters"),
-          label: "Background characters",
-          scope: "app",
-          keywords: "background characters ascii letters glyphs symbols custom pattern",
-        },
-        {
-          id: settingId("app-background-character-pattern"),
-          label: "Character pattern",
-          scope: "app",
-          keywords:
-            "background characters pattern blotches currents rings all in turn shape ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-character-density"),
-          label: "Character density",
-          scope: "app",
-          keywords: "background characters density amount how much ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-character-speed"),
-          label: "Character speed",
-          scope: "app",
-          keywords: "background characters speed motion drift still ascii glyphs custom",
-        },
-        {
-          id: settingId("app-background-photo"),
-          label: "Background photo",
-          scope: "app",
-          keywords: "background photo picture image library wallpaper",
-        },
-        {
-          id: settingId("app-background-photo-opacity"),
-          label: "Photo strength",
-          scope: "app",
-          keywords: "background photo strength opacity show through",
-        },
-        {
-          id: settingId("app-background-scope"),
-          label: "Show the background behind",
-          scope: "app",
-          keywords: "background show behind start screens every page everywhere",
         },
       ],
     },
@@ -449,7 +432,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Sidebar destinations",
           scope: "app",
           keywords:
-            "sidebar destinations customize show hide rows more menu reorder order board to-dos todos",
+            "sidebar destinations customize show hide rows more menu reorder order board notebook to-dos todos notes prompts",
         },
         {
           id: settingId("sidebar-more"),
@@ -558,7 +541,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.providers,
       keywords:
-        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code agent loop harness capabilities model endpoints endpoint api openai-compatible anthropic-compatible ollama azure ai foundry deployment base url api key bearer protocol manual model ids sign in with chatgpt plan openrouter subscription",
+        "providers models agent runtimes provider type opencode codex kimi code acp cli login claude agent sdk subscription gemini qwen cline mistral vibe grok glm fx goose copilot antigravity agy google devin kilo pi binary path permissions permission persistence runtime capabilities connection detected installed scan opencode update managed cli version provider catalog drivers bundled installed trusted available enabled authenticated signed in ready set up setup guided add runtime endpoint find look on this host install modes chat work code capabilities octant harness deployment base url api key bearer protocol manual model ids",
       settings: [
         {
           id: settingId("providers-computer"),
@@ -566,20 +549,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords:
             "computer remote devbox switch machine configure providers setup another computer",
-        },
-        {
-          id: settingId("model-endpoints"),
-          label: "Model endpoints",
-          scope: "host",
-          keywords:
-            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
-        },
-        {
-          id: settingId("advisor"),
-          label: "Advisor",
-          scope: "host",
-          keywords:
-            "advisor second model reviews each turn pause the run model endpoint octant harness extra request",
         },
         {
           id: settingId("provider-permission-persistence"),
@@ -720,6 +689,86 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
+      ...octantSettingsNavigation.harness,
+      keywords:
+        "octant harness experimental agent loop own provider model endpoints endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter base url api key advisor tools limits instructions price",
+      settings: [
+        {
+          id: settingId("harness-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer remote devbox switch machine octant harness endpoints another computer",
+        },
+        {
+          id: settingId("octant-harness-enabled"),
+          label: "Use Octant Harness",
+          scope: "host",
+          keywords: "octant harness use turn on off enable disable switch experimental agent loop",
+        },
+        {
+          id: settingId("model-endpoints"),
+          label: "Endpoints",
+          scope: "host",
+          keywords:
+            "model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention allow provider cloud sessions remote sandbox execution opt in consent model charges",
+        },
+        {
+          id: settingId("harness-models"),
+          label: "Models",
+          scope: "host",
+          keywords:
+            "models offered shown hidden show hide model picker reads images chat only verify check tools context window tokens size price cost per million input output cached octant harness endpoint",
+        },
+        {
+          id: settingId("advisor"),
+          label: "Advisor",
+          scope: "host",
+          keywords:
+            "advisor second model reviews each turn pause the run model endpoint octant harness extra request",
+        },
+        {
+          id: settingId("harness-instructions"),
+          label: "Instructions for Octant Harness",
+          scope: "host",
+          keywords:
+            "instructions octant harness system prompt rules custom agents.md claude.md how it works answers",
+        },
+        {
+          id: settingId("harness-tools"),
+          label: "Tools",
+          scope: "host",
+          keywords:
+            "tools octant harness allow block off on run commands bash shell change files edit write read web pages fetch search the web ask questions second opinion earlier messages skills diagnostics goal to-do list",
+        },
+        {
+          id: settingId("harness-model-silence"),
+          label: "Wait for a silent model",
+          scope: "host",
+          keywords:
+            "wait silent silence timeout time out model stopped answering slow local load seconds octant harness limit",
+        },
+        {
+          id: settingId("harness-request-tries"),
+          label: "Tries when a service is busy",
+          scope: "host",
+          keywords: "tries retry retries busy overloaded rate limit 429 503 octant harness limit",
+        },
+        {
+          id: settingId("harness-command-seconds"),
+          label: "Time for a command",
+          scope: "host",
+          keywords: "time command timeout bash shell seconds stop octant harness limit",
+        },
+        {
+          id: settingId("harness-command-output"),
+          label: "Command output the model reads",
+          scope: "host",
+          keywords: "command output kilobytes size cut truncate bash shell octant harness limit",
+        },
+      ],
+    },
+    {
       ...octantSettingsNavigation.navigator,
       keywords:
         "navigator assistant default model provider dock help automatic model calls background tasks thread titles judge memory distilling second opinion",
@@ -820,7 +869,26 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("synthesis"),
           label: "Speech",
           scope: "app",
-          keywords: "voice speech text to speech read aloud tts model voice",
+          keywords:
+            "voice speech text to speech read aloud tts model voice speed rate pause system voice sample brief short",
+        },
+        {
+          id: settingId("system-voice"),
+          label: "This computer's voice",
+          scope: "app",
+          keywords: "voice speech system local voice language accent sample read aloud",
+        },
+        {
+          id: settingId("read-aloud-speed"),
+          label: "Reading speed",
+          scope: "app",
+          keywords: "voice speech read aloud speed rate playback pace",
+        },
+        {
+          id: settingId("read-aloud-style"),
+          label: "Read aloud style",
+          scope: "app",
+          keywords: "voice speech read aloud full reply short version brief summary",
         },
         {
           id: settingId("custom-image-sources"),
@@ -1129,7 +1197,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.orchestration,
       keywords:
-        "orchestration coordinators workers planner helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy at once concurrency working minutes playbooks waits waiting stalled silent hung background work automations routines agents set up octant harness review flows flow check checks stage stages",
+        "orchestration coordinators workers planner helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy at once concurrency working minutes playbooks waits waiting stalled silent hung background work automations routines agents set up review flows flow check checks stage stages",
       settings: [
         {
           id: settingId("orchestration-computer"),
@@ -1376,7 +1444,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("auto-compact-octant"),
-          label: "Compact threads on Octant's agent",
+          label: "Compact threads on Octant Harness",
           scope: "host",
           keywords:
             "threads compact compaction auto-compact automatic context window full summary summarize octant harness chat work endpoint",
@@ -1645,6 +1713,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Ask before stopping a busy terminal",
           scope: "app",
           keywords: "terminal stop close restart confirm ask question busy running program kill",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.storage,
+      keywords: "files locations accounts folders artifact routing destinations",
+      settings: [
+        {
+          id: settingId("storage-add"),
+          label: "Add storage",
+          scope: "host",
+          keywords:
+            "choose a folder connect account Google Drive Dropbox OneDrive SharePoint Jottacloud Sync WebDAV Nextcloud kDrive S3 archive",
         },
       ],
     },
@@ -3060,7 +3141,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.data,
       keywords:
-        "data privacy backup snapshot restore recovery retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external tool call records xcode builds derived data",
+        "data privacy backup snapshot restore recovery retention purge export erase delete history notebook to-dos todo list notes prompts keep host hub paired computer where sync data folder move disk drive external tool call records xcode builds derived data",
       settings: [
         {
           id: settingId("data-folder"),
@@ -3112,9 +3193,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("todo-list-host"),
-          label: "Keep the to-do list on",
+          label: "Keep to-dos and notes on",
           scope: "host",
-          keywords: "to-dos list host hub paired computer this computer where",
+          keywords: "notebook todo list prompts host hub paired computer this computer where",
         },
         {
           id: settingId("thread-retention"),
@@ -3200,6 +3281,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "workflows experimental scripted workflow switch",
         },
         {
+          id: HARNESS_SWITCH,
+          label: "Octant Harness",
+          scope: "host",
+          keywords: "octant harness experimental agent loop own provider switch",
+        },
+        {
           id: settingId("browser-page-tools"),
           label: "Browser page tools",
           scope: "host",
@@ -3262,3 +3349,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     },
   ],
 });
+
+/**
+ * The pages without Octant Harness's, for as long as the list leaves it out.
+ * Its switch then answers a search for what that page holds, as it answers a
+ * link there. Once the page is in the list the page answers for itself, so the
+ * switch never stands above the row that was looked for.
+ */
+export function withoutHarnessPage(
+  sections: ReadonlyArray<SettingsSectionEntry>,
+): ReadonlyArray<SettingsSectionEntry> {
+  return sections.flatMap((section) => {
+    if (section.id === "harness") return [];
+    if (section.id !== "experimental") return [section];
+    const settings = section.settings.map((row) =>
+      row.id === HARNESS_SWITCH
+        ? { ...row, keywords: `${row.keywords} ${HARNESS_PAGE_WORDS}` }
+        : row,
+    );
+    return [{ ...section, settings }];
+  });
+}

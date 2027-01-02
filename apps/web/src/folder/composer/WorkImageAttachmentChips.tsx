@@ -22,6 +22,7 @@ export function WorkImageAttachmentChips(props: {
     <AttachmentStrip
       attachments={images.staged.map((attachment) => ({
         id: attachment.id,
+        stagedFile: attachment.file,
         name: attachment.displayName,
         mediaType: attachmentMediaType(attachment.file),
         ...(attachment.previewUrl === "" ? {} : { url: attachment.previewUrl }),

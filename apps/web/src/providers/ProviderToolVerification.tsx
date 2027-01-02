@@ -75,7 +75,7 @@ export function ProviderToolVerification(props: ProviderToolVerificationProps) {
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {active
                     ? "Verifying…"

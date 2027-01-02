@@ -127,6 +127,7 @@ import {
   framePosition,
   holdSteeredMessages,
   keepStreamedTurn,
+  listedOpenThread,
   withSteeredMessages,
   applyEvent,
   applyResult,
@@ -178,6 +179,7 @@ import {
   pinCheckoutThread,
   renameCheckoutThread,
   restoreCheckoutThreadDoneMark,
+  linkThreadPullRequest,
   unlinkThreadPullRequest,
   reopenCheckoutThread,
   restRefusalWords,
@@ -523,19 +525,21 @@ function withKeptArchived(
   return threads === read.threads ? read : { ...read, threads };
 }
 
-/** A navigation read's planner list replaces the bootstrap's; an older host's absent list clears it. */
-function withNavigationPlanners(
+/** What a navigation read says of the whole list replaces the bootstrap's; what an older host leaves out is cleared. */
+function withNavigationFacts(
   current: CheckoutThreadBootstrap,
   next: CheckoutThreadNavigation,
 ): CheckoutThreadBootstrap {
   const {
-    plannerThreadIds: _previous,
+    plannerThreadIds: _planners,
     projectConversationIds: _conversations,
+    pullRequestLinkSupported: _links,
     leftProposalThreadIds: _left,
     ...rest
   } = current;
   return {
     ...rest,
+    ...(next.pullRequestLinkSupported === true && { pullRequestLinkSupported: true }),
     ...(next.plannerThreadIds === undefined ? {} : { plannerThreadIds: next.plannerThreadIds }),
     ...(next.projectConversationIds === undefined
       ? {}
@@ -1328,19 +1332,43 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     if (failure.category === "disconnected") setStatus("disconnected");
   }, []);
 
+  const followUpReadSeq = useRef(0);
+  const followUpThreadSeq = useRef(new Map<string, number>());
+  const followUpBatchCleared = useRef<{
+    readonly seq: number;
+    readonly openIds: ReadonlySet<string>;
+  }>({ seq: 0, openIds: new Set() });
+  const followUpClientRef = useRef(client);
+  if (followUpClientRef.current !== client) {
+    followUpClientRef.current = client;
+    followUpThreadSeq.current.clear();
+    followUpBatchCleared.current = { seq: 0, openIds: new Set() };
+  }
   const refreshFollowUp = useCallback(
     async (
       threadId: ThreadId,
       onFailure?: (error: unknown) => void,
     ): Promise<CheckoutThreadFollowUpView | undefined> => {
+      const startedSeq = ++followUpReadSeq.current;
       try {
         const view = await client.readFollowUp(threadId);
-        if (!mounted.current) return undefined;
+        if (!mounted.current || followUpClientRef.current !== client) return undefined;
+        const key = String(threadId);
+        if (
+          view.followUp?.state === "open" &&
+          startedSeq < followUpBatchCleared.current.seq &&
+          !followUpBatchCleared.current.openIds.has(key)
+        ) {
+          return view;
+        }
+        followUpThreadSeq.current.set(
+          key,
+          Math.max(followUpThreadSeq.current.get(key) ?? 0, startedSeq),
+        );
         setFollowUps((current) => {
           const next = new Map(current);
-          if ((current.get(String(threadId))?.followUpVersion ?? -1) > view.followUpVersion)
-            return current;
-          next.set(String(threadId), view);
+          if ((current.get(key)?.followUpVersion ?? -1) > view.followUpVersion) return current;
+          next.set(key, view);
           return next;
         });
         return view;
@@ -1488,10 +1516,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(currentBootstrap.runtime, next.runtime) &&
           samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
           samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds) &&
-          samePollingData(currentBootstrap.leftProposalThreadIds, next.leftProposalThreadIds)
+          samePollingData(currentBootstrap.leftProposalThreadIds, next.leftProposalThreadIds) &&
+          currentBootstrap.pullRequestLinkSupported === next.pullRequestLinkSupported
         )) {
           bootstrapRef.current = {
-            ...withNavigationPlanners(currentBootstrap, next),
+            ...withNavigationFacts(currentBootstrap, next),
             threads: keepArchivedThreads(currentBootstrap.threads, next.threads),
             activity: next.activity,
             runtime: next.runtime,
@@ -1506,12 +1535,13 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           samePollingData(current.runtime, next.runtime) &&
           samePollingData(current.projectConversationIds, next.projectConversationIds) &&
           samePollingData(current.plannerThreadIds, next.plannerThreadIds) &&
-          samePollingData(current.leftProposalThreadIds, next.leftProposalThreadIds)
+          samePollingData(current.leftProposalThreadIds, next.leftProposalThreadIds) &&
+          current.pullRequestLinkSupported === next.pullRequestLinkSupported
         ) {
           return current;
         }
         return {
-          ...withNavigationPlanners(current, next),
+          ...withNavigationFacts(current, next),
           threads: keepArchivedThreads(current.threads, next.threads),
           activity: next.activity,
           runtime: next.runtime,
@@ -1519,10 +1549,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       });
       setActiveView((current) => {
         if (current === undefined) return current;
-        const refreshedThread = keepArchivedThreads(
-          bootstrapRef.current?.threads,
-          next.threads,
-        ).find((candidate) => String(candidate.id) === String(current.thread.id));
+        const refreshedThread = listedOpenThread(
+          current,
+          keepArchivedThreads(bootstrapRef.current?.threads, next.threads),
+        );
         if (refreshedThread === undefined || samePollingData(refreshedThread, current.thread)) {
           return current;
         }
@@ -2860,6 +2890,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     ],
   );
 
+  const hasBootstrap = bootstrap !== undefined;
   const followUpThreadKey = useMemo(
     () =>
       options.activeThreadId !== undefined
@@ -2869,13 +2900,30 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             .map((thread) => String(thread.id))
             .sort()
             .join(","),
-    [bootstrap, options.activeThreadId],
+    [bootstrap?.threads, options.activeThreadId],
   );
+  const followUpThreadKeyRef = useRef(followUpThreadKey);
+  followUpThreadKeyRef.current = followUpThreadKey;
+  const requestFollowUpSyncRef = useRef<(() => void) | undefined>(undefined);
 
   useEffect(() => {
-    const ids = followUpThreadKey === "" ? [] : followUpThreadKey.split(",");
-    let active = true;
-    void (async () => {
+    if (options.activeThreadId !== undefined || !hasBootstrap) {
+      requestFollowUpSyncRef.current = undefined;
+      return;
+    }
+    const lifetime = new AbortController();
+    let inFlight = false;
+    let pending = false;
+    let legacyOnly = client.listOpenFollowUps === undefined;
+    let lastLegacyThreadKey: string | undefined;
+
+    const readLegacyFollowUps = async (threadKey: string) => {
+      if (threadKey === lastLegacyThreadKey) return;
+      lastLegacyThreadKey = threadKey;
+      const ids = threadKey === "" ? [] : threadKey.split(",");
+      // Older hosts without the batch endpoint cannot safely absorb thousands
+      // of per-thread reads at startup; bound the fallback to small lists.
+      if (ids.length === 0 || ids.length > 50) return;
       const views = await Promise.all(
         ids.map(async (id) => {
           try {
@@ -2886,24 +2934,105 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           }
         }),
       );
-      if (!active || !mounted.current) return;
+      if (lifetime.signal.aborted || !mounted.current) return;
       if (views.length === 0) return;
       setFollowUps((current) => {
+        let changed = false;
         const next = new Map(current);
         for (const result of views) {
           if (
             result !== undefined &&
             (current.get(result.id)?.followUpVersion ?? -1) <= result.view.followUpVersion
-          )
-            next.set(result.id, result.view);
+          ) {
+            const existing = current.get(result.id);
+            if (existing === undefined || !samePollingData(existing, result.view)) {
+              next.set(result.id, result.view);
+              changed = true;
+            }
+          }
         }
-        return next;
+        return changed ? next : current;
       });
-    })();
-    return () => {
-      active = false;
     };
-  }, [client, followUpThreadKey]);
+
+    const drain = async (): Promise<void> => {
+      if (inFlight || lifetime.signal.aborted) return;
+      inFlight = true;
+      try {
+        while (pending && !lifetime.signal.aborted) {
+          pending = false;
+          if (!legacyOnly && client.listOpenFollowUps !== undefined) {
+            const batchStartSeq = ++followUpReadSeq.current;
+            try {
+              const batch = await client.listOpenFollowUps(lifetime.signal);
+              if (lifetime.signal.aborted || !mounted.current) return;
+              if (batch !== undefined) {
+                const openById = new Map(
+                  batch.followUps.map((view) => [String(view.threadId), view]),
+                );
+                if (batchStartSeq >= followUpBatchCleared.current.seq) {
+                  followUpBatchCleared.current = {
+                    seq: batchStartSeq,
+                    openIds: new Set(openById.keys()),
+                  };
+                }
+                setFollowUps((current) => {
+                  let changed = false;
+                  const next = new Map(current);
+                  for (const [id, existing] of current) {
+                    if (
+                      existing.followUp?.state === "open" &&
+                      !openById.has(id) &&
+                      (followUpThreadSeq.current.get(id) ?? 0) < batchStartSeq
+                    ) {
+                      next.delete(id);
+                      changed = true;
+                    }
+                  }
+                  for (const [id, view] of openById) {
+                    const existing = next.get(id);
+                    if ((existing?.followUpVersion ?? -1) > view.followUpVersion) continue;
+                    if (existing === undefined || !samePollingData(existing, view)) {
+                      next.set(id, view);
+                      changed = true;
+                    }
+                  }
+                  return changed ? next : current;
+                });
+                continue;
+              }
+              legacyOnly = true;
+            } catch {
+              // A follow-up batch read failure is non-fatal to navigation.
+              continue;
+            }
+          }
+          await readLegacyFollowUps(followUpThreadKeyRef.current);
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const requestSync = () => {
+      if (lifetime.signal.aborted) return;
+      pending = true;
+      void drain();
+    };
+    requestFollowUpSyncRef.current = requestSync;
+    return () => {
+      lifetime.abort();
+      pending = false;
+      if (requestFollowUpSyncRef.current === requestSync) {
+        requestFollowUpSyncRef.current = undefined;
+      }
+    };
+  }, [client, hasBootstrap, options.activeThreadId]);
+
+  useEffect(() => {
+    if (options.activeThreadId !== undefined || !hasBootstrap) return;
+    requestFollowUpSyncRef.current?.();
+  }, [client, followUpThreadKey, hasBootstrap, options.activeThreadId, options.followUpRevision]);
 
   const windowBootstrap = options.navigation?.bootstrap;
   useEffect(() => {
@@ -3497,7 +3626,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           if (loaded && currentThreadId !== undefined) void activateThread(currentThreadId);
           return undefined;
         }
-        failCommand(error);
+        // The dialog that links a pull request says why it was refused, so the
+        // composer does not say it too. A lost connection is still the window's.
+        const saidByItsDialog =
+          command.kind === THREAD_COMMAND.checkout.linkPullRequest &&
+          failure.category !== "disconnected";
+        if (!saidByItsDialog) failCommand(error);
         return undefined;
       }
     },
@@ -3958,6 +4092,24 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       restCommand(threadId, (thread) => restoreCheckoutThreadDoneMark(thread, expectedVersion)),
     [restCommand],
   );
+  // Both read the list again at once: the row a person linked or unlinked is
+  // the host's to add or take away, and the next tick would show it late.
+  const changePullRequestLink = useCallback(
+    async (
+      threadId: ThreadId,
+      build: (thread: ThreadWithCheckout) => CheckoutThreadCommand,
+    ): Promise<CheckoutThreadRestOutcome> => {
+      const outcome = await restCommand(threadId, build);
+      if (outcome.status === "ok") await refreshNavigation();
+      return outcome;
+    },
+    [refreshNavigation, restCommand],
+  );
+  const linkPullRequest = useCallback(
+    (threadId: ThreadId, pullRequest: ThreadBoardPullRequestIdentity) =>
+      changePullRequestLink(threadId, (thread) => linkThreadPullRequest(thread, pullRequest)),
+    [changePullRequestLink],
+  );
   const unlinkPullRequest = useCallback(
     (
       threadId: ThreadId,
@@ -3965,8 +4117,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ThreadBoardPullRequestIdentity,
         "repositoryOwner" | "repositoryName" | "number"
       >,
-    ) => restCommand(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
-    [restCommand],
+    ) => changePullRequestLink(threadId, (thread) => unlinkThreadPullRequest(thread, pullRequest)),
+    [changePullRequestLink],
   );
   // Read only for an open chooser. The Board summary can omit GitLab, the
   // current revision and requests beyond the first three.
@@ -4563,11 +4715,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
        * notes: the composer's own draft is neither read, cleared nor
        * overwritten, so its unsent text survives this send either way.
        * `onAccepted` fires once the host has accepted the message and started
-       * its turn; the returned boolean also reports how that turn ended, and a
-       * turn that later waits, stops or fails must not read as a refused send.
+       * its turn, with the turn's operation; the returned boolean also reports
+       * how that turn ended, and a turn that later waits, stops or fails must
+       * not read as a refused send.
        */
       fromOutsideComposer?: {
-        readonly onAccepted: () => void;
+        readonly onAccepted: (operationId: string) => void;
         readonly onRefused?: (message: string) => void;
         readonly pullRequestLineNotesSource?: CodePullRequestLineNotesSource;
       },
@@ -4697,6 +4850,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           rollbackOptimisticUserMessage();
           if (started.kind !== "provider-turn-state" || started.state !== "running") {
             restoreFailedPrompt();
+          } else {
+            // The person left the thread, but the host runs the turn all the same.
+            fromOutsideComposer?.onAccepted(String(operationId));
           }
           return false;
         }
@@ -4743,7 +4899,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           status: "running",
         });
         setTurnStatus("running");
-        fromOutsideComposer?.onAccepted();
+        fromOutsideComposer?.onAccepted(String(operationId));
         onQuoteSend?.(String(operationId), trimmed);
         setConversation((current) => [
           // A read that landed before the host answered may already show the
@@ -5399,6 +5555,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     completeThread,
     reopenThread,
     restoreThreadDoneMark,
+    linkPullRequest,
     unlinkPullRequest,
     snoozeThread,
     loadPendingChecks,

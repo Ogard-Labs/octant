@@ -76,6 +76,17 @@ export const ThreadUnlinkedPullRequest = Schema.Struct({
   unlinkedAt: UtcTimestamp,
 });
 export type ThreadUnlinkedPullRequest = typeof ThreadUnlinkedPullRequest.Type;
+
+/** The most pull requests a thread keeps that a person linked to it by hand. */
+export const MAX_CHECKOUT_THREAD_LINKED_PULL_REQUESTS = 50;
+
+export const ThreadHandLinkedPullRequest = Schema.Struct({
+  owner: GithubRepositoryOwner,
+  repository: GithubRepositoryName,
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+  linkedAt: UtcTimestamp,
+});
+export type ThreadHandLinkedPullRequest = typeof ThreadHandLinkedPullRequest.Type;
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
 const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -551,6 +562,17 @@ export const ThreadCheckoutFields = {
   unlinkedPullRequests: Schema.optional(
     Schema.Array(ThreadUnlinkedPullRequest).check(
       Schema.isMaxLength(MAX_CHECKOUT_THREAD_UNLINKED_PULL_REQUESTS),
+    ),
+  ),
+  /**
+   * Pull requests a person linked to this thread by hand, each with when. A
+   * link lists the pull request as a read of it does, and is never the
+   * thread's own work on it. The newer of a link and an unlink of one pull
+   * request holds. Absent on every thread nobody linked one to.
+   */
+  linkedPullRequests: Schema.optional(
+    Schema.Array(ThreadHandLinkedPullRequest).check(
+      Schema.isMaxLength(MAX_CHECKOUT_THREAD_LINKED_PULL_REQUESTS),
     ),
   ),
   executionPolicy: ProviderExecutionPolicy,
@@ -1643,6 +1665,16 @@ export const CheckoutThreadCommand = Schema.Union([
     repository: GithubRepositoryName,
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
   }) /**
+   * A person links one pull request to the thread by hand: the thread lists it
+   * as one it read. Only a person may send it, as with the unlink.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.linkPullRequest),
+    ...CheckoutThreadCommandFields,
+    owner: GithubRepositoryOwner,
+    repository: GithubRepositoryName,
+    number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+  }) /**
    * Hide the thread until `until`. The wake time is the first kind of wake
    * condition; the host refuses one that is not in the future.
    */,
@@ -2028,6 +2060,24 @@ export const CheckoutRuntimeRemoteStep = Schema.Union([
     ),
     /** The commit the push sent: the remote branch pointing at it means the push landed. */
     commitOid: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
+    /**
+     * Git said this push made the branch on the remote: no one else's branch
+     * of that name was there. Kept for the thread's primary checkout only.
+     * Absent when one was there, or when the host never learned how the push
+     * ended.
+     */
+    createdBranch: Schema.optional(Schema.Literal(true)),
+    /**
+     * For a force-push sent on the Project's "Agents may replace their own
+     * branch" switch: the commit it set out to replace, and that switch as what
+     * allowed it. One the person allowed on a card keeps that approval instead.
+     */
+    replaced: Schema.optional(
+      Schema.Struct({
+        commitOid: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
+        allowedBy: Schema.Literal("project"),
+      }),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("pull-request"),
@@ -2732,6 +2782,13 @@ const CheckoutPlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
  */
 const LeftProposalThreadIds = Schema.optional(Schema.Array(ThreadId));
 
+/**
+ * Whether this window may link a pull request to a thread by hand. Said once
+ * for the whole list, as it holds for every thread in it; absent for a window
+ * that may not, and from a host that cannot.
+ */
+const PullRequestLinkSupported = Schema.optional(Schema.Literal(true));
+
 export const CheckoutThreadBootstrap = Schema.Struct({
   settings: CheckoutSettings,
   threads: Schema.Array(ThreadWithCheckout),
@@ -2761,6 +2818,7 @@ export const CheckoutThreadBootstrap = Schema.Struct({
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
   leftProposalThreadIds: LeftProposalThreadIds,
+  pullRequestLinkSupported: PullRequestLinkSupported,
 });
 export type CheckoutThreadBootstrap = typeof CheckoutThreadBootstrap.Type;
 
@@ -2782,6 +2840,7 @@ export const CheckoutThreadNavigation = Schema.Struct({
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
   leftProposalThreadIds: LeftProposalThreadIds,
+  pullRequestLinkSupported: PullRequestLinkSupported,
 });
 export type CheckoutThreadNavigation = typeof CheckoutThreadNavigation.Type;
 

@@ -223,19 +223,13 @@ export function ProjectDesignSystemSection(props: ProjectDesignSystemSectionProp
   );
 
   return (
-    <section
-      aria-labelledby={`design-system-${String(projectId)}`}
-      className="project-provider-policy project-design-system"
-    >
+    <section aria-label="Design system" className="project-provider-policy project-design-system">
       <div className="project-provider-policy__header">
-        <div>
-          <h2 id={`design-system-${String(projectId)}`}>Design system</h2>
-          <p>
-            Each DESIGN.md in this Project&apos;s folder is a design system. Unless you turn design
-            systems off here, threads follow it, and artifact documents, decks, and designs draw
-            with its tokens. The nearest DESIGN.md above a file governs it.
-          </p>
-        </div>
+        <p>
+          Each DESIGN.md in this Project&apos;s folder is a design system. Unless you turn design
+          systems off here, threads follow it, and artifact documents, decks, and designs draw with
+          its tokens. The nearest DESIGN.md above a file governs it.
+        </p>
       </div>
 
       {list.status === "loading" ? (
@@ -420,7 +414,7 @@ function DesignSystemView(props: {
         )}
       </div>
       {reading.frontMatter === "invalid" ? (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           The header between the --- lines could not be read, so artifacts get no tokens.
         </OctantAlert>
       ) : null}

@@ -41,6 +41,4 @@ export const FOLDER_BROWSER_COPY = {
   nothingHere: t("No subfolders here."),
   nothingFound: t("No folders found."),
   more: t("Only the first folders are listed. Search to find another."),
-  cloneHint: t("Tap a folder to open it, or tap Select to clone repositories into it."),
-  projectHint: t("Tap a folder to open it, or tap Select to use it for the Project."),
 } as const;

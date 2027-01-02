@@ -172,7 +172,8 @@
     load; provider command scan; server Projects and cloud jobs; file and
     event routines; extensions; Full access; person
     memory on its turns; stopping any Computer use session; Project switches
-    (memory writes, default-branch push, pull request comments, toolchain,
+    (memory writes, default-branch push, replacing an agent's own branch, pull
+    request comments, toolchain,
     image generation); wake-ups; Safe networks and Network limits; resource
     limits and Agents settings; growing an MCP grant; its own Project
     terminal, ended on revoke or a quiet minute; a Private page; agent
@@ -193,18 +194,19 @@
     journal growth and the support bundle. The paired browser shows these to a
     Full host-person session only (`actsAsHostPerson === true && !readOnly`):
     Computer settings › **Sync** (replica store, replica membership, and
-    artifact mirror), **Providers** (agent runtimes plus model endpoints with
+    artifact mirror), **Providers** (agent runtimes), **Octant Harness**
+    ([its page](model-endpoints.md#the-octant-harness-page), its endpoints with
     organization PKCE and device-code sign-in), **Threads**, **Compaction**,
     **Orchestration**, **Navigator & background tasks**, **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
     thread's outside-content mark and Review/Clear dialog across Chat, Work and
-    Code; a thread's Browser captures, downloads, and prompts, answered with no
-    live pane; Project memory confirmation cards and one-use credential cards;
+    Code; a thread's Browser captures, downloads, and prompts, and its live
+    page, which the person takes over and hands back; Project memory confirmation cards and one-use credential cards;
     expandable structured tool-call records on Chat and Work tool rows (Code
     threads already carry structured tool-activity rows); each Project's
-    switches beside its default mode (no default-branch push switch, as in a
-    window). Work and Code's **Project tools** lists a terminal, the Project's
+    switches beside its default mode (the default-branch and own-branch push
+    switches are in a window's pull-request menu only). Work and Code's **Project tools** lists a terminal, the Project's
     running terminals to pick up (each with where it was opened), saved Project
     terminal actions (for Code Projects and Work Projects with Developer tools
     enabled, local and Server Projects, through the host-resolved review
@@ -621,8 +623,8 @@
   It never answers approvals or adds Projects, its threads are journaled as its
   own and marked as outside content, and revoking the grant ends its sessions.
   Settings › Computers & devices › Agent access administers grants from a local
-  window or a paired device (not built yet: today a paired device may list
-  them and revoke one through `/api/agent-grants`, never make or widen one)
+  window or a device the host's own person paired at Full. Any other paired
+  device may list the grants and revoke one, never make or widen one
   ([Agent access from other machines](agent-access.md)). The listener, pairing tickets, pairing
   decisions, and device inventory are administered by a local window over the
   host's loopback administration channel (the desktop bridge secret plus a
@@ -651,18 +653,13 @@
   ([Refusal and expiry recovery](browser-agent-tool.md#refusal-and-expiry-recovery);
   maintainer decision, 2026-11-26); a restricted or unproved device's
   navigation refuses it. Each
-  action is journaled with the device as its actor. Built: it navigates,
-  types, and sends every page action the route takes, writes to a thread
-  terminal, and sets Full access. An unproved device may click, hover, scroll, and press keys in the host's agent
+  action is journaled with the device as its actor (built; [A paired device holds the
+  page](browser-agent-tool.md#a-paired-device-holds-the-page) owns the hold). An unproved device may click, hover, scroll, and press keys in the host's agent
   browser, and list its tabs, but may not navigate it, type into it, choose a
   list option, drag, upload, save a download, or open, switch, or close a tab. Those clicks
   and keys can still follow a link or submit a form within the context's
   approved origins; the host's navigation guards refuse any page outside them,
   so such a client cannot take the host browser to a new origin.
-  Not built yet: no paired client takes the page over from the agent or hands it
-  back; that hold is the person's at a window of this computer, checked by the
-  route
-  ([Person and agent together](browser-agent-tool.md#person-and-agent-together)).
 
   - **Pairing budgets.** Hello and claim share ten requests per source per
     minute and sixty per host. A window waiting for approval polls its ticket's
@@ -899,7 +896,8 @@
   - **No browser link.** A browser decides whether to trust the listener
     before any Octant page loads and cannot check a certificate the host made
     itself, so Settings offers no browser pairing link for a self-made
-    listener and says why; a browser pairs only with a pasted certificate.
+    listener and says why; a browser pairs with a pasted certificate or with the
+    listener's [Tailscale certificate](hub-and-spokes.md#a-computer-serves-without-a-window).
   - **Pairing code.** For a self-made listener that is up, Settings → Computers & devices and `octant pair` offer an app pairing code instead:
     `octant-pair-1.` followed by the unpadded base64url of the JSON object
     `{"origin","ticketId","ticketProof","pin"}`, in that key order with no
@@ -1172,7 +1170,8 @@
       `GET /api/server-proxy/forwards`, `POST /api/server-proxy/forwards`,
       `POST /api/server-proxy/forwards/close`;
       `GET /api/host/resources`; `POST /api/code/local-servers/commands`;
-      `GET /api/todos` and `POST /api/todos/commands`;
+      `GET /api/todos` and `POST /api/todos/commands`, and beside them
+      `GET /api/todos/notes` and `POST /api/todos/notes/commands`;
       `GET /api/thread-folders` and `POST /api/thread-folders/commands`, which
       answer only a host-person device
       ([thread groups](workspace.md#thread-groups)); and the Code routes a

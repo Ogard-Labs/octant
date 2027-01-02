@@ -7,11 +7,10 @@
   border-top: 0;
 }
 
-/* Sections stand 24px apart, as on every Settings page: at 16px the sections
-   after Model endpoints read closer than the ones above them. */
+/* Sections stand as far apart as on every Settings page. */
 #settings-providers {
   display: grid;
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
 }
 
 /* Discovery is an open section of .setrow candidates (octant.css); only the
@@ -67,7 +66,7 @@
 
 .provider-settings__form > .settings-view__field,
 .provider-settings__form > .settings-view__toggle {
-  border-bottom: 1px solid var(--octant-border);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .provider-settings__form > .settings-view__field--block {
@@ -94,7 +93,7 @@
   padding: var(--oct-space-3) 12px;
   color: var(--octant-text-secondary);
   background: var(--octant-control);
-  border: 1px solid var(--octant-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
@@ -155,7 +154,7 @@
   gap: 12px;
   margin-top: 12px;
   padding: var(--oct-space-3) 0 0;
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-settings__create--openai-compatible,
@@ -215,8 +214,6 @@
    rules below are the app-side residue that vocabulary does not cover. */
 
 .provider-settings__summary {
-  margin: 0;
-  padding: 0 0 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -226,7 +223,7 @@
   padding: 12px 0 0;
 }
 
-/* Providers & Models › Model endpoints. Endpoints are rows in one list, each a
+/* Octant Harness › Endpoints. Endpoints are rows in one list, each a
    single link to its detail sub-page; a row that needs you carries its
    sentence and one fix under the link. */
 .endpoint-list {
@@ -242,20 +239,26 @@
   white-space: nowrap;
 }
 
-/* The rows are the group's own, so its inset hairline divides them, their marks
-   stand under the providers', and only the fill under the pointer reaches past. */
+/* The rows are the group's own: marks, names and states stand under the
+   providers', and only the fill under the pointer reaches past. A row's one
+   button has a column of its own before the arrow, so every arrow stands at the
+   row's end. */
 .endpoint-row {
-  border-top: 0;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  column-gap: var(--oct-space-3);
 }
 
 .endpoint-row__link {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto 16px;
+  grid-row: 1;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-3);
-  min-height: calc(60px + var(--oct-list-row-step, 0px));
+  min-height: calc(58px + var(--oct-list-row-step, 0px));
   margin-inline: calc(-1 * var(--oct-space-2));
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-2);
+  padding: var(--oct-settings-row-pad) var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: inherit;
   text-decoration: none;
@@ -271,12 +274,15 @@
 .endpoint-mark {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-bg);
-  color: var(--oct-fg-2);
+  width: 20px;
+  height: 20px;
+  color: var(--oct-fg);
+}
+
+/* In a flow that asks which kind, the mark is as wide as its drawing. */
+.endpoint-flow .endpoint-mark {
+  width: auto;
+  height: auto;
 }
 
 .endpoint-row__text {
@@ -285,30 +291,57 @@
 }
 
 .endpoint-row__name {
+  overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
+  line-height: var(--oct-line-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.endpoint-row__sub,
-.endpoint-row__meta {
-  color: var(--oct-meta);
+/* What it is doing, how many models it has and what it is, on one line. */
+.endpoint-row__facts {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
-  overflow-wrap: anywhere;
-}
-
-.endpoint-row__state {
-  display: grid;
-  justify-items: end;
-  text-align: right;
+  line-height: var(--oct-line-meta);
+  white-space: nowrap;
 }
 
 .endpoint-row__meta {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 
+.endpoint-row__sub {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.endpoint-row__facts > :is(.endpoint-row__meta, .endpoint-row__sub)::before {
+  margin-inline-end: var(--oct-space-2);
+  content: "·" / "";
+}
+
 .endpoint-row__chevron {
+  grid-column: 4;
   color: var(--oct-meta);
+}
+
+.endpoint-row__live {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.endpoint-row[data-fix="beside"] > .endpoint-row__live {
+  grid-row: 1;
+  grid-column: 3;
 }
 
 .endpoint-row__fix {
@@ -316,15 +349,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2) var(--oct-space-3);
-  padding: 0 0 var(--oct-space-3) 44px;
+}
+
+.endpoint-row:not([data-fix="beside"]) > .endpoint-row__live > .endpoint-row__fix {
+  padding-block-end: var(--oct-space-3);
 }
 
 .endpoint-row__sentence {
   flex: 1 1 320px;
   min-width: 0;
   margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
 }
 
 .endpoint-row__consent,
@@ -334,15 +371,9 @@
   gap: var(--oct-space-1);
   margin: var(--oct-space-2) 0 0;
   padding: var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-md);
-}
-
-.voice-tip__lead {
-  margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  background: var(--oct-fill-4);
 }
 
 .voice-tip__row {
@@ -355,80 +386,9 @@
   font-size: var(--oct-text-xs);
 }
 
-/* A state is its words and a dot whose shape says the same thing, so colour
-   never carries it alone: filled is ready, a ring needs you, a dashed ring is
-   off, a muted ring is not checked yet, a turning ring is checking, and a
-   diamond has failed. */
-.endpoint-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  white-space: nowrap;
-}
-
-.endpoint-state__dot {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-}
-
-.endpoint-state[data-tone="ready"] {
-  color: var(--octant-success-text);
-}
-
-.endpoint-state[data-tone="ready"] > .endpoint-state__dot {
-  background: currentColor;
-}
-
-.endpoint-state[data-tone="off"],
-.endpoint-state[data-tone="unchecked"],
-.endpoint-state[data-tone="checking"] {
-  color: var(--oct-meta);
-}
-
-.endpoint-state[data-tone="off"] > .endpoint-state__dot {
-  border-style: dashed;
-}
-
-.endpoint-state[data-tone="checking"] > .endpoint-state__dot {
-  border-top-color: transparent;
-  animation: endpoint-state-turn var(--oct-motion-spin) linear infinite;
-}
-
-.endpoint-state[data-tone="failed"] {
-  color: var(--oct-danger-fg);
-}
-
-.endpoint-state[data-tone="failed"] > .endpoint-state__dot {
-  border: 0;
-  border-radius: 1px;
-  background: currentColor;
-  transform: rotate(45deg);
-}
-
-@keyframes endpoint-state-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .endpoint-state[data-tone="checking"] > .endpoint-state__dot {
-    border-top-color: currentColor;
-    border-style: dotted;
-    animation: none;
-  }
-}
-
 .endpoint-add {
   --octant-dialog-part-margin: 0px;
   --octant-dialog-width: var(--oct-dialog-md);
-  --octant-dialog-height: 900px;
   display: grid;
   gap: var(--oct-space-3);
 }
@@ -454,8 +414,8 @@
   gap: var(--oct-space-2);
 }
 
-/* Add endpoint's guided flow: a numbered strip of steps, then one step at a
-   time. Kinds are cards the person picks; fields stack label, control, hint. */
+/* Add endpoint's guided flow: which step this is, in words, then one step at a
+   time. Kinds are rows the person picks; fields stack label, control, hint. */
 .endpoint-flow {
   display: grid;
   gap: var(--oct-space-4);
@@ -468,7 +428,7 @@
 .endpoint-flow__steps {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--oct-space-1) var(--oct-space-3);
+  gap: var(--oct-space-1) var(--oct-space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -476,33 +436,13 @@
   font-size: var(--oct-text-xs);
 }
 
-.endpoint-flow__step {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.endpoint-flow__step-number {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-pill);
-  font-variant-numeric: tabular-nums;
+.endpoint-flow__step[data-state="done"] {
+  color: var(--oct-fg-2);
 }
 
 .endpoint-flow__step[data-state="current"] {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-}
-
-.endpoint-flow__step[data-state="current"] > .endpoint-flow__step-number {
-  border-color: currentColor;
-}
-
-.endpoint-flow__step[data-state="done"] > .endpoint-flow__step-number {
-  border-style: dashed;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
 }
 
 .endpoint-flow__head {
@@ -515,15 +455,15 @@
   align-items: center;
   gap: var(--oct-space-2);
   margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
 }
 
 .endpoint-flow__detail,
 .endpoint-flow__note {
   margin: 0;
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
 .endpoint-flow__form,
@@ -541,9 +481,10 @@
 }
 
 .endpoint-flow__group > legend {
-  margin-bottom: var(--oct-space-2);
+  margin-bottom: var(--oct-space-1);
   padding: 0;
-  font-size: var(--oct-text-sm);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -551,14 +492,14 @@
   display: grid;
   gap: var(--oct-space-1);
   min-width: 0;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
-/* The dialog field label, 15/500 in the reading ink, as Add provider's own
-   steps draw theirs. */
+/* The small label every form has over its field. */
 .endpoint-flow__field > :is(label, legend),
 .endpoint-flow__field > span:first-child {
-  color: var(--oct-fg);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
 
@@ -594,7 +535,7 @@
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-2);
   min-height: 32px;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   cursor: default;
 }
 
@@ -618,13 +559,6 @@
   flex-basis: 100%;
 }
 
-.endpoint-flow__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-}
-
 .endpoint-kinds,
 .endpoint-pick,
 .endpoint-verify,
@@ -636,26 +570,24 @@
 }
 
 .endpoint-kinds {
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-2));
 }
 
 .endpoint-kind {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
   width: 100%;
-  height: 100%;
-  padding: var(--oct-space-3);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
+  height: auto;
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
   text-align: left;
   white-space: normal;
 }
 
 .endpoint-kind:hover {
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-hover);
 }
 .endpoint-kind:active {
   background: var(--oct-wash-pressed);
@@ -663,18 +595,17 @@
 
 .endpoint-kind__text {
   display: grid;
-  gap: var(--oct-space-1);
   min-width: 0;
 }
 
 .endpoint-kind__name {
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
 
 .endpoint-kind__detail {
-  color: var(--octant-text-secondary);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -689,7 +620,8 @@
   align-items: center;
   gap: var(--oct-space-1);
   padding-left: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -701,7 +633,7 @@
 
 .endpoint-pick > li + li,
 .endpoint-verify__row + .endpoint-verify__row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .endpoint-pick__name {
@@ -767,44 +699,13 @@
 }
 
 .endpoint-row__tools {
-  padding: 0 0 var(--oct-space-3) 44px;
+  padding-block-end: var(--oct-space-3);
 }
 
 /* The detail sub-page. */
 .endpoint-detail {
   display: grid;
   gap: var(--oct-space-6);
-}
-
-/* Back is the shared header's icon control on the title's row, standing in
-   the margin before the column so the title starts where every other page's
-   does; above the title it put the title 48px below every other page's, and
-   on the column's edge it pushed the title 38px in. Check now ends on the
-   controls' edge, 16px inside the column, as the rows' controls do. */
-.endpoint-detail__head {
-  position: relative;
-}
-
-.endpoint-detail__back {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: calc(100% + var(--oct-space-2));
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-}
-
-.endpoint-detail__head > .settings-view__header-action {
-  margin-inline-end: var(--oct-settings-row-inset);
-}
-
-/* The state line under the page title: the state's dot and word, then its
-   facts, all in the description's size. */
-.endpoint-detail__state {
-  align-items: center;
-}
-
-.endpoint-detail__state > .endpoint-state {
-  font-size: inherit;
 }
 
 .endpoint-detail__rename {
@@ -858,9 +759,9 @@
 }
 
 .endpoint-connection .provider-card__edit > * + :is(.setrow, .provider-card__edit-actions),
-.endpoint-models > .endpoint-models__list > li + li,
+.endpoint-models__list > li + li,
 .endpoint-data__models > li + li {
-  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-image: linear-gradient(var(--oct-part-line), var(--oct-part-line));
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-inset, 16px) 0;
   background-size: calc(100% - 2 * var(--oct-settings-row-inset, 16px)) 1px;
@@ -868,15 +769,15 @@
 
 .endpoint-connection .provider-settings__field-guidance {
   margin: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
 .endpoint-connection .provider-card__edit-actions {
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .endpoint-connection > .provider-card__edit > .provider-settings__alert {
-  margin: 0 var(--oct-space-4) var(--oct-space-3);
+  margin: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
 .endpoint-models__status:empty {
@@ -889,11 +790,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .endpoint-models__status {
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 /* The search takes the wide column, 288px, and the filter the row's end, so
@@ -923,14 +824,14 @@
 .settings-view
   :is(.endpoint-connection, .provider-details__section--configuration)
   .setrow:has(> .setrow-control textarea)
-  > .setrow-label {
+  > :is(.setrow-label, .setrow-head) {
   align-self: start;
   margin-top: var(--oct-space-2);
 }
 
 .endpoint-models__none {
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
 }
@@ -954,21 +855,67 @@
   padding: var(--oct-space-1) 0;
 }
 
-/* Name, tags, the optional context-window box, then the shown switch: a row
-   of the group, at its height and inset. */
-.endpoint-model {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  min-height: var(--oct-settings-section-row-h, 52px);
-  padding: var(--oct-space-2) var(--oct-space-4);
+/* A model is a compact row. Its name opens its window and price, and what its
+   last tool check found stands under it. In a fold the list starts and ends
+   where the fold's own text does, so its rows take no inset. */
+.setfold__body > .endpoint-models__list .crow > :is(.crow__line, .crow__detail) {
+  padding-inline: 0;
 }
 
-/* The context-window field is a picker's width, the 180px column. */
-.endpoint-model > .provider-model-visibility__context-window {
-  width: var(--oct-settings-control);
-  max-width: 100%;
+.endpoint-models__check {
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
+}
+
+.setfold__body > .endpoint-models__list .endpoint-models__check {
+  padding-inline: 0;
+}
+
+/* Under an endpoint's name its models follow at the distance they keep from
+   one another. */
+.setfold > .setfold__body:has(> .endpoint-models__list) {
+  padding-block-start: 0;
+}
+
+/* The window, then the price's three boxes: one line of fields, each under its
+   own short name, with what the price is for below the three. */
+.model-fields {
+  display: grid;
+  grid-template-columns: var(--oct-settings-control) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--oct-space-3) var(--oct-space-4);
+  padding-block: var(--oct-space-1);
+}
+
+.model-price {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.model-price__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--oct-space-3);
+}
+
+.model-field {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.model-field__label,
+.model-price__note {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.model-price__note {
+  margin: 0;
+}
+
+.model-field > [data-slot="input"] {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
 }
 
 /* A model reads by its name in the row's face; its id is the tooltip. */
@@ -977,23 +924,17 @@
   overflow-wrap: anywhere;
 }
 
-.endpoint-model__tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-}
-
 .endpoint-tag {
   padding: 0 var(--oct-space-2);
-  border: 1px solid var(--oct-border);
+  border: 1px solid var(--oct-part-line);
   border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
 }
 
+.setfold__body > .endpoint-models__list > li + li,
 .endpoint-data__models > li + li {
   background-position: 0 0;
   background-size: 100% 1px;
@@ -1023,34 +964,12 @@
   font-size: var(--oct-text-xs);
 }
 
-/* At phone width the state moves under the name, every target is at least
-   44px tall, and the detail header's controls take their own line. */
+/* At phone width a row's facts wrap, every target is at least 44px tall, and
+   the detail header's controls take their own line. */
 @container settings-content (max-width: 640px) {
-  .endpoint-row__link {
-    grid-template-columns: 32px minmax(0, 1fr) 16px;
-  }
-
-  .endpoint-row__state {
-    grid-column: 2;
-    grid-row: 2;
-    display: flex;
+  .endpoint-row__facts {
     flex-wrap: wrap;
-    gap: var(--oct-space-2);
-    justify-items: start;
-    text-align: left;
-  }
-
-  .endpoint-row__chevron {
-    grid-column: 3;
-    grid-row: 1 / span 2;
-  }
-
-  .endpoint-row__fix {
-    padding-left: 0;
-  }
-
-  .endpoint-row__tools {
-    padding-left: 0;
+    row-gap: 0;
   }
 
   .endpoint-verify__row {
@@ -1062,28 +981,36 @@
     text-align: left;
   }
 
-  .endpoint-flow__actions {
-    justify-content: stretch;
-  }
-
-  .endpoint-flow__actions > [data-slot="button"] {
-    flex: 1 1 auto;
-  }
-
-  .endpoint-model,
   .endpoint-data__models > li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .endpoint-model__tags {
-    grid-column: 1;
-    grid-row: 2;
-    justify-content: flex-start;
+  .model-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .endpoint-model > .provider-model-visibility__context-window {
-    grid-column: 1;
-    grid-row: 3;
+  /* The name and the switch share the first line, and what the row says of the
+     model stands under its name. */
+  .endpoint-models__list .crow__line {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .endpoint-models__list .crow__toggle {
+    max-width: 100%;
+  }
+
+  .endpoint-models__list .crow__control {
+    order: 1;
+  }
+
+  .endpoint-models__list .crow__meta {
+    flex-basis: 100%;
+    order: 2;
+  }
+
+  .endpoint-models__list .crow__toggle ~ .crow__meta {
+    padding-inline-start: var(--oct-space-5);
   }
 
   :is(.endpoint-list, .endpoint-detail, .endpoint-add)
@@ -1151,14 +1078,14 @@
 .provider-details__section--catalog,
 .provider-details__section--capabilities {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-data-tags {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-data-tags__controls,
@@ -1179,6 +1106,22 @@
 .prov-details .provider-details__section > div > .oct-section-label,
 .prov-details .provider-model-visibility__head .oct-section-label {
   color: var(--octant-text-primary);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
+}
+
+.prov-details .provider-details__section .oct-row-detail {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+}
+
+.prov-details .provider-model-visibility > p {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-row-label);
 }
 
 /* A tag is a chip: the small recipe's 24px, never a height of its own. */
@@ -1211,6 +1154,13 @@
   > .setgroup
   .prov-details
   .provider-details__connection-body
+  > .setrow,
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .prov-details
+  .provider-details__connection-body
+  > :is(.claude-artifacts-setting, .claude-code-mode-setting)
   > .setrow,
 .settings-view
   .settings-card-section--open
@@ -1263,7 +1213,10 @@
    read and copied, is as tall as it needs. */
 .prov-details
   .provider-details__section--configuration
-  :is(input[name="binaryPath"], .provider-card__rename-actions:has(> input[name="binaryPath"])) {
+  :is(
+    input[name="binaryPath"],
+    span.provider-card__rename-actions.provider-card__rename-actions--path
+  ) {
   width: calc(2.4 * var(--oct-settings-control));
   max-width: 100%;
 }
@@ -1313,9 +1266,13 @@
 .prov-details .provider-details__connection-body > .provider-card__facts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   margin: 0;
   font-size: var(--oct-text-detail);
+}
+
+.provider-details__connection-body > .provider-card__facts:empty {
+  display: none;
 }
 
 .provider-card__fact,
@@ -1350,7 +1307,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-card__connection:has(.account-sign-in) > .provider-card__actions {
@@ -1371,6 +1328,23 @@
   display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
+}
+
+/* Its settings are rows with a line over each, as everywhere in Settings. */
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  .prov-details
+  .provider-details__connection-body
+  > :is(.setrow, .claude-artifacts-setting, .claude-code-mode-setting) {
+  margin-bottom: calc(-1 * var(--oct-space-2));
+  border-top: 1px solid var(--oct-part-line);
+}
+
+.prov-details .provider-details__connection-body > .provider-card__authority-note {
+  margin-top: var(--oct-space-2);
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A subscription endpoint's sign-in reads as part of its row: full width,
@@ -1458,11 +1432,11 @@
   gap: var(--oct-space-3);
   min-height: max(36px, calc(36px + var(--oct-list-row-step, 0px)));
   padding-block: var(--oct-list-row-pad, var(--oct-space-2));
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .provider-model-visibility li:first-child {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* A model is a row's name: the row label's size and weight. */
@@ -1512,8 +1486,7 @@
 .provider-details__runtime {
   display: grid;
   gap: var(--oct-space-2);
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-details__runtime-body {
@@ -1534,7 +1507,7 @@
    its value and its reason together instead of a bare capability word. */
 .provider-details__section--integration {
   padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .provider-details__section--integration h4,
@@ -1633,15 +1606,15 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-6);
-  min-height: var(--oct-settings-section-row-h, 52px);
-  padding-block: var(--oct-settings-row-pad, var(--oct-space-3));
+  min-height: var(--oct-settings-section-row-h);
+  padding-block: var(--oct-settings-row-pad);
   color: var(--octant-text-primary);
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
 }
 
 .settings-view .provider-settings__create.provider-settings__create--rows > label + label {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .settings-view
@@ -1660,14 +1633,12 @@
 
 /* A field of several lines keeps its label on its first line. */
 .settings-view .provider-settings__create.provider-settings__create--rows > label:has(textarea) {
+  --provider-field-name-drop: var(--oct-space-2);
   align-items: start;
 }
 
-.settings-view
-  .provider-settings__create.provider-settings__create--rows
-  > label:has(textarea)
-  > :first-child {
-  margin-top: var(--oct-space-2);
+.settings-view .provider-settings__create.provider-settings__create--rows > label > :first-child {
+  margin-top: var(--provider-field-name-drop, 0);
 }
 
 .settings-view
@@ -1693,21 +1664,35 @@
 
 /* Advanced holds whole sections, each a section's step from the next, and the
    catalog last, under a hairline of its own. */
+/* The page's two folds are one list, so they share the line between them. */
+.settings-section-stack:has(.agent-eligible-models):not([hidden])
+  + .settings-beside-providers
+  > .provider-advanced {
+  margin-top: calc(-1 * var(--oct-settings-section-gap));
+  border-top: 0;
+}
+
 .settings-view .provider-advanced > .setfold > .setfold__body {
-  gap: var(--oct-space-6);
+  gap: var(--oct-settings-section-gap);
   padding-block: var(--oct-space-5) 0;
 }
 
 .settings-view .provider-advanced .provider-catalog-group.setgroup {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
-/* Agent-eligible models' rows stand where the fold's sentence does, one
-   title step in, with their switches on the content edge. The group sits
-   outside a card section, so the shared fold rule does not reach it. */
-.settings-view .agent-eligible-models .setfold__body > .setrow {
-  padding-inline: var(--oct-settings-row-start) var(--oct-settings-row-inset);
-  border-top: 0;
+/* A provider's mark and name head its agent-eligible models, which stand under
+   the name. Advanced stands clear of the last provider's. */
+.settings-view .agent-eligible-models .setfold__body {
+  padding-block-end: var(--oct-space-5);
+}
+
+.settings-view .agent-eligible-models .setgroup > .setgroup-head {
+  gap: var(--oct-icon-gap);
+}
+
+.settings-view .agent-eligible-models .setgroup > .crow > .crow__line {
+  padding-inline-start: calc(var(--oct-settings-row-start) + 16px + var(--oct-icon-gap));
 }
 
 /* Add image source ends its group on the controls' edge, as Add image

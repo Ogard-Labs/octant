@@ -124,6 +124,8 @@ export interface ThreadUtilityDockContentProps {
   /** Navigator context when the host serves Navigator, for the thread dock tab. */
   readonly navigator?: NavigatorDockContext;
   readonly onOpenFile: (relativePath: CodeRelativePath) => void;
+  /** Shows one changed file's changes in the thread's Review. */
+  readonly onReviewFile?: (relativePath: CodeRelativePath) => void;
   /** Opens the checkout thread's Git view, where its changes are committed. */
   readonly onOpenGit?: () => void;
   readonly onBrowserContextCreated?: (contextId: string) => void;

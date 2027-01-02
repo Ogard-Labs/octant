@@ -131,7 +131,8 @@
   clear removes the receipt, and the run records it again before its next
   send ([Workflows](workflows.md#outside-content)).
 - **Clearing taint.** Taint keeps its thread lifetime, and a person at a local
-  window may clear it. A clear records that they reviewed what the thread read.
+  window or on a device the host's own person paired may clear it.
+  A clear records that they reviewed what the thread read.
   - It appends `thread.external-content-cleared@1` on the thread's
     `thread-external-content` aggregate with actor `local-user`. The payload
     holds the thread, the window, the cleared source labels, and the ingestion
@@ -227,14 +228,30 @@
   by thread ID. No session, checks, logs or forge text are retained here.
   Rebuilding the journal makes no network calls.
 
+- [Linked file history](workspace.md#version-history-for-linked-files) is
+  opt-in per thread and belongs to this host. Keep at most five previous
+  versions per file for seven days, up to 128 MiB of snapshot contents across
+  the host. Expire the oldest first and protect versions involved in a pending
+  operation. Keep snapshots and their index encrypted with a host credential
+  key outside Projects, checkouts and synced folders. Only the policy and
+  opaque operation and entry references enter the journal. No file contents
+  or diffs enter the journal, diagnostics, exports, model inputs, forks,
+  handoffs or replicas through this history.
+  Disabling capture stops future snapshots. Unlinking or losing the grant
+  immediately withdraws access. Expiry, **Clear history** and confirmed
+  thread purge remove private versions. Replay never recovers a cleared
+  snapshot or writes to storage. Linked originals and independently saved
+  copies always stay with their owner, including when a thread is purged.
+
 - **Data lifecycle.** Reset, remove-all, delete-remote-host, and thread
   retention/purge operations are explicit, reported per scope, and never run
   implicitly. Removing a paired host or Project deletes what it owns and
   reports what it retained. A retention window (host default, Project
   override, or thread override) never deletes on its own; only a confirmed
   purge erases a thread's bulk content, derived projections, attachments,
-  canvases authored in that thread (including their comments, shares,
-  refreshes, actions, and mirrored files), agent-run session and content
+  review comments, feedback notes with their pictures, goal and its loop, plan,
+  to-dos, agent requests, canvases authored in that thread (including their
+  comments, shares, refreshes, actions, and mirrored files), agent-run session and content
   stores, the thread's provider runtime scratch folder, harness sessions, the Octant Harness transcript (with its
   compaction summaries), Ollama session history, and Claude resume identity
   of every provider session
@@ -247,7 +264,23 @@
   managed worktree directory: a receipt that names any other path, or one
   the sweep cannot read, leaves every owned worktree in place and keeps
   its file so the leftover is visible. It then records a tombstone so a
-  rebuild cannot resurrect the transcript. Usage records are de-linked,
+  rebuild cannot resurrect the transcript. Code text (messages, answers,
+  reasoning, diffs, terminal and test output) is stored once however many
+  threads hold the same text. The host keeps which threads a text was sent
+  for, because no record names a typed answer, or a message that was reworded
+  or refused before its turn. A purge therefore erases the text that only the
+  purged thread uses, and keeps text another thread still uses until that
+  thread is purged too. Purges made before this rule left more behind, so the
+  first startup after the upgrade erases it once, before anything else runs
+  (maintainer decision, 2027-01-01): the comments, notes, runtime work, goals,
+  plans, to-dos and requests that name only purged threads, and the Code text
+  those records or the thread's kept context ledger name, when no other thread
+  uses it. A thread whose own records are still here is left alone, and so is
+  any record or text in doubt. It asks nobody, because it finishes purges that
+  were already confirmed. An import from Octant erases it from its own copies of
+  both stores, so what Octant's purges left does not reach Nightly. Not built: erasing the older Code text
+  that no such record names, which is most of it. Nothing ties it to its
+  thread, and nothing in Octant can open it. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the
   thread's identity leaves them (`subject_id` becomes NULL, modelled as a
   `deLinked` usage subject), and replay never re-links a purged thread.
@@ -483,6 +516,10 @@
   attachments; explicit resume creates a fresh attempt instead of replaying a
   cached refusal. Recovery reconciles the recorded attempt before any retry,
   while genuine failures after admission remain terminal for that attempt.
+  Beside the queue a window also reads which messages turns have taken lately,
+  each with the operation of the Code turn it began (the optional `taken`, kept
+  in the host's memory and never journaled). A voice call goes by it to know
+  whether an answer is still to come or the message was removed.
   Before sending a queue command, the client saves a bounded local retry receipt
   containing the exact command and original draft identity, without window
   capabilities. An unresolved receipt survives navigation and reload and blocks
@@ -580,9 +617,11 @@
     turn would run at. It waits.
   - The granted documents of [`octant_document`](agent-tools.md#documents-and-media)
     and the [Agent access folders](code-worktrees.md) of Code, which only a local
-    window's turn may use, and a [finish wait](routines.md) armed with no card.
+    window's turn may use, and, below Full access, a
+    [finish wait](routines.md) armed with no card.
     The turn takes the message, and from then until it ends it is held to a
-    device's limits: both tools refuse, and a wait it proposes keeps its card.
+    device's limits: both tools refuse, and below Full access a wait it proposes
+    keeps its card.
 
   The hold is set before the runtime is asked, so nothing can run between, and
   lifted if the runtime declines the message. It lives in memory on the running
@@ -865,7 +904,9 @@ Canvas records a writer other than the reader or the thread it belongs to is
 marked now; the second rule covers a Canvas written before marks were recorded
 at write time. A reader that cannot be marked is not given the Canvas. Every mode follows this
 rule, Chat included: only a `read` or `preview` that returns content from a
-marked Canvas marks the reader, so `describe`, a create, a revise, and a read
+marked Canvas marks the reader, and a revise that edits single blocks or keeps
+some, because the result holds blocks the author did not read. So `describe`, a
+create, a revise that replaces the whole Canvas, and a read
 of a clean Canvas leave the thread unmarked. A child
 is marked under its run, as its other tools are. A writer reading its own
 Canvas passes on nothing. The mark recorded at write time is the Canvas's own:

@@ -56,6 +56,12 @@ export interface BedrockConverseEndpoint {
   readonly fetch: BedrockFetch;
   readonly authorize: BedrockRequestAuthorization;
   readonly limits: BedrockConverseLimits;
+  /**
+   * The person's own limit on a model that sends nothing, before its first byte
+   * and between any two, in place of `streamIdleTimeoutMs`. Read as each
+   * request starts.
+   */
+  readonly modelSilenceMs?: (() => number) | undefined;
 }
 
 export interface BedrockConverseInput {
@@ -187,6 +193,11 @@ export async function sendBedrockConverse(input: {
 }): Promise<BedrockConverseResult> {
   const { endpoint, signal } = input;
   if (signal.aborted) throw interrupted();
+  const silenceMs = endpoint.modelSilenceMs?.();
+  const limits =
+    silenceMs === undefined
+      ? endpoint.limits
+      : { ...endpoint.limits, streamIdleTimeoutMs: silenceMs };
   const body = JSON.stringify(buildBedrockConverseBody(input.request));
   if (Buffer.byteLength(body, "utf8") > endpoint.limits.requestBodyBytes) {
     throw failure("invalid-configuration", "The request is larger than this endpoint accepts.");
@@ -203,10 +214,21 @@ export async function sendBedrockConverse(input: {
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort, { once: true });
-  const connection = setTimeout(abort, endpoint.limits.connectionTimeoutMs);
+  let timedOut = false;
+  const giveUp = () => {
+    timedOut = true;
+    abort();
+  };
+  let waiting = setTimeout(giveUp, limits.connectionTimeoutMs);
   let response: Response;
   try {
     response = await endpoint.authorize(signable, async (signature) => {
+      // The short limit is the signature's. A model may think before its first
+      // byte, which is the same silence as in the middle of its answer.
+      if (silenceMs !== undefined && !timedOut) {
+        clearTimeout(waiting);
+        waiting = setTimeout(giveUp, silenceMs);
+      }
       try {
         return await endpoint.fetch(`https://${endpoint.host}${path}`, {
           method: "POST",
@@ -217,7 +239,12 @@ export async function sendBedrockConverse(input: {
         });
       } catch {
         if (signal.aborted) throw interrupted();
-        throw failure("unavailable", "The provider endpoint could not be reached.");
+        throw failure(
+          "unavailable",
+          timedOut
+            ? "The provider request timed out."
+            : "The provider endpoint could not be reached.",
+        );
       }
     });
   } catch (error) {
@@ -225,7 +252,7 @@ export async function sendBedrockConverse(input: {
     if (signal.aborted) throw interrupted();
     throw error;
   } finally {
-    clearTimeout(connection);
+    clearTimeout(waiting);
   }
   try {
     if (response.status !== 200) throw await refusal(response);
@@ -233,7 +260,7 @@ export async function sendBedrockConverse(input: {
       throw failure("protocol", "The provider returned an empty response stream.");
     }
     return await readConverseStream(response.body, {
-      limits: endpoint.limits,
+      limits,
       signal,
       onEvent: input.onEvent,
     });

@@ -24,6 +24,11 @@ import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ReviewFlowsBlock } from "../reviewFlows/reviewFlowsBlock";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
+import type {
+  ReadRepositoryInstructions,
+  ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
+import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
@@ -199,6 +204,7 @@ import type { Journal } from "../persistence/journal";
 import type { SideTaskReportAdmission } from "../sideTasks/sideTaskReports";
 import type { HelperQuestionAdmission } from "../agentRun/hostOnlyDelivery";
 import type { OutlivingSessions } from "../providers/outlivingSessions";
+import { ProviderRequestWait } from "./providerRequestWait";
 import type { PullRequestLinkReader, PullRequestLinkRecorder } from "./pullRequestLinkService";
 import type { ContinuationWithheld, WorktreeMoveAnswer } from "./agentWorktreeMove";
 import { createForgeRouter, type ForgeRouter } from "../forges/forgeRouter";
@@ -440,6 +446,7 @@ import {
   backgroundSummarySpend,
   type RecordBackgroundSummaryUsage,
 } from "../context/backgroundSummarySpend";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -468,7 +475,7 @@ const MAX_LISTED_NATIVE_SESSIONS = 50;
 const FIRST_RUN_SESSION_PAGES = 4;
 const FIRST_RUN_SESSIONS_PER_PROJECT = 200;
 
-interface RuntimePersistence extends ReviewFindingPersistencePort {
+interface RuntimePersistence extends ReviewFindingPersistencePort, OctantHarnessSwitchStore {
   readonly readCheckoutRuntimeWorkAggregateVersion: (id: CheckoutRuntimeWorkId) => number;
   /**
    * A thread's runtime work records, from which a lost push or pull request
@@ -730,7 +737,7 @@ export interface CodeOperationRuntimeOptions {
   /** A thread's agent opened its pull request through the pull-request tool. */
   readonly onPullRequestCreated?: (threadId: ThreadId) => void;
   readonly onPullRequestOpened?: CodeOperationServiceOptions["onPullRequestOpened"];
-  /** The Project's stored choices for comments and default-branch pushes; absent reads neither. */
+  /** The Project's stored choices for comments and pushes; absent reads none. */
   readonly projectForgeChoices?: (thread: ThreadWithCheckout) => ProjectForgeChoices;
   /**
    * Where a thread was moved into its own worktree from, when it was. A turn
@@ -1239,7 +1246,12 @@ export interface CodeOperationRuntimeOptions {
     readonly placesOnServer: boolean;
     readonly strict: boolean;
   }) =>
-    | { readonly status: "bound"; readonly tools: AppManagedToolSet }
+    | {
+        readonly status: "bound";
+        readonly tools: AppManagedToolSet;
+        /** The folder there, for the instruction files it keeps for agents. */
+        readonly instructionFiles?: ServerInstructionFiles;
+      }
     | { readonly status: "placed"; readonly placement: ProviderServerPlacement }
     | { readonly status: "refused"; readonly message: string }
     | undefined;
@@ -1289,6 +1301,11 @@ export interface CodeOperationRuntimeOptions {
    * or folder turn in the Project does. Absent gives none.
    */
   readonly projectMemoryEntries?: (thread: ThreadWithCheckout) => ReadonlyArray<string>;
+  /**
+   * The repository's own instruction files for a turn Octant Harness runs.
+   * Asked only for such a turn: every other runtime reads them itself.
+   */
+  readonly repositoryInstructions?: ReadRepositoryInstructions;
   /**
    * The Project's design system as this turn should see it, read from the
    * folder the runtime works in (a worktree carries its own `DESIGN.md`).
@@ -2209,8 +2226,32 @@ export function createCodeOperationRuntime(
     runtimeWork,
     observeRuntimeWorkOutcome,
   });
+  /**
+   * Refuses to start a turn on an endpoint while Octant Harness is off. A
+   * request whose turn was already taken goes on, and is answered with that
+   * turn.
+   */
+  const requireAccountRunsThreads = (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ): void => {
+    const message = harnessOffRefusal(
+      options.persistence,
+      options.readProviderInstance?.(thread.providerInstanceId),
+    );
+    if (message === undefined) return;
+    if (
+      requested !== undefined &&
+      (ownership.running(requested) !== undefined || service.answersStart(thread.id, requested))
+    )
+      return;
+    throw new CheckoutThreadServiceError(
+      decodeCheckoutThreadFailure({ category: "unavailable", message }),
+    );
+  };
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    requireAccountRunsThreads,
     stoppedTurn: (threadId) => {
       const latest = options.persistence
         .readCheckoutRuntimeWorks(threadId)
@@ -2481,7 +2522,9 @@ export function createCodeOperationRuntime(
       ? {}
       : { resolveProfileSkills: options.resolveProfileSkills }),
   });
-  turns.bindService(service);
+  turns.bindService(service, (windowId, command, executeOptions) =>
+    checkoutCommands.executeForAgent(service, windowId, command, executeOptions),
+  );
   /**
    * The session the thread's next turn would resume, with nothing a turn would
    * refuse: the same provider, checkout, and model (or one the provider can
@@ -3384,6 +3427,7 @@ export function createCodeOperationRuntime(
             decodeCheckoutThreadFailure({ category: "unauthorized", message: modelRefusal }),
           );
         }
+        if (thread !== undefined) requireAccountRunsThreads(thread, command.operationId);
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
           const probe = await options
             .probeProvider?.(thread.providerInstanceId)
@@ -3405,7 +3449,11 @@ export function createCodeOperationRuntime(
           }
           if (
             model === undefined ||
-            unsupportedModelOptionValues(thread.modelOptionValues, model.options).length > 0
+            unsupportedModelOptionValues(
+              thread.modelOptionValues,
+              model.options,
+              options.readProviderInstance?.(thread.providerInstanceId)?.driverKind,
+            ).length > 0
           ) {
             throw new CheckoutThreadServiceError(
               decodeCheckoutThreadFailure({
@@ -4451,7 +4499,11 @@ function approvalWording(
         ].join("\n");
         break;
       case "push-git":
-        message = "Allow pushing these changes?";
+        message =
+          command.force === undefined
+            ? "Allow pushing these changes?"
+            : // A short form of this card shows its first line alone.
+              `Force-push ${command.remoteRef.replace(/^refs\/heads\//, "")} to ${command.remote}?`;
         effectDetail = [
           `${command.remote}: ${command.localRef} → ${command.remoteRef}`,
           ...(command.force === undefined
@@ -4752,6 +4804,8 @@ interface ActiveTurn {
   readonly checkoutRoot: string;
   /** Read once as the turn starts, so `#launch` stays synchronous. */
   readonly designSystem?: DesignSystemTurnContext;
+  /** Read once as the turn starts, as the design system is. */
+  readonly repositoryInstructions?: ReadonlyArray<ProviderContextBlock>;
   readonly rootIdentity?: { readonly device: string; readonly inode: string };
   /** The Project's extra folders, granted what the checkout is granted. */
   readonly extraFolders: ReadonlyArray<string>;
@@ -4800,6 +4854,8 @@ interface ActiveTurn {
    * stays pending under the current one.
    */
   readonly approvalPostures: Map<string, string | undefined>;
+  /** The provider's approvals and questions still open, for the turn's silence clock. */
+  readonly requestWait: ProviderRequestWait;
   /** The pending provider approvals that offered Allow for this session, by approval id. */
   readonly sessionOffers: Set<string>;
   /**
@@ -5057,6 +5113,13 @@ function handoffRefusalMessage(refusal: HandoffRefusal): string {
   }
 }
 
+/** Runs a command one of Octant's own tools sends for an agent. */
+type ExecuteForAgent = (
+  windowId: WindowId,
+  command: CodeOperationCommand,
+  options?: CodeOperationExecuteOptions,
+) => Promise<CodeOperationResult>;
+
 class RuntimeTurnController implements CodeOperationTurnPort {
   readonly #options: CodeOperationRuntimeOptions;
   readonly #events: CodeOperationEventStore;
@@ -5068,6 +5131,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   readonly #runtimeWork: CheckoutRuntimeWorkRecorder;
   readonly #observeRuntimeWorkOutcome: (outcome: CheckoutRuntimeWorkRecordOutcome) => void;
   #service: CodeOperationService | undefined;
+  #executeForAgent: ExecuteForAgent | undefined;
   readonly #runner: CheckoutTurnRunner;
   readonly #ownership: CheckoutTurnOwnership<ActiveTurn>;
   // Full access may open without approval, but recovery still needs the
@@ -5120,8 +5184,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     this.#observeRuntimeWorkOutcome = input.observeRuntimeWorkOutcome;
   }
 
-  bindService(service: CodeOperationService): void {
+  bindService(service: CodeOperationService, executeForAgent: ExecuteForAgent): void {
     this.#service = service;
+    this.#executeForAgent = executeForAgent;
   }
 
   holdsTurn(threadId: string): boolean {
@@ -5130,6 +5195,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   holdsOperation(operationId: CodeOperationId): boolean {
     return this.#ownership.holdsOperation(operationId);
+  }
+
+  liveTurnState(operationId: CodeOperationId): ActiveTurn["state"] | undefined {
+    return this.#ownership.running(operationId)?.state;
   }
 
   hasUnattendedHostTurn(threadId: string): boolean {
@@ -5923,6 +5992,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // checked here too: only the Octant Harness runs on a server.
     let serverTools: AppManagedToolSet | undefined;
     let serverPlacement: ProviderServerPlacement | undefined;
+    let serverInstructionFiles: ServerInstructionFiles | undefined;
     if (remoteThread) {
       const bound = this.#options.serverCheckoutTurn?.({
         thread: input.thread,
@@ -5937,8 +6007,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         await input.extensionTools?.close?.().catch(() => undefined);
         return failStart(bound?.message ?? REMOTE_FOLDER_UNSUPPORTED);
       }
-      if (bound.status === "bound") serverTools = bound.tools;
-      else serverPlacement = bound.placement;
+      if (bound.status === "bound") {
+        serverTools = bound.tools;
+        serverInstructionFiles = bound.instructionFiles;
+      } else serverPlacement = bound.placement;
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
     const threadExtraFolders =
@@ -5977,6 +6049,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       : await this.#options
           .designSystemContext?.({ thread: input.thread, root: providerRoot, extraFolders })
           .catch(() => undefined);
+    const repositoryInstructions =
+      !isNativeHarnessDriverKind(driver.kind) ||
+      (remoteThread && serverInstructionFiles === undefined)
+        ? undefined
+        : await this.#options
+            .repositoryInstructions?.({
+              providerInstanceId: input.thread.providerInstanceId,
+              modelId: input.thread.modelId,
+              from:
+                serverInstructionFiles === undefined
+                  ? { kind: "host", workingFolder: providerRoot }
+                  : { kind: "server", files: serverInstructionFiles },
+            })
+            .catch(() => undefined);
     // Best-effort multi-repo starting snapshots so changed files at settle are
     // grouped by repository across every reachable Git checkout. Captured
     // before the final admission check so nothing yields between acceptTurn
@@ -6177,6 +6263,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ? {}
         : { linkedCheckpoints }),
       ...(designSystem === undefined ? {} : { designSystem }),
+      ...(repositoryInstructions === undefined ? {} : { repositoryInstructions }),
       ...(inputGuards.length === 0
         ? {}
         : { inputsCurrent: () => inputGuards.every((current) => current()) }),
@@ -6281,6 +6368,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       approvals: new Map(),
       levelChanges: new Map(),
       approvalPostures: new Map(),
+      requestWait: new ProviderRequestWait(),
       sessionOffers: new Set(),
       toolApprovals: new Map(),
       turnTiming: createTurnActivityTiming(),
@@ -6934,6 +7022,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       };
     }
     active.questions.delete(input.requestId);
+    active.requestWait.settle(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
     const prompt = active.questionPrompts.get(input.requestId);
@@ -8300,6 +8389,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const reason = input.decision === "denied" ? input.reason : undefined;
     active.approvals.delete(input.approvalId);
     active.approvalPostures.delete(input.approvalId);
+    const reopenRequest = active.requestWait.settle(providerRequestId);
     const delivery = Effect.runPromise(
       Effect.suspend(() => {
         // The person's wait ends at the accepted answer, not whenever the
@@ -8347,6 +8437,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // waits, so the ask stays open for a denial and nothing is journaled.
     if (refused !== undefined) {
       active.approvals.set(input.approvalId, providerRequestId);
+      reopenRequest();
       if (askedUnder !== undefined) active.approvalPostures.set(input.approvalId, askedUnder);
       // The person is waiting again, so the time from their refused answer
       // until their next one is their wait, not the call's run time.
@@ -8475,6 +8566,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       if (connection === undefined || providerRequestId === undefined) {
         return Promise.resolve({ reasonDelivered: false });
       }
+      active.requestWait.settle(providerRequestId);
       return Effect.runPromise(
         connection
           .answerApproval({
@@ -9265,6 +9357,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#options.supportsAcpClientCapabilities?.(active.thread) === true;
     const sets: Array<AppManagedToolSet | undefined> = [];
     const service = this.#service;
+    const executeForAgent = this.#executeForAgent;
     const folders = [active.providerRoot, ...active.extraFolders];
     const verification = turnVerification(async (purpose, signal) => {
       const working = await folderVerification(this.#git, folders, signal);
@@ -9284,7 +9377,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         incomplete: working.incomplete === true || changedFiles.truncated,
       };
     });
-    if (supportsAppManagedTools && service !== undefined) {
+    if (supportsAppManagedTools && service !== undefined && executeForAgent !== undefined) {
       const delegatedBrowserTools =
         active.routineRun === undefined
           ? undefined
@@ -9381,6 +9474,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             return (
               current !== undefined &&
               this.#options.projectForgeChoices?.(current).comments === true
+            );
+          },
+          projectAllowsOwnBranchReplace: () => {
+            const current = this.#effectiveThread(active.windowId, active.thread.id);
+            return (
+              current !== undefined &&
+              this.#options.projectForgeChoices?.(current).ownBranchReplace === true
             );
           },
           ...(this.#options.linkedIssues === undefined
@@ -9618,7 +9718,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             ? {}
             : { recordExternalContentIngestion: this.#options.recordExternalContentIngestion }),
           executeOperation: (windowId, command, scope) =>
-            service.execute(windowId, command, scope === undefined ? {} : scope),
+            executeForAgent(windowId, command, scope === undefined ? {} : scope),
           terminal: {
             read: (windowId, input) => service.readTerminal(windowId, input),
             interrupt: (windowId, input) => service.interruptTerminal(windowId, input),
@@ -9828,7 +9928,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: active.windowId,
     };
     const harnessContext = this.#options.nativeHarness?.contextFor(harnessScope) ?? [];
-    this.#options.nativeHarness?.turnStarted(harnessScope);
+    this.#options.nativeHarness?.turnStarted({ ...harnessScope, sessionId: active.sessionId });
     const prediction =
       active.runtimeTurn !== true &&
       active.routineRun === undefined &&
@@ -9942,10 +10042,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             },
           ]),
     ];
+    const repositoryInstructions = active.repositoryInstructions ?? [];
     const fullContext = [
       ...harnessContext,
       ...hostGuidance,
       ...instructionBlocks,
+      ...repositoryInstructions,
       ...personMemory,
       ...projectMemory,
       ...(context ?? []),
@@ -9996,6 +10098,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     const contextAccount: CheckoutTurnContextAccount = {
       carried: active.carriedSentContext,
+      instructionFiles: repositoryInstructions,
       // A turn the runtime started sends nothing, so it counts no copy.
       turn: estimateSentContextParts({
         sent:
@@ -10153,6 +10256,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           onHostAsk: () => {
             active.hostAsked = true;
           },
+          requestWait: active.requestWait,
           onTurnEnded: (ended) => {
             endedTurn = ended;
           },
@@ -11979,6 +12083,7 @@ function normalizedOperationEvent(
   if (event.category === "approval" && event.requestId !== undefined) {
     const approvalId = CodeApprovalId.make(uuid());
     active.approvals.set(String(approvalId), event.requestId);
+    active.requestWait.open(event.requestId, event.toolCallId);
     if (event.levelChange !== undefined) {
       const change = levelChangeTarget(active.thread, event.levelChange.kind);
       active.levelChanges.set(String(approvalId), {
@@ -12050,6 +12155,7 @@ function normalizedOperationEvent(
   }
   if (event.category === "question" && event.requestId !== undefined) {
     active.questions.add(event.requestId);
+    active.requestWait.open(event.requestId);
     if (event.secret === true) active.secretQuestions.add(event.requestId);
     else active.questionPrompts.set(event.requestId, event.text ?? "");
     if (event.questionnaire !== undefined)

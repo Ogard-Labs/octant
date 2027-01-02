@@ -16,6 +16,7 @@ import { AskAnswer } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import "./credentialRequests.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { formatClockTime } from "../theme/timestampFormat";
 
 export function CommandCredentialRequests(props: {
   readonly threadId: string;
@@ -208,8 +209,8 @@ export function CommandCredentialRequests(props: {
                   ? "Full access: this executable and its descendants receive the credentials with ordinary Full access, including network access."
                   : `${accessLevelName(request.executionPolicy, props.reviewed)}: the credential tool authenticates outside the sandbox; this executable and its descendants remain OS-confined under the thread’s file and network rules. Network access uses the approved per-command proxy.`}{" "}
             Output masking cannot prevent deliberate disclosure to an allowed destination. Approval
-            expires at {new Date(request.expiresAt).toLocaleTimeString()} if the process has not
-            started. A fresh request does not mean an earlier process stopped.
+            expires at {formatClockTime(request.expiresAt, { timeStyle: "medium" })} if the process
+            has not started. A fresh request does not mean an earlier process stopped.
           </p>
           {/* The answers of every card that asks: the ways out first, and the
               one that proceeds last in the ink. Cancelling stays first, and

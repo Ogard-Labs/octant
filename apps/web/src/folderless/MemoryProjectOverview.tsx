@@ -1,3 +1,8 @@
+import { useFolderComposerImages } from "../folder/composer/useFolderComposerImages";
+import { WorkImageAttachmentChips } from "../folder/composer/WorkImageAttachmentChips";
+import { ComposerAttachButton } from "../composer/ComposerAttachButton";
+import { storageDraftRefusal } from "../storage/storageDraft";
+import { MAX_FOLDER_ATTACHMENT_BYTES, MAX_FOLDER_TURN_ATTACHMENTS } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   composerTextWasTyped,
@@ -5,6 +10,7 @@ import {
   sendingTyped,
 } from "@octant/client-runtime/typed-composer-text";
 import "../styles/memory-project-overview.css";
+import "../styles/page-list.css";
 import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
@@ -42,6 +48,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { Pin, PinOff } from "../ui/icons";
 import { useProjectThreadsAccess } from "../projects/ProjectThreadsSection";
+import { threadRowShortAge, useThreadAgeAt } from "../projects/threadRowShortAge";
 import type { FolderlessThreadController } from "./useFolderlessThreadController";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { ComposerAtTypeahead, useComposerAtMenu } from "../composer/useComposerAtMenu";
@@ -94,6 +101,7 @@ export interface MemoryProjectOverviewProps {
   readonly onCreateThread?: (
     draft: string,
     modelOptionValues?: ProviderModelOptionValues,
+    images?: ReadonlyArray<File>,
   ) => boolean | Promise<boolean>;
   readonly onOpenThread?: (threadId: string) => void;
   /** Opens an archived thread, which the Chat lists do not hold, by what its row names. */
@@ -174,7 +182,22 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
   const [restoreFocus, setRestoreFocus] = useState(false);
   const createAvailable = props.onCreateThread !== undefined;
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
+  const images = useFolderComposerImages();
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    projectId: props.projectId,
+    remote: (props.hostId ?? "local") !== "local",
+  };
   const stash = useNewTaskComposerStash({
+    files: {
+      current: images.staged.map((entry) => entry.file),
+      change: images.replaceDraftFiles,
+      attachmentLimit: MAX_FOLDER_TURN_ATTACHMENTS,
+      attachmentByteLimit: MAX_FOLDER_ATTACHMENT_BYTES,
+      readsImages: true,
+    },
     mode: THREAD_ROUTE.text,
     host: props.hostId,
     projectId: props.projectId,
@@ -197,6 +220,16 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
     event.preventDefault();
     const normalized = draft.trim();
     if (!createAvailable || submitting || normalized === "") return;
+    const staged = images.filesForSend();
+    const storageIssue = storageDraftRefusal(staged, storageTarget);
+    if (storageIssue) {
+      images.refuse(storageIssue);
+      return;
+    }
+    if (images.whenScaled()) {
+      images.refuse("Wait for the image to finish preparing.");
+      return;
+    }
     setSubmitting(true);
     // The claim is taken before the draft is cleared, and the draft that a
     // refused create puts back keeps it.
@@ -205,12 +238,19 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
     if (retireStashRecovery === undefined) setDraft("");
     try {
       const created = await sendingTyped(typedBefore, normalized, () =>
-        Object.keys(modelOptionValues).length === 0
-          ? props.onCreateThread?.(normalized)
-          : props.onCreateThread?.(normalized, modelOptionValues),
+        staged.length
+          ? props.onCreateThread?.(
+              normalized,
+              Object.keys(modelOptionValues).length ? modelOptionValues : undefined,
+              staged,
+            )
+          : Object.keys(modelOptionValues).length === 0
+            ? props.onCreateThread?.(normalized)
+            : props.onCreateThread?.(normalized, modelOptionValues),
       );
       const current =
         drafts === undefined || draftScope === undefined ? undefined : drafts.read(draftScope);
+      if (created) images.consume(staged);
       if (created && retireStashRecovery !== undefined) {
         retireStashRecovery();
         if (current === undefined || current === draft) setDraft("");
@@ -246,6 +286,7 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
           </label>
           <ThreadComposer
             stash={{ ...stash, submission: stashSubmission }}
+            chips={<WorkImageAttachmentChips images={images} />}
             notices={
               createAvailable
                 ? []
@@ -288,6 +329,14 @@ export function MemoryProjectOverview(props: MemoryProjectOverviewProps) {
             }
             typeahead={atMenu.open ? <ComposerAtTypeahead controller={atMenu} /> : undefined}
             row={{
+              attach: (
+                <ComposerAttachButton
+                  storage={storageTarget}
+                  busy={!createAvailable || submitting}
+                  onRefused={images.refuse}
+                  onFileSelected={(file) => images.attach([file])}
+                />
+              ),
               model: (
                 <ComposerModelPicker
                   ariaLabel="Provider and model"
@@ -428,7 +477,6 @@ function useMemoryProjectOverviewModel(
       activeThreads.map((thread) => ({
         id: String(thread.id),
         label: thread.title,
-        detail: "Active",
         pinned: thread.pinned === true,
       })),
       "No threads in this Project yet.",
@@ -611,8 +659,10 @@ function OverviewSection(
   },
 ) {
   return (
-    <section aria-label={props.title} className="memory-project-overview__section">
-      <h2>{props.title}</h2>
+    <section aria-label={props.title} className="page-section memory-project-overview__section">
+      <div className="page-section__head">
+        <h2 className="page-section__name">{props.title}</h2>
+      </div>
       <SectionBody
         {...(props.onOpenItem === undefined ? {} : { onOpenItem: props.onOpenItem })}
         {...(props.onPinItem === undefined ? {} : { onPinItem: props.onPinItem })}
@@ -632,39 +682,61 @@ function OverviewSection(
   );
 }
 
+/** When the thread last moved, as its row in the sidebar says it. */
+function OverviewThreadAge({ threadId }: { readonly threadId: string }) {
+  const age = threadRowShortAge(useThreadAgeAt(threadId, undefined));
+  return age === undefined ? null : <span className="page-row__age">{age}</span>;
+}
+
 function OverviewItemList(props: {
   readonly items: ReadonlyArray<FolderlessOverviewItem>;
   readonly onOpenItem?: (itemId: string) => void;
   readonly onPinItem?: (itemId: string, pinned: boolean) => void;
 }) {
   return (
-    <ul className="memory-project-overview__items">
-      {props.items.map((item) => (
-        <li key={item.id}>
-          {props.onOpenItem === undefined ? (
-            <>
-              <span>{item.label}</span>
-              {item.detail === undefined ? null : <span>{item.detail}</span>}
-            </>
+    <ul className="page-list">
+      {props.items.map((item) => {
+        const age =
+          item.detail === undefined ? (
+            <OverviewThreadAge threadId={item.id} />
           ) : (
-            <OctantButton
-              className="project-button project-button--quiet"
-              onClick={() => props.onOpenItem?.(item.id)}
-              type="button"
-              variant="ghost"
-            >
-              <span>{item.label}</span>
-              {item.detail === undefined ? null : <span>{item.detail}</span>}
-            </OctantButton>
-          )}
-          {props.onPinItem === undefined || item.pinned === undefined ? null : (
-            <OverviewPinButton
-              pinned={item.pinned}
-              onPin={() => props.onPinItem?.(item.id, item.pinned !== true)}
-            />
-          )}
-        </li>
-      ))}
+            <span className="page-row__age">{item.detail}</span>
+          );
+        return (
+          <li key={item.id}>
+            <div className="page-row">
+              {props.onOpenItem === undefined ? (
+                <>
+                  <span className="page-row__title">{item.label}</span>
+                  {age}
+                </>
+              ) : (
+                <OctantButton
+                  className="page-row__open"
+                  onClick={() => props.onOpenItem?.(item.id)}
+                  type="button"
+                  variant="bare"
+                >
+                  <span className="page-row__title">{item.label}</span>
+                  {age}
+                </OctantButton>
+              )}
+              {props.onPinItem === undefined || item.pinned === undefined ? null : (
+                <span
+                  className={
+                    item.pinned ? "page-row__actions" : "page-row__actions page-row__actions--quiet"
+                  }
+                >
+                  <OverviewPinButton
+                    pinned={item.pinned}
+                    onPin={() => props.onPinItem?.(item.id, item.pinned !== true)}
+                  />
+                </span>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -675,7 +747,6 @@ function OverviewPinButton(props: { readonly pinned: boolean; readonly onPin: ()
   const Icon = props.pinned ? PinOff : Pin;
   return (
     <OctantIconButton
-      className="memory-project-overview__pin"
       label={label}
       onClick={props.onPin}
       size="icon-sm"

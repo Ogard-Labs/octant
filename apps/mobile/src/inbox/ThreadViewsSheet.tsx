@@ -8,6 +8,7 @@ import { mobileId } from "../runtime/mobileId";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
+import { fieldPaint } from "../ui/fieldPaint";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { TextInput } from "../ui/Text";
@@ -49,7 +50,7 @@ export function ThreadViewsSheet(props: {
   readonly onApplyCollection: (id: string) => void;
   readonly onApply: (hostId: string, filter: SavedThreadFilter) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { sources, loading, demo, save, reload } = props.shared;
   const arrangementChoice = useThreadArrangementChoice(props.onSelectArrangement);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -479,10 +480,9 @@ export function ThreadViewsSheet(props: {
                   style={{
                     color: colors.textPrimary,
                     fontSize: typography.body.fontSize,
-                    backgroundColor: colors.control,
+                    ...fieldPaint(colors),
                     marginHorizontal: space.md,
-                    borderRadius: radii.md,
-                    padding: space.md,
+                    padding: 12,
                   }}
                 />
                 {duplicate ? <ListNote text={t("Choose a different filter name.")} last /> : null}

@@ -54,6 +54,7 @@ vi.mock("../remote/RemoteWorkspace", () => ({
   RemoteWorkspace: (props: RemoteWorkspaceProps) => (
     <>
       <p>Created remote thread</p>
+      {props.hostName === undefined ? null : <p>Thread on {props.hostName}</p>}
       <ExtensionToolApprovalPrompt
         client={props.extensionClient}
         threadId={props.initialThread?.threadId}
@@ -477,6 +478,7 @@ describe("a to-do draft on its Project's paired computer", () => {
         <RemoteTodoDraft
           bridge={{ connection: () => undefined } as RemoteSessionBridge}
           hostId={hostId}
+          hostName="Laptop"
           connected
           project={destination}
           todo={todo}
@@ -488,7 +490,8 @@ describe("a to-do draft on its Project's paired computer", () => {
       await waitFor(() => expect(order).toContain("turn"));
       expect(order).toEqual(["created", "linked", "turn"]);
       expect(onCreated).toHaveBeenCalledWith({ hostId, threadId, mode });
-      expect(screen.getByText("Created remote thread")).toBeVisible();
+      // The thread says what it has to say of that computer by its name.
+      expect(screen.getByText("Thread on Laptop")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     },
   );

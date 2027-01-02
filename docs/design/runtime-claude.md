@@ -97,7 +97,10 @@ default, from 5 minutes to 8 hours, which may be turned off. A provider tool
 call the runtime reports as running pauses that clock, as an app-managed call
 does, for at most **Time allowed for a running tool**: a second setting there, two
 hours by default, from 5 minutes to 24 hours, which may be turned off
-(maintainer decision, 2026-11-12). Force stop is unchanged (maintainer
+(maintainer decision, 2026-11-12). A turn that waits for the person's answer
+to an approval or a question is not silent, in Chat, Work and Code alike: the
+clock stands still until the request is settled, and then the whole limit
+starts again. Force stop is unchanged (maintainer
 request, 2026-11-12).
 
 The limit is a host setting (`stalledTurnLimitMinutes`, `null` for Off),
@@ -272,7 +275,7 @@ renames it leaves the tool out, and Octant admits `Artifact` only in a session
 that offers it ([full built-in tool set](#full-built-in-tool-set)).
 
 Under [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)
-(maintainer decision, 2026-11-16; designed, not built), the account switch
+(maintainer decision, 2026-11-16; built), the account switch
 alone decides whether a Work or Code launch offers `Artifact`; the thread's
 Canvas or artifacts choice only points Octant's delivery instructions. The
 tool keeps every action, so Claude Design's `/design` and `/slides` run as
@@ -1559,6 +1562,35 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
 - Remaining upstream Agent SDK gaps: `system/init` does not report whether Code
   Mode activated, and `REPL` JavaScript blocks are not emitted in the assistant
   message stream or linked by ID to inner `toolu_cc_*` calls.
+
+## Native skills and Project-scoped commands
+
+During its probe, Claude Code discovers account skills and commands from
+`<configDir>/skills/*/SKILL.md` and `<configDir>/commands/**/*.md`
+(non-executing, size-bounded under a shared directory-enumeration budget,
+following user-installed account skill links with cycle detection, respecting
+`user-invocable: false`, falling back to line-level frontmatter parsing when
+non-strict YAML appears such as unquoted `[arg]` hints or colons in
+descriptions, and failing closed on truncated unclosed frontmatter) into the
+observation's `mentions` with `invocation: "/"`, so
+account skills appear under **Skills** in `/` and `$` before a thread's first
+turn (omitted whenever the account or thread disables Claude's skills). In a
+local Work or Code thread or draft, `listMentions` returns account skills when
+`nativeSetup.skills` is on and adds the Project's `.claude/{skills,commands}`
+(strictly confined inside the canonical Project root, rejecting symlinked
+`.claude` parents or escaping descendants, marked `scope: "project"`) only when
+both `nativeSetup.skills` and `nativeSetup.projectCode` are on. Precedence
+matches Claude Code: account skills > Project skills > account commands >
+Project commands; command files always derive their slash name from their
+relative path. Typing `/name` at the start of a message invokes the slash
+command directly, whereas inserting `/name` mid-sentence cues Claude Code to
+use that skill rather than invoking it as a leading slash command. Slash
+commands announced on trusted Work or Code session startup (`system/init`,
+including an explicitly empty list to clear stale entries) or
+`commands_changed` are recorded scoped per `(instanceId, projectRoot)` rather
+than overwriting account-wide observed commands, preventing cross-Project or
+Chat leakage and hiding cached Project commands whenever Project trust, native
+setup, or Plan disables them.
 
 ## Claude in Chrome
 

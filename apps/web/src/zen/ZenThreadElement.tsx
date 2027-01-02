@@ -50,7 +50,6 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
         <strong>Source unavailable</strong>
         <p>{props.sourceContext.projectId ?? "No Project"}</p>
         <code>{String(props.sourceContext.threadId)}</code>
-        <p>Octant kept this exact thread and did not swap in another with the same name.</p>
       </div>
     );
   }
@@ -78,7 +77,7 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
             WAITS
           ) : (
             <ZenRequestLine
-              mark={<StatusMark state={NEEDS_YOU_PRESENTATION[asks]} />}
+              mark={<StatusMark state={NEEDS_YOU_PRESENTATION} />}
               // A press leaves the focus where it is. The card with the focus is
               // live, and would draw its thread in place of the line before the
               // press was done.

@@ -41,22 +41,21 @@
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
 }
 
-/* In the main workspace, Navigator's head stands on the sheet's shared 32px
-   header row. */
+/* In the stage Navigator is a thread like the others, so its head has a
+   thread's height and no line under it. */
 .navigator-panel--workspace .navigator-panel__header {
   height: var(--oct-pane-header-h);
   min-height: 0;
   padding: 0 var(--oct-space-3) 0 var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border-soft);
 }
 
-/* Inside a thread dock tab, the tab strip above already names Navigator; keep
-   this row compact so model status and actions stay handy without crowding. */
+/* Inside a thread dock tab the tab names Navigator, so its bar holds only the
+   model it answers with and its actions, on the height every tool's bar has. */
 .navigator-panel--dock .navigator-panel__header {
-  height: var(--oct-pane-header-h);
+  height: var(--oct-tool-bar-h);
   min-height: 0;
-  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-soft);
+  padding: 0 var(--oct-space-2) 0 var(--navigator-inset);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
 }
 
 /* At the window's right edge the panel is a sheet beside the stage, so its head
@@ -117,8 +116,8 @@
   white-space: pre;
 }
 
-/* Navigator's face beside its name: the first bot's mark on a round tile in
-   the accent's wash, as a person's picture sits beside their name. */
+/* Navigator's face beside its name: a picture on its own round tile, the plain
+   mark with no tile at all until the pointer is on it. */
 .navigator-panel__identity {
   display: flex;
   min-width: 0;
@@ -135,12 +134,12 @@
   justify-content: center;
   padding: 0;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-accent) 16%, transparent);
-  color: var(--oct-accent-fg);
+  background: transparent;
+  color: var(--oct-fg-2);
 }
 
 .navigator-panel__face:is(:hover, :focus-visible) {
-  background: color-mix(in oklab, var(--oct-accent) 26%, transparent);
+  background: var(--oct-wash-hover);
 }
 
 .navigator-panel__face:has(> [data-avatar-color]) {
@@ -184,45 +183,9 @@
   background: var(--octant-control);
 }
 
-/* Active waiting/running work is one quiet card above the conversation. */
+/* Waiting and running work stands as rows above the conversation. */
 .navigator-panel > .active-work-digest {
   margin: var(--oct-space-3) var(--navigator-inset) var(--oct-space-1);
-  padding: var(--oct-space-2);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
-}
-
-/* Before the first message this is a page, so it opens as every page does: the
-   name in the large type over the column, with its face beside it, and no line
-   under it. Close is a thread's way out; a page is left by the rail. */
-@media (min-width: 681px) {
-  .navigator-panel--workspace.navigator-panel--start > .navigator-panel__header {
-    width: var(--oct-thread-column);
-    height: auto;
-    margin-inline: auto;
-    padding: max(var(--oct-pane-header-h), min(7vh, 64px)) 0 0;
-    border-bottom: 0;
-  }
-
-  .navigator-panel--start .navigator-panel__identity {
-    gap: var(--oct-space-3);
-  }
-
-  .navigator-panel--start .navigator-panel__face {
-    width: 32px;
-    height: 32px;
-  }
-
-  .navigator-panel--start .navigator-panel__header h2 {
-    font-size: var(--oct-text-2xl);
-    font-weight: var(--oct-weight-strong);
-    letter-spacing: var(--oct-tracking-tight);
-    line-height: 1.2;
-  }
-
-  .navigator-panel--start .navigator-panel__header p {
-    font-size: var(--oct-text-sm);
-  }
 }
 
 /* The work is what the page holds: its groups in the parts every list page has,
@@ -231,10 +194,12 @@
    At the foot from the start, one row left the middle of the page empty. */
 .navigator-panel--start > .active-work-digest--whole {
   display: block;
+  box-sizing: content-box;
   flex: 0 1 auto;
   min-height: 0;
-  margin-block: 0;
-  padding: var(--oct-space-6) 0;
+  margin: 0 calc(var(--navigator-inset) - var(--oct-surface-row-out));
+  /* What scrolls also clips, so the groups' bands get their room inside it. */
+  padding: var(--oct-space-6) var(--oct-surface-row-out);
   overflow-y: auto;
   border-radius: 0;
   background: none;
@@ -248,33 +213,40 @@
   margin-top: 0;
 }
 
-/* With no model chosen yet, one card says so and holds the chooser. */
+/* With no model chosen yet, one line says so and holds the chooser at its end. */
 .navigator-panel__setup {
   display: flex;
+  min-height: var(--oct-tool-bar-h);
   flex: none;
-  flex-wrap: wrap;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
-  gap: var(--oct-space-3) var(--oct-space-4);
-  margin: var(--oct-space-3) var(--navigator-inset) var(--oct-space-4);
-  padding: var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--navigator-inset);
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-hairline));
+}
+
+/* On its own page the line stands in the column under the work, so its rule is
+   the one over it. */
+.navigator-panel--workspace > .navigator-panel__setup {
+  padding: var(--oct-space-3) 0;
+  box-shadow: inset 0 1px 0 var(--octant-pane-line, var(--oct-hairline));
 }
 
 .navigator-panel__setup > p {
-  display: grid;
-  flex: 1 1 32ch;
+  display: flex;
   min-width: 0;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
   margin: 0;
-  gap: 2px;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
+  gap: 0 var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .navigator-panel__setup > p > strong {
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -317,20 +289,18 @@
 
 /* The model chooser is the setup line's one action. Its trigger is drawn
    for a composer's foot, where it is a quiet label; here it reads as the
-   outline button beside a sentence, whose edge holds in
-   dark where a control fill matches the panel. The provider's 7px mark is
-   left out: the model's name already says whose it is. */
+   ordinary button beside a sentence. The provider's 7px mark is left out: the
+   model's name already says whose it is. */
 .navigator-panel__setup .composer-model-picker__trigger {
-  min-height: 32px;
-  padding-inline: var(--oct-space-3);
-  border: 1px solid var(--border);
+  min-height: 28px;
+  padding-inline: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
-  background: var(--octant-outline-rest, transparent);
+  background: var(--secondary);
 }
 
 .navigator-panel__setup .composer-model-picker__trigger:hover {
-  background: var(--oct-fill-4);
+  background: var(--oct-fill-1);
 }
 
 .navigator-panel__setup .composer-model-picker__trigger-glyph {
@@ -356,7 +326,7 @@
 }
 
 .navigator-panel--dock {
-  --navigator-inset: var(--oct-space-3);
+  --navigator-inset: var(--oct-surface-gutter);
 }
 
 /* The workspace paints the main window's page colour. Inside Navigator that
@@ -383,4 +353,11 @@
   padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--navigator-inset);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+.navigator-panel__read-aloud-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
 }

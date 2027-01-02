@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { AppBackdrop } from "./AppBackdrop";
-import { acceptsRipple } from "./appBackdropCharacters";
 import { ThemeSettingsProvider } from "./ThemeSettingsProvider";
 
 afterEach(cleanup);
@@ -13,7 +12,6 @@ const dials = {
   scope: "welcome",
   coversSidebar: false,
   backgroundUrl: null,
-  backgroundStillUrl: null,
   backgroundLightUrl: null,
   backgroundAnimated: false,
 } as const;
@@ -126,12 +124,8 @@ describe("AppBackdrop", () => {
         resolved={{
           ...dials,
           kind: "builtin",
-          backgroundId: "perspective-dot-plane-animated",
-          backgroundUrl: "zen-backgrounds/perspective-dot-plane-dark.webp",
-          backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-          backgroundLightUrl: null,
-          backgroundAnimated: true,
-          // Plain, so the animated preset stays a moving CSS image.
+          backgroundId: "relief",
+          backgroundUrl: "zen-backgrounds/relief.jpg",
           effect: { kind: "none", cell: 3, levels: 8 },
         }}
       />,
@@ -140,7 +134,7 @@ describe("AppBackdrop", () => {
     expect(ground).toHaveAttribute("data-octant-app-backdrop", "builtin");
     const builtin = container.querySelector<HTMLElement>(".app-backdrop__builtin");
     expect(builtin?.style.getPropertyValue("--app-backdrop-image")).toBe(
-      `url("${new URL("zen-backgrounds/perspective-dot-plane-dark.webp", document.baseURI).href}")`,
+      `url("${new URL("zen-backgrounds/relief.jpg", document.baseURI).href}")`,
     );
     expect(builtin?.style.getPropertyValue("--app-backdrop-image-light")).toBe("");
     expect(fetcher).not.toHaveBeenCalled();
@@ -168,7 +162,6 @@ describe("AppBackdrop", () => {
           kind: "builtin",
           backgroundId: "soft-glow",
           backgroundUrl: "zen-backgrounds/soft-glow.jpg",
-          backgroundStillUrl: "zen-backgrounds/soft-glow.jpg",
           backgroundLightUrl: "zen-backgrounds/soft-glow-light.jpg",
           backgroundAnimated: false,
           effect: { kind: "none", cell: 3, levels: 8 },
@@ -198,7 +191,6 @@ describe("AppBackdrop", () => {
             kind: "builtin",
             backgroundId: "lofoten-night",
             backgroundUrl: "zen-backgrounds/lofoten-night.jpg",
-            backgroundStillUrl: "zen-backgrounds/lofoten-night.jpg",
             backgroundLightUrl: "zen-backgrounds/lofoten-night-light.jpg",
             backgroundAnimated: false,
             effect: { kind: "dither", cell: 3, levels: 8 },
@@ -219,7 +211,7 @@ describe("AppBackdrop", () => {
     }
   });
 
-  it("prints a built-in through its effect from the still frame, with no pattern over it", async () => {
+  it("prints a built-in through its effect on a canvas, with no pattern over it", async () => {
     const fetched = vi.fn(async () => new Response(new Blob([new Uint8Array([1])])));
     vi.stubGlobal("fetch", fetched);
     try {
@@ -230,11 +222,8 @@ describe("AppBackdrop", () => {
           resolved={{
             ...dials,
             kind: "builtin",
-            backgroundId: "perspective-dot-plane-animated",
-            backgroundUrl: "zen-backgrounds/perspective-dot-plane-dark.webp",
-            backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-            backgroundLightUrl: null,
-            backgroundAnimated: true,
+            backgroundId: "relief",
+            backgroundUrl: "zen-backgrounds/relief.jpg",
             effect: { kind: "pixelate", cell: 6, levels: 8 },
           }}
         />,
@@ -245,9 +234,7 @@ describe("AppBackdrop", () => {
         "pixelate",
       );
       expect(container.querySelector(".app-backdrop__pattern")).toBeNull();
-      await waitFor(() =>
-        expect(fetched).toHaveBeenCalledWith("zen-backgrounds/perspective-dot-plane.jpg"),
-      );
+      await waitFor(() => expect(fetched).toHaveBeenCalledWith("zen-backgrounds/relief.jpg"));
     } finally {
       vi.unstubAllGlobals();
     }
@@ -281,15 +268,9 @@ describe("the veil a ground is read under", () => {
     kind: "builtin",
     backgroundId: "spruce-wall-dusk",
     backgroundUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
-    backgroundStillUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
     effect: { kind: "none", cell: 3, levels: 8 },
   } as const;
-  const wood = {
-    ...night,
-    backgroundId: "weathered-ash-planks",
-    backgroundUrl: "zen-backgrounds/weathered-ash-planks.jpg",
-    backgroundStillUrl: "zen-backgrounds/weathered-ash-planks.jpg",
-  } as const;
+  const drawn = { ...dials, kind: "pixels", scene: "burst", backgroundId: null } as const;
 
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -300,14 +281,15 @@ describe("the veil a ground is read under", () => {
   });
 
   it("is said to the whole window while the ground is behind everything, and is gone with it", () => {
-    const show = (resolved: typeof night | typeof wood) => (
+    const show = (resolved: typeof night | typeof drawn) => (
       <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={resolved} />
     );
-    const { rerender, unmount } = render(show(night));
-    const thin = Number.parseInt(published() ?? "", 10);
-    rerender(show(wood));
+    const { rerender, unmount } = render(show(drawn));
+    expect(published()).toBe("90%");
+    // A picture nobody has read yet has no frost, and the page is thick over it.
+    rerender(show(night));
     expect(published()).toBe("82%");
-    expect(thin).toBeLessThan(82);
+    expect(document.documentElement.style.getPropertyValue("--octant-frost")).toBe("");
     unmount();
     expect(published()).toBeUndefined();
   });
@@ -319,16 +301,14 @@ describe("the veil a ground is read under", () => {
         settings={{ ...DEFAULT_THEME_SETTINGS, mode, reducedTransparency: true }}
       >
         <ThemeSettingsProvider>
-          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={night} />
+          <AppBackdrop fetcher={vi.fn()} placement="shell" resolved={drawn} />
         </ThemeSettingsProvider>
       </ThemeSettingsProvider>
     );
     const { rerender } = render(show("dark"));
-    const underDark = Number.parseInt(published() ?? "", 10);
-    // A dusk picture stays close to a dark page and far from a light one.
+    expect(published()).toBe("90%");
     rerender(show("light"));
-    expect(published()).toBe("82%");
-    expect(underDark).toBeLessThan(82);
+    expect(published()).toBe("80%");
   });
 
   it.each(["welcome", "sample", "zen"] as const)(
@@ -348,29 +328,5 @@ describe("the veil a ground is read under", () => {
       />,
     );
     expect(published()).toBeUndefined();
-  });
-});
-
-describe("which clicks send a ring", () => {
-  it("answers a click on a start screen's empty space and ignores one in a thread when limited to start screens", () => {
-    document.body.innerHTML =
-      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="checkout-workspace"><p id="reply">Reply</p></div>';
-    const within = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
-    expect(acceptsRipple(document.getElementById("start"), within)).toBe(true);
-    expect(acceptsRipple(document.getElementById("reply"), within)).toBe(false);
-    expect(acceptsRipple(document.getElementById("reply"), undefined)).toBe(true);
-  });
-
-  it("sends no ring for a click on a control or anywhere in the composer's box, on any ground", () => {
-    document.body.innerHTML =
-      '<div class="draft-thread"><button id="send">Send</button>' +
-      '<div class="thread-composer__surface"><div id="padding"></div><textarea id="prompt"></textarea></div>' +
-      '<a id="link" href="#x">Open</a><p id="space">Empty</p></div>';
-    const within = ".draft-thread";
-    for (const id of ["send", "padding", "prompt", "link"]) {
-      expect(acceptsRipple(document.getElementById(id), within), id).toBe(false);
-      expect(acceptsRipple(document.getElementById(id), undefined), id).toBe(false);
-    }
-    expect(acceptsRipple(document.getElementById("space"), within)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { AgentListRow, agentCounts } from "../agents/AgentListRow";
+import { AgentListRow, AgentRowParts, agentCounts } from "../agents/AgentListRow";
 import { stopAllConsequence } from "../agents/stopAllAgents";
 import { buildSubagentRows, isActiveSubagentRow } from "../agents/subagentRows";
 import { useSubagentProviders } from "../agents/subagentProviders";
@@ -64,6 +64,7 @@ export function WorkingAgents() {
         {working.map((row) => (
           <li key={row.id}>
             <AgentListRow
+              compact
               now={now}
               onOpen={onOpen}
               onStop={
@@ -81,7 +82,7 @@ export function WorkingAgents() {
         <ul aria-label="Finished agents" className="work-list__agents">
           {finished.slice(0, FINISHED_SHOWN).map((row) => (
             <li key={row.id}>
-              <AgentListRow now={now} onOpen={onOpen} row={row} />
+              <AgentListRow compact now={now} onOpen={onOpen} row={row} />
             </li>
           ))}
         </ul>
@@ -227,17 +228,13 @@ function ActiveWorker(props: {
         type="button"
         variant="bare"
       >
-        <StatusMark state={state} />
-        <span className="agent-list-row__name">{row.title}</span>
-        <span className="agent-list-row__under">
-          <span
-            className="agent-list-row__latest"
-            data-tone={row.state === "needs-you" ? "held" : undefined}
-          >
-            {said}
-          </span>
-          <span className="agent-list-row__model">{row.modelLabel}</span>
-        </span>
+        <AgentRowParts
+          held={row.state === "needs-you"}
+          model={row.modelLabel}
+          name={row.title}
+          said={said}
+          state={<StatusMark state={state} />}
+        />
       </OctantButton>
     </div>
   );

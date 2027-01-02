@@ -3,6 +3,7 @@ import type { ThreadGoalCriterion, ThreadGoalEvidenceRef } from "@octant/contrac
 import { goalCriteriaSummary } from "@octant/domain";
 import { Check, Circle } from "../ui/icons";
 import { interfaceLocale } from "../theme/interfaceLocale";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface GoalCriteriaProps {
   readonly criteria: ReadonlyArray<ThreadGoalCriterion>;
@@ -77,8 +78,5 @@ export function GoalCriteria(props: GoalCriteriaProps) {
 }
 
 function formatObserved(value: string): string {
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime())
-    ? parsed.toLocaleString(interfaceLocale, { dateStyle: "medium", timeStyle: "short" })
-    : value;
+  return absoluteTimeFormatter.format(value);
 }

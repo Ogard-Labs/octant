@@ -16,6 +16,7 @@ import { usePlacementHostModels } from "../session/usePlacementHostModels";
 import { BottomSheet } from "../ui/BottomSheet";
 import { useWhileHere } from "../ui/useWhileHere";
 import { ComposerSurface } from "../ui/ComposerSurface";
+import { FileMark } from "../ui/FileMark";
 import { Icon } from "../ui/Icon";
 import { IconButton } from "../ui/IconButton";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -79,7 +80,7 @@ function formatBytes(bytes: number): string {
  * intent. Never sends automatically; always names the chosen computer.
  */
 export function SendToSheet(props: SendToSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { hosts, health, transportForHost, placementHostId } = useMobileSession();
   const hostOptions = useMemo(
     () =>
@@ -183,9 +184,9 @@ export function SendToSheet(props: SendToSheetProps) {
           marginHorizontal: space.md,
           padding: space.sm,
           borderRadius: radii.md,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           gap: 4,
         },
         summaryText: { color: colors.textPrimary, fontSize: typography.detail.fontSize },
@@ -203,10 +204,10 @@ export function SendToSheet(props: SendToSheetProps) {
           gap: 8,
           paddingHorizontal: 12,
           minHeight: 38,
-          borderRadius: radii.pill,
-          backgroundColor: colors.surfaceElevatedSolid,
+          borderRadius: radii.sm,
+          backgroundColor: colors.field,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         searchInput: {
           flex: 1,
@@ -257,9 +258,9 @@ export function SendToSheet(props: SendToSheetProps) {
           paddingHorizontal: 10,
           paddingVertical: 6,
           borderRadius: radii.sm,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         attachmentName: {
           flex: 1,
@@ -273,7 +274,7 @@ export function SendToSheet(props: SendToSheetProps) {
           justifyContent: "center",
           gap: 8,
           minHeight: 44,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           backgroundColor: colors.send,
           paddingHorizontal: space.md,
         },
@@ -655,11 +656,7 @@ export function SendToSheet(props: SendToSheetProps) {
               style={styles.attachmentChip}
               testID={`mobile-share-attachment-${index}`}
             >
-              <Icon
-                color={colors.textSecondary}
-                name={attachment.kind === "image" ? "image-outline" : "document-outline"}
-                size={16}
-              />
+              <FileMark mediaType={attachment.mediaType} path={attachment.displayName} size={16} />
               <Text numberOfLines={1} style={styles.attachmentName}>
                 {attachment.displayName}
               </Text>

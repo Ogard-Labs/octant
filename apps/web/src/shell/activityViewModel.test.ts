@@ -473,7 +473,13 @@ describe("buildSidebarStatusView", () => {
       ["Finished", ["review", "watched-unread"]],
       ["Earlier", ["idle-new", "idle-old", "watching"]],
     ]);
-    expect(view.groups.every((group) => group.unheaded === undefined)).toBe(true);
+    // A pinned row says so with its own mark, so only the states have headings.
+    expect(view.groups.map((group) => group.unheaded === true)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
     const flat = flattenSidebarStatusView(view);
     expect(flat.working.map((row) => row.threadId)).toEqual(["working", "watching"]);
     expect(

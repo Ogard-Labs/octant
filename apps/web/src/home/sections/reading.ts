@@ -5,6 +5,7 @@ import type {
   HomeWidgetSeries,
 } from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
+import type { IconComponent } from "../../ui/icons";
 import type { StatusGlyph } from "@octant/theme/status-presentation";
 import type {
   HomeListFact,
@@ -44,6 +45,8 @@ export interface HomeRow {
   /** The local thread already represented by this request, even if its sidebar status is stale. */
   readonly waitingThreadRowId?: string;
   readonly glyph: HomeRowGlyph;
+  /** The glyph's own drawing, for an issue whose tracker tells more states apart. */
+  readonly Icon?: IconComponent;
   readonly tone: HomeListTone;
   /** A pull request row's own state, which alone colours its glyph. */
   readonly pullRequestState?: HomeListPullRequestState;
@@ -58,6 +61,8 @@ export interface HomeRow {
   readonly doing?: string;
   /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */
   readonly at?: string;
+  /** A later read of some of the row failed, so that is the answer that came then. */
+  readonly keptFrom?: number;
   /**
    * The last fact is the row's age and stays whole while the facts before it
    * give way, for a row whose chip or button narrows its line.
@@ -87,7 +92,7 @@ export interface HomeRow {
   readonly custom?: (settled: boolean) => ReactNode;
 }
 
-/** One outline button after a section's sentence, for the one next step. */
+/** One ordinary button after a section's sentence, for the one next step. */
 export interface HomeAction {
   readonly label: string;
   readonly onSelect: () => void;
@@ -121,7 +126,7 @@ export type HomeFigure =
       readonly caption: string;
       /** How much of the window is left, from 0 to 1. */
       readonly left: number;
-      /** "60% left", or "limit reached". */
+      /** "60% left", or "Limit reached". */
       readonly standing: string;
       readonly level: "ok" | "near" | "spent";
       /** Share of the window's time still remaining (0 to 1), for an even-pace tick. */
@@ -179,8 +184,8 @@ export type HomeWidgetReading =
        * holds in full, so "5 of 11" would name rows the person cannot reach.
        */
       readonly uncounted?: true;
-      /** A later read failed, so this is the answer before it: the page's head says so. */
-      readonly stale?: true;
+      /** A later read failed, so this is the answer that came then: the page's head says so. */
+      readonly keptFrom?: number;
       /** A figures read's facts, in its order; a section shows those its widget names. */
       readonly figures?: ReadonlyArray<HomeFigure>;
       readonly chart?: HomeChart;

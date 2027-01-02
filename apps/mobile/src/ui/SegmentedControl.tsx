@@ -15,9 +15,9 @@ export interface SegmentedControlProps<Id extends string> {
   readonly optionTestID?: (id: Id) => string;
 }
 
-/** One track, the chosen segment raised, where the system has no control of its own. */
+/** One track, the chosen segment lit, where the system has no control of its own. */
 export function SegmentedControl<Id extends string>(props: SegmentedControlProps<Id>) {
-  const { colors, scheme, surfaceStyle } = useTheme();
+  const { colors, increasedContrast, scheme, surfaceStyle } = useTheme();
   const glass = surfaceStyle === "glass";
   const styles = useMemo(
     () =>
@@ -37,26 +37,20 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
           paddingVertical: 4,
           borderRadius: radii.sm - 2,
         },
-        // A raised pill with a crisp hairline edge reads clearly on deep obsidian
-        // and tinted dark themes instead of blending into a flat mid-grey slab.
         selected: {
           backgroundColor: glass
             ? colors.glassThumb
             : scheme === "dark"
               ? colors.controlPressed
               : colors.surfaceElevatedSolid,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: glass ? colors.glassStrokeStrong : colors.hairline,
-          shadowColor: colors.shadow,
-          shadowOpacity: scheme === "dark" ? 0.24 : 0.1,
-          shadowRadius: 3,
-          shadowOffset: { width: 0, height: 1 },
-          elevation: 1,
+          ...(increasedContrast
+            ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairlineStrong }
+            : null),
         },
         label: { fontSize: typography.detail.fontSize, color: colors.textSecondary },
         labelSelected: { color: colors.textStrong, fontWeight: "600" },
       }),
-    [colors, glass, scheme],
+    [colors, glass, increasedContrast, scheme],
   );
   return (
     <View accessibilityRole="tablist" style={styles.track} testID={props.testID}>

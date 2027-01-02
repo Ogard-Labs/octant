@@ -30,7 +30,7 @@ import { studioLayerRole } from "./studioLayerRole";
 import { STUDIO_FRAME_PRESETS, type StudioFramePreset } from "./studioTypes";
 
 /** The longer side a frame size is drawn at in its button. */
-const PRESET_OUTLINE_PX = 24;
+const PRESET_OUTLINE_PX = 14;
 
 export interface DesignInspectorPanelProps {
   readonly block: CanvasDesignBlock;
@@ -918,10 +918,7 @@ export function DesignInspectorPanel({
         </>
       ) : (
         <section className="design-studio__section">
-          <p className="design-studio__empty-note">
-            Click any element on the artboard or in Layers to inspect and edit its typography,
-            layout, and fill.
-          </p>
+          <p className="design-studio__empty-note">Nothing selected.</p>
         </section>
       )}
 

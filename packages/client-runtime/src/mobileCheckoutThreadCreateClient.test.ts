@@ -27,6 +27,8 @@ const legacyDeliveryTarget = decodeCodeDeliveryTarget({
   confirmedAt: now,
 });
 
+/** The landscape the desktop draws for the only Project in a list. */
+const mark = { hue: 345, scene: "sun-right" };
 const codeProject = {
   id: projectId,
   name: "Octant",
@@ -59,7 +61,7 @@ describe("creating a thread with a checkout from the phone", () => {
         { ...codeProject, id: "20000000-0000-4000-8000-000000000003", origin: "scratch" },
         { ...codeProject, id: "20000000-0000-4000-8000-000000000002", lifecycle: "archived" },
       ] as never),
-    ).toEqual([{ projectId, name: "Octant", root: "/repos/octant", version: 1 }]);
+    ).toEqual([{ projectId, name: "Octant", root: "/repos/octant", version: 1, mark }]);
   });
 
   it("keeps private folders available for grouping and promotion without offering them as Projects", () => {
@@ -68,6 +70,31 @@ describe("creating a thread with a checkout from the phone", () => {
     expect(listMobileCheckoutProjects([scratch] as never, { includeScratch: true })).toEqual([
       { projectId, name: "Octant", root: "/repos/octant", version: 1, origin: "scratch" },
     ]);
+  });
+
+  it("marks a Project as the desktop does once an older one is archived", async () => {
+    const older = {
+      ...codeProject,
+      id: "20000000-0000-4000-8000-000000000017",
+      name: "Older",
+      lifecycle: "archived",
+      createdAt: "2026-08-01T09:30:00.000Z",
+    } as const;
+    const listed = await fetchMobileCheckoutProjects({
+      hostId,
+      authenticatedFetch: async ({ path }) =>
+        path === "/api/projects/bootstrap"
+          ? Response.json({
+              active: [codeProject],
+              archived: [older],
+              availability: [{ projectId, status: "available", observedAt: now }],
+              memory: [],
+            })
+          : new Response("missing", { status: 404 }),
+    });
+    expect(listed.map((project) => project.name)).toEqual(["Octant"]);
+    // The archived Project keeps the colour both would have had.
+    expect(listed[0]?.mark).toEqual({ ...mark, hue: 25 });
   });
 
   it("carries a stored new-thread workspace habit with the listed Project", () => {
@@ -81,6 +108,7 @@ describe("creating a thread with a checkout from the phone", () => {
         name: "Octant",
         root: "/repos/octant",
         version: 1,
+        mark,
         newThreadWorkspace: "managed-worktree",
       },
     ]);
@@ -100,6 +128,7 @@ describe("creating a thread with a checkout from the phone", () => {
         name: "Octant",
         root: "/repos/octant",
         version: 1,
+        mark,
         connectedRepository: "octocat/octant",
       },
     ]);
@@ -584,7 +613,7 @@ describe("creating a thread with a checkout from the phone", () => {
     };
 
     await expect(fetchMobileCheckoutProjects(transport)).resolves.toEqual([
-      { projectId, name: "Octant", root: "/repos/octant", version: 1 },
+      { projectId, name: "Octant", root: "/repos/octant", version: 1, mark },
     ]);
     await expect(
       createMobileCheckoutThreadWithFirstTurn({

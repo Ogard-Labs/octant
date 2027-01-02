@@ -62,7 +62,7 @@ export function resolveThreadExportClient(input: {
 
 const NOT_EXPORTED = {
   kind: "not-saved",
-  message: "This thread could not be exported.",
+  message: "Nothing was saved. Try again.",
 } as const;
 
 /**

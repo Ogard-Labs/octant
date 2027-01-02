@@ -13,6 +13,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import {
+  HARNESS_INSTRUCTIONS_AGGREGATE_TYPE,
   ORCHESTRATION_INSTRUCTIONS_AGGREGATE_TYPE,
   PERSON_INSTRUCTIONS_AGGREGATE_TYPE,
   PROJECT_INSTRUCTIONS_AGGREGATE_TYPE,
@@ -30,6 +31,7 @@ import { HeldTurnContext } from "../providers/heldTurnContext";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import {
+  HARNESS_INSTRUCTIONS_CONTEXT_KEY,
   ORCHESTRATION_INSTRUCTIONS_CONTEXT_KEY,
   OctantInstructionsStore,
   PERSON_INSTRUCTIONS_CONTEXT_KEY,
@@ -440,6 +442,115 @@ describe("orchestration", () => {
   });
 });
 
+describe("instructions for Octant Harness", () => {
+  it("journals them on their own record, keeps them across a restart, and leaves an open edit of your instructions alone", () => {
+    const connection = openConnection();
+    const journal = journalOn(connection);
+    const store = storeOn(journal);
+    const opened = store.view(true);
+
+    expect(
+      store.change(
+        {
+          kind: "change-harness-instructions",
+          expectedVersion: 0,
+          instructions: "Read a file before you change it.",
+        },
+        person,
+      ),
+    ).toEqual({
+      kind: "harness-instructions",
+      instructions: "Read a file before you change it.",
+      version: 1,
+      canChange: true,
+    });
+    expect(
+      journal
+        .replayAggregateType({
+          aggregateType: HARNESS_INSTRUCTIONS_AGGREGATE_TYPE,
+          afterSequence: 0,
+          limit: 10,
+        })
+        .map((event) => [event.eventName, event.payload]),
+    ).toEqual([
+      ["harness-instructions.changed@1", { instructions: "Read a file before you change it." }],
+    ]);
+    expect(storeOn(journalOn(connection)).harnessView(true)).toMatchObject({
+      instructions: "Read a file before you change it.",
+      version: 1,
+    });
+    expect(
+      store.change(
+        {
+          kind: "change-person-instructions",
+          expectedVersion: opened.version,
+          instructions: "Plan in Work.",
+        },
+        person,
+      ),
+    ).toMatchObject({ kind: "octant-instructions", instructions: "Plan in Work." });
+    expect(
+      store.change(
+        { kind: "change-harness-instructions", expectedVersion: 0, instructions: "x" },
+        person,
+      ),
+    ).toMatchObject({ reason: "stale-version" });
+    expect(
+      store.change(
+        { kind: "change-harness-instructions", expectedVersion: 1, instructions: "x" },
+        agent,
+      ),
+    ).toMatchObject({ reason: "not-the-person" });
+    connection.close();
+  });
+
+  it("reach only a turn the harness runs, between your instructions and the Project's", () => {
+    const connection = openConnection();
+    const store = storeOn(journalOn(connection));
+    const projectId = "00000000-0000-4000-8000-0000000000a1";
+    store.change(
+      { kind: "change-person-instructions", expectedVersion: 0, instructions: "Plan in Work." },
+      person,
+    );
+    store.change(
+      { kind: "change-harness-instructions", expectedVersion: 0, instructions: "Read first." },
+      person,
+    );
+    store.change(
+      decodeOctantInstructionsCommand({
+        kind: "change-project-instructions",
+        projectId,
+        expectedVersion: 0,
+        instructions: "Ship.",
+      }),
+      person,
+    );
+
+    expect(store.contextBlocks({ projectId, harness: true }).map((block) => block.kind)).toEqual([
+      "person-instructions",
+      "harness-instructions",
+      "project-instructions",
+    ]);
+    expect(store.contextBlocks({ projectId }).map((block) => block.kind)).toEqual([
+      "person-instructions",
+      "project-instructions",
+    ]);
+    expect(store.contextBlocks({ harness: true })[1]).toEqual({
+      kind: "harness-instructions",
+      key: HARNESS_INSTRUCTIONS_CONTEXT_KEY,
+      text: expect.stringMatching(/\n\nRead first\.$/),
+    });
+    store.change(
+      { kind: "change-harness-instructions", expectedVersion: 1, instructions: "" },
+      person,
+    );
+    expect(store.contextBlocks({ harness: true }).map((block) => block.kind)).toEqual([
+      "person-instructions",
+    ]);
+    connection.close();
+  });
+});
+
 describe("Project instructions", () => {
   const projectId = "00000000-0000-4000-8000-0000000000a1";
   const otherProjectId = "00000000-0000-4000-8000-0000000000a2";
@@ -623,6 +734,48 @@ describe("who may change your instructions", () => {
     expect(refused?.status).toBe(403);
     expect(await refused?.json()).toMatchObject({ reason: "not-the-person" });
     expect(events(journal)).toHaveLength(0);
+    connection.close();
+  });
+
+  it("shows the same device the text for Octant Harness, and refuses its change too", async () => {
+    const connection = openConnection();
+    const journal = journalOn(connection);
+    const route = routeOn(journal);
+    const command = (body: unknown) =>
+      route(
+        deviceRequest(
+          "hub-roster",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          },
+          "/api/octant-instructions/commands",
+        ),
+      );
+
+    const read = await command({ kind: "read-harness-instructions" });
+    const refused = await command({
+      kind: "change-harness-instructions",
+      expectedVersion: 0,
+      instructions: "Hub says.",
+    });
+
+    expect(read?.status).toBe(200);
+    expect(await read?.json()).toEqual({
+      kind: "harness-instructions",
+      instructions: "",
+      version: 0,
+      canChange: false,
+    });
+    expect(refused?.status).toBe(403);
+    expect(
+      journal.replayAggregateType({
+        aggregateType: HARNESS_INSTRUCTIONS_AGGREGATE_TYPE,
+        afterSequence: 0,
+        limit: 10,
+      }),
+    ).toHaveLength(0);
     connection.close();
   });
 

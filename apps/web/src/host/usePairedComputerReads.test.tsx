@@ -223,6 +223,28 @@ it("shares one navigation read between To-dos and the sidebar in either order fo
   expect(host.read).toHaveBeenLastCalledWith(undefined);
 });
 
+it.each([4_999, 5_000, 5_001])(
+  "shares a Code result with both consumers at age %i ms only while fresh",
+  async (age) => {
+    vi.useFakeTimers();
+    const host = computer(1);
+    host.pending.mockImplementation(async () => Response.json({ requests: [], truncated: false }));
+    host.read.mockResolvedValueOnce(navigation("Open in Code"));
+    host.read.mockImplementation(async () => navigation("Refreshed"));
+    const reader = pairedComputerNavigation(host.bridge);
+    await createPairedComputerCheckoutThreadClients(host.bridge).code.navigation();
+    await advance(age);
+    const [sidebar, todos] = await Promise.all([reader.forSidebar(), reader.forTodos()]);
+    const fresh = age <= 5_000;
+    expect(host.read).toHaveBeenCalledTimes(fresh ? 1 : 2);
+    expect(host.pending).toHaveBeenCalledOnce();
+    expect(sidebar.navigation.threads[0]?.title).toBe(fresh ? "Open in Code" : "Refreshed");
+    expect(todos.threads).toEqual(sidebar.navigation.threads);
+    await reader.refresh();
+    expect(host.read).toHaveBeenCalledTimes(fresh ? 2 : 3);
+  },
+);
+
 it("the sidebar can join a paired Code read but command refreshes always reach the host", async () => {
   vi.useFakeTimers();
   const host = computer(1);

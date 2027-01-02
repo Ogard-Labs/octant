@@ -38,7 +38,7 @@ interface RemoteSettingsProps {
   readonly focusedSetting?: SettingsSettingId | undefined;
 }
 
-function SettingsProblem({ state }: { readonly state: RemoteShellSettingsState }) {
+export function SettingsProblem({ state }: { readonly state: RemoteShellSettingsState }) {
   if (state.error !== undefined)
     return (
       <SettingsState kind="error">
@@ -54,17 +54,23 @@ function SettingsProblem({ state }: { readonly state: RemoteShellSettingsState }
 }
 
 export function RemoteComputerPreferences(
-  props: RemoteSettingsProps &
-    (
+  props: RemoteSettingsProps & {
+    /**
+     * That computer's settings where the page around this reads them too, so a
+     * change made there is one this knows of. That page says what goes wrong.
+     */
+    readonly reading?: RemoteShellSettingsState;
+  } & (
       | { readonly section: "threads" | "providers" }
       | { readonly section: "compaction"; readonly controller: ProviderController }
     ),
 ) {
-  const state = useRemoteShellSettings(props.port);
+  const own = useRemoteShellSettings(props.reading === undefined ? props.port : undefined);
+  const state = props.reading ?? own;
   const shared = { focusedSetting: props.focusedSetting, onSettingsChange: state.update };
   return (
     <>
-      <SettingsProblem state={state} />
+      {props.reading?.error === undefined ? <SettingsProblem state={state} /> : null}
       {state.settings === undefined ? null : (
         <div className="settings-section-stack" inert={state.busy} aria-busy={state.busy}>
           {props.section === "threads" ? (
@@ -91,6 +97,7 @@ interface RemoteRolesProps extends RemoteSettingsProps {
 }
 
 interface RemoteModelsProps extends RemoteRolesProps {
+  readonly onOpenModelEndpoints: () => void;
   readonly checkoutThreadClient: Pick<CheckoutThreadClient, "bootstrap" | "execute">;
 }
 
@@ -118,7 +125,7 @@ export function RemoteHostAutomaticModels(
 export function RemoteOrchestrationSettings(
   props: RemoteRolesProps & { readonly providerController: ProviderController },
 ) {
-  const { port, providerController, onOpenProviders, focusedSetting } = props;
+  const { port, providerController, focusedSetting } = props;
   const shell = useRemoteShellSettings(port);
   const routing = useMemo(() => createNativeHarnessClient(port), [port]);
   // That computer's flows, through its own route, under the rule its model
@@ -138,7 +145,7 @@ export function RemoteOrchestrationSettings(
         focusedSetting={focusedSetting}
         groups={modelRolePickerGroups(providerController)}
         hostId={LOCAL_HOST_ID}
-        onOpenModelEndpoints={onOpenProviders}
+        onOpenProviders={props.onOpenProviders}
         onVerifyTools={providerController.verifyModelTools}
         providers={modelRoleProviderOptions(providerController)}
         reviewFlowsClient={reviewFlows}
@@ -162,7 +169,7 @@ export function RemoteOrchestrationSettings(
 export function RemoteNavigatorSettings(
   props: RemoteModelsProps & { readonly providerController: ProviderController },
 ) {
-  const { port, checkoutThreadClient, providerController, onOpenProviders, focusedSetting } = props;
+  const { port, checkoutThreadClient, providerController, focusedSetting } = props;
   const shell = useRemoteShellSettings(port);
   const personMemoryClient = useMemo(() => createPersonMemoryClient(port), [port]);
   const [checkoutSettings, setCheckoutSettings] = useState<CheckoutSettings>();
@@ -205,7 +212,7 @@ export function RemoteNavigatorSettings(
         <div inert={shell.busy} aria-busy={shell.busy}>
           <NavigatorAssistantSettingsView
             focusedSetting={focusedSetting}
-            onOpenProviders={onOpenProviders}
+            onOpenProviders={props.onOpenProviders}
             onSettingsChange={shell.update}
             providerSnapshot={providerController.snapshot}
             settings={shell.settings.navigatorAssistant}
@@ -216,7 +223,7 @@ export function RemoteNavigatorSettings(
         checkoutSettings={checkoutSettings}
         focusedSetting={focusedSetting}
         onCodeUpdate={onCodeUpdate}
-        onOpenModelEndpoints={onOpenProviders}
+        onOpenModelEndpoints={props.onOpenModelEndpoints}
         {...(shell.settings === undefined
           ? {}
           : { onThreadTitlesChange: (threadTitles) => shell.update({ threadTitles }) })}

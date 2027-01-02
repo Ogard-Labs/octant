@@ -129,7 +129,6 @@ export function ProviderCloudSessions(props: {
       summary={
         <span className="thread-info__words">
           <span>Provider cloud sessions</span>
-          <span className="oct-menu-detail">Separate tasks in the provider’s cloud.</span>
         </span>
       }
     >
@@ -140,10 +139,7 @@ export function ProviderCloudSessions(props: {
       {busy && view === undefined ? (
         <p role="status">Reading cloud-session availability…</p>
       ) : profiles.length === 0 ? (
-        <p>
-          Enable a supported endpoint in Settings → Providers & Models → Model endpoints to review a
-          cloud task.
-        </p>
+        <p>Enable a supported endpoint in Settings → Octant Harness to review a cloud task.</p>
       ) : (
         <>
           <label>
@@ -251,7 +247,7 @@ export function ProviderCloudSessions(props: {
               disabled={busy || text.trim().length === 0 || selectedModel === undefined}
               onClick={() => setReviewed(true)}
               size="sm"
-              variant="outline"
+              variant="secondary"
             >
               Review cloud task
             </OctantButton>
@@ -295,7 +291,7 @@ export function ProviderCloudSessions(props: {
                 disabled={busy}
                 onClick={() => void send({ kind: "read", jobId: job.id })}
                 size="sm"
-                variant="outline"
+                variant="secondary"
               >
                 Check remote status
               </OctantButton>
@@ -304,7 +300,7 @@ export function ProviderCloudSessions(props: {
                   disabled={busy}
                   onClick={() => void send({ kind: "cancel", jobId: job.id })}
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Request cancellation
                 </OctantButton>

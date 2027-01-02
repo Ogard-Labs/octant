@@ -22,6 +22,7 @@ import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
 import { useDiffDisplay } from "./diffDisplayMask";
 import { CodeGitFileDiff, useGitDiff } from "./CodeGitFileDiff";
 import { FileChangeCounts, FileChangeMark, type FileChangeKind } from "./FileChangeMark";
+import { FileGlyph } from "./FileGlyph";
 import type { CodeRepositoryOption } from "./threadRepositories";
 
 const LazyCodeSubmodulesSection = lazy(() =>
@@ -396,7 +397,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
           <p>Plan access is read-only. Git mutation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
-            <OctantButton onClick={props.onOpenModeMenu} type="button" variant="outline">
+            <OctantButton onClick={props.onOpenModeMenu} type="button" variant="secondary">
               Change access
             </OctantButton>
           )}
@@ -488,12 +489,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       )}
       {lastResult === undefined ? null : <p role="status">{lastResult}</p>}
       {status.length === 0 ? (
-        <OctantEmpty
-          detail="The working folder matches the last commit."
-          icon={<GitBranch size={16} />}
-          layout="line"
-          title="Nothing to commit"
-        />
+        <OctantEmpty layout="line" title="Nothing to commit" />
       ) : (
         <div className="code-git-pane__changes">
           <div className="code-git-pane__changes-head">
@@ -544,7 +540,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       }
                     />
                   )}
-                  <FileChangeMark change={change} word={word} />
+                  <FileGlyph path={name} />
                   {readDiff === undefined ? (
                     <span className="code-git-pane__path" title={`${path} (${word})`}>
                       <span className="sr-only">{word}: </span>
@@ -586,6 +582,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
                       </OctantIconButton>
                     </OctantTooltip>
                   )}
+                  <FileChangeMark change={change} word={word} />
                 </li>
               );
             })}

@@ -23,6 +23,7 @@ import {
   usePlannerState,
   type PlannerState,
 } from "./plannerProposalReview";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const BOARD_SURVEY_RULE =
   "Choose one thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
@@ -146,9 +147,6 @@ export function CodeProjectPlannerSection({
           >
             Use this thread
           </OctantButton>
-          {threads.length === 0 ? (
-            <p className="oct-meta">Create a thread in this Project first.</p>
-          ) : null}
         </div>
       ) : (
         <div className="code-project-planner__controls">
@@ -249,7 +247,7 @@ export function CodeProjectPlannerSection({
                         : "Awaiting your decision"}{" "}
                 ·{" "}
                 <time dateTime={entry.proposal.proposedAt}>
-                  {new Date(entry.proposal.proposedAt).toLocaleString()}
+                  {absoluteTimeFormatter.format(entry.proposal.proposedAt)}
                 </time>
               </p>
               {destination.away ? (

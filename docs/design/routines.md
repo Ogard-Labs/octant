@@ -53,15 +53,17 @@ through the ordinary thread and turn services; a routine cannot do anything the
 thread it creates could not do. The exceptions are a follow-up and a routine
 in a thread (target policy `same-thread`, below), which create no thread and
 send each run as a turn into one existing thread. A Chat run's turn, a follow-up's included, is sent as
-the host with no window and takes Chat's host-run tool set (maintainer
-decision, 2026-11-21): the Canvas only, bound to the thread's own Chat Project
+the host with no window and takes Chat's host-run tool set: the Canvas
+(maintainer decision, 2026-11-21), bound to the thread's own Chat Project
 as the host records it (an active Chat Project, else refused) or to the thread
-alone when it is in none. That is the scope a window showing that Project
-gives, never wider, and the Canvas tool asks the person nothing, so no answer
-is borrowed from a window. Where the thread's saved session has a fixed tool
+alone when it is in none, and the video tool where that Project keeps a choice
+([Video generation](video-generation.md)). That is the scope a window showing
+that Project gives, never wider, and neither asks the person anything there,
+so no answer is borrowed from a window. Where the thread's saved session has a
+fixed tool
 catalog without the Canvas (a Codex session begun before it), the turn goes
 without the Canvas and resumes that session, since no person is there to
-choose Continue with updated tools; a person's own send still asks. Chat has no Browser, from a window or not, and the
+choose Continue with updated tools; a person's own send still asks. The Browser and the
 other window tools (Computer, the window's harness, thread dialogue, image
 generation) are keyed on the window that sends a turn, so a host-run turn
 takes none of them. A child's result delivery and a usage-limit retry into
@@ -631,6 +633,12 @@ host that could miss the handoff evidence.
   Octant passes at launch, never the agent's own report: an Antigravity
   instance configured with a Gemini API key or Agent Platform carries none of
   these limits ([Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity)).
+  While [Octant Harness is off](native-harness.md#the-switch), a due run of a
+  routine on one of its endpoints fails with the sentence that says where to turn
+  it on, before any thread exists. The routine itself stays on and a file or event
+  trigger keeps watching, so it runs at its next time once the harness is on, and
+  Retry starts the run that failed. A follow-up has one run and no Retry, so it
+  waits for the harness instead, as it does for a busy thread.
   A routine runs at the level it was given, Full access included, in a thread
   or in new threads (maintainer decision, 2026-12-07): a Full access execution
   profile is eligible, no trigger caps the level, only its Project's
@@ -737,7 +745,9 @@ host that could miss the handoff evidence.
   agent-settable event source and change its trigger, pause or archive one that is
   its thread's own, resume, edit, delete or run now any routine of its thread's
   Project and mode, and report its own run's result. Outside Strict none of
-  these shows a card at any level, so an edit that sets the routine disabled
+  these shows a card at any level, except setting up or changing what starts a
+  routine from outside Octant, and a change that sets work going above the
+  agent's own level (both below), so an edit that sets the routine disabled
   pauses it and a delete archives it (maintainer decision, 2026-12-07). Under
   Strict pause and archive wait for the person's card at every level, and
   resume, edit, delete and run now ask below Full access. Every change runs as
@@ -1114,7 +1124,10 @@ host that could miss the handoff evidence.
   anything is sent, so a thread archived or marked Done during the wait
   still refuses. A follow-up archived while it waits ends its run
   `cancelled`, a paused one keeps waiting, and one still waiting a day past
-  its time (the lateness limit below) fails as `follow-up-missed`. The run's one first-turn request id
+  its time (the lateness limit below) fails as `follow-up-missed`. A follow-up
+  into a thread that takes no turn while
+  [Octant Harness is off](native-harness.md#the-switch) waits in the same way,
+  with the same checks. The run's one first-turn request id
   keeps the turn from being sent twice. (`thread-busy` is no longer
   recorded; it stays in the contract so older journals decode.) A refusal fails the run with its
   reason in the journal and sends nothing; unlike other routines, a follow-up
@@ -1125,7 +1138,7 @@ host that could miss the handoff evidence.
   (`followUpLatenessLimitHours`, 1 to 720; maintainer decision, 2026-11-21).
   Past that it fails as `follow-up-missed` and sends nothing: a check made
   that late is stale. The same limit ends a follow-up still waiting on a busy
-  thread.
+  thread or for Octant Harness.
   Either way it runs at most once and then ends itself as `exhausted`, the
   state every spent one-time routine reaches, with its run history kept.
 - **Routines in a thread.** A routine with target policy `same-thread` and an
@@ -1239,11 +1252,17 @@ host that could miss the handoff evidence.
   level; otherwise it is armed with no card as the turn's own principal,
   through the same principal check a confirmed card takes. A tool call
   carries only its scope, so that principal is the local window the scope
-  names; a turn from any other scope, such as a paired device's, keeps the
-  card. So does a window's turn a paired device has fed: once the device
-  answers its question, questionnaire, approval or Plan block, or steers it,
-  that turn keeps the card, because the device's words may be in the wait.
-  The mark lives in memory on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
+  names or, at Full access, the device the person paired at Full access that
+  sent the turn (maintainer decision, 2027-01-01). At Full access such a device
+  may also have answered or steered the turn, since it is the person. The wait
+  names the device that armed it, and revoking or lowering that device stops its
+  run. Which other devices steered the turn is not kept, so lowering one of them
+  later does not. The card stays for a turn any other device sent, and once any
+  other device has answered its question, questionnaire, approval or Plan block,
+  because that device's words may be in the wait. Another thread's agent that
+  answers a question is no device and does not bring the card back. Below Full access it also stays for
+  every turn a paired device sent, answered or steered. The mark lives in memory
+  on the running turn alone. Such a wait is no broader than its own turn: a follow-up it sets up
   (`same-thread` or `new-thread`) stores the level of the turn that set it
   up, as any routine an agent creates does, and arming an existing routine
   (`run-routine`) keeps the card at every level unless that routine is in the
@@ -1280,7 +1299,8 @@ host that could miss the handoff evidence.
   run. The started turn opens with a host sentence naming the watched thread
   only by reference (`<threadId>` locally, `<threadId>@<projectId>@<memberId>`
   across hosts — never copying title or reply text, so the follow-up thread is
-  never tainted). A finish wait expires after 7 days by default (at most 30
+  never tainted). What the person reads names it by the title their window lists
+  it under, and the card that asks keeps the id beside it. A finish wait expires after 7 days by default (at most 30
   days), transitions to `unavailable` if the watched thread cannot be checked,
   and holds finishes noticed past the lateness limit
   (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to
@@ -1312,9 +1332,9 @@ host that could miss the handoff evidence.
   turn, are journaled as the host's `system` actor, so the journal tells a routine's thread from one a person
   started. A browser-origin approval a routine's turn raises has no window of
   its own, so it is offered to every local window that may drive that thread's
-  browser (one bound to the routine's Project) and to the person's paired
-  devices (maintainer decision, 2026-11-12; not built yet: today local windows
-  only); answering settles only that prompt, and an "always allow" is journaled
+  browser (one bound to the routine's Project) and to a device the host's own
+  person paired (maintainer decision, 2026-11-12); answering settles only that
+  prompt, and an "always allow" is journaled
   by the answering window or device.
 - **Journal.** Definitions, revisions, lifecycle changes, occurrence claims and
   skips, runs, dispatch intents and claims, cancellations, and a run's
@@ -1380,7 +1400,8 @@ time the host starts a turn in that thread with the wake-up's prompt under
 the heading `Wake-up you scheduled earlier in this thread:`, as the host
 under the routine host scope, through the mode's ordinary turn admission at
 the thread's own level, the way a message wake starts one; a thread whose
-turn is running or waiting on the person holds it until that turn ends. A
+turn is running or waiting on the person holds it until that turn ends, and one
+whose account waits for [Octant Harness](native-harness.md#the-switch) until the harness is on. A
 wake-up the host could not fire on time, because the host was down or asleep
 at its due time or its timer ran more than two minutes late, runs once when the host is back, since **Run missed wake-ups on return** in
 Settings › Limits is on by default (maintainer decision, 2026-11-25: a

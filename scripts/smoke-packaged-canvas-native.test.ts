@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   publicLinkMenuLabel,
   emptyDestinationTrigger,
+  showsCardAccount,
   showsCardQuestion,
   showsFixtureCanvasTab,
   showsOwnedSharePayload,
   showsPublicShareKind,
+  showsRevokeCard,
   showsServiceAddress,
 } from "./smoke-packaged-canvas-native";
 
@@ -28,6 +30,30 @@ describe("packaged Canvas service address in Settings", () => {
     "other=http:/127.0.0.1:49570",
   ])("rejects a different or partial address in %s", (text) => {
     expect(showsServiceAddress([{ text }], publicUrl)).toBe(false);
+  });
+});
+
+describe("packaged Canvas revoke card", () => {
+  const publicUrl = "http://127.0.0.1:49262";
+  const question = { text: "Revoke this public link?" };
+
+  it.each([
+    "Anyone who has http://127.0.0.1:49262/s/11JZocA5ruVFjHOKn-",
+    "Anyone who has http:/127.0.0.1:49262/s/11JZocA5ruVFjHOKn-",
+  ])("recognizes the owned link in %s", (text) => {
+    expect(showsRevokeCard([question, { text }, { text: "Revoke link" }], publicUrl)).toBe(true);
+  });
+
+  it.each([
+    "Anyone who has http://127.0.0.1:49263/s/11JZocA5ruVFjHOKn-",
+    "Anyone who has http:/127.0.0.2:49262/s/11JZocA5ruVFjHOKn-",
+    "Anyone who has http://127.0.0.1:49262",
+  ])("rejects another link or a bare address in %s", (text) => {
+    expect(showsRevokeCard([question, { text }], publicUrl)).toBe(false);
+  });
+
+  it("rejects the link's own row before the card has opened", () => {
+    expect(showsRevokeCard([{ text: `${publicUrl}/s/11JZocA5ruVFjHOK` }], publicUrl)).toBe(false);
   });
 });
 
@@ -83,6 +109,22 @@ describe("the packaged Canvas tab", () => {
   it("rejects the inline fixture and an unrelated open tab", () => {
     expect(showsFixtureCanvasTab([heading])).toBe(false);
     expect(showsFixtureCanvasTab([{ text: "v1" }, comments])).toBe(false);
+  });
+
+  it("waits for the export receipt to leave even when the toolbar is visible behind it", () => {
+    const tab = [comments, { text: "2 Share" }, heading];
+    const receipt = [
+      { text: "Export" },
+      { text: "Exported. Version 1 • Artifact page • Public link" },
+      { text: "Copy link" },
+      { text: "Done" },
+    ];
+    expect(showsFixtureCanvasTab([...tab, ...receipt])).toBe(false);
+    expect(showsFixtureCanvasTab(tab)).toBe(true);
+  });
+
+  it("waits for the old Share panel to leave before reopening it for a retry", () => {
+    expect(showsFixtureCanvasTab([comments, heading, { text: "Public links" }])).toBe(false);
   });
 });
 
@@ -148,6 +190,22 @@ describe("packaged Canvas approval card", () => {
     expect(showsOwnedSharePayload(card(kind, ...rows))).toBe(false);
   });
 
+  it.each(['"kind®: "canvas-public-share-document",', '"kin : "canvas-public-share-document",'])(
+    "reads the kind when Vision misreads its key as in %s",
+    (row) => {
+      expect(showsPublicShareKind(card(row))).toBe(true);
+    },
+  );
+
+  it.each([
+    '"kind®: "canvas-share-document",',
+    '"kin : "canvas-public-share",',
+    '"mankind": "canvas-public-share-document",',
+    '"summary": "canvas-public-share-document",',
+  ])("refuses another key or kind in %s", (row) => {
+    expect(showsPublicShareKind(card(row))).toBe(false);
+  });
+
   it("refuses another kind of file and another Canvas", () => {
     const title = '"title": "Weekly signups brief",';
     expect(showsPublicShareKind(card(title))).toBe(false);
@@ -167,6 +225,24 @@ describe("packaged Canvas approval card", () => {
       expect(showsCardQuestion([{ text: "Export" }, { text }], question)).toBe(true);
     },
   );
+
+  it.each([
+    "Posts as 127.0.0.1:49570",
+    " Posts as 127.0.0.1.49570",
+    "Don't export Approve export Posts as 127.0.0.1:49570",
+  ])("finds whose name the export carries in %j", (text) => {
+    expect(showsCardAccount([{ text: "Export" }, { text }], "127.0.0.1:49570")).toBe(true);
+  });
+
+  it.each([
+    "Posts as 127.0.0.1:49571",
+    "Posts as 127.0.0.1.495700",
+    "Posts as 127.0.0.2:49570",
+    "Posts as Ada",
+    "Version 1 Posts as 127.0.0.1:49570",
+  ])("refuses another account in %j", (text) => {
+    expect(showsCardAccount([{ text }], "127.0.0.1:49570")).toBe(false);
+  });
 
   it("refuses a longer row, another destination and a question shown twice", () => {
     expect(showsCardQuestion([{ text: "Export to Public link failed" }], question)).toBe(false);

@@ -32,7 +32,7 @@ export interface PromoteScratchProjectSheetProps {
 export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProps) {
   const { visible, onClose, transport, projectId, initialName, expectedVersion, onPromoted } =
     props;
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [name, setName] = useState(initialName);
   const [initializeGit, setInitializeGit] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -94,7 +94,14 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
           onChangeText={setName}
           placeholder={MOBILE_COPY.promoteScratchNamePlaceholder}
           placeholderTextColor={colors.textTertiary}
-          style={[styles.input, { color: colors.textPrimary, borderColor: colors.hairlineStrong }]}
+          style={[
+            styles.input,
+            {
+              color: colors.textPrimary,
+              backgroundColor: colors.field,
+              borderColor: colors.edge,
+            },
+          ]}
           testID="mobile-promote-scratch-name"
           value={name}
         />

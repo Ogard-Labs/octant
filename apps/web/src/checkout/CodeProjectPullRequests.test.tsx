@@ -5,25 +5,28 @@ import {
 } from "@octant/domain/code-pull-request-switch-policy";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import {
+  decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestView,
   decodeUtcTimestamp,
+  type CodeProjectPullRequestDetailView,
   type CodeProjectPullRequestQuery,
   type CodeProjectPullRequestRefreshCommand,
   type CodeProjectPullRequestView,
 } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
-import type { CheckoutThreadClient } from "@octant/client-runtime";
+import { CheckoutThreadClientFailure, type CheckoutThreadClient } from "@octant/client-runtime";
 import {
   createCheckoutThreadClient,
   PullRequestControlsUnavailableError,
 } from "@octant/client-runtime/checkout-thread-client";
 import { CodeProjectPullRequests, createFirstVisitFetch } from "./CodeProjectPullRequests";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const projectA = "10000000-0000-4000-8000-000000000001";
 const projectB = "10000000-0000-4000-8000-000000000002";
@@ -158,6 +161,17 @@ async function openMenu(
 ): Promise<void> {
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   await user.click(screen.getByRole("button", { name }));
+}
+
+/** Narrows the list by one of the Filter menu's states and closes the menu. */
+async function filterByState(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+): Promise<void> {
+  await openMenu(user, /^Filter pull requests/);
+  await user.click(await screen.findByRole("menuitemradio", { name }));
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 }
 
 function titlesInOrder(): ReadonlyArray<string> {
@@ -365,7 +379,7 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     expect(await screen.findByText(/3 of 3 feedback turns/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /^Needs me/ }));
+    await filterByState(user, "Needs me");
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#12" }));
     expect(await screen.findByRole("checkbox", { name: /Require all checks/ })).toBeChecked();
     expect(screen.getByLabelText("Required label (optional)")).toHaveValue("release");
@@ -452,6 +466,13 @@ describe("CodeProjectPullRequests", () => {
     expect(
       await screen.findByRole("button", { name: "Merge octant/octant#12 when ready" }),
     ).toBeVisible();
+    // The question comes last, so its answers end the card, under the one mark.
+    const card = screen.getByRole("region", { name: "Pull request updates" });
+    await screen.findByRole("button", { name: "Not now for octant/octant#12" });
+    expect(within(card).getAllByRole("listitem")[1]).toHaveTextContent(
+      "Watch #12 and fix failing checks?",
+    );
+    expect(card.querySelectorAll(".reply-card__head > svg")).toHaveLength(1);
     await userEvent.click(
       await screen.findByRole("button", { name: "Not now for octant/octant#12" }),
     );
@@ -678,7 +699,7 @@ describe("CodeProjectPullRequests", () => {
     renderWorkspace({ load: async () => snapshot });
     expect(await screen.findByText(/Waiting for approval · Manual refresh/)).toBeVisible();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /^Needs me/ }));
+    await filterByState(user, "Needs me");
     expect(screen.getByText("List active pull requests")).toBeVisible();
     expect(screen.queryByText("Second PR")).toBeNull();
     expect(screen.getByText("Stalled repair")).toBeVisible();
@@ -691,7 +712,7 @@ describe("CodeProjectPullRequests", () => {
     expect(await screen.findByRole("heading", { name: "Pull requests" })).toBeVisible();
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^All\s*1$/ })).toBeVisible();
+    expect(screen.getByText("1 pull request")).toBeVisible();
     expect(load).toHaveBeenCalledWith({ version: 1 });
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -711,14 +732,13 @@ describe("CodeProjectPullRequests", () => {
       }));
       renderWorkspace({ load: vi.fn(async () => ({ ...blocked, rows })) });
 
-      // Red "Checks failing" beside a green "Mergeable" told the reader two
-      // opposite things about one row. Failing checks are what blocks it, so
-      // that is the only word on the row's trailing edge, and the others stay
-      // available as text.
+      // Failing checks are what blocks it, so that fact alone is marked. The
+      // review keeps its quiet column, and "Mergeable" beside a red check would
+      // say the opposite, so it stays text for a screen reader.
       const failing = await screen.findByText("Checks failing");
       expect(failing.closest("[data-status]")).toHaveAttribute("data-status", "negative");
       expect(screen.queryByText("Mergeable")).toBeNull();
-      expect(screen.queryByText("Review pending")).toBeNull();
+      expect(document.querySelectorAll("li [data-status]")).toHaveLength(1);
       expect(
         screen.getByText(/^Checks failing\. Review pending\. Mergeable\. /, {
           selector: ".sr-only",
@@ -735,7 +755,7 @@ describe("CodeProjectPullRequests", () => {
     }
   });
 
-  it("draws a row as a title and one meta line with the number at the trailing edge", async () => {
+  it("draws a row as a title, one meta line that starts with its number, and its age last", async () => {
     renderWorkspace();
 
     const row = await screen.findByRole("button", { name: /List active pull requests/i });
@@ -745,10 +765,9 @@ describe("CodeProjectPullRequests", () => {
     expect(within(row).getByRole("img", { name: "Open" })).toBeInTheDocument();
     expect(within(meta as HTMLElement).getByText("octant")).toBeVisible();
     expect(within(meta as HTMLElement).getByText("octocat")).toBeVisible();
-    expect(within(meta as HTMLElement).getByText(/^(\d+[mhd]|now)$/)).toBeVisible();
-    expect(within(row).getByText("#12")).toHaveClass("work-list__number");
+    expect(meta?.firstElementChild).toHaveTextContent("#12");
+    expect(row.querySelector("time")).toHaveTextContent(/^(\d+[mhd]|now)$/);
     expect(screen.getByText("Checks passing")).toBeVisible();
-    expect(row.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(
       within(row).getByText(
         /^Checks passing\. Review approved\. Mergeable\. feature\/manual-refresh → development\.$/,
@@ -784,7 +803,7 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
-  it("gives every open row a chip line, so a draft or a row without checks is as tall as the rest", async () => {
+  it("says every open row's checks in the same column, a draft's and a missing one's too", async () => {
     const base = view().rows[0];
     if (base === undefined) throw new Error("fixture has a row");
     const rows = [
@@ -806,16 +825,13 @@ describe("CodeProjectPullRequests", () => {
     ];
     renderWorkspace({ load: async () => ({ ...view(), rows }) });
 
-    const chipOf = async (title: RegExp) =>
+    const checksOf = async (title: RegExp) =>
       (await screen.findByRole("button", { name: title }))
         .closest("li")
-        ?.querySelector(".pr-page__row-controls [data-slot='status-chip']");
-    // A row with no chip ended on its meta line, 28px shorter than its
-    // neighbours. Its checks are the quiet fact it shows; a draft is still said
-    // by its glyph, never by a pill that blocks it.
-    expect(await chipOf(/A draft without checks/)).toHaveTextContent("No checks");
-    expect(await chipOf(/A draft that passes/)).toHaveTextContent("Checks passing");
-    expect(await chipOf(/Nothing to report/)).toHaveTextContent("No checks");
+        ?.querySelector("[data-fact='checks']");
+    expect(await checksOf(/A draft without checks/)).toHaveTextContent("No checks");
+    expect(await checksOf(/A draft that passes/)).toHaveTextContent("Checks passing");
+    expect(await checksOf(/Nothing to report/)).toHaveTextContent("No checks");
     expect(document.querySelector("li [data-status]")).toBeNull();
   });
 
@@ -831,7 +847,6 @@ describe("CodeProjectPullRequests", () => {
     expect(checks).toHaveTextContent("Checks passing");
     expect(checks.closest(".pr-page__row-controls")).toContainElement(pin);
     expect(title.closest("li")).toContainElement(checks);
-    expect(title.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(screen.getAllByText("Checks passing")).toHaveLength(1);
   });
 
@@ -892,9 +907,6 @@ describe("CodeProjectPullRequests", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Add Project" }));
     expect(onAddProject).toHaveBeenCalledTimes(1);
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(
-      screen.getByText("Add a Project with a repository to see pull requests here."),
-    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
   });
@@ -911,12 +923,9 @@ describe("CodeProjectPullRequests", () => {
     expect(notice).toHaveTextContent("1 Project is not on GitHub");
     await user.click(within(notice).getByText("1 Project is not on GitHub"));
     expect(within(notice).getByText("Local notes")).toBeVisible();
-    // All counts the list, so no second line does; a search's own count has
-    // nowhere else to stand.
-    expect(screen.getByRole("button", { name: /^All\s*1$/ })).toBeVisible();
-    expect(screen.queryByText("1 pull request")).toBeNull();
+    expect(screen.getByText("1 pull request")).toBeVisible();
     await user.type(screen.getByRole("searchbox", { name: "Search pull requests" }), "active");
-    expect(screen.getByText("1 pull request · 1 match")).toHaveClass("pr-page__list-count");
+    expect(screen.getByText("1 pull request · 1 match")).toBeVisible();
   });
 
   it("orders the list by update time, least recent first, or by repository", async () => {
@@ -999,11 +1008,7 @@ describe("CodeProjectPullRequests", () => {
     expect(titlesInOrder()).toEqual(["Old", "Bottom", "Middle", "Top", "Alone"]);
 
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    await user.click(
-      within(screen.getByRole("group", { name: "Narrow by status" })).getByRole("button", {
-        name: /^Open/,
-      }),
-    );
+    await filterByState(user, "Open");
     expect(titlesInOrder()).toEqual(["Old", "Bottom", "Top", "Alone"]);
     // No line is drawn over the hidden layer, and the top is still the third.
     expect(joins()).toEqual([null, null, null, null]);
@@ -1184,7 +1189,7 @@ describe("CodeProjectPullRequests", () => {
     });
   });
 
-  it("counts each status chip under the other filters, so a chip never promises rows the list lacks", async () => {
+  it("narrows by state from the Filter menu, together with the other filters", async () => {
     const user = userEvent.setup();
     const base = view().rows[0];
     if (base === undefined) throw new Error("fixture has a row");
@@ -1198,11 +1203,9 @@ describe("CodeProjectPullRequests", () => {
     await openMenu(user, "Filter pull requests");
     await user.click(await screen.findByRole("menuitemradio", { name: "Checks failing" }));
     await user.keyboard("{Escape}");
-
-    const chips = screen.getByRole("group", { name: "Narrow by status" });
-    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveTextContent("2");
-    expect(within(chips).getByRole("button", { name: /^Open/ })).toHaveTextContent("1");
-    expect(within(chips).getByRole("button", { name: /^Drafts/ })).toHaveTextContent("1");
+    expect([...titlesInOrder()].sort()).toEqual(["Red", "Red draft"]);
+    await filterByState(user, "Draft");
+    expect(titlesInOrder()).toEqual(["Red draft"]);
   });
 
   it("names what is narrowing an empty list", async () => {
@@ -1243,7 +1246,7 @@ describe("CodeProjectPullRequests", () => {
     expect(titlesInOrder()).toHaveLength(3);
   });
 
-  it("keeps the Repository control in place when a status chip narrows the list to one repository", async () => {
+  it("keeps the Repository control in place when a filter narrows the list to one repository", async () => {
     const user = userEvent.setup();
     const base = threeRepositoryView();
     const rows = base.rows.map((row) =>
@@ -1252,8 +1255,7 @@ describe("CodeProjectPullRequests", () => {
     renderWorkspace({ load: async () => ({ ...base, rows }) });
     await screen.findByText("Newest in octant");
     expect(screen.getByRole("button", { name: "Repository: All repositories" })).toBeVisible();
-    const chips = screen.getByRole("group", { name: "Narrow by status" });
-    await user.click(within(chips).getByRole("button", { name: /^Open/ }));
+    await filterByState(user, "Open");
     expect(titlesInOrder()).toEqual(["Newest in octant", "Oldest in octant"]);
     expect(screen.getByRole("button", { name: "Repository: All repositories" })).toBeVisible();
   });
@@ -1550,7 +1552,7 @@ describe("CodeProjectPullRequests", () => {
     );
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.getByText(/Last successful refresh/)).toHaveTextContent(
-      new Date(generatedAt).toLocaleString(),
+      absoluteTimeFormatter.format(generatedAt),
     );
     const copy = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error());
     await user.click(screen.getByRole("button", { name: "Copy command" }));
@@ -1621,7 +1623,7 @@ describe("CodeProjectPullRequests", () => {
     );
     expect(screen.getAllByRole("button", { name: "Copy command" })).toHaveLength(1);
     expect(screen.getByText(/GitHub rate-limited/)).toHaveTextContent(
-      new Date(generatedAt).toLocaleString(),
+      absoluteTimeFormatter.format(generatedAt),
     );
   });
 
@@ -1727,6 +1729,321 @@ describe("CodeProjectPullRequests", () => {
     expect(document.querySelector(".pr-page")).not.toHaveAttribute("data-empty");
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
     expect(document.querySelector(".code-project-pull-requests__status")).not.toBeNull();
+  });
+
+  describe("opened on this computer", () => {
+    const opened = { kind: "refresh-all", occasion: "opened", forges: ["gitlab"] };
+    const aMomentAgo = () =>
+      view({
+        freshness: { status: "fresh", lastSuccessfulRefreshAt: new Date().toISOString() },
+      });
+    const babysitClient = {
+      queryProjectPullRequestSwitches: vi.fn(async () => ({ autoFix: { status: "off" } })),
+    } as unknown as NonNullable<Parameters<typeof CodeProjectPullRequests>[0]["babysitClient"]>;
+    const setWindowHidden = (hidden: boolean) => {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue(hidden ? "hidden" : "visible");
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    function open(
+      options: {
+        readonly load?: () => Promise<CodeProjectPullRequestView>;
+        readonly refresh?: (command: unknown) => Promise<CodeProjectPullRequestView>;
+        readonly renderDetail?: Parameters<typeof CodeProjectPullRequests>[0]["renderDetail"];
+      } = {},
+    ) {
+      const load = vi.fn(options.load ?? (async () => view()));
+      const refresh = vi.fn(options.refresh ?? (async () => view({ rows: [] })));
+      const element = (viewerLogin?: string) => (
+        <CodeProjectPullRequests
+          babysitClient={babysitClient}
+          firstVisitFetch={createFirstVisitFetch()}
+          forges={["gitlab"]}
+          load={load}
+          readsWhenOpened
+          refresh={refresh}
+          storage={memoryStorage()}
+          {...(options.renderDetail === undefined ? {} : { renderDetail: options.renderDetail })}
+          {...(viewerLogin === undefined ? {} : { viewerLogin })}
+        />
+      );
+      return { element, load, refresh };
+    }
+
+    it("has an old list read again, and keeps its rows until the answer", async () => {
+      const answer = Promise.withResolvers<CodeProjectPullRequestView>();
+      const { element, refresh } = open({ refresh: () => answer.promise });
+      const { rerender } = render(element("octocat"));
+
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      await waitFor(() => expect(refresh).toHaveBeenCalledWith(opened));
+      expect(screen.getByText("List active pull requests")).toBeVisible();
+
+      answer.resolve(view({ rows: [] }));
+      expect(await screen.findByText("No open or draft pull requests.")).toBeVisible();
+      expect(screen.queryByText("List active pull requests")).toBeNull();
+      rerender(element("octocat"));
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks nothing about a list read a moment ago, also when it grows old while open", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const held = aMomentAgo();
+        const { element, load, refresh } = open({ load: async () => held });
+        render(element("octocat"));
+        await screen.findByText("List active pull requests");
+        await act(() => vi.advanceTimersByTimeAsync(120_000));
+        expect(load.mock.calls.length).toBeGreaterThan(3);
+        expect(refresh).not.toHaveBeenCalled();
+
+        // Coming back to the window opens the page anew.
+        setWindowHidden(true);
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        expect(refresh).not.toHaveBeenCalled();
+        setWindowHidden(false);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("goes by the first visit where an older host refuses to be asked on opening", async () => {
+      const older = async (command: unknown) => {
+        if (JSON.stringify(command).includes("occasion"))
+          throw new CheckoutThreadClientFailure({
+            category: "invalid",
+            message: "Pull request command is invalid.",
+          });
+        return aMomentAgo();
+      };
+      const checked = open({ refresh: older });
+      const { unmount } = render(checked.element("octocat"));
+      await waitFor(() => expect(checked.refresh).toHaveBeenCalledExactlyOnceWith(opened));
+      // A list that was checked before stays as it was, and nothing says it failed.
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Refresh pull requests" })).toBeEnabled(),
+      );
+      expect(screen.getByText("List active pull requests")).toBeVisible();
+      expect(screen.queryByText(/could not be refreshed|is invalid/)).toBeNull();
+      expect(checked.refresh).toHaveBeenCalledTimes(1);
+      unmount();
+
+      const neverRefreshed = view({
+        rows: [],
+        freshness: { status: "empty" },
+        projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+      });
+      const unchecked = open({ load: async () => neverRefreshed, refresh: older });
+      render(unchecked.element("octocat"));
+      expect(await screen.findByText("List active pull requests")).toBeVisible();
+      expect(unchecked.refresh.mock.calls).toEqual([
+        [opened],
+        [{ kind: "refresh-all", forges: ["gitlab"] }],
+      ]);
+    });
+
+    it("waits until GitHub can be read, and then asks once", async () => {
+      const { element, refresh } = open();
+      const { rerender } = render(element());
+      await screen.findByText("List active pull requests");
+      expect(refresh).not.toHaveBeenCalled();
+
+      rerender(element("octocat"));
+      await waitFor(() => expect(refresh).toHaveBeenCalledExactlyOnceWith(opened));
+    });
+
+    it("waits for a Project to be connected when none could be placed as the page opened", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        const unplaced = view({
+          projects: [{ kind: "unconnected", projectId: projectA, projectName: "Octant" }],
+          rows: [],
+          freshness: { status: "empty" },
+          projectFreshness: [{ projectId: projectA, freshness: { status: "empty" } }],
+        });
+        let placed = false;
+        const { element, load, refresh } = open({ load: async () => (placed ? view() : unplaced) });
+        render(element("octocat"));
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(load.mock.calls.length).toBeGreaterThan(1);
+        expect(refresh).not.toHaveBeenCalled();
+
+        placed = true;
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(opened);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    describe("beside the pull request being read", () => {
+      const ownReading = (pullRequestState: string, readAt = new Date().toISOString()) =>
+        decodeCodeProjectPullRequestDetailView({
+          version: 1,
+          query: {
+            projectId: projectA,
+            repositoryOwner: "octant",
+            repositoryName: "octant",
+            number: 12,
+          },
+          detail: {
+            state: "observed",
+            freshness: "fresh",
+            ambiguous: false,
+            staleSections: [],
+            number: 12,
+            url: "https://github.com/octant/octant/pull/12",
+            title: "List active pull requests",
+            pullRequestState,
+            baseRepository: "octant/octant",
+            baseBranch: "development",
+            headRepository: "octant/octant",
+            headBranch: "feature/manual-refresh",
+            headSha: "9".repeat(40),
+            author: "octocat",
+            matchesDeliveryBranch: false,
+            description: "",
+            diff: "",
+            diffTruncated: false,
+            commits: [],
+            files: [],
+            checks: [],
+            reviews: [],
+            comments: [],
+          },
+          freshness: { status: "fresh", lastSuccessfulRefreshAt: readAt },
+          linkedThreads: [],
+          generatedAt: readAt,
+        });
+      const other = { ...view().rows[0], number: 13, title: "Another pull request" };
+      const rowOf = (title: RegExp) => {
+        const row = screen.getByRole("button", { name: title }).closest("li");
+        if (row === null) throw new Error("A pull request renders as a list row.");
+        return within(row);
+      };
+      /** The page's reading pane, which answers when the test says so. */
+      const pane = () => {
+        let tell: (read: CodeProjectPullRequestDetailView) => void = () => undefined;
+        const renderDetail: NonNullable<
+          Parameters<typeof CodeProjectPullRequests>[0]["renderDetail"]
+        > = (row, onRead) => {
+          tell = onRead;
+          return (
+            <p>
+              Reading #{row.number}, {row.state}
+            </p>
+          );
+        };
+        return { renderDetail, read: (view: CodeProjectPullRequestDetailView) => tell(view) };
+      };
+
+      it("turns its row merged when its own page reads that, and lets it go when another is opened", async () => {
+        const user = userEvent.setup();
+        const { renderDetail, read } = pane();
+        let listed = view({ ...aMomentAgo(), rows: [...view().rows, other] });
+        const { element } = open({ load: async () => listed, renderDetail });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        expect(rowOf(/List active/).getByRole("img", { name: "Open" })).toBeVisible();
+
+        listed = view({ ...aMomentAgo(), rows: [other] });
+        act(() => read(ownReading("merged")));
+
+        expect(await screen.findByText("Reading #12, merged")).toBeVisible();
+        const row = rowOf(/List active/);
+        expect(row.getByRole("img", { name: "Merged" })).toBeVisible();
+        expect(row.queryByText("Checks passing")).toBeNull();
+        expect(row.queryByRole("button", { name: /Babysit/ })).toBeNull();
+
+        await user.click(screen.getByRole("button", { name: /Another pull request/ }));
+        expect(await screen.findByText("Reading #13, open")).toBeVisible();
+        expect(screen.queryByText("List active pull requests")).toBeNull();
+      });
+
+      it.each([
+        ["merged", "Merged"],
+        ["closed", "Closed"],
+      ] as const)("says only that it was %s, and counts it no more", async (state, said) => {
+        const user = userEvent.setup();
+        const waiting = {
+          ...view().rows[0],
+          author: "hubot",
+          reviewRequestedFrom: ["octocat"],
+          mergeability: "conflicting",
+          checks: "failing",
+          review: "changes-requested",
+          babysit: { threadId, status: "checks" },
+        };
+        const mine = { ...view().rows[0], repositoryName: "site", number: 13, title: "Mine" };
+        const { renderDetail, read } = pane();
+        let listed = view({ ...aMomentAgo(), rows: [waiting, mine] });
+        const { element } = open({ load: async () => listed, renderDetail });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        const heading = (name: string) => screen.getByRole("heading", { name }).parentElement;
+        const described = () =>
+          screen.getByRole("button", { name: /List active/ }).closest("li")?.textContent;
+        expect(screen.getByText("2 pull requests")).toBeVisible();
+        expect(heading("Needs your review")).toHaveTextContent("Needs your review1");
+        expect(described()).toContain("Checks failing. Review changes requested. Conflicts.");
+        expect(described()).toContain("Waiting for checks");
+
+        listed = view({ ...aMomentAgo(), rows: [mine] });
+        act(() => read(ownReading(state)));
+        expect(await screen.findByText(`Reading #12, ${state}`)).toBeVisible();
+        expect(described()).toContain(`${said}. feature/manual-refresh → development.`);
+        expect(described()).not.toMatch(/Checks|Review|Conflicts|Waiting/);
+        expect(screen.getByText("1 pull request")).toBeVisible();
+        // It stays where it was, so nothing moves under the person reading it.
+        expect(heading("Needs your review")).toHaveTextContent("Needs your review0");
+        expect(heading("Your pull requests")).toHaveTextContent("Your pull requests1");
+        await user.click(screen.getByRole("button", { name: "Repository: All repositories" }));
+        expect(await screen.findByRole("menuitemcheckbox", { name: /octant\/site/ })).toBeVisible();
+        expect(screen.queryByRole("menuitemcheckbox", { name: /octant\/octant/ })).toBeNull();
+      });
+
+      it("does not go on calling it open once the list let it go, until its page has read it since", async () => {
+        const user = userEvent.setup();
+        const { renderDetail, read } = pane();
+        const { element } = open({
+          load: async () => aMomentAgo(),
+          renderDetail,
+          refresh: async () => view({ ...aMomentAgo(), rows: [] }),
+        });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        act(() => read(ownReading("open", "2026-08-22T08:00:00.000Z")));
+        await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+
+        expect(await screen.findByText("Reading #12, unknown")).toBeVisible();
+        expect(rowOf(/List active/).queryByRole("img", { name: "Open" })).toBeNull();
+
+        act(() => read(ownReading("closed")));
+        expect(await screen.findByText("Reading #12, closed")).toBeVisible();
+        act(() => read(ownReading("open", new Date(Date.now() + 1_000).toISOString())));
+        expect(await screen.findByText("Reading #12, open")).toBeVisible();
+      });
+
+      it("keeps nothing of a pull request whose Project lost its sign-in", async () => {
+        const user = userEvent.setup();
+        const { renderDetail } = pane();
+        const { element } = open({
+          load: async () => aMomentAgo(),
+          renderDetail,
+          refresh: async () =>
+            view({ rows: [], freshness: { status: "stale", staleReason: "disconnected" } }),
+        });
+        render(element("octocat"));
+        await user.click(await screen.findByRole("button", { name: /List active pull requests/ }));
+        await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+
+        await waitFor(() => expect(screen.queryByText(/Reading #12/)).toBeNull());
+        expect(screen.queryByText("List active pull requests")).toBeNull();
+      });
+    });
   });
 
   describe("first visit", () => {
@@ -1961,9 +2278,7 @@ describe("CodeProjectPullRequests", () => {
     });
 
     const group = await screen.findByRole("region", { name: "octant/octant" });
-    const chip = within(group).getByText("Agents may merge");
-    // The existing quiet chip, not an accent: it is a fact, not a call to act.
-    expect(chip.closest("[data-status]")).toHaveAttribute("data-status", "neutral");
+    expect(within(group).getByText("Agents may merge")).toBeVisible();
   });
 
   it("shows no merge chip on a repository where agents may not merge", async () => {
@@ -1994,18 +2309,17 @@ describe("CodeProjectPullRequests", () => {
     );
   });
 
-  it("writes Saved views, Filter and Sort in words and keeps the repositories' settings behind one menu", async () => {
+  it("writes Filter and Sort in words, names Saved views, and keeps the repositories' settings behind one menu", async () => {
     renderWorkspace({
       agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
     });
     await screen.findByText("List active pull requests");
 
-    expect(screen.getByRole("button", { name: "Saved views" })).toHaveTextContent("Saved views");
+    expect(screen.getByRole("button", { name: "Saved views" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Filter pull requests" })).toHaveTextContent(
       "Filter",
     );
     expect(screen.getByRole("button", { name: "Sort pull requests" })).toHaveTextContent("Sort");
-    // The one glyph-only control left beside the title is the "…" menu.
     expect(screen.getByRole("button", { name: "Repository settings" })).toHaveTextContent("");
   });
 
@@ -2144,15 +2458,17 @@ describe("CodeProjectPullRequests", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("offers the comment permission beside Agents may merge, off until chosen, and the default-branch push switch beside it", async () => {
+  it("offers the comment permission beside Agents may merge, off until chosen, and the default-branch push and own-branch switches beside it", async () => {
     const user = userEvent.setup();
     const setComments = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
     const setDefaultBranchPush = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
+    const setOwnBranchReplace = vi.fn(async (_projectId: unknown, _enabled: boolean) => true);
     renderWorkspace({
       agentMerge: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
       agentForgeChoices: {
         comments: { enabledFor: () => false, setEnabled: setComments },
         defaultBranchPush: { enabledFor: () => false, setEnabled: setDefaultBranchPush },
+        ownBranchReplace: { enabledFor: () => false, setEnabled: setOwnBranchReplace },
       },
       storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
     });
@@ -2182,6 +2498,17 @@ describe("CodeProjectPullRequests", () => {
     expect(setDefaultBranchPush).toHaveBeenCalledTimes(1);
     expect(setDefaultBranchPush).toHaveBeenCalledWith(expect.anything(), true);
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    await user.click(trigger);
+    const ownBranch = await screen.findByRole("menuitemcheckbox", {
+      name: "Let agents replace their own branch in Octant",
+    });
+    expect(ownBranch).toHaveAttribute("aria-checked", "false");
+    expect(ownBranch).toHaveTextContent("Agents may replace their own branch");
+    await user.click(ownBranch);
+    expect(setOwnBranchReplace).toHaveBeenCalledTimes(1);
+    expect(setOwnBranchReplace).toHaveBeenCalledWith(expect.anything(), true);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
   it("names the switch for issues by all it covers, as the Project's page does", async () => {
@@ -2192,6 +2519,7 @@ describe("CodeProjectPullRequests", () => {
       agentForgeChoices: {
         comments: choice,
         defaultBranchPush: choice,
+        ownBranchReplace: choice,
         keepLinkedIssuesCurrent: choice,
         agentsMayUpdateIssues: { enabledFor: () => true, setEnabled: setUpdates },
       },
@@ -2420,7 +2748,7 @@ describe("CodeProjectPullRequests", () => {
     expect(search).toHaveFocus();
   });
 
-  it("opens the chosen pull request beside the list, and counts the status chips", async () => {
+  it("gives the list the whole page until a pull request is chosen, then opens it beside the list", async () => {
     const user = userEvent.setup();
     const onSelectRow = vi.fn();
     render(
@@ -2433,12 +2761,13 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     await screen.findByText("List active pull requests");
-    const chips = screen.getByRole("group", { name: "Narrow by status" });
-    expect(within(chips).getByRole("button", { name: /^All/ })).toHaveTextContent("All");
-    expect(screen.getByText("Select a pull request to read it")).toBeVisible();
+    const page = document.querySelector(".pr-page");
+    expect(page).toHaveAttribute("data-detail", "none");
+    expect(document.querySelector(".pr-page__detail")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /List active pull requests/ }));
     expect(await screen.findByText("Reading #12")).toBeVisible();
+    expect(page).toHaveAttribute("data-detail", "open");
     const selected = screen
       .getByRole("button", { name: /List active pull requests/ })
       .closest("li");
@@ -2457,63 +2786,51 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
   });
 
-  it("gives the list a column of its own beside a reading pane, 384px and wider where there is room", () => {
+  it("gives the list a column of its own only beside an open request, and never a card", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    expect(ruleBody(page, ".pr-page__frame")).toMatch(
-      /grid-template-columns:\s*clamp\(384px, 26%, 560px\)\s+minmax/,
+    expect(ruleBody(page, '.pr-page[data-detail="open"] .pr-page__frame')).toMatch(
+      /grid-template-columns:\s*clamp\([^)]+\)\s+minmax/,
     );
     expect(ruleBody(page, ".pr-page__list")).toMatch(/overflow:\s*hidden\s+auto/);
-    expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
     const selection = ruleBody(page, '.pr-page__watch-row[data-selected="true"]');
-    // The shown row is the flat wash Issues and Linear use, never a raised card.
     expect(selection).toContain("background-color: var(--oct-wash-selected)");
     expect(selection).not.toContain("box-shadow");
     expect(selection).not.toContain("background-image");
   });
 
-  it("ends the page's header on the edge the column under it ends on", () => {
-    // Both take the column's own insets, and both keep the scroll bar's room, so
-    // the page's name stands over the search field's start and Refresh over its
-    // end, with a bar drawn or without.
+  it("starts the list on the edge the page's name stands on, with a scroll bar drawn or without", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    expect(ruleBody(page, ".pr-page__frame > .surface__head > .surface__inner")).toMatch(
-      /margin:\s*0 var\(--oct-space-4\) 0 var\(--oct-surface-gutter\)/,
-    );
     const list = ruleBody(page, ".pr-page__list");
     expect(list).toMatch(/scrollbar-gutter:\s*stable/);
-    expect(list).toMatch(
-      /padding:\s*var\(--oct-space-4\) var\(--oct-space-4\) var\(--oct-space-6\) var\(--oct-surface-gutter\)/,
-    );
+    expect(list).toMatch(/padding:[^;]*var\(--oct-surface-gutter\);/);
   });
 
-  it("keeps merge status beside the description and stacks it under the title at 760px", () => {
+  it("keeps how it stands beside the description, and under the title in a narrow pane", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    const wide = ruleBody(page, ".pr-detail__tabs .pr-detail__body");
-    expect(wide).toContain('"head head"');
-    expect(wide).toContain('"content status"');
-    expect(wide).toContain("316px");
+    const wide = ruleBody(page, "\n.pr-detail__body");
+    expect(wide).toContain('"head side"');
+    expect(wide).toContain('"content side"');
     expect(page).toMatch(
-      /@container pr-detail \(max-width: 760px\)\s*\{\s*\.pr-detail__body\s*\{[^}]*"head"\s*"status"\s*"content"/,
+      /@container pr-detail \(max-width: \d+px\)\s*\{\s*\.pr-detail__body\s*\{[^}]*"head"\s*"side"\s*"content"/,
     );
-    expect(ruleBody(page, ".pr-detail__tools")).toMatch(/justify-content:\s*flex-end/);
-    expect(ruleBody(page, ".pr-detail__tools")).toMatch(/justify-self:\s*end/);
   });
 
-  it("keeps the tab bar over what scrolls, so nothing is painted over the pull request", () => {
-    // Pinned inside the scroller, the bar painted over the text passing under
-    // it, and under Glass that paint was a slab on the sheet.
+  it("keeps the tab bar and the merge bar clear of what scrolls between them", () => {
+    // Pinned inside the scroller, a bar painted over the text passing under it,
+    // and under Glass that paint was a slab on the sheet.
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
     expect(ruleBody(page, "\n.pr-detail")).toContain("overflow: hidden;");
-    const bar = ruleBody(page, "\n.pr-detail__bar");
-    expect(bar).not.toContain("sticky");
-    expect(bar).not.toContain("background");
+    for (const bar of ["\n.pr-detail__bar", "\n.pr-detail__foot"]) {
+      expect(ruleBody(page, bar)).toMatch(/flex: (0 0 auto|none);/);
+      expect(ruleBody(page, bar)).not.toContain("sticky");
+      // The foot may stand on a quiet fill, since nothing passes under it.
+      expect(ruleBody(page, bar)).not.toMatch(/background(?!: var\(--oct-fill-4\);)/);
+    }
     const tools = ruleBody(page, ".pr-detail__tabs .pr-detail__bar");
     expect(tools).toContain("display: flex");
     expect(tools).toContain("flex-wrap: wrap");
     expect(ruleBody(page, ".pr-detail__bar-lead")).toContain("flex: 1 1 auto");
-    // The body under the bar is what scrolls, and the status column pins in it.
-    expect(page).toMatch(/\n\.pr-detail__body \{\n {2}overflow: hidden auto;/);
-    expect(ruleBody(page, "\n.pr-detail__status")).toContain("top: var(--oct-space-4);");
+    expect(ruleBody(page, "\n.pr-detail__body")).toContain("overflow: hidden auto;");
     expect(page).not.toContain("animation-timeline");
   });
 
@@ -2528,7 +2845,7 @@ describe("CodeProjectPullRequests", () => {
     expect(title).toMatch(/-webkit-line-clamp:\s*1/);
     // A row's name stands apart from the line under it by its ink, not by weight.
     expect(title).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
-    expect(ruleBody(stylesheet, ".work-list__number")).toMatch(
+    expect(ruleBody(stylesheet, "\n.work-list__number")).toMatch(
       /font-variant-numeric:\s*tabular-nums/,
     );
     expect(ruleBody(stylesheet, ".work-list__row:hover")).toContain(
@@ -2763,7 +3080,7 @@ describe("CodeProjectPullRequests", () => {
     await screen.findByText("Stack base layer");
     // The review request on the upper layer moves the whole stack together into
     // Needs your review, keeping base (31) before top (32) with connecting join.
-    const reviewGroup = screen.getByText("Needs your review").closest("details");
+    const reviewGroup = screen.getByText("Needs your review").closest("section");
     expect(reviewGroup).not.toBeNull();
     if (reviewGroup !== null) {
       const titles = [...reviewGroup.querySelectorAll(".work-list__title")].map(
@@ -2780,7 +3097,7 @@ describe("CodeProjectPullRequests", () => {
     // Pinning the upper layer moves the entire stack together into Pinned,
     // still ordered bottom first with connecting stack lines intact.
     await user.click(screen.getByRole("button", { name: "Pin pull request #32" }));
-    const pinnedGroup = screen.getByText("Pinned").closest("details");
+    const pinnedGroup = screen.getByText("Pinned").closest("section");
     expect(pinnedGroup).not.toBeNull();
     if (pinnedGroup !== null) {
       const titles = [...pinnedGroup.querySelectorAll(".work-list__title")].map(
@@ -3149,6 +3466,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
       agentForgeChoices: {
         comments: { enabledFor: () => true, setEnabled: setComments },
         defaultBranchPush: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
+        ownBranchReplace: { enabledFor: () => false, setEnabled: vi.fn(async () => true) },
       },
       storage: memoryStorage({ "octant.code.pull-requests.group-by-repository": "true" }),
     });
@@ -3162,6 +3480,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(
       screen.queryByRole("menuitemcheckbox", { name: /push to the Platform app default branch/ }),
     ).toBeNull();
+    expect(screen.queryByRole("menuitemcheckbox", { name: /replace their own branch/ })).toBeNull();
     await user.click(comments);
     expect(setComments).toHaveBeenCalledWith(projectB, false);
   });

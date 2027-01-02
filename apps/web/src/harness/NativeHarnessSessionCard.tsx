@@ -38,8 +38,8 @@ import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { ToolHead, ToolPart } from "../surface/ToolParts";
 import "./native-harness.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import type { StatusTone } from "@octant/theme/status-presentation";
+import { StateWord } from "../ui/StatusMark";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 
 export interface NativeHarnessSessionCardProps {
   readonly client: Pick<
@@ -85,21 +85,23 @@ function routeLines(routes: ReadonlyArray<NativeHarnessRouteDecision>): Readonly
   return [...lines].map(([line, seen]) => ({ line, ...seen }));
 }
 
-/** The session's state on the shared chip, in the tone every state list uses. */
-function statusTone(status: NativeHarnessSessionStatus): StatusTone {
+/** The session's state in the mark and tone every state list uses. */
+function sessionMark(
+  status: NativeHarnessSessionStatus,
+): Pick<StatusPresentation, "glyph" | "tone"> {
   switch (status) {
     case "running":
-      return "progress";
+      return { glyph: "spinner", tone: "progress" };
     case "failed":
-      return "negative";
+      return { glyph: "x-circle", tone: "negative" };
     case "idle":
-      return "neutral";
+      return { glyph: "dot", tone: "neutral" };
     case "waiting-approval":
     case "paused-by-advisor":
     case "paused-by-user":
     case "budget-limited":
     case "recovery-required":
-      return "held";
+      return { glyph: "needs-you", tone: "held" };
   }
 }
 
@@ -321,7 +323,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       onClick={() => void pauseOrResume()}
       size={paused ? "default" : "sm"}
       type="button"
-      variant={paused ? "outline" : "ghost"}
+      variant={paused ? "secondary" : "ghost"}
     >
       {paused ? "Resume" : "Pause"}
     </OctantButton>
@@ -480,9 +482,12 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
               {/* Idle is nothing to report, and beside agents at work it
                   read as if nothing ran. */}
               {view.session.status === "idle" ? null : (
-                <OctantStatusChip tone={statusTone(view.session.status)}>
-                  {nativeHarnessStatusLabel(view.session.status)}
-                </OctantStatusChip>
+                <StateWord
+                  state={{
+                    ...sessionMark(view.session.status),
+                    label: nativeHarnessStatusLabel(view.session.status),
+                  }}
+                />
               )}
               {pause}
             </>

@@ -1,3 +1,4 @@
+import "../styles/page-list.css";
 import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationThreadDefinition,
@@ -436,9 +437,11 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       }}
       ref={formRef}
     >
-      <h3 className="automation-editor__title">{editing ? "Edit automation" : "New automation"}</h3>
+      <h2 className="oct-subject-title automation-editor__title">
+        {editing ? "Edit automation" : "New automation"}
+      </h2>
 
-      <div className="automation-editor__fields">
+      <div className="automation-editor__fields oct-under-bar">
         <div className="automation-editor__field">
           <label htmlFor={ids.name}>Name</label>
           <OctantInput
@@ -676,8 +679,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
                 <label htmlFor={ids.fresh}>Start a fresh session each run</label>
               </div>
               <p className="automation-editor__note">
-                Each run starts on a clean session in its thread; the next message there continues
-                from the latest run.
+                Your next message in the thread continues from the latest run.
               </p>
             </>
           ) : null}
@@ -760,7 +762,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
               {footerProblem}
             </OctantFieldError>
           )}
-          <OctantButton onClick={cancel} type="button" variant="outline">
+          <OctantButton onClick={cancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton disabled={submitting} type="submit" variant="default">
@@ -777,9 +779,9 @@ function EditorPart(props: { readonly label: string; readonly children: ReactNod
   const id = useId();
   return (
     <section aria-labelledby={id} className="automation-editor__part">
-      <h4 className="oct-section-label automation-editor__part-name" id={id}>
-        {props.label}
-      </h4>
+      <h3 className="page-section__head" id={id}>
+        <span className="page-section__name">{props.label}</span>
+      </h3>
       {props.children}
     </section>
   );

@@ -49,11 +49,11 @@ import { memberView, projectActivityId } from "./threadCollections";
 import { useTextScale } from "../ui/textSizes";
 import { t, tShared, withinSentence } from "../language/translate";
 
-const icons = {
-  asking: "file-tray",
-  failed: "alert-circle-outline",
-  working: "play-circle",
-  finished: "checkmark-circle",
+const marks = {
+  asking: "state-needs-you",
+  failed: "state-failed",
+  working: "state-working",
+  finished: "state-finished",
 } as const;
 
 const empty = {
@@ -324,13 +324,7 @@ export function ActivityScreen(props: {
                 last
               />
             ) : null}
-            {unavailable ? (
-              <ListRow
-                label={t("View unavailable")}
-                detail={t("Refresh or choose another view.")}
-                last
-              />
-            ) : null}
+            {unavailable ? <ListRow label={t("View unavailable")} last /> : null}
             {showComputers
               ? computers.map((host, index) => {
                   const counts = activity.byHost.get(host.hostId);
@@ -391,7 +385,8 @@ export function ActivityScreen(props: {
                       label={
                         overview && state === "working" ? t("Active agents") : activityLabels[state]
                       }
-                      icon={icons[state]}
+                      held={state === "asking"}
+                      mark={marks[state]}
                       hue={threadRowInk(state, colors)}
                       count={activity.counts[state]}
                       selected={status === state}
@@ -410,7 +405,6 @@ export function ActivityScreen(props: {
             <View style={styles.controls}>
               {review ? (
                 <ToolButton
-                  primary
                   testID="mobile-activity-review"
                   label={
                     decisions.length === 1
@@ -440,6 +434,7 @@ export function ActivityScreen(props: {
               ) : null}
               {focus.ready && !needsFocusHelp ? (
                 <ToolButton
+                  quiet
                   label={
                     showFocus
                       ? t("Hide focus")
@@ -460,7 +455,6 @@ export function ActivityScreen(props: {
               <SkeletonRows rows={3} />
             ) : items.length === 0 ? (
               <EmptyPlace
-                icon="pulse-outline"
                 text={
                   hosts.length === 0
                     ? MOBILE_COPY.inboxEmpty

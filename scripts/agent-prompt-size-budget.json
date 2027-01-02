@@ -1,15 +1,15 @@
 {
   "claude": {
     "text": {
-      "firstPromptBytes": 51385,
+      "firstPromptBytes": 51987,
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 68899,
+      "firstPromptBytes": 69501,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 87521,
+      "firstPromptBytes": 88223,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -27,15 +27,15 @@
   },
   "codex": {
     "text": {
-      "firstPromptBytes": 51817,
+      "firstPromptBytes": 52437,
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 69402,
+      "firstPromptBytes": 70022,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 88204,
+      "firstPromptBytes": 88924,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -53,15 +53,15 @@
   },
   "opencode": {
     "text": {
-      "firstPromptBytes": 52834,
+      "firstPromptBytes": 53491,
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 70824,
+      "firstPromptBytes": 71481,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 89886,
+      "firstPromptBytes": 90643,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -79,16 +79,16 @@
   },
   "acp": {
     "text": {
-      "firstPromptBytes": 52834,
-      "laterTurnBytes": 6761
+      "firstPromptBytes": 53491,
+      "laterTurnBytes": 6858
     },
     "folder": {
-      "firstPromptBytes": 70824,
-      "laterTurnBytes": 10608
+      "firstPromptBytes": 71481,
+      "laterTurnBytes": 10705
     },
     "checkout": {
-      "firstPromptBytes": 89886,
-      "laterTurnBytes": 11666
+      "firstPromptBytes": 90643,
+      "laterTurnBytes": 11763
     },
     "text-child": {
       "firstPromptBytes": 5875,
@@ -105,15 +105,15 @@
   },
   "pi": {
     "text": {
-      "firstPromptBytes": 52834,
+      "firstPromptBytes": 53491,
       "laterTurnBytes": 0
     },
     "folder": {
-      "firstPromptBytes": 70824,
+      "firstPromptBytes": 71481,
       "laterTurnBytes": 0
     },
     "checkout": {
-      "firstPromptBytes": 89886,
+      "firstPromptBytes": 90643,
       "laterTurnBytes": 0
     },
     "text-child": {
@@ -131,16 +131,16 @@
   },
   "harness": {
     "text": {
-      "firstPromptBytes": 58212,
-      "laterTurnBytes": 58212
+      "firstPromptBytes": 58844,
+      "laterTurnBytes": 58844
     },
     "folder": {
-      "firstPromptBytes": 80404,
-      "laterTurnBytes": 80404
+      "firstPromptBytes": 81036,
+      "laterTurnBytes": 81036
     },
     "checkout": {
-      "firstPromptBytes": 100316,
-      "laterTurnBytes": 100316
+      "firstPromptBytes": 101048,
+      "laterTurnBytes": 101048
     },
     "text-child": {
       "firstPromptBytes": 5871,

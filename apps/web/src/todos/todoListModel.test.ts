@@ -148,8 +148,10 @@ describe("the list's filters", () => {
   it("counts open and started to-dos for the page and the badge", () => {
     const counts = countTodos(list);
     expect(counts).toEqual({ open: 2, started: 1, waiting: 1 });
-    expect(todoStateSentence(counts)).toBe("1 open, 1 with an agent");
-    expect(todoStateSentence(countTodos([]))).toBe("Nothing is open.");
+    expect(todoStateSentence(counts)).toBe("1 open to-do, 1 with an agent");
+    expect(todoStateSentence({ open: 4, started: 0, waiting: 4 })).toBe("4 open to-dos");
+    expect(todoStateSentence({ open: 1, started: 1, waiting: 0 })).toBe("1 to-do with an agent");
+    expect(todoStateSentence(countTodos([]))).toBe("No open to-dos");
   });
 });
 

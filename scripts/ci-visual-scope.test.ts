@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { selectVisualScope } from "./ci-scope";
 
 describe("rendered checks", () => {
-  it("exercises paired Canvas independently of the screen comparisons", () => {
+  it("exercises paired Canvas independently of the key screens", () => {
     for (const path of ["apps/web/src/remote/Device.tsx", "apps/web/src/canvas/Canvas.tsx"]) {
       expect(selectVisualScope([path])).toMatchObject({ paired: true, draw: true });
     }
@@ -22,7 +22,6 @@ describe("rendered checks", () => {
       "scripts/verify-headless-build.ts",
       "apps/server/package.json",
       "package.json",
-      "bun.lock",
       "packages/client-runtime/src/connectorAppCalls.ts",
       "packages/contracts/src/connectorApps.ts",
       "packages/domain/src/canvasHtmlImport.ts",
@@ -37,7 +36,17 @@ describe("rendered checks", () => {
     });
   });
 
-  it("omits comparisons for unit tests on a pull request or main, except the visual runner", () => {
+  it("shows before and after for a changed library alone, which can change the look by itself", () => {
+    expect(selectVisualScope(["apps/web/package.json", "bun.lock"])).toEqual({
+      draw: true,
+      compare: true,
+      paired: true,
+    });
+    for (const files of [["apps/web/src/App.tsx"], ["DESIGN.md"], ["package.json"], []])
+      expect(selectVisualScope(files).compare, files.join()).toBe(false);
+  });
+
+  it("draws nothing for unit tests on a pull request or main, except the visual runner", () => {
     expect(
       selectVisualScope(["apps/web/src/App.test.tsx", "packages/theme/src/color.test.ts"]),
     ).toMatchObject({
@@ -91,14 +100,14 @@ describe("required Visual check", () => {
     );
   });
 
-  it("gives a manual run, which compares nothing, a check name of its own", () => {
+  it("gives a manual run, which may draw other scenes, a check name of its own", () => {
     expect(job).toContain(
       "name: ${{ github.event_name == 'workflow_dispatch' && 'Visual check (manual)' || 'Visual check' }}",
     );
   });
 
   it.skipIf(process.platform === "win32")(
-    "compares a pull request with its merge commit’s first parent, and refuses any other checkout",
+    "compares a pull request with its merge commit’s first parent, and a branch with where it left main",
     () => {
       const step = workflow.split("- name: Check out the base beside it\n")[1] ?? "";
       const script = step.match(/ run: \|\n((?: {10}.*\n)+)/)?.[1] ?? "";
@@ -129,15 +138,16 @@ describe("required Visual check", () => {
         git("switch", "-q", "main");
         const main = commit("unrelated.ts");
         git("merge", "--no-ff", "-qm", "check", "topic");
-        const checkOut = (HEAD_SHA: string) =>
+        const checkOut = (HEAD_SHA: string, from = cwd) =>
           spawnSync("bash", ["-e", "-c", script], {
-            cwd,
+            cwd: from,
             env: {
               ...process.env,
               PATH: `${bin}:${process.env.PATH ?? ""}`,
               RUNNER_TEMP: temp,
               GITHUB_ENV: join(temp, "env"),
               HEAD_SHA,
+              DEFAULT_BRANCH: "main",
             },
           }).status;
         expect(checkOut(start)).toBe(1);
@@ -145,6 +155,15 @@ describe("required Visual check", () => {
         expect(checkOut(head)).toBe(0);
         expect(git("-C", base, "rev-parse", "HEAD")).toBe(main);
         expect(readFileSync(join(temp, "env"), "utf8")).toBe(`OCTANT_VISUAL_BASE=${base}\n`);
+
+        // A manual run has no merge commit, and knows only the branch's last commit.
+        git("worktree", "remove", "--force", base);
+        const [origin, branch] = [join(temp, "origin"), join(temp, "branch")];
+        git("clone", "-q", "--bare", ".", origin);
+        git("-C", origin, "update-ref", "refs/heads/main", main);
+        git("clone", "-q", "--depth", "1", "--branch", "topic", `file://${origin}`, branch);
+        expect(checkOut("", branch)).toBe(0);
+        expect(git("-C", base, "rev-parse", "HEAD")).toBe(start);
       } finally {
         rmSync(temp, { recursive: true, force: true });
       }

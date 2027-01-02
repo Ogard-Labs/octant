@@ -1,5 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
+} from "@octant/domain/octant-harness-policy";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +40,7 @@ import {
   decodeFolderTurnState,
   type DeviceAccessLevel,
   type FolderTurnState,
+  type Project,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
@@ -986,6 +991,58 @@ describe("queued turn admission", () => {
       status: "ready",
     });
   });
+
+  it.each([
+    ["chat", OCTANT_HARNESS_OFF_MESSAGE],
+    ["chat", OCTANT_HARNESS_OFF_POOL_MESSAGE],
+    ["work", OCTANT_HARNESS_OFF_MESSAGE],
+  ] as const)(
+    "reads a %s send as refused while Octant Harness is off, and as unknown after another error (%s)",
+    async (mode, refusal) => {
+      const { deps } = setup();
+      const folderThread = decodeThreadWithFolderGrant({
+        id: threadId,
+        projectId: "92000000-0000-4000-8000-000000000010",
+        bindingRevisionId: "92000000-0000-4000-8000-000000000011",
+        title: "Queued work",
+        lifecycle: "active",
+        providerInstanceId: thread.providerInstanceId,
+        modelId: thread.modelId,
+        version: 1,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+      });
+      let error = new Error(refusal);
+      const send = vi.fn(async () => {
+        throw error;
+      });
+      const port = createThreadMessageQueuePort({
+        ...deps,
+        persistence: {
+          ...deps.persistence,
+          readProject: () => ({ lifecycle: "active" }) as Project,
+        },
+        chat: { ...deps.chat, execute: send },
+        work: { readThread: () => folderThread, listTurns: () => [], startFirstTurn: send },
+      });
+      const scope = { mode, threadId };
+      const inspection = await port.inspect({ scope, windowId, intent: "dispatch" });
+      if (inspection.status === "held") throw new Error("Expected an admitted scope.");
+      const message = {
+        scope,
+        windowId,
+        messageId: decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000004"),
+        binding: inspection.binding,
+        payload: decodeThreadMessageQueuePayload({ mode, prompt: "Continue." }),
+        signal: new AbortController().signal,
+      };
+
+      expect(await port.admit(message)).toEqual({ status: "refused", reason: "admission-refused" });
+      error = new Error("The connection closed.");
+      expect(await port.admit(message)).toEqual({ status: "unknown" });
+      expect(send).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("requires the original live window and refuses a disabled mode", async () => {
     const { deps } = setup();

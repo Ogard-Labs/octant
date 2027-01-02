@@ -109,7 +109,7 @@ interface BuiltInFeatureDescriptor {
   readonly extensionId: string;
   readonly settingId: string;
   readonly label: string;
-  readonly description: string;
+  readonly description?: string;
   readonly more?: string;
 }
 
@@ -138,13 +138,11 @@ const INTEGRATION_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: SECOND_MODEL_PULL_REQUEST_REVIEWER_EXTENSION_ID,
     settingId: "feature-pr-reviewer",
     label: "Second-model pull-request reviewer",
-    description: "Lets another model review a pull request as well.",
   },
   {
     extensionId: BUNDLED_PULL_REQUEST_GUIDE_WRITER_EXTENSION_ID,
     settingId: "feature-pr-guide",
     label: "Pull-request review guide",
-    description: "Writes a guide that takes you through a pull request step by step.",
   },
 ];
 
@@ -153,14 +151,12 @@ const WORKSPACE_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
     extensionId: BOARD_EXTENSION_ID,
     settingId: "feature-board",
     label: "Thread board",
-    description: "Shows your threads as cards on a board.",
-    more: "Turning this off hides the Board view while keeping your threads.",
+    description: "Turning this off hides the Board view while keeping your threads.",
   },
   {
     extensionId: ZEN_EXTENSION_ID,
     settingId: "feature-zen",
     label: "Zen workspace",
-    description: "Shows several threads side by side on one full screen.",
   },
 ];
 
@@ -180,7 +176,9 @@ function FeatureSwitchRow(props: {
 }) {
   return (
     <SettingRow
-      description={props.feature.description}
+      {...(props.feature.description === undefined
+        ? {}
+        : { description: props.feature.description })}
       focused={props.focused}
       label={props.feature.label}
       {...(props.feature.more === undefined ? {} : { more: props.feature.more })}

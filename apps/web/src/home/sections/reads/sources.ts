@@ -39,7 +39,12 @@ import type {
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
+import {
+  mayReadListedProjects,
+  pullRequestListReadDue,
+} from "../../../checkout/pullRequestListAge";
 import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
+import { scheduleVisibleInterval } from "../../../polling/documentVisibility";
 import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { CiFailureCardRow, CodeProjectCurrentBranch } from "../../ciFailures";
@@ -77,8 +82,14 @@ export interface PullRequestsReadSource {
   readonly viewerLogin: string;
   /** The GitHub login each checkout Project was given of its own, which wins there. */
   readonly projectLogins?: ReadonlyMap<string, string>;
-  /** The one cached read the Pull requests page already uses; Home calls it once per Refresh. */
+  /** The one cached read the Pull requests page already uses. */
   readonly load: CheckoutThreadClient["queryProjectPullRequests"];
+  /**
+   * Has the host read the Projects whose last read is old, as opening the Pull
+   * requests page does. Given only to a window on this computer: an older host
+   * refuses a refresh that says a list was opened.
+   */
+  readonly refresh?: CheckoutThreadClient["refreshProjectPullRequests"];
   readonly onOpenRow: (row: PullRequestCardRow) => void;
   /** Opens the Pull requests page, which lists every row a section leaves out. */
   readonly onOpenAll: () => void;
@@ -484,12 +495,65 @@ async function readBranchesToPushResult(
   }
 }
 
-export function useHomeSharedReads(sources: HomeReadSources, generation: number): HomeSharedReads {
-  const { load, gitlab } = sources.pullRequests;
+/**
+ * The pull-request snapshot, once each time Home is opened, refreshed or come
+ * back to. Home draws what the host holds at once. Where a Project's last read
+ * is old the host then reads it, so a pull request merged elsewhere does not
+ * stand as open until somebody opens the Pull requests page.
+ */
+function usePullRequestSnapshot(
+  source: PullRequestsReadSource,
+  generation: number,
+): HomeSharedReads["pullRequests"] {
+  const { gitlab, load, refresh } = source;
+  const githubReadable = source.availability.status === "available";
   // GitLab's merge requests are read even while GitHub's cannot be.
-  const pullRequestsReadable =
-    sources.pullRequests.availability.status === "available" || gitlab !== undefined;
+  const readable = githubReadable || gitlab !== undefined;
   const forges = gitlab?.forges;
+  const [visit, setVisit] = useState(0);
+  const [reread, setReread] = useState<{
+    readonly opening: object;
+    readonly view: CodeProjectPullRequestView;
+  }>();
+  useEffect(() => {
+    // Ticks only when the window comes back into view.
+    if (refresh !== undefined) {
+      return scheduleVisibleInterval(() => setVisit((count) => count + 1), undefined);
+    }
+  }, [refresh]);
+  const held = useMemo(() => {
+    if (!readable) return undefined;
+    const opening = {};
+    const asked = forges === undefined ? {} : { forges };
+    return {
+      opening,
+      read: once(async () => {
+        const view = await load({ version: 1, ...asked });
+        if (
+          refresh !== undefined &&
+          mayReadListedProjects(view, githubReadable) &&
+          pullRequestListReadDue(view, Date.now())
+        ) {
+          refresh({ kind: "refresh-all", occasion: "opened", ...asked }).then(
+            (next) => setReread({ opening, view: next }),
+            () => undefined,
+          );
+        }
+        return view;
+      }),
+    };
+  }, [forges, generation, githubReadable, load, readable, refresh, visit]);
+  return useMemo(
+    () =>
+      held === undefined || reread?.opening !== held.opening
+        ? held?.read
+        : () => Promise.resolve(reread.view),
+    [held, reread],
+  );
+}
+
+export function useHomeSharedReads(sources: HomeReadSources, generation: number): HomeSharedReads {
+  const pullRequests = usePullRequestSnapshot(sources.pullRequests, generation);
   const automationClient = sources.automations?.client;
   const githubClient = sources.issues?.githubClient;
   const loadOpenLinearIssues = sources.issues?.loadOpenLinearIssues;
@@ -503,13 +567,10 @@ export function useHomeSharedReads(sources: HomeReadSources, generation: number)
   const branchesReadable = sources.branchesToPush.availability.status === "available";
   const readBranchesToPush = sources.branchesToPush.read;
   const canvasClient = sources.canvas?.client;
-  return useMemo(() => {
+  const others = useMemo(() => {
     const canvasReads = new Map<string, Promise<CanvasGetOutcome>>();
     return {
       generation,
-      pullRequests: pullRequestsReadable
-        ? once(() => load(forges === undefined ? { version: 1 } : { version: 1, forges }))
-        : undefined,
       automations:
         automationClient === undefined
           ? undefined
@@ -578,19 +639,18 @@ export function useHomeSharedReads(sources: HomeReadSources, generation: number)
     automationClient,
     branchesReadable,
     canvasClient,
-    forges,
     generation,
     githubClient,
     issuesReadable,
-    load,
     loadOpenLinearIssues,
-    pullRequestsReadable,
     readBranchesToPush,
     repositoriesClient,
     repositoriesCloneClient,
     repositoriesReadable,
     turnsClient,
   ]);
+  // Apart from the rest, so a newer pull-request answer fetches nothing else again.
+  return useMemo(() => ({ ...others, pullRequests }), [others, pullRequests]);
 }
 
 export type Loaded<T> =

@@ -2830,6 +2830,16 @@ describe("provider registry contracts", () => {
       decodeProviderModel({ ...model, source: "manual", verification: "unverified" }),
     ).toMatchObject({ source: "manual", verification: "unverified" });
     expect(() => decodeProviderModel({ ...model, raw: { providerID: "private" } })).toThrow();
+    const priceOverride = { input: 0.5, output: 2, cachedInput: 0.05 };
+    expect(decodeProviderModel({ ...model, priceOverride })).toMatchObject({ priceOverride });
+    for (const price of [
+      { input: 0.5 },
+      { input: -1, output: 2 },
+      { input: 0.5, output: 10_001 },
+      { input: Number.NaN, output: 2 },
+    ]) {
+      expect(() => decodeProviderModel({ ...model, priceOverride: price })).toThrow();
+    }
     expect(() => decodeProviderModel({ ...model, inputModalities: ["text", "text"] })).toThrow();
     expect(() =>
       decodeProviderModel({ ...model, inputModalities: ["text", "executable"] }),
@@ -3762,17 +3772,25 @@ describe("provider runtime contracts", () => {
     expect(
       decodeThreadProviderMentionsResult({
         mentions: [
-          { kind: "skill", name: "local", scope: "project", description: "Deploy" },
+          {
+            kind: "skill",
+            name: "local",
+            scope: "project",
+            description: "Deploy",
+            invocation: "/",
+          },
           { kind: "skill", name: "tidy" },
           { kind: "plugin", name: "docs", scope: "account" },
         ],
+        commands: [{ name: "compact", description: "Compact the conversation" }],
       }),
     ).toEqual({
       mentions: [
-        { kind: "skill", name: "local", scope: "project", description: "Deploy" },
+        { kind: "skill", name: "local", scope: "project", description: "Deploy", invocation: "/" },
         { kind: "skill", name: "tidy" },
         { kind: "plugin", name: "docs", scope: "account" },
       ],
+      commands: [{ name: "compact", description: "Compact the conversation" }],
     });
     expect(() =>
       decodeThreadProviderMentionsResult({

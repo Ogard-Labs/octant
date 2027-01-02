@@ -5,19 +5,12 @@ import { radii, useTheme } from "../../design-system";
 import { ShownAskContext } from "./AskSlot";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { FootCard } from "../ui/FootCard";
 import { Icon } from "../ui/Icon";
-import type { MobileIconName } from "../ui/symbols";
+import { StateDots } from "../ui/StateDots";
 import { Text } from "../ui/Text";
 
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
-
-const ASK_KIND_ICON: Readonly<Record<AskKind, MobileIconName>> = {
-  permission: "shield-checkmark-outline",
-  question: "help-circle-outline",
-  input: "chatbubble-outline",
-  "sign-in": "key-outline",
-  proposal: "sparkles-outline",
-};
 
 const ASK_KIND_LABEL: Readonly<Record<AskKind, string>> = {
   permission: MOBILE_COPY.askKindPermission,
@@ -29,41 +22,48 @@ const ASK_KIND_LABEL: Readonly<Record<AskKind, string>> = {
 
 /**
  * Shared container for cards that ask above the composer
- * (`DESIGN.md#cards-above-the-composer`): elevated solid fill, crisp strong
- * hairline, `radii.md`, and the subtle grounding shadow matching the composer.
- * It adds no side margin: the transcript already holds it to the composer's
- * sides, and a page without that inset supplies its own.
- * Never carries a coloured rail, tinted kind badge, or banded footer.
+ * (`DESIGN.md#cards-above-the-composer`): the message box's tint, edge and soft
+ * shadow, and `radii.md`. It adds no side margin: the transcript already holds
+ * it to the composer's sides, and a page without that inset supplies its own.
+ * Never carries a coloured rail or a tinted kind badge.
  */
 export function AskCard(props: {
   readonly children: ReactNode;
   readonly accessibilityLabel?: string | undefined;
   readonly testID?: string | undefined;
 }) {
-  const { colors, scheme } = useTheme();
   return (
-    <View
+    <FootCard
       accessibilityLabel={props.accessibilityLabel}
-      style={[
-        styles.card,
-        styles.elevated,
-        {
-          backgroundColor: colors.decision,
-          borderColor: colors.hairlineStrong,
-          shadowColor: colors.shadow,
-          shadowOpacity: scheme === "dark" ? 0.28 : 0.08,
-        },
-      ]}
+      style={styles.card}
       testID={props.testID}
     >
+      {props.children}
+    </FootCard>
+  );
+}
+
+/**
+ * The answers of an ask card: a bar from edge to edge under one hairline. The
+ * way out comes first and quiet, and the answer that lets the work go on last.
+ */
+export function AskAnswers(props: {
+  readonly wayOut?: ReactNode;
+  readonly children?: ReactNode;
+  readonly testID?: string | undefined;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.answers, { borderTopColor: colors.hairline }]} testID={props.testID}>
+      {props.wayOut === undefined ? null : <View style={styles.wayOut}>{props.wayOut}</View>}
       {props.children}
     </View>
   );
 }
 
 /**
- * Sentence-case kind label and muted glyph at the top of an ask card.
- * Never all-caps and never in the brand accent.
+ * What the card asks for, in the words' own case, after the mark of whatever
+ * waits for the person. The mark is the card's one colour above its answers.
  */
 export function AskCardHead(props: {
   readonly kind: AskKind;
@@ -75,8 +75,8 @@ export function AskCardHead(props: {
   return (
     <View style={styles.head}>
       <View style={styles.headLead}>
-        <Icon color={colors.textSecondary} name={ASK_KIND_ICON[props.kind]} size={14} />
-        <Text style={[mobileTypography.caption, styles.headLabel, { color: colors.textSecondary }]}>
+        <StateDots color={colors.warning} name="state-needs-you" size={14} />
+        <Text style={[mobileTypography.caption, styles.headLabel, { color: colors.textPrimary }]}>
           {props.label ?? ASK_KIND_LABEL[props.kind]}
         </Text>
       </View>
@@ -148,7 +148,6 @@ export function AskWell(props: {
         styles.well,
         {
           backgroundColor: colors.instrumentWell,
-          borderColor: colors.border,
         },
       ]}
       testID={props.testID}
@@ -235,18 +234,27 @@ export function AskWell(props: {
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.md,
+    marginVertical: mobileSpacing.sm,
     padding: mobileSpacing.md,
-    gap: mobileSpacing.xs,
+    gap: mobileSpacing.sm,
   },
-  elevated: {
-    marginTop: mobileSpacing.sm,
-    marginBottom: mobileSpacing.sm,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 12,
-    elevation: 2,
+  // Let native text measurement wrap the answers to rows at larger text sizes.
+  answers: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    columnGap: mobileSpacing.sm,
+    marginHorizontal: -mobileSpacing.md,
+    marginTop: mobileSpacing.xs,
+    // The buttons' targets are taller than what is drawn of them.
+    marginBottom: -mobileSpacing.sm,
+    paddingHorizontal: mobileSpacing.md,
+    paddingTop: mobileSpacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
+  // Its words stand on the edge of the words above it.
+  wayOut: { marginRight: "auto", marginLeft: -mobileSpacing.md },
   head: {
     flexShrink: 1,
     flexWrap: "wrap",
@@ -265,10 +273,9 @@ const styles = StyleSheet.create({
   },
   headLabel: {
     flexShrink: 1,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   well: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
     padding: mobileSpacing.sm,
     gap: mobileSpacing.xs,

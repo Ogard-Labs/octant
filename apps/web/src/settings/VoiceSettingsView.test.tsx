@@ -3,7 +3,7 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import type { SpeechLocalEngineStatus, VoiceSettings } from "@octant/contracts";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import { fakeSpeechClient } from "../voice/speechTestSupport";
 import { VoiceSettingsView } from "./VoiceSettingsView";
@@ -12,9 +12,22 @@ const now = "2026-09-05T10:00:00.000Z";
 const compatibleId = "00000000-0000-4000-8000-00000000c001";
 const imageId = "00000000-0000-4000-8000-00000000c003";
 const groqId = "00000000-0000-4000-8000-00000000c004";
+const mistralId = "00000000-0000-4000-8000-00000000c005";
+const customId = "00000000-0000-4000-8000-00000000c006";
+const chatGptPlanId = "00000000-0000-4000-8000-00000000c007";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function providerSnapshot(
-  options: { readonly enabled?: boolean; readonly withGroq?: boolean } = {},
+  options: {
+    readonly enabled?: boolean;
+    readonly withGroq?: boolean;
+    readonly withMistral?: boolean;
+    readonly withCustom?: boolean;
+    readonly withChatGptPlan?: boolean;
+  } = {},
 ): ProviderRegistrySnapshot {
   const groq = {
     id: groqId as never,
@@ -30,6 +43,58 @@ function providerSnapshot(
       baseUrl: "https://api.groq.com/openai/v1",
       authentication: "bearer" as const,
       protocol: "chat-completions" as const,
+      manualModelIds: [],
+    },
+  };
+  const mistral = {
+    id: mistralId as never,
+    displayName: "Mistral",
+    enabled: true,
+    environmentPolicy: "inherit-host" as const,
+    version: 1 as never,
+    createdAt: now as never,
+    updatedAt: now as never,
+    driverKind: "openai-compatible" as const,
+    configuration: {
+      kind: "openai-compatible-http" as const,
+      baseUrl: "https://api.mistral.ai/v1",
+      authentication: "bearer" as const,
+      protocol: "chat-completions" as const,
+      manualModelIds: [],
+    },
+  };
+  const custom = {
+    id: customId as never,
+    displayName: "Local TTS",
+    enabled: true,
+    environmentPolicy: "inherit-host" as const,
+    version: 1 as never,
+    createdAt: now as never,
+    updatedAt: now as never,
+    driverKind: "openai-compatible" as const,
+    configuration: {
+      kind: "openai-compatible-http" as const,
+      baseUrl: "http://127.0.0.1:8080/v1",
+      authentication: "none" as const,
+      protocol: "auto" as const,
+      manualModelIds: [],
+    },
+  };
+  const chatGptPlan = {
+    id: chatGptPlanId as never,
+    displayName: "ChatGPT plan",
+    enabled: true,
+    environmentPolicy: "inherit-host" as const,
+    version: 1 as never,
+    createdAt: now as never,
+    updatedAt: now as never,
+    driverKind: "openai-compatible" as const,
+    configuration: {
+      kind: "openai-compatible-http" as const,
+      baseUrl: "https://api.openai.com/v1",
+      authentication: "bearer" as const,
+      oauthDescriptorId: "chatgpt-plan" as never,
+      protocol: "responses" as const,
       manualModelIds: [],
     },
   };
@@ -69,6 +134,9 @@ function providerSnapshot(
         },
       },
       ...(options.withGroq === true ? [groq] : []),
+      ...(options.withMistral === true ? [mistral] : []),
+      ...(options.withCustom === true ? [custom] : []),
+      ...(options.withChatGptPlan === true ? [chatGptPlan] : []),
     ],
     // Groq lists its models; the OpenAI endpoint has not been checked yet, so
     // its preset's known transcription model stands in.
@@ -101,12 +169,12 @@ describe("VoiceSettingsView", () => {
     // One row says it for every part of speech, with what would change it.
     expect(
       screen.getByText(
-        "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
+        "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
       ),
     ).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Text to speech" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Transcribe with" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
   });
 
@@ -130,7 +198,7 @@ describe("VoiceSettingsView", () => {
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
     expect(options).toEqual([
       "Off",
-      "gpt-4o-mini-transcribe on OpenAI",
+      "gpt-transcribe on OpenAI",
       "whisper-large-v3 on Groq",
       "Other model…",
     ]);
@@ -140,6 +208,50 @@ describe("VoiceSettingsView", () => {
       voice: { transcription: { providerInstanceId: groqId, modelId: "whisper-large-v3" } },
     });
     expect(screen.queryByRole("button", { name: /Save transcription/ })).toBeNull();
+  });
+
+  it("confirms account, effective model, and pricing before switching dictation to OpenAI gpt-transcribe", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot()}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "gpt-4o-mini-transcribe" as never,
+          },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    const dialog = screen.getByRole("form", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain("OpenAI");
+    expect(dialog.textContent).toContain("gpt-transcribe");
+    expect(dialog.textContent).toContain("$0.0045/min");
+    expect(dialog.textContent).toContain("50% more");
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Cancelling changes nothing.
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Confirming saves gpt-transcribe explicitly.
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    const confirmDialog = screen.getByRole("form", { name: "Confirm dictation model" });
+    await user.click(within(confirmDialog).getByRole("button", { name: "Use gpt-transcribe" }));
+    expect(onSettingsChange).toHaveBeenCalledWith({
+      voice: {
+        transcription: {
+          providerInstanceId: compatibleId,
+          modelId: "gpt-transcribe",
+        },
+      },
+    });
   });
 
   it("turning transcription off clears the setting and keeps speech", async () => {
@@ -172,6 +284,8 @@ describe("VoiceSettingsView", () => {
   });
 
   it("keeps a typed model id reachable under Other model and names a saved one no endpoint lists", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-10T12:00:00.000Z"));
     const user = userEvent.setup();
     const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
     const { rerender } = render(
@@ -215,6 +329,8 @@ describe("VoiceSettingsView", () => {
   });
 
   it("requires a voice for speech and keeps the other direction untouched", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-05T12:00:00.000Z"));
     const user = userEvent.setup();
     const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
     const transcription = {
@@ -224,23 +340,30 @@ describe("VoiceSettingsView", () => {
     render(
       <VoiceSettingsView
         onSettingsChange={onSettingsChange}
-        providerSnapshot={providerSnapshot()}
+        providerSnapshot={providerSnapshot({ withMistral: true })}
         settings={{ transcription }}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
     const form = screen.getByRole("form", { name: "Voice for reading aloud" });
-    await user.type(within(form).getByRole("textbox", { name: "Voice model" }), "gpt-4o-mini-tts");
+    await user.type(
+      within(form).getByRole("textbox", { name: "Voice model" }),
+      "voxtral-mini-tts-2603",
+    );
     await user.click(within(form).getByRole("button", { name: "Save voice" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a voice.");
 
-    await user.type(within(form).getByRole("textbox", { name: "Voice" }), "coral");
+    await user.type(within(form).getByRole("textbox", { name: "Voice" }), "lars");
     await user.click(within(form).getByRole("button", { name: "Save voice" }));
 
     expect(onSettingsChange).toHaveBeenCalledWith({
       voice: {
         transcription,
-        synthesis: { providerInstanceId: compatibleId, modelId: "gpt-4o-mini-tts", voice: "coral" },
+        synthesis: {
+          providerInstanceId: compatibleId,
+          modelId: "voxtral-mini-tts-2603",
+          voice: "lars",
+        },
       },
     });
   });
@@ -268,7 +391,9 @@ describe("VoiceSettingsView", () => {
     expect(onSettingsChange).toHaveBeenCalledWith({ voice: {} });
   });
 
-  it("says whose voice reads aloud: none chosen, the chosen one, or this computer's while that one is off", () => {
+  it("distinguishes no selection from a saved voice that cannot play", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-05T12:00:00.000Z"));
     const synthesis = {
       providerInstanceId: compatibleId as never,
       modelId: "gpt-4o-mini-tts" as never,
@@ -289,12 +414,429 @@ describe("VoiceSettingsView", () => {
     expect(
       screen.getByText("Read aloud uses gpt-4o-mini-tts on OpenAI with the voice coral."),
     ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /retiring gpt-4o-mini-tts on January 6, 2027/,
+    );
     rerender(page({ synthesis }, false));
     expect(
       screen.getByText(
-        "Read aloud uses this computer's voices for now. The chosen provider is disabled.",
+        "Saved voice unavailable: The chosen provider is disabled. Paired read-aloud and file narration stay unavailable until you change it.",
       ),
     ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /retiring gpt-4o-mini-tts on January 6, 2027/,
+    );
+  });
+
+  it("handles OpenAI TTS shutdown around the January 6 cutoff for imported settings, disabled instances, and custom hosts", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-05T23:59:59.000Z"));
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const importedOpenAiVoice = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-4o-mini-tts-2025-12-15" as never,
+      voice: "coral" as never,
+    };
+    const snapshot = providerSnapshot({
+      withMistral: true,
+      withCustom: true,
+      withChatGptPlan: true,
+    });
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{ synthesis: importedOpenAiVoice }}
+      />,
+    );
+
+    // Before cutoff: still usable, warns clearly, offers Change voice and explicit local playback.
+    expect(
+      screen.getByText(
+        "Read aloud uses gpt-4o-mini-tts-2025-12-15 on OpenAI with the voice coral.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI is retiring gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+    );
+    expect(screen.getByRole("button", { name: "Change voice" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use this computer's voices" })).toBeVisible();
+
+    // Crossing the January 6 cutoff transitions to retired unavailability without reload.
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(
+      screen.getByText(
+        /Saved voice unavailable: OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027\. Octant blocks requests/,
+    );
+
+    // Opening Change voice omits OpenAI's retired TTS suggestions, excludes ChatGPT plan,
+    // refuses saving the retired OpenAI model, and lets the user switch to Mistral.
+    await user.click(screen.getByRole("button", { name: "Change voice" }));
+    const form = screen.getByRole("form", { name: "Voice for reading aloud" });
+    expect(form.textContent).not.toContain("Suggested models: gpt-4o-mini-tts");
+    expect(within(form).queryByText("ChatGPT plan")).toBeNull();
+    await user.click(within(form).getByRole("button", { name: "Save voice" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-tts-2025-12-15 on January 6, 2027/,
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Switching explicitly to local voices clears the retired provider voice only on user click.
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Use this computer's voices" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ voice: {} });
+
+    // A disabled OpenAI instance still checks provider availability independently of date while keeping the retirement warning.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ enabled: false })}
+        settings={{ synthesis: importedOpenAiVoice }}
+      />,
+    );
+    expect(
+      screen.getByText(
+        "Saved voice unavailable: The chosen provider is disabled. Paired read-aloud and file narration stay unavailable until you change it.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-tts-2025-12-15/,
+    );
+
+    // A custom/private compatible host reusing the exact same model ID remains ready after cutoff with no warning.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          synthesis: {
+            providerInstanceId: customId as never,
+            modelId: "gpt-4o-mini-tts" as never,
+            voice: "alloy" as never,
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("Read aloud uses gpt-4o-mini-tts on Local TTS with the voice alloy."),
+    ).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Change…" })).toBeVisible();
+
+    // Even with no saved voice yet, choosing a retired OpenAI model after the cutoff is refused.
+    onSettingsChange.mockClear();
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{}}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Choose a voice…" }));
+    const freshForm = screen.getByRole("form", { name: "Voice for reading aloud" });
+    expect(freshForm.textContent).toContain(
+      "OpenAI retired its classic text-to-speech models on January 6, 2027.",
+    );
+    await user.type(within(freshForm).getByRole("textbox", { name: "Voice model" }), "tts-1");
+    await user.type(within(freshForm).getByRole("textbox", { name: "Voice" }), "alloy");
+    await user.click(within(freshForm).getByRole("button", { name: "Save voice" }));
+    expect(within(freshForm).getByRole("alert")).toHaveTextContent(
+      /OpenAI retired tts-1 on January 6, 2027/,
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+  });
+
+  it("handles OpenAI transcription retirement at Jan 20 and Feb 26 cutoffs without silent reassignment", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-19T23:59:59.000Z"));
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const snapshot = providerSnapshot({ withCustom: true, withMistral: true });
+
+    const snapshotModel = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-4o-mini-transcribe-2025-03-20" as never,
+    };
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{ transcription: snapshotModel }}
+      />,
+    );
+
+    // Before Jan 20 cutoff: saved snapshot stays ready and warns with Change dictation model.
+    expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
+      "Dictation uses gpt-4o-mini-transcribe-2025-03-20 on OpenAI.",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI is retiring gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027/,
+    );
+    expect(screen.getByRole("button", { name: "Change dictation model" })).toBeVisible();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    // Crossing Jan 20 transitions to retired unavailability live.
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(within(transcriptionRow()).getByRole("status").textContent).toMatch(
+      /Dictation is unavailable: OpenAI retired gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027/,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027\. Octant blocks requests/,
+    );
+
+    // Opening Change dictation model refuses saving the retired snapshot and shows gpt-transcribe pricing.
+    await user.click(screen.getByRole("button", { name: "Change dictation model" }));
+    const form = screen.getByRole("form", { name: "Model for dictation" });
+    expect(form.textContent).toContain("Suggested models: gpt-transcribe.");
+    await user.click(within(form).getByRole("button", { name: "Save dictation model" }));
+    expect(within(form).getByRole("alert")).toHaveTextContent(
+      /OpenAI retired gpt-4o-mini-transcribe-2025-03-20 on January 20, 2027/,
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    await user.click(within(form).getByRole("button", { name: "Cancel" }));
+
+    // After Feb 26, whisper-1 on OpenAI is blocked while a custom server reusing whisper-1 stays ready.
+    vi.setSystemTime(Date.parse("2027-02-26T00:00:01.000Z"));
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+    expect(within(transcriptionRow()).getByRole("status").textContent).toMatch(
+      /OpenAI retired whisper-1 on February 26, 2027/,
+    );
+
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+    expect(within(transcriptionRow()).getByRole("status").textContent).toBe(
+      "Dictation uses whisper-1 on Local TTS.",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("saves bilingual languages while keeping primary language populated, and warns on unsupported or over-limit dictionary terms", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const gptTranscribe = {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-transcribe" as never,
+    };
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{ transcription: gptTranscribe, language: "no" }}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Additional dictation language" }));
+    await user.click(await screen.findByRole("option", { name: "English" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: gptTranscribe,
+        language: "no",
+        languages: ["no", "en"],
+      },
+    });
+
+    // Removing the second language collapses back to language-only (no `languages` field).
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{
+          transcription: gptTranscribe,
+          language: "no",
+          languages: ["no", "en"],
+          dictionary: ["Octant", "<bad>"],
+        }}
+      />,
+    );
+    expect(screen.getByText(/Skipped by OpenAI gpt-transcribe.*<bad>/)).toBeVisible();
+    await user.type(screen.getByLabelText("Words to add"), "<component>");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(
+      screen.getByText(/OpenAI gpt-transcribe keywords cannot contain <, >, or line breaks/),
+    ).toBeVisible();
+    await user.clear(screen.getByLabelText("Words to add"));
+    await user.click(screen.getByRole("button", { name: "Remove English" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: gptTranscribe,
+        language: "no",
+        dictionary: ["Octant", "<bad>"],
+      },
+    });
+
+    // Non-OpenAI destinations still allow angle-bracket terms in the dictionary.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+          dictionary: ["Octant"],
+        }}
+      />,
+    );
+    await user.type(screen.getByLabelText("Words to add"), "<component>");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: {
+          providerInstanceId: customId,
+          modelId: "whisper-1",
+        },
+        dictionary: ["Octant", "<component>"],
+      },
+    });
+
+    // Legacy prompt endpoint explicitly warns when terms exceed the 800-character prompt limit.
+    const longDictionary = Array.from({ length: 100 }, (_, i) => `term-number-${String(i)}`);
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot({ withCustom: true })}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+          dictionary: longDictionary,
+        }}
+      />,
+    );
+    expect(screen.getByText(/800-character prompt limit and will not be sent/)).toBeVisible();
+  });
+
+  it("compares OpenAI gpt-transcribe pricing against a prior whisper-1 only when the prior endpoint was OpenAI", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const snapshot = providerSnapshot({ withCustom: true });
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: customId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    let dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain(
+      "Dictation will bill OpenAI using gpt-transcribe at $0.0045/min.",
+    );
+    expect(dialog.textContent).not.toContain("25% less");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "whisper-1" as never,
+          },
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain("25% less than whisper-1 at $0.006/min");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    // When Apple Speech is currently active, do not compare OpenAI pricing against an inactive saved OpenAI whisper-1.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "whisper-1" as never,
+          },
+          transcriptionEngine: "apple-speech",
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(await screen.findByRole("option", { name: "gpt-transcribe on OpenAI" }));
+    dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain(
+      "Dictation will bill OpenAI using gpt-transcribe at $0.0045/min.",
+    );
+    expect(dialog.textContent).not.toContain("25% less");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    // Returning from Apple Speech to a saved dated gpt-transcribe snapshot also confirms first.
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={snapshot}
+        settings={{
+          transcription: {
+            providerInstanceId: compatibleId as never,
+            modelId: "gpt-transcribe-2026-10-01" as never,
+          },
+          transcriptionEngine: "apple-speech",
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Transcribe with" }));
+    await user.click(
+      await screen.findByRole("option", { name: "gpt-transcribe-2026-10-01 on OpenAI" }),
+    );
+    dialog = screen.getByRole("dialog", { name: "Confirm dictation model" });
+    expect(dialog.textContent).toContain(
+      "Dictation will bill OpenAI using gpt-transcribe-2026-10-01 at $0.0045/min.",
+    );
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Use gpt-transcribe-2026-10-01" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        transcription: {
+          providerInstanceId: compatibleId,
+          modelId: "gpt-transcribe-2026-10-01",
+        },
+      },
+    });
   });
 
   it("saves the dictation language, and Automatic removes it", async () => {
@@ -436,7 +978,9 @@ describe("Apple Speech in Voice settings", () => {
       voice: { transcriptionEngine: "apple-speech" },
     });
     expect(
-      screen.getByText("Add an API key from OpenAI or Mistral to choose a provider's voice."),
+      screen.getByText(
+        "Add a Mistral API key or another compatible speech endpoint to choose a provider's voice.",
+      ),
     ).toBeVisible();
   });
 
@@ -562,5 +1106,45 @@ describe("Apple Speech in Voice settings", () => {
     );
     expect(said()).toMatch(/no on-device model/);
     expect(screen.queryByRole("button", { name: "Download model" })).toBeNull();
+  });
+
+  it("passes real signed-in Codex provider state into the guided setup view", async () => {
+    const user = userEvent.setup();
+    const base = providerSnapshot();
+    const codexId = "00000000-0000-4000-8000-00000000cd01";
+    const withCodex = {
+      ...base,
+      instances: [
+        ...base.instances,
+        {
+          id: codexId,
+          driverKind: "codex",
+          displayName: "Codex",
+          enabled: true,
+          environmentPolicy: "inherit-host",
+          version: 1,
+          createdAt: "2026-12-30T00:00:00.000Z",
+          updatedAt: "2026-12-30T00:00:00.000Z",
+          configuration: { kind: "codex-cli" },
+        },
+      ],
+      observedStates: [
+        ...base.observedStates,
+        {
+          instanceId: codexId,
+          readiness: "ready",
+          processState: "idle",
+          credentialStatus: "stored",
+          models: [],
+          capabilities: {} as never,
+        },
+      ],
+    } as unknown as ProviderRegistrySnapshot;
+
+    render(
+      <VoiceSettingsView onSettingsChange={vi.fn()} providerSnapshot={withCodex} settings={{}} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Guided setup" }));
+    expect(await screen.findByText(/Codex sign-in native voice/)).toBeVisible();
   });
 });

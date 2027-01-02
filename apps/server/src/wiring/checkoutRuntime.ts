@@ -25,6 +25,8 @@ import {
   type ResolveDocumentAgentBinding,
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import { storageToolsForTurn, type StorageToolPort } from "../storage/storageTools";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { createThreadRepositoryTools } from "../checkout/threadRepositoryTools";
 import { inspectMovedCheckoutTurn } from "../environment/personalCheckoutMoves";
 import { projectConversationId } from "../checkout/projectConversationBinding";
@@ -66,6 +68,7 @@ import {
 } from "@octant/domain/code-pull-request-switch-policy";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import {
   browserToolTransport,
   threadReachesCheckout,
@@ -82,6 +85,7 @@ import {
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import { rememberModelBinding } from "../browser/browserAppManagedTools";
 import {
+  ownBranchIsShared,
   projectForgeChoicesFor,
   standingMergeAllowanceFor,
 } from "../checkout/standingMergeAllowance";
@@ -191,7 +195,10 @@ import {
   createCodeProfileSkillResolver,
   createStoredCodeProfileSkillTextLoader,
 } from "../checkout/codeProfileSkillResolver";
-import { MAX_CODE_OPERATION_REPLAY_LIMIT } from "../checkout/codeOperationEventStore";
+import {
+  CODE_OPERATION_EVENT_RECORDED,
+  MAX_CODE_OPERATION_REPLAY_LIMIT,
+} from "../checkout/codeOperationEventStore";
 import { CheckoutThreadMetadataService } from "../checkout/checkoutThreadMetadataService";
 import { boardBranchConflicts, type BoardConflictAccess } from "../checkout/boardBranchConflicts";
 import { previewBoardBranches } from "../checkout/boardBranchPreview";
@@ -599,8 +606,14 @@ import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlows/reviewFlowsBlock";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import {
+  accountRunsThreads,
+  harnessOffRefusal,
+  runsOnOctantHarness,
+} from "../harness/octantHarnessSwitch";
 
 export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly storage?: StorageToolPort;
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
@@ -1224,6 +1237,95 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       serverCodeToolContributors.push(contributor);
     };
     contributeServerCodeTools(({ thread }) => nativeHarnessComposition.forPlacedCode(thread));
+    if (deps.storage) {
+      contributeCodeTools(
+        ({
+          windowId,
+          thread,
+          operationId,
+          readThread,
+          routineRun,
+          coordinatorHostTurn,
+          folders,
+        }) => {
+          const root = folders[0];
+          if (
+            !root ||
+            !operationId ||
+            routineRun ||
+            coordinatorHostTurn ||
+            isRoutineHostScope(windowId)
+          )
+            return;
+          const pinned = threadWorkingDirectoryCurrent(root, root);
+          return storageToolsForTurn(deps, {
+            windowId,
+            thread,
+            turnId: operationId,
+            running: () => {
+              const active = codeActiveTurns.get(thread.id);
+              const connection = liveTurns.connection(thread.id);
+              if (
+                active?.operationId !== operationId ||
+                active.windowId !== windowId ||
+                active.closed ||
+                active.runtimeTurn ||
+                active.routineRun ||
+                active.coordinatorHostTurn ||
+                active.serverTools ||
+                active.serverPlacement ||
+                active.folderCurrent?.() === false ||
+                active.providerRoot !== root ||
+                !pinned() ||
+                (active.state !== "running" && active.state !== "waiting") ||
+                connection?.providerInstanceId !== thread.providerInstanceId ||
+                connection.sessionId !== active.sessionId ||
+                codeOperationRuntime?.operationLive?.(operationId) !== true ||
+                deps.isRestrictedDeviceScope(windowId) ||
+                !canAccessCheckoutProject(windowId, thread.projectId) ||
+                threadMoveHeld(persistence.journal, thread.id)
+              )
+                return;
+              const [started] = persistence.journal.latestThreadEvents({
+                aggregateType: THREAD_PROTOCOL.checkoutOperation,
+                threadId: thread.id,
+                kind: "conversation-turn-started",
+                limit: 1,
+              });
+              if (
+                started?.eventName !== CODE_OPERATION_EVENT_RECORDED ||
+                started.eventVersion !== 1
+              )
+                return;
+              const frame = decodeCodeOperationEventFrame(started.payload);
+              const { event } = frame;
+              if (
+                frame.threadId !== thread.id ||
+                frame.operationId !== operationId ||
+                event.kind !== "conversation-turn-started" ||
+                event.sender ||
+                event.delivery ||
+                event.moveContinuation ||
+                event.sessionId !== active.requestedSessionId ||
+                event.checkoutId !== thread.checkoutId ||
+                event.providerInstanceId !== thread.providerInstanceId ||
+                event.modelId !== thread.modelId
+              )
+                return;
+              const effective = readThread();
+              if (
+                effective?.id !== thread.id ||
+                effective.checkoutId !== thread.checkoutId ||
+                effective.providerInstanceId !== thread.providerInstanceId ||
+                effective.modelId !== thread.modelId
+              )
+                return;
+              return effective.executionPolicy;
+            },
+          });
+        },
+      );
+    }
     if (deps.resolveDocumentAgentBinding) {
       contributeCodeTools(
         ({
@@ -1822,8 +1924,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   .observedState(providerInstanceId)
                   ?.models.find((model) => String(model.id) === String(modelId))?.options,
               providerModels: () =>
-                offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-                  providerRuntimeRegistry.observedState(instanceId),
+                offeredProviderModels(
+                  persistence.readProviderInstances(),
+                  (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+                  (instance) => harnessOffRefusal(persistence, instance),
                 ),
               agentEndingRefusal: (threadId) =>
                 checkoutThreadService instanceof CheckoutThreadService
@@ -2357,7 +2461,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         conversationInputTransfer,
         shield: hostShield,
         octantInstructionBlocks: ({ thread, orchestrates }) =>
-          octantInstructions.contextBlocks({ projectId: String(thread.projectId), orchestrates }),
+          octantInstructions.contextBlocks({
+            projectId: String(thread.projectId),
+            orchestrates,
+            harness: runsOnOctantHarness(persistence, thread.providerInstanceId),
+          }),
         reviewFlowsBlock: ({ thread, coordinates }) =>
           reviewFlowsBlockFor(
             reviewFlowsSources,
@@ -2392,6 +2500,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           }),
         projectMemoryEntries: (thread) =>
           persistence.readProjectMemory(thread.projectId).active.map((entry) => entry.content),
+        repositoryInstructions: createRepositoryInstructionsReader({
+          modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+        }),
         designSystemContext: ({ thread, root, extraFolders }) => {
           const project = persistence.readProject(thread.projectId);
           const choice = project?.type === THREAD_ROUTE.text ? undefined : project?.designSystem;
@@ -2496,6 +2607,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         runtimeScratch: deps.threadRuntimeScratch,
         persistence: {
           journal: persistence.journal,
+          readShellSettings: persistence.readShellSettings,
           readThreadWithCheckout: persistence.readThreadWithCheckout,
           readCodeCheckout: persistence.readCodeCheckout,
           readCheckoutRuntimeWorkAggregateVersion:
@@ -3683,7 +3795,16 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         },
         standingMergeAllowance,
         projectForgeChoices: (thread) =>
-          projectForgeChoicesFor(persistence.readProject(thread.projectId)),
+          projectForgeChoicesFor(persistence.readProject(thread.projectId), () =>
+            ownBranchIsShared({
+              thread,
+              checkoutKind: persistence.readCodeCheckout(thread.checkoutId)?.kind,
+              threads: persistence.readThreadsWithCheckout(),
+              runtimeWorks: persistence
+                .readCheckoutRuntimeWorks(thread.id)
+                .map((entry) => entry.work),
+            }),
+          ),
         // The switch service wakes threads through this runtime, so it is
         // built after it; a watch asked for before then is unavailable.
         pullRequestWatch: {
@@ -4482,8 +4603,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           .readProviderInstances()
           .some((instance) => String(instance.id) === providerInstanceId),
       providerModels: () =>
-        offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-          providerRuntimeRegistry.observedState(instanceId),
+        offeredProviderModels(
+          persistence.readProviderInstances(),
+          (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+          (instance) => harnessOffRefusal(persistence, instance),
         ),
       readModelOptions: (providerInstanceId, modelId) => {
         try {
@@ -4504,6 +4627,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         coordinatorCandidateFacts(
           {
             readProviderInstance: (id) => persistence.readProviderInstance(id),
+            runsThreads: (instance) => accountRunsThreads(persistence, instance),
             observedState: (id) => providerRuntimeRegistry.observedState(id),
             catalogModel: (providerInstanceId, modelId) =>
               persistence
@@ -5761,6 +5885,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           await projectPullRequestService.boardSnapshot(windowId),
         );
       },
+      listOpenFollowUps: () =>
+        codeFollowUpService.listOpen((thread) =>
+          codeProjectAccess.hasActiveCheckoutProject(thread.projectId),
+        ),
       readFollowUp: (_windowId, threadId) => codeFollowUpService.read(threadId),
       executeFollowUp: (_windowId, command) => codeFollowUpService.execute(command),
       readPlanner: (windowId, projectId) => codePlannerService.readView(windowId, projectId),
@@ -5798,8 +5926,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         );
         // A fresh explicit refresh proves gh works again; it is one of the
         // two documented signals that restart a cadence stopped by an
-        // unauthorized observation.
-        if (view.freshness.status === "fresh") {
+        // unauthorized observation. An opened list may have asked nothing.
+        const opened = command.kind === "refresh-all" && command.occasion === "opened";
+        if (!opened && view.freshness.status === "fresh") {
           projectPullRequestCadence.noteExplicitRefreshSucceeded();
         }
         return pullRequestSwitchService.withBabysitProgress(view);

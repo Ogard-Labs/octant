@@ -41,10 +41,12 @@ export function createExtensionToolCallAuthorizer(options: {
    */
   readonly isHostScope: (windowId: WindowId) => boolean;
   /**
-   * Whether the scope a turn runs under is a paired device's. Such a turn's
-   * prompt is approved once and never remembered, whoever answers it.
+   * Whether the scope a turn runs under is a paired device held to less than the
+   * host's person: one below Full access, or one whose approval is not proved.
+   * Such a turn's prompt is approved once and never remembered, whoever answers
+   * it, and a connector set to Allow still asks.
    */
-  readonly isPairedDeviceScope: (windowId: WindowId) => boolean;
+  readonly isRestrictedDeviceScope: (windowId: WindowId) => boolean;
   /**
    * Whether the thread has taken in outside content, from the journal's
    * taint, under Strict: outside Strict the mark adds no ask.
@@ -107,7 +109,7 @@ export function createExtensionToolCallAuthorizer(options: {
       decision: decideExtensionToolGrant({
         inProject: call.thread.projectId !== undefined,
         hostOwnedTurn: options.isHostScope(call.windowId),
-        pairedDeviceTurn: options.isPairedDeviceScope(call.windowId),
+        restrictedDeviceTurn: options.isRestrictedDeviceScope(call.windowId),
         planTurn: call.thread.planTurn === true,
         fullAccessTurn: call.thread.fullAccessTurn === true,
         strictTurn: options.threadStrict?.(call.thread.id) === true,
@@ -255,6 +257,7 @@ export function createExtensionToolCallAuthorizer(options: {
  * thread as it stands: no turn is running and no remembered grant is read or
  * recorded, because the host cannot tell a person's click in the page from the
  * page's own script. A prompt says the app asked and approves this call alone.
+ * On a thread in Plan every call asks, whatever the tool says of itself.
  */
 export function createConnectorAppToolCallAuthorizer(options: {
   readonly approvals: Pick<ExtensionToolApprovalService, "request">;
@@ -263,7 +266,10 @@ export function createConnectorAppToolCallAuthorizer(options: {
   return async (call) => {
     const connectorAccess = await options.connectorAccess?.(call);
     if (connectorAccess === "off" || call.signal?.aborted) return false;
-    const decision = decideConnectorAppToolCall({ readOnly: call.readOnly === true });
+    const decision = decideConnectorAppToolCall({
+      readOnly: call.readOnly === true,
+      planTurn: call.thread.planTurn === true,
+    });
     if (decision.kind === "covered") return true;
     const approved = await whileAwaitingToolApproval(() =>
       options.approvals.request({

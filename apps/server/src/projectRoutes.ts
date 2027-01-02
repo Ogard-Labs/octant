@@ -690,8 +690,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
-      // Letting an agent merge, comment, push to the default branch, or write
-      // Project memory without asking each time is the person's standing
+      // Letting an agent merge, comment, push to the default branch, replace
+      // its own branch, or write Project memory without asking each time is the person's standing
       // permission, so only the host's own person sets it: at a window on this
       // host or on a device they paired, which is that person. An
       // unproved device cannot widen it on their behalf.
@@ -699,6 +699,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         (command.kind === "change-code-project-agent-merge" ||
           command.kind === "change-code-project-agent-pull-request-comments" ||
           command.kind === "change-code-project-agent-default-branch-push" ||
+          command.kind === "change-code-project-agent-own-branch-replace" ||
           command.kind === "change-code-project-issue-updates" ||
           command.kind === "change-project-agent-memory-writes" ||
           command.kind === "change-project-cross-project-thread-reads") &&
@@ -715,11 +716,13 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
                   ? "Whether agents may comment on pull requests is set on the computer itself."
                   : command.kind === "change-code-project-agent-default-branch-push"
                     ? "Whether agents may push to the default branch is set on the computer itself."
-                    : command.kind === "change-code-project-issue-updates"
-                      ? "Whether Octant and agents update issues is set on the computer itself."
-                      : command.kind === "change-project-cross-project-thread-reads"
-                        ? "Whether agents in other Projects may read threads here is set on the computer itself."
-                        : "Whether agents may write Project memory without asking is set on the computer itself.",
+                    : command.kind === "change-code-project-agent-own-branch-replace"
+                      ? "Whether agents may replace their own branch is set on the computer itself."
+                      : command.kind === "change-code-project-issue-updates"
+                        ? "Whether Octant and agents update issues is set on the computer itself."
+                        : command.kind === "change-project-cross-project-thread-reads"
+                          ? "Whether agents in other Projects may read threads here is set on the computer itself."
+                          : "Whether agents may write Project memory without asking is set on the computer itself.",
           },
           403,
           origin,

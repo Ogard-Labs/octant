@@ -18,7 +18,6 @@ export function StartChoices(props: {
   readonly onPair: () => void;
   readonly testIDs: { readonly connect: string; readonly pair: string };
 }) {
-  const { colors } = useTheme();
   return (
     <View style={{ gap: space.sm }}>
       {props.onConnect === undefined ? null : (
@@ -32,16 +31,13 @@ export function StartChoices(props: {
           onPress={props.onConnect}
           testID={props.testIDs.connect}
           title={MOBILE_COPY.connectSignIn}
-          tone={colors.paletteTeal}
         />
       )}
       <Choice
-        body={MOBILE_COPY.startPairBody}
         icon="qr-code-outline"
         onPress={props.onPair}
         testID={props.testIDs.pair}
         title={MOBILE_COPY.startPair}
-        tone={colors.paletteBlue}
       />
     </View>
   );
@@ -49,9 +45,8 @@ export function StartChoices(props: {
 
 function Choice(props: {
   readonly title: string;
-  readonly body: string;
+  readonly body?: string;
   readonly icon: MobileIconName;
-  readonly tone: string;
   readonly onPress: () => void;
   readonly testID: string;
 }) {
@@ -66,19 +61,13 @@ function Choice(props: {
           gap: space.sm,
           paddingVertical: 12,
           paddingHorizontal: space.md,
-          borderRadius: radii.lg,
+          borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: glass ? colors.glassStroke : colors.hairline,
-          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
+          borderColor: colors.edge,
+          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceSolid,
         },
         pressed: { backgroundColor: colors.controlPressed },
-        badge: {
-          width: 36,
-          height: 36,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: radii.md,
-        },
+        mark: { width: 32, alignItems: "center" },
         words: { flex: 1, gap: 2 },
         title: {
           ...typography.rowLabel,
@@ -95,19 +84,19 @@ function Choice(props: {
   );
   return (
     <Pressable
-      accessibilityHint={props.body}
+      {...(props.body === undefined ? {} : { accessibilityHint: props.body })}
       accessibilityLabel={props.title}
       accessibilityRole="button"
       onPress={props.onPress}
       style={({ pressed }) => [styles.card, pressed ? styles.pressed : null]}
       testID={props.testID}
     >
-      <View style={[styles.badge, { backgroundColor: props.tone }]}>
-        <Icon color={colors.statusForeground} name={props.icon} size={21} />
+      <View style={styles.mark}>
+        <Icon color={colors.textPrimary} name={props.icon} size={22} />
       </View>
       <View style={styles.words}>
         <Text style={styles.title}>{props.title}</Text>
-        <Text style={styles.body}>{props.body}</Text>
+        {props.body === undefined ? null : <Text style={styles.body}>{props.body}</Text>}
       </View>
       <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
     </Pressable>

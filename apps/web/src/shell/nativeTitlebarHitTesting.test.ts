@@ -167,10 +167,15 @@ describe("native titlebar hit-test boundary", () => {
   it("presses every control a page's header puts in the top row, and moves the window from the rest of it", () => {
     // The controls are the pages' own, so they are named by what they are.
     expect(shellStyles).toMatch(
-      /\.surface__head :is\(button, a, input, select, label\),\s*\.window-no-drag,\s*\.window-no-drag \* \{\s*-webkit-app-region: no-drag;/,
+      /:is\(\.surface__head, \.settings-view__page-bar\) :is\(button, a, input, select, label\),\s*\.window-no-drag,\s*\.window-no-drag \* \{\s*-webkit-app-region: no-drag;/,
     );
     // The header, its title and the run after them stay the window's.
-    expect(shellStyles).not.toMatch(/\.surface__head\s*[,{][^}]*no-drag/);
-    expect(shellStyles).not.toMatch(/\.surface-header[^{]*\{[^}]*no-drag/);
+    const rest = shellStyles.replace(
+      ":is(.surface__head, .settings-view__page-bar) :is(button, a, input, select, label),",
+      "",
+    );
+    expect(rest).not.toMatch(/\.surface__head\s*[,{][^}]*no-drag/);
+    expect(rest).not.toMatch(/\.surface-header[^{]*\{[^}]*no-drag/);
+    expect(rest).not.toMatch(/\.settings-view__page-bar\s*[,{][^}]*no-drag/);
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { prefersReducedMotion } from "../lib/reducedMotion";
 import { useWorkspaceContentView } from "../shell/WorkspaceContentView";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
@@ -22,6 +23,7 @@ import {
 } from "./BrowserCaptureImage";
 import { BrowserProofPanel } from "./BrowserProofPanel";
 import "./browser-captures.css";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /**
  * Captures only appear when the agent takes a screenshot or the person does,
@@ -207,7 +209,7 @@ function BrowserCaptureView(props: {
   const recording = props.capture.recording;
   // Opening a recording is asking to watch it, so it plays, unless the person
   // asked for less motion: then it waits on its first frame for Play.
-  const [playing, setPlaying] = useState(() => !prefersLessMotion());
+  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   return (
     <figure className="browser-capture-view" data-testid="browser-capture-view">
       <BrowserCaptureImage
@@ -233,7 +235,7 @@ function BrowserCaptureView(props: {
             ? null
             : `Recording · ${recordingLength(recording.durationMs)} · ${recording.frames} ${recording.frames === 1 ? "frame" : "frames"}${recording.truncated === undefined ? "" : ` · ${RECORDING_TRUNCATION[recording.truncated]}`} · `}
           <span className="oct-meta--mono">{props.capture.url}</span>
-          <span> · {new Date(props.capture.capturedAt).toLocaleString()}</span>
+          <span> · {absoluteTimeFormatter.format(props.capture.capturedAt)}</span>
         </span>
       </figcaption>
     </figure>
@@ -255,12 +257,3 @@ const RECORDING_TRUNCATION: Readonly<
   "encoder-failed": "stopped when the video encoder failed",
   "unapproved-page": "stopped when the page went to a site this thread hasn't approved",
 };
-
-/** The system's or Octant's own reduced-motion choice, read when a recording opens. */
-function prefersLessMotion(): boolean {
-  if (document.documentElement.dataset.octantReducedMotion === "true") return true;
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}

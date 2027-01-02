@@ -4,6 +4,7 @@
 import { formatWhen } from "../host/hubEntranceAction";
 import type { ConnectOutcome } from "./useConnectHost";
 import { interfaceLocale } from "../theme/interfaceLocale";
+import { clockTime } from "../lib/relativeTime";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -25,7 +26,7 @@ export const connectCalendarDay = (day: string, now: number): string =>
 /** "today at 14:05", or "on 22 December at 14:05". */
 export function connectMoment(at: string, now: number): string {
   const moment = new Date(at);
-  const time = moment.toLocaleTimeString(undefined, { timeStyle: "short" });
+  const time = clockTime(moment);
   return moment.toDateString() === new Date(now).toDateString()
     ? `today at ${time}`
     : `on ${connectDay(at, now)} at ${time}`;

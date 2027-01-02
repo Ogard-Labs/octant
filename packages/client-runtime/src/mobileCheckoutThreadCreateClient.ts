@@ -32,6 +32,7 @@ import {
 } from "@octant/contracts";
 import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
 import { deriveDeliveryBranch, resolveNewThreadWorkspace } from "@octant/domain";
+import { projectMarkLooks, type ProjectMarkLook } from "@octant/domain/project-mark-policy";
 import { takenBranchNames } from "./takenBranchNames";
 import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 import {
@@ -46,6 +47,8 @@ export interface MobileCheckoutProjectOption {
   readonly name: string;
   readonly root: string;
   readonly origin?: "scratch";
+  /** The landscape the desktop draws for it, worked out from the same list. */
+  readonly mark?: ProjectMarkLook;
   readonly version?: number;
   readonly actions?: ReadonlyArray<ProjectAction>;
   /**
@@ -145,10 +148,15 @@ async function requireJson<T>(
   }
 }
 
+function withMark(mark: ProjectMarkLook | undefined): { readonly mark?: ProjectMarkLook } {
+  return mark === undefined ? {} : { mark };
+}
+
 export function listMobileCheckoutProjects(
   projects: ReadonlyArray<ProjectSummary>,
   options?: { readonly includeScratch: boolean },
 ): ReadonlyArray<MobileCheckoutProjectOption> {
+  const marks = projectMarkLooks(projects);
   return projects
     .filter(
       (
@@ -163,6 +171,7 @@ export function listMobileCheckoutProjects(
       name: project.name,
       root: project.binding.canonicalRoot,
       version: project.version,
+      ...withMark(marks.get(String(project.id))),
       ...(project.origin === "scratch" ? { origin: "scratch" as const } : {}),
       ...(project.actions === undefined || project.actions.length === 0
         ? {}
@@ -201,9 +210,11 @@ export async function fetchMobileCheckoutProjects(
       .filter((entry) => entry.status === "unavailable")
       .map((entry) => String(entry.projectId)),
   );
-  const local = listMobileCheckoutProjects(bootstrap.active, options).filter(
-    (project) => !unavailable.has(project.projectId),
-  );
+  // Marks are given out over every Project, the archived ones too.
+  const local = listMobileCheckoutProjects(
+    [...bootstrap.active, ...bootstrap.archived],
+    options,
+  ).filter((project) => !unavailable.has(project.projectId));
   const seen = new Set(local.map((project) => project.projectId));
   const remote: MobileCheckoutProjectOption[] = [];
   for (const entry of serverProjects) {

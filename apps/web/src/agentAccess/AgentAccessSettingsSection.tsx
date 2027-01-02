@@ -49,6 +49,7 @@ import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
 import { ConnectAnApp } from "./ConnectAnApp";
 import { SignedInApps, SignInCodePanel, type SignInCodeShown } from "./SignInApp";
 import "./agent-grant-dialog.css";
+import { absoluteTimeFormatter, absoluteDay } from "../lib/relativeTime";
 
 /**
  * A key that has just claimed a connection code waits for the person to
@@ -514,12 +515,7 @@ export function AgentAccessSettingsSection(props: {
         {/* The group's last row: a card of its own for one button read as a
             second section without a heading. */}
         {administration === undefined ? null : (
-          <SettingRow
-            description="Copy the setup for the app an agent runs in."
-            label="Connect an app"
-            scope="app"
-            settingId="agent-access-connect-an-app"
-          >
+          <SettingRow label="Connect an app" scope="app" settingId="agent-access-connect-an-app">
             <OctantButton
               onClick={() => setConnecting(true)}
               ref={connectOpener}
@@ -535,19 +531,13 @@ export function AgentAccessSettingsSection(props: {
       {administration === undefined ? null : (
         <OctantDialog
           className="settings-form-dialog"
-          describedBy={`${connectTitleId}-description`}
           label="Connect an app"
           labelledBy={connectTitleId}
           onClose={() => setConnecting(false)}
           open={connecting}
           restoreFocus={connectOpener}
         >
-          <OctantDialogHeader
-            description="Pick your app and copy its setup."
-            descriptionId={`${connectTitleId}-description`}
-            title="Connect an app"
-            titleId={connectTitleId}
-          />
+          <OctantDialogHeader title="Connect an app" titleId={connectTitleId} />
           <ConnectAnApp endpoints={endpoints} listenerOff={listenerOff} />
           <OctantDialogFooter>
             <OctantButton onClick={() => setConnecting(false)} type="button">
@@ -705,7 +695,7 @@ function GrantForm(props: {
   return (
     // On the shared dialog frame, 560px wide for a form, so its fields stand
     // in two columns and the whole grant shows without scrolling at a desktop
-    // size. At 420px one column ran past the 640px cap and scrolled.
+    // size.
     <OctantDialog
       className="settings-form-dialog agent-grant-dialog"
       describedBy={descriptionId}
@@ -885,14 +875,13 @@ function GrantForm(props: {
               Also allow a direct key, for clients that can only reach a web address
             </label>
           </fieldset>
-          <span aria-hidden="true" className="agent-grant-form__more" />
         </OctantFieldGroup>
         <OctantDialogFooter {...(valid ? {} : { reason: heldReason, reasonId: `${id}-reason` })}>
           <OctantButton
             disabled={props.busy}
             onClick={props.onCancel}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel
           </OctantButton>
@@ -1015,7 +1004,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
   const lastUse =
     view.lastUsedAt === undefined
       ? "never used"
-      : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
+      : `last used ${absoluteTimeFormatter.format(view.lastUsedAt)} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
     `${grant.scope.modes.map((mode) => THREAD_SCOPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
     isReadOnlyAgentGrant(grant.scope.tools)
@@ -1030,7 +1019,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
     lastUse,
     `${String(view.threadsStarted)} ${view.threadsStarted === 1 ? "thread" : "threads"} started`,
     `${String(view.turnsToday)} ${view.turnsToday === 1 ? "turn" : "turns"} today`,
-    grant.state === "active" ? `ends ${new Date(grant.expiresAt).toLocaleDateString()}` : undefined,
+    grant.state === "active" ? `ends ${absoluteDay(grant.expiresAt)}` : undefined,
   ]
     .filter((entry) => entry !== undefined)
     .join(" · ");

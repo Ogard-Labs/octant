@@ -64,7 +64,7 @@ export interface SidebarNavigationInput {
    * still needs the user who is working in another.
    */
   readonly inbox: NavigationAvailability;
-  /** The person's own to-do list, read from this host; every mode shows it. Absent is unavailable. */
+  /** The person's to-dos, notes and prompts, which every mode shows. Absent is unavailable. */
   readonly todos?: NavigationAvailability;
   readonly projects: NavigationAvailability;
   readonly threadBoard: NavigationAvailability;
@@ -511,7 +511,7 @@ export function buildFolderlessThreadNavigation(
 const descriptors = {
   "new-thread": { id: "new-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
-  todos: { id: "todos", label: "To-dos" },
+  todos: { id: "todos", label: "Notebook" },
   automations: { id: "automations", label: "Automations" },
   agents: { id: "agents", label: "Agents" },
   "artifact-library": { id: "artifact-library", label: "Artifacts" },
@@ -585,7 +585,7 @@ export interface SidebarDestination {
 export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
   { id: "new-thread", label: "New thread", placement: "primary" },
   { id: "inbox", label: "Inbox", placement: "primary" },
-  { id: "todos", label: "To-dos", placement: "menu" },
+  { id: "todos", label: "Notebook", placement: "menu" },
   { id: "board", label: "Board", placement: "menu" },
   { id: "github-issues", label: "Issues", placement: "primary" },
   { id: "pull-requests", label: "Pull requests", placement: "primary" },

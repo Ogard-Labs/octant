@@ -95,15 +95,14 @@ export function ConnectLibraryTurnOnDialog(
             </span>
             {choices.map((choice) => (
               <OctantRadioGroupItem<Send>
-                className="move-thread__choice"
+                className="octant-option"
                 key={choice.id}
                 value={choice.id}
                 variant="ghost"
               >
-                <span aria-hidden="true" className="code-where__dot" />
-                <span className="move-thread__text">
-                  <span className="move-thread__title">{choice.label}</span>
-                  <span className="move-thread__folder">{choice.detail}</span>
+                <span className="octant-option__text">
+                  <span>{choice.label}</span>
+                  <span className="octant-option__detail">{choice.detail}</span>
                 </span>
               </OctantRadioGroupItem>
             ))}

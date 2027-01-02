@@ -97,13 +97,21 @@ describe("composer limit windows", () => {
     ]);
   });
 
-  it("names the provider's scope when it named one", () => {
+  it("says which models a window meters, in its short name too, so two weeks read apart", () => {
     const rows = composerLimitWindows({
       now,
-      fallback: fallbackWith([{ window: "gpt-5:seven_day", status: "allowed", utilization: 0.3 }]),
+      fallback: fallbackWith([
+        { window: "gemini:seven_day", status: "allowed", utilization: 0.3 },
+        { window: "claude_gpt:seven_day", status: "allowed", utilization: 0.3 },
+        { window: "codex:secondary_7d", status: "allowed", utilization: 0.3 },
+      ]),
     });
 
-    expect(rows[0]?.name).toBe("7-day limit, gpt-5");
+    expect(rows.map((row) => [row.short, row.name])).toEqual([
+      ["Week, Gemini", "7-day limit, Gemini"],
+      ["Week, Claude & GPT", "7-day limit, Claude & GPT"],
+      ["Week", "7-day limit"],
+    ]);
   });
 
   it("draws nothing when no window was reported", () => {

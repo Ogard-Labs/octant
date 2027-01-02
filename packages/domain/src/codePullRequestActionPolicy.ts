@@ -18,9 +18,11 @@ export type PushBranchDecision =
  * their checkout stands on, pushes another (`verifiedNamedHead`).
  * Any other branch is refused: the host has no rule that tells another
  * thread's branch, or a shared one, from a branch the agent may update. A
- * plain force-push is the person's call, made for this one act: a
- * standing Full access grant does not stand in for it, so
- * `approvedForThisAct` is the only thing that opens it. The default (base)
+ * force-push, with or without a lease, is the person's call, made for this one
+ * act: a standing Full access grant does not stand in for it, so it needs
+ * `approvedForThisAct`. The one standing choice that stands in for it is the
+ * Project's `ownBranchReplace`, for the thread's own branch only: never its
+ * base, never the repository's default branch. The default (base)
  * branch is the same call unless the Project's stored choice
  * (`defaultBranchAllowedByProject`) lets an ordinary push reach it; that
  * choice never covers a force of either kind onto the default branch.
@@ -45,6 +47,15 @@ export function decidePushBranch(input: {
    * when the host could not tell), its push follows the default-branch rule.
    */
   readonly verifiedNamedHead?: { readonly branch: string; readonly isDefaultBranch: boolean };
+  /**
+   * The Project's choice to let agents replace their own branch, named when
+   * the push relies on it. `isDefaultBranch` is true too when the host could
+   * not tell whether the thread's own branch is the repository's default one.
+   */
+  readonly ownBranchReplace?: {
+    readonly allowedByProject: boolean;
+    readonly isDefaultBranch: boolean;
+  };
 }): PushBranchDecision {
   const toNamedHead =
     input.remoteBranch !== input.baseBranch &&
@@ -64,8 +75,13 @@ export function decidePushBranch(input: {
   }
   const baseOpenedByProject =
     input.defaultBranchAllowedByProject === true && input.force === undefined;
+  const replaceOpenedByProject =
+    !toBase &&
+    input.remoteBranch === input.ownBranch &&
+    input.ownBranchReplace?.allowedByProject === true &&
+    !input.ownBranchReplace.isDefaultBranch;
   if (
-    ((toBase && !baseOpenedByProject) || input.force?.mode === "plain") &&
+    ((toBase && !baseOpenedByProject) || (input.force !== undefined && !replaceOpenedByProject)) &&
     !input.approvedForThisAct
   ) {
     return { decision: "refuse", reason: "needs-the-persons-request" };

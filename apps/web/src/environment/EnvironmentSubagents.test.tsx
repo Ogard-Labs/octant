@@ -79,7 +79,10 @@ describe("EnvironmentSubagents", () => {
       />,
     );
 
-    expect(await screen.findByText("2 working · 1 to review · 2 done")).toBeVisible();
+    await user.click(
+      await screen.findByRole("button", { name: "Open Agents, 2 working · 1 to review · 2 done" }),
+    );
+    expect(onOpenAgents).toHaveBeenLastCalledWith();
     const first = await screen.findByRole("button", {
       name: new RegExp(
         `^Task ${String(liveRunId)}\\. Codex, GPT Astra, Working, 4m.*Open in Agents$`,
@@ -95,11 +98,14 @@ describe("EnvironmentSubagents", () => {
     expect(
       within(screen.getByRole("list", { name: "Working agents" })).getAllByRole("listitem"),
     ).toHaveLength(2);
-    expect(screen.queryByRole("list", { name: "Previous agents" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Previous agents 3" }));
+    // What came before stands open, and folds away under its name.
     expect(
       within(screen.getByRole("list", { name: "Previous agents" })).getAllByRole("listitem"),
     ).toHaveLength(3);
+    const previous = screen.getByRole("button", { name: "Previous agents, 3" });
+    await user.click(previous);
+    expect(screen.queryByRole("list", { name: "Previous agents" })).toBeNull();
+    await user.click(previous);
 
     await user.click(first);
     expect(onOpenAgents).toHaveBeenCalledWith(String(liveRunId));
@@ -121,9 +127,13 @@ describe("EnvironmentSubagents", () => {
         threadId={String(parentThreadId)}
       />,
     );
-    expect(await screen.findByText("1 waiting · 1 working")).toBeVisible();
-    const waiting = screen.getByRole("button", { name: /Claude, Opus Sonata, Waiting, 4m/ });
-    expect(waiting).toHaveTextContent(/Waiting.*4m/);
+    const waiting = await screen.findByRole("button", { name: /Claude, Opus Sonata, Waiting, 4m/ });
+    expect(waiting).toHaveTextContent(/Waiting.*4m$/);
+    // Ember is for what waits on the person, and simply working needs no word.
+    expect(waiting.querySelector(".status-mark")).toHaveAttribute("data-tone", "held");
+    const working = screen.getByRole("button", { name: /Working, 4m/ });
+    expect(working).not.toHaveTextContent("Working");
+    expect(working.querySelector(".status-mark")).toHaveAttribute("data-tone", "progress");
     expect(screen.getByRole("list", { name: "Working agents" }).firstElementChild).toContainElement(
       waiting,
     );
@@ -148,18 +158,20 @@ describe("EnvironmentSubagents", () => {
     expect(row).not.toHaveAttribute("title", expect.stringContaining("Codex"));
   });
 
-  it("lists running agents first, then Previous agents with how long each ran and Show N more, with Stop in an active row's menu", async () => {
+  it("lists running agents first, then Previous agents with how long each ran, newest first, and Show N more, with Stop in an active row's menu", async () => {
     const user = userEvent.setup();
     const onOpenAgents = vi.fn();
     const cancel = vi.fn(async () => ({ status: "ok" as const }));
-    const previous = Array.from({ length: 5 }, (_, index) =>
-      entry(
+    const previous = Array.from({ length: 8 }, (_, index) => ({
+      ...entry(
         decodeAgentRunId(`80000000-0000-4000-8000-00000000000${String(index)}`),
         "completed",
         { required: true, acknowledged: true },
         CODEX,
       ),
-    );
+      createdAt: `2026-08-22T0${String(index)}:00:00Z`,
+      updatedAt: `2026-08-22T0${String(index)}:12:30Z`,
+    }));
     const client: AgentRunClient = {
       ...summaryClient([
         entry(liveRunId, "running", { required: false, acknowledged: false }, CODEX),
@@ -186,13 +198,22 @@ describe("EnvironmentSubagents", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Stop" }));
     expect(cancel).toHaveBeenCalledWith({ runId: liveRunId, scope: "subtree" });
 
-    // Previous agents show a few at a time with "Show N more".
-    await user.click(screen.getByRole("button", { name: "Previous agents 5" }));
-    const showMore = screen.getByRole("button", { name: "Show 2 more" });
-    expect(showMore).toBeVisible();
-    await user.click(showMore);
+    // The newest six in view, and the rest under the row that keeps the keyboard.
+    const inView = within(screen.getByRole("list", { name: "Previous agents" }));
+    const rows = inView.getAllByRole("button");
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toHaveAccessibleName(
+      new RegExp(`^Task ${String(previous[7]?.runId)}\\. .*Finished, 12m 30s`),
+    );
+    expect(rows[0]).toHaveTextContent(/12m$/);
+    // A finished agent has nothing to stop, so its row is the one control.
+    expect(screen.queryByRole("button", { name: /^More for Task 8/ })).toBeNull();
+    const more = screen.getByRole("button", { name: "Show 2 more agents" });
+    more.focus();
+    await user.keyboard("{Enter}");
+    expect(more).toHaveFocus();
     expect(
-      screen.getByRole("button", { name: new RegExp(`^Task ${String(previous[4]?.runId)}`) }),
+      screen.getByRole("button", { name: new RegExp(`^Task ${String(previous[0]?.runId)}`) }),
     ).toBeVisible();
   });
 });

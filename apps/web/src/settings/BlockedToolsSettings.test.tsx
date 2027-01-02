@@ -8,8 +8,17 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { BLOCKED_TOOLS_FACT, BlockedToolsSettings } from "./BlockedToolsSettings";
 
-function snapshot(tools: ReadonlyArray<unknown> = [], version = 0): BlockedToolsSnapshot {
-  return decodeBlockedToolsSettings({ kind: "blocked-tools-settings", tools, version });
+function snapshot(
+  tools: ReadonlyArray<unknown> = [],
+  version = 0,
+  harnessTools?: ReadonlyArray<string>,
+): BlockedToolsSnapshot {
+  return decodeBlockedToolsSettings({
+    kind: "blocked-tools-settings",
+    tools,
+    ...(harnessTools === undefined ? {} : { harnessTools }),
+    version,
+  });
 }
 
 function client(initial: BlockedToolsSnapshot, answer?: () => BlockedToolsResult) {
@@ -99,6 +108,41 @@ describe("BlockedToolsSettings", () => {
       expect.objectContaining({ provider, tool: "bash", blocked: false, expectedVersion: 3 }),
     );
     await waitFor(() => expect(screen.getByText("No tools are blocked.")).toBeVisible());
+  });
+
+  it("lists Octant Harness's tools with the others, and unblocks one", async () => {
+    const claude = { provider: "claude", tool: "WebFetch" };
+    const { fake, change } = client(snapshot([claude], 3, ["bash"]), () => ({
+      kind: "blocked-tools-settings",
+      settings: snapshot([claude], 4, []),
+    }));
+    const user = userEvent.setup();
+    render(<BlockedToolsSettings client={fake} />);
+    expect(await screen.findByText("Octant Harness · Blocked")).toBeVisible();
+    expect(screen.getByText("Claude Code · Blocked")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Unblock bash for Octant Harness" }));
+    expect(change).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "octant-harness", tool: "bash", blocked: false }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Octant Harness · Blocked")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText("Claude Code · Blocked")).toBeVisible();
+  });
+
+  it("offers Octant Harness only on a host that can block its tools", async () => {
+    const user = userEvent.setup();
+    const offered = async () => {
+      await user.click(await screen.findByRole("combobox", { name: "Provider" }));
+      await screen.findByRole("option", { name: "Claude Code" });
+      return screen.getAllByRole("option").map((option) => option.textContent);
+    };
+    const older = render(<BlockedToolsSettings client={client(snapshot()).fake} />);
+    expect(await offered()).toEqual(["Claude Code", "Codex", "OpenCode", "Pi", "Oh My Pi"]);
+    older.unmount();
+
+    render(<BlockedToolsSettings client={client(snapshot([], 0, [])).fake} />);
+    expect(await offered()).toContain("Octant Harness");
   });
 
   it("says the list is set on the host where the window has no client for it", () => {

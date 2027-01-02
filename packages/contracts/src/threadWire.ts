@@ -159,6 +159,7 @@ export const WIRE_THREAD_COMMAND = {
     snoozeUntilChecks: `snooze-${checkout}-until-checks`,
     linkIssue: `link-${checkout}-issue`,
     unlinkIssue: `unlink-${checkout}-issue`,
+    linkPullRequest: `link-${checkout}-pull-request`,
     unlinkPullRequest: `unlink-${checkout}-pull-request`,
     stopPullRequestWait: `stop-${checkout}-pull-request-wait`,
     setCoordinator: `set-${checkout}-coordinator`,

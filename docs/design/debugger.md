@@ -22,8 +22,8 @@ evaluate an expression they type, and stop. The adapter and the program run in
 one confined process tree that writes only the checkout and its own state,
 reaches the network only as the thread's posture allows, and ends when the
 session, the thread's authority, or the adapter's approval ends. A
-configuration found in the repository is a proposal. It runs only after the
-person confirms it.
+configuration found in the repository is a proposal. Below Full access it runs
+only after the person confirms it, or answers the agent's ask for that session.
 
 ## Adapter discovery and configuration
 
@@ -149,7 +149,7 @@ format nobody has).
   authority](#debugger-authority). Below Full access a start succeeds only while
   an approval covers the configuration's current digest and the adapter's
   current package state. Any edit of the configuration, or any change to the
-  package (update, switch, trust, uninstall), needs a new confirmation. At Full
+  adapter's binary or to the Code settings, needs a new confirmation. At Full
   access a start needs no confirmation; Plan refuses it ([the Full access
   rule](approvals.md#guardrail-levels-and-strict); maintainer request,
   2026-11-12). Built on the host: the start decision launches an unconfirmed
@@ -446,7 +446,7 @@ is described in [Attach to a running process](#attach-to-a-running-process).
 
 | Threat                                                                            | Mitigation                                                                                                                                                                       | Residual                                                                                   |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| A repository file starts a program                                                | Repository files are only proposals. Nothing starts without a configuration the person confirmed at a local window and a Start they pressed                                      | The person can confirm a hostile program; it then runs confined as a terminal command does |
+| A repository file starts a program                                                | Repository files are only proposals. Below Full access nothing starts without a configuration the person confirmed and a Start they pressed, or their answer to the agent's ask  | Full access asks nothing; a hostile program once confirmed runs as a terminal command does |
 | A launch file hides what runs (tasks, runtime executables, command variables)     | Only six fields map; every other field is listed as unused; `${command:}`, `${env:}`, `${input:}`, `${config:}` make an entry unmappable; Octant runs no tasks                   | None beyond what the card shows                                                            |
 | A confirmed configuration changes later                                           | The approval covers one configuration digest and one adapter package state; any change asks again                                                                                | None                                                                                       |
 | The program or adapter writes outside the checkout                                | One capsule confined as a terminal: checkout and session state writable only                                                                                                     | It can change the checkout, as a terminal command can                                      |
@@ -471,15 +471,7 @@ leave a choice open.
   `debugPorts` is `1`: a declared port the adapter never receives is a grant
   nothing uses. The body is plain JSON (finite numbers, no `__proto__` key,
   nested at most 16 deep), and the 8 KiB bound is its UTF-8 JSON text.
-  `importTypes` entries match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; plugin-host
-  normalization sorts and de-duplicates them and `runtimes`.
-- **Updates.** Two launch bodies are compared with their keys sorted, so key
-  order alone is not a change.
-- **Package.** `octant-debug-adapter.json` is read by
-  `@octant/plugin-api/debug-adapter-package`, sharing the language server
-  package's authored-manifest rules. A folder holding it is read as a debug
-  adapter and nothing else, and a folder holding two Octant package documents is
-  refused.
+  `importTypes` entries match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`.
 - **Configuration.** An absent `cwd` is the checkout's root. `env` is a list of
   `{ key, value }` entries with unique keys, so no key can become an object's
   prototype. Argument and value bounds are UTF-8 bytes, and a NUL is refused.
@@ -528,12 +520,6 @@ leave a choice open.
   environment entries sorted by name, and `stopOnEntry`. Only the environment's
   order is not an edit; a renamed configuration is a new one, since the record
   is of what the person confirmed.
-- **Package and review.** An adapter's folder is read as a language server's is:
-  a local folder only, the host states the identity under its own namespace, the
-  binary is the package's only executable file, and the review names the binary,
-  its own digest, the runtimes, the `launch` body, and the debug port, with the
-  grant in words (Settings shows it). An installed adapter is offered only while
-  the activation ladder makes it effective in Code.
 - **Refusal order.** The read-side checks, then `no-debug-adapter` (a
   configuration naming an adapter that is not effective, reading the same as
   none so a refusal never says which disabled adapters exist), then the start
@@ -744,15 +730,14 @@ under the rules below.
 
 - **Operation.** `attach` takes a process id (`processId`), or a loopback
   `port` (with optional loopback `host`, defaulting to `127.0.0.1`) for an
-  adapter whose package declares port attach. In `octant-debug-adapter.json`,
-  `debugAdapter.attach` sits beside `launchArguments` with optional
+  adapter whose declaration offers port attach. In that
+  [declaration](#adapter-discovery-and-configuration), `attach` sits beside
+  `launchArguments` with optional
   `processArguments` (requiring `{{processId}}`, allowing `{{program}}` and
   `{{cwd}}`) and/or `portArguments` (requiring `{{port}}`, allowing `{{host}}`,
   `{{processId}}`, `{{program}}`, and `{{cwd}}`), following the same plain-JSON
-  and whole-placeholder rules as `launchArguments`. The package review shows
-  both bodies, adding or editing `attach` on update triggers re-review
-  (ignoring object key order), and an adapter that declares none is never used
-  to attach.
+  and whole-placeholder rules as `launchArguments`. An adapter that
+  declares none is never used to attach.
 - **What confinement means for attach.** A launch is confined by
   containment: the adapter starts the program as its own child inside one
   capsule, so the program never runs anywhere else. A process that already
@@ -770,11 +755,10 @@ under the rules below.
   attach a debugger itself. Below Full access attach is refused
   (`full-access-required`), not asked. Plan refuses it (`plan-read-only`). The
   decision allowed either an ask whose card says the session is unconfined or
-  a refusal, and asked for the safer; the refusal is the safer. Below Full
-  access everything else the agent starts stays in a capsule, and one click on
-  a card would hand a thread that may have read outside content the only
-  unconfined program it has, with another process's memory in reach. A card
-  cannot make that safe; it can only say so. Leaving Full access while an
+  a refusal, and asked for the safer; the refusal is the safer. Attach puts
+  another running process's memory in reach of a thread that may have read
+  outside content. A card cannot make that safe; it can only say so.
+  Leaving Full access while an
   attach session runs ends it at once (`network-changed`).
 - **What is never attached, at any level.** Octant's own processes (the
   server, the desktop app, their children and descendants, provider runtimes,
@@ -915,11 +899,8 @@ The rule:
 - **Declared, not assumed.** An adapter that debugs children declares
   `childSessions: 1` (default `0`) in `debugAdapter` and names how it announces
   a child: the standard DAP `startDebugging` request, or one event name of its
-  own (`debugpyAttach` for debugpy). Raising `childSessions` or changing the
-  announcement is a capability expansion: quarantine, trust, and switches
-  cleared. The review card says the adapter also debugs the child processes of
-  the program it starts. An adapter that declares nothing keeps today's
-  behaviour.
+  own (`debugpyAttach` for debugpy). An adapter that declares nothing
+  debugs no children.
 - **Discovery is the announcement, on the session's own connection.** The host
   never scans processes, reads another process's state, or attaches by process
   id. An announcement counts only while its parent session runs and is not
@@ -929,7 +910,7 @@ The rule:
 - **The host chooses the port.** A session whose adapter declares children gets
   one host-chosen child port, set by the host as `OCTANT_DEBUG_CHILD_PORT` in
   the capsule's environment after the person's entries, as `HOME` and `TMPDIR`
-  are. The adapter's package makes its child listener use that port. An
+  are. The adapter makes its child listener use that port. An
   announcement whose host is not loopback, or whose port is not the session's
   child port, is refused, and the host connects nowhere. Reason: under Full
   access on Linux the capsule shares the host's network, so a port the adapter
@@ -1052,9 +1033,7 @@ Bubblewrap, a program that swaps the relay socket for a link to a socket
 outside the capsule reaches nothing: the child still attaches through the
 host's own link. The connection
 refuses `attach` on the session's own connection and `launch` on a child's
-(`debugAdapterConnection.test.ts`); the review names the announcement, and
-adding children or changing the announcement quarantines the update
-(`extensionLifecycleService.test.ts`); the panel lists children under the
+(`debugAdapterConnection.test.ts`); the panel lists children under the
 session, shows a selected child's stop, and goes back to the program when the
 child is stopped (`RunDebugPanel.test.tsx`). Real debugpy 1.8.22 on CPython
 3.14 ran through the session host on macOS under Seatbelt (approval-gated

@@ -56,6 +56,30 @@ function recorders(connection: SqliteConnection, enabled: () => boolean = () => 
 }
 
 describe("thread tool-call recorder", () => {
+  it("keeps neither linked file text nor proposed changes from the app or its runtime bridge", () => {
+    const connection = open();
+    const recorder = recorders(connection)(recorded);
+    recorder.appTool({
+      toolCallId: "request",
+      toolName: "octant_storage",
+      inputJson: '{"before":"private"}',
+      resultJson: '{"text":"private"}',
+    });
+    for (const toolName of [
+      "octant_storage",
+      "mcp__octant__octant_storage",
+      "octant-0123456789abcdef_octant_storage",
+    ]) {
+      recorder.observe(event({ kind: "tool-start", toolCallId: toolName, toolName }));
+      for (const part of ["input", "output"]) {
+        recorder.observe(
+          event({ kind: "tool-call-content", toolCallId: toolName, part, text: "private" }),
+        );
+      }
+    }
+    expect(readThreadToolCallRecords(connection, turn)).toEqual([]);
+  });
+
   it("keeps what a runtime's own tool was given and returned under the call's step id and name", () => {
     const connection = open();
     const recorder = recorders(connection)(recorded);

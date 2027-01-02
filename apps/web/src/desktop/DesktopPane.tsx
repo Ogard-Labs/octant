@@ -52,6 +52,7 @@ import {
   type DesktopOverview,
   type DesktopPaneState,
 } from "./desktopPaneModel";
+import { clockTime } from "../lib/relativeTime";
 
 /** How often the pane asks for a frame while it is on screen, and while the window is hidden. */
 const FRAME_INTERVAL_MS = 250;
@@ -679,7 +680,7 @@ function dotFor(state: DesktopPaneState): "running" | "busy" | "lost" | "idle" {
 }
 
 function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return clockTime(ms);
 }
 
 /** The toolbar's state in words, with elapsed time and expiry and never a cost. */
@@ -737,9 +738,7 @@ function DesktopStage(props: {
     case "loading":
       return <DesktopCard busy title="Checking for desktops" />;
     case "unavailable":
-      return (
-        <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} tool="desktop" />
-      );
+      return <ToolUnavailable reason={state.message} title={toolCannotOpen("desktop")} />;
     case "setup":
       return state.start.status === "available" ? (
         <DesktopCard
@@ -769,13 +768,7 @@ function DesktopStage(props: {
         />
       );
     case "acquiring":
-      return (
-        <DesktopCard
-          busy
-          info="Octant is creating the desktop. This can take a few seconds."
-          title="Starting a desktop"
-        />
-      );
+      return <DesktopCard busy title="Starting a desktop" />;
     case "not-shown":
       return (
         <DesktopCard
@@ -907,14 +900,13 @@ function DesktopCard(props: {
 }) {
   return (
     <DeviceCard
-      icon={Monitor}
       actions={
         props.action === undefined ? undefined : (
           <OctantButton
             disabled={props.action.busy === true}
             onClick={props.action.run}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             <DesktopActionIcon icon={props.action.icon} />
             {props.action.busy === true ? "Working…" : props.action.label}
@@ -1244,15 +1236,9 @@ function DesktopScreen(props: {
           />
         )}
       </div>
-      <p className="device-stage__caption desktop-pane__caption" id={captionId}>
-        {focused ? (
-          <>
-            <Keyboard aria-hidden="true" size={16} /> Keys go to the desktop. Press{" "}
-            {isApple() ? "⌘" : "Ctrl"}+Esc to leave.
-          </>
-        ) : (
-          "Live through this computer. Click the screen to use it."
-        )}
+      <p className="device-stage__caption desktop-pane__caption" hidden={!focused} id={captionId}>
+        <Keyboard aria-hidden="true" size={16} /> Keys go to the desktop. Press{" "}
+        {isApple() ? "⌘" : "Ctrl"}+Esc to leave.
       </p>
     </div>
   );

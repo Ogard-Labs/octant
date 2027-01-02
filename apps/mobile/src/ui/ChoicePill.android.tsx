@@ -13,7 +13,7 @@ const ACTION_ID = "choice-pill:action";
 
 /** A Material 3 dropdown backed by Compose's DropdownMenu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
-  const { colors, scheme } = useTheme();
+  const { colors, increasedContrast, scheme } = useTheme();
   const { label, spoken } = choicePillLabels(props);
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
@@ -28,11 +28,10 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
-          paddingHorizontal: 13,
+          paddingHorizontal: 12,
           paddingVertical: 6,
           borderRadius: radii.sm,
-          borderWidth: 1,
-          borderColor: on ? colors.accent : colors.hairlineStrong,
+          ...(increasedContrast ? { borderWidth: 1, borderColor: colors.hairlineStrong } : null),
           backgroundColor: on ? colors.selection : colors.control,
         },
         bare: {
@@ -61,7 +60,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           fontWeight: "600",
         },
       }),
-    [colors, on],
+    [colors, increasedContrast, on],
   );
 
   const actions = useAndroidMenu([

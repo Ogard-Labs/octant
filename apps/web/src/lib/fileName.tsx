@@ -1,4 +1,5 @@
 import "../styles/files-viewer.css";
+import { KeptEnd } from "./KeptEnd";
 /**
  * File-name presentation shared by the Files dock tools.
  *
@@ -12,6 +13,11 @@ export function splitFileNameTail(name: string): {
   readonly head: string;
   readonly tail: string;
 } {
+  // "Button.test.tsx" beside "Button.tsx": a short part before the extension
+  // is what tells the two apart, so it stays with it.
+  const paired = /^(.+?)(\.[a-z0-9_-]{1,8}\.[a-z0-9]{1,5})$/i.exec(name);
+  if (paired?.[1] !== undefined && paired[2] !== undefined)
+    return { head: paired[1], tail: paired[2] };
   const dot = name.lastIndexOf(".");
   // A leading dot is a hidden file's name, not an extension, and a trailing
   // dot names nothing; both keep one part and truncate at the end.
@@ -38,11 +44,10 @@ export function FileName(props: {
   readonly className?: string | undefined;
   readonly name: string;
 }) {
-  const { head, tail } = splitFileNameTail(props.name);
   return (
-    <span className={props.className === undefined ? "file-name" : `file-name ${props.className}`}>
-      <span className="file-name__head">{head}</span>
-      {tail === "" ? null : <span className="file-name__tail">{tail}</span>}
-    </span>
+    <KeptEnd
+      className={props.className === undefined ? "file-name" : `file-name ${props.className}`}
+      {...splitFileNameTail(props.name)}
+    />
   );
 }

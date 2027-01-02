@@ -268,6 +268,55 @@ describe("createGoalLoopWorkRoundRunner", () => {
     });
   });
 
+  it("says the round never started when the host refused its turn, and claims no unseen spend", async () => {
+    const message = "This thread already has a running turn.";
+    const refusals: ReadonlyArray<GoalLoopFolderTurnPort["startFirstTurn"]> = [
+      async () => {
+        throw new Error(message);
+      },
+      async () => ({
+        kind: "not-created",
+        requestId: decodeFolderTurnRequestId("77777777-0000-4000-8000-000000000001"),
+        message,
+      }),
+    ];
+
+    for (const start of refusals) {
+      const outcome = await harness({ start }).run({ threadId, objective: "Tidy" });
+
+      expect(outcome).toMatchObject({
+        outcome: "failed",
+        tokensSpent: 0,
+        detail: message,
+        notStarted: true,
+      });
+      expect(outcome).not.toHaveProperty("usageReported");
+    }
+  });
+
+  it("counts a turn the host took, or may have taken, as one that started", async () => {
+    const taken = harness({
+      frames: (async function* () {
+        yield* [];
+        throw new Error("The stream broke.");
+      })(),
+    });
+    const unsure = harness({
+      start: async () =>
+        ({
+          kind: "ambiguous",
+          message: "Octant could not tell whether the turn started.",
+        }) as never,
+    });
+
+    for (const h of [taken, unsure]) {
+      const outcome = await h.run({ threadId, objective: "Tidy" });
+
+      expect(outcome).toMatchObject({ outcome: "failed", usageReported: false });
+      expect(outcome).not.toHaveProperty("notStarted");
+    }
+  });
+
   it("does not borrow an open window to run a round", async () => {
     const h = harness();
 

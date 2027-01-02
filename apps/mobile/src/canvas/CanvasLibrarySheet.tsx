@@ -101,7 +101,7 @@ function mediaDate(value: string) {
  */
 export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
   const { visible, onClose, transport, threadScope, actsAsHostPerson, watchingOnly, stale } = props;
-  const { colors } = useTheme();
+  const { colors } = useTheme(props.embedded === true ? "page" : "sheet");
   const [tab, setTab] = useState<ScopeTab>(threadScope === undefined ? "library" : "thread");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
@@ -375,6 +375,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           </View>
         )}
         <ArtifactScroll
+          library
           testID="mobile-artifact-library-list"
           contentInsetAdjustmentBehavior={headerSearch ? "automatic" : "never"}
           keyboardDismissMode="on-drag"
@@ -415,9 +416,9 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                       {
                         flex: 1,
                         minWidth: 0,
-                        backgroundColor: colors.surface,
+                        backgroundColor: colors.field,
                         color: colors.textPrimary,
-                        borderColor: colors.hairline,
+                        borderColor: colors.edge,
                       },
                     ]}
                     testID="mobile-artifact-search"
@@ -478,7 +479,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                 <View
                   style={[
                     styles.createCard,
-                    { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
+                    { backgroundColor: colors.surface, borderColor: colors.edge },
                   ]}
                   testID="mobile-canvas-create-form"
                 >
@@ -490,7 +491,11 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     placeholderTextColor={colors.textTertiary}
                     style={[
                       styles.input,
-                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      {
+                        color: colors.textPrimary,
+                        backgroundColor: colors.field,
+                        borderColor: colors.edge,
+                      },
                     ]}
                     testID="mobile-canvas-create-title"
                     value={createTitle}
@@ -504,7 +509,11 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     placeholderTextColor={colors.textTertiary}
                     style={[
                       styles.input,
-                      { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                      {
+                        color: colors.textPrimary,
+                        backgroundColor: colors.field,
+                        borderColor: colors.edge,
+                      },
                     ]}
                     testID="mobile-canvas-create-prompt"
                     value={createPrompt}
@@ -571,7 +580,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
               />
             </ListSection>
           ) : tab === "thread" ? (
-            <ListSection>
+            <ListSection flat>
               {threadCards.length === 0 ? (
                 <ListNote last text={MOBILE_COPY.canvasesEmptyThread} tone={colors.textSecondary} />
               ) : (
@@ -596,7 +605,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           ) : (
             <>
               {libraryEntries.length > 0 || count?.shown === 0 ? (
-                <ListSection>
+                <ListSection flat>
                   {libraryEntries.length === 0 ? (
                     <ListNote
                       last
@@ -622,7 +631,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                 </ListSection>
               ) : null}
               {images.length > 0 ? (
-                <ListSection title={t("Images")}>
+                <ListSection flat title={t("Images")}>
                   {images.map((item, index) => (
                     <ListRow
                       key={item.attachmentId}

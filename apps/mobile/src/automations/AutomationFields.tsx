@@ -1,6 +1,7 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import type { AutomationOutcome } from "./useAutomationChange";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
@@ -22,7 +23,7 @@ export function Fact(props: {
         fieldStyles.fact,
         props.last === true
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={props.testID}
     >
@@ -64,7 +65,8 @@ export function TextField(
           paddingVertical: 10,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
@@ -78,7 +80,7 @@ export function TextField(
         fieldStyles.fact,
         last === true
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
     >
       <Text style={[typography.caption, { color: colors.textSecondary }]}>{label}</Text>
@@ -127,7 +129,7 @@ const fieldStyles = StyleSheet.create({
   note: {
     ...typography.meta,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     paddingHorizontal: space.md * 2,
     marginTop: -space.md,
@@ -135,7 +137,7 @@ const fieldStyles = StyleSheet.create({
   },
   outcome: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     flexDirection: "row",
     alignItems: "flex-start",

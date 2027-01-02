@@ -13,4 +13,5 @@ export const MENU_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "menu-palette", narrow: true },
   { id: "dialog-snooze" },
   { id: "dialog-delete", narrow: true },
+  { id: "dialog-context-inspector" },
 ];

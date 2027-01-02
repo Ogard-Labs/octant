@@ -39,23 +39,36 @@ export function hasProviderMark(driverKind: string): boolean {
   return MARKS[driverKind] !== undefined;
 }
 
-/** The provider's mark in its colour; a provider with none draws nothing. */
-export function ProviderMark(props: { readonly driverKind: string; readonly size: number }) {
-  const { colors, accentStyle } = useTheme();
+/** How strongly a logo is drawn at the end of a row, so an orange one never reads as a thread that waits. */
+const ROW_END = 0.78;
+
+/**
+ * The provider's logo in its owner's colour. One that is black or white by
+ * design takes the ink of the words beside it, and so does every logo in Mono.
+ * A provider with no mark draws nothing.
+ */
+export function ProviderMark(props: {
+  readonly driverKind: string;
+  readonly size: number;
+  /** It ends a list's row, where it steps back. */
+  readonly endsRow?: boolean | undefined;
+}) {
+  const { accentStyle, colors } = useTheme();
   const mark = MARKS[props.driverKind];
   if (mark === undefined) return null;
+  const own = accentStyle === "mono" ? undefined : PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind];
   return (
     <Image
       accessibilityElementsHidden
       accessible={false}
       resizeMode="contain"
       source={mark}
-      style={{ width: props.size, height: props.size }}
-      tintColor={
-        accentStyle === "mono"
-          ? colors.textSecondary
-          : (PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind] ?? colors.textSecondary)
-      }
+      style={{
+        width: props.size,
+        height: props.size,
+        opacity: props.endsRow === true ? ROW_END : 1,
+      }}
+      tintColor={own ?? colors.textSecondary}
     />
   );
 }

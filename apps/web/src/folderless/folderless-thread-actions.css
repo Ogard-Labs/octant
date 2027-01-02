@@ -10,7 +10,7 @@
 .right-utility-dock__tool .side-chat .conversation-workspace__thread-buttons {
   position: absolute;
   z-index: 1;
-  top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
+  top: calc((var(--oct-tool-bar-h) - var(--oct-rail-button-h)) / 2);
   right: var(--oct-space-2);
 }
 

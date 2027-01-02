@@ -1061,13 +1061,6 @@ function useTranscriptStyles() {
           letterSpacing: -0.4,
           textAlign: "center",
         },
-        emptyBody: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.body.fontSize,
-          lineHeight: mobileTypography.body.lineHeight,
-          textAlign: "center",
-          maxWidth: 280,
-        },
         promptMissing: { textAlign: "right" },
         metaText: {
           color: colors.textSecondary,
@@ -1513,7 +1506,6 @@ export function useThreadTranscriptRows(
           "thread.text.empty",
           <View style={styles.emptyFolderlessThread} testID="mobile-thread-empty">
             <Text style={styles.emptyTitle}>{MOBILE_COPY.threadStart}</Text>
-            <Text style={styles.emptyBody}>{MOBILE_COPY.threadStartHelp}</Text>
           </View>,
         );
       const newestReply = messages.findLastIndex(({ content }) => {

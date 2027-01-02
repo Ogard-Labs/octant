@@ -23,7 +23,7 @@ import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
 import { controlsColumn } from "./columns";
-import { useRunsUnderBar } from "./pageScroll";
+import { useFadesBehindBar } from "./pageScroll";
 import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
 import { t } from "../language/translate";
 
@@ -139,7 +139,6 @@ export function ScreenHeader(props: {
   /** Set on the first screen of a place. */
   readonly place?: boolean;
   readonly subtitle?: string | undefined;
-  readonly titleTone?: string | undefined;
   readonly onTitlePress?: (() => void) | undefined;
   readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   /** What a place's name opens, where the place has more than one list. */
@@ -167,7 +166,7 @@ export function ScreenHeader(props: {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { colors } = useTheme();
   const { title, subtitle, actions, search, titleMenu } = props;
-  useRunsUnderBar(search !== undefined);
+  useFadesBehindBar(search !== undefined);
   const ios = Platform.OS === "ios";
   const leading = props.place === true && hasLiquidGlass();
   // Beside Back, where a long title keeps its room as actions join the bar. On
@@ -223,9 +222,8 @@ export function ScreenHeader(props: {
         },
         place: {
           color: colors.textStrong,
-          fontSize: typography.large.fontSize,
-          fontWeight: "700",
-          letterSpacing: -0.4,
+          fontSize: typography.pageTitle.fontSize,
+          fontWeight: typography.pageTitle.fontWeight,
           marginLeft: outset,
         },
         subtitle: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
@@ -274,7 +272,6 @@ export function ScreenHeader(props: {
   }, [focusNonce]);
   const shown = JSON.stringify({
     title,
-    titleTone: props.titleTone,
     titleOpens: Boolean(props.onTitlePress),
     subtitleMarks: props.subtitleMarks,
     subtitle,
@@ -298,7 +295,7 @@ export function ScreenHeader(props: {
           accessibilityRole="header"
           maxFontSizeMultiplier={BAR_TEXT_SCALE}
           numberOfLines={1}
-          style={[styles.title, props.titleTone === undefined ? null : { color: props.titleTone }]}
+          style={styles.title}
         >
           {title}
         </Text>

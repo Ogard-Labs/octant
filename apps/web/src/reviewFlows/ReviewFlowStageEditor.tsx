@@ -23,6 +23,7 @@ import {
 } from "@octant/domain/model-role-names";
 import { looksLikeSecret } from "@octant/domain/secret-shaped-text-policy";
 import { ModelRoleModels } from "../harness/ModelRoleModels";
+import { agentModelGroups } from "../harness/modelRoleOptions";
 import { rolePresentationIn } from "../harness/modelRoles";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import type { ModelToolVerification } from "../providers/useProviderController";
@@ -184,7 +185,8 @@ function NewRoleForm(props: {
   useEffect(() => {
     field.current?.focus();
   }, []);
-  const noModels = props.groups.length === 0;
+  const groups = agentModelGroups(props.groups);
+  const noModels = groups.length === 0;
   const add = async () => {
     const made = newModelRole(name, props.configuration);
     setNameProblem(
@@ -228,14 +230,14 @@ function NewRoleForm(props: {
             aria-label="New role, main model"
             className="settings-view__select"
             disabled
-            options={[{ id: "none", label: "No model endpoint is ready" }]}
+            options={[{ id: "none", label: "No model is ready" }]}
             value="none"
           />
         ) : (
           <ComposerModelPicker
             ariaLabel="New role, main model"
             disabled={props.busy || adding}
-            groups={props.groups}
+            groups={groups}
             menuSide="bottom"
             onSelect={(selection) => {
               setModel({

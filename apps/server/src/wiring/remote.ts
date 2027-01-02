@@ -296,6 +296,7 @@ const CERTIFICATE_CHECK_MS = 24 * 60 * 60 * 1_000;
 const STARTUP_CERTIFICATE_CHECK_MS = 60 * 1_000;
 
 export type RemoteDependencies = {
+  readonly purgeStorage?: (threadId: string) => Promise<void>;
   readonly personalMoveActivity: PersonalMoveActivity;
   readonly onSecretStoreLinkChange?: () => void;
   /** Bound here once the agent access service exists; the product chain asks it. */
@@ -424,6 +425,7 @@ export type RemoteDependencies = {
     | "resolveThreadStrict"
     | "resolveProjectStrict"
     | "codeBoardEventStore"
+    | "codeEvidence"
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<
@@ -2180,10 +2182,9 @@ export function wireRemote(deps: RemoteDependencies) {
         fromDevice: true,
       }),
     phones: moveApprovals,
-    received: (windowId) =>
+    received: () =>
       receivedMoves({
         persistence,
-        workspace: readWindowReach(windowId),
         self: movesTransport.self(),
         sourceName: directLinks.moveSourceName,
         listsFolderless: (id) => deps.folderlessThreadService.listsActiveThread(id),
@@ -2695,6 +2696,8 @@ export function wireRemote(deps: RemoteDependencies) {
     // forgets what the purge erased; a read then agrees with a rebuild.
     forgetErasedAggregates: (aggregates) => {
       persistence.scriptedWorkflowProjection.forgetAggregates(aggregates);
+      // The room the purged Code text took counts as free at once.
+      deps.codeEvidence.reconcileCapacity();
     },
     // A purged thread's own Reply detail level goes with it. The purge has
     // already happened; a settings write that loses a race is left to the
@@ -2787,6 +2790,7 @@ export function wireRemote(deps: RemoteDependencies) {
           );
           if (released.status !== "released")
             throw new Error("Queued attachments could not be purged.");
+          await deps.purgeStorage?.(String(threadId));
         },
         connection: persistence.connection,
         dataDirectory: persistence.dataDirectory,
@@ -3119,6 +3123,7 @@ export function wireRemote(deps: RemoteDependencies) {
       instructions: () => ({
         yours: octantInstructions.view(true).instructions,
         orchestration: octantInstructions.view(true).orchestration,
+        harness: octantInstructions.harnessView(true).instructions,
       }),
       projectInstructions: () =>
         octantInstructions.projectInstructions().map((entry) => ({

@@ -62,6 +62,7 @@ import {
   type EnvironmentSectionId,
   type EnvironmentTabPresentation,
   type FirstRunOnboardingStatus,
+  type HomeSections,
   type HostId,
   type LayoutNodeId,
   type PaneId,
@@ -407,58 +408,33 @@ export function filterEnvironmentSections(
         "confined-root",
         "Confined root",
         capabilities.hasBoundRoot,
-        "Open a folder Project to view the confined root.",
+        "Open a folder Project.",
       ),
-      section(
-        "artifacts",
-        "Artifacts",
-        capabilities.hasBoundRoot,
-        "Open a folder Project to view artifacts.",
-      ),
-      section(
-        "approvals",
-        "Approvals",
-        capabilities.hasBoundRoot,
-        "Open a folder Project to view approvals.",
-      ),
+      section("artifacts", "Artifacts", capabilities.hasBoundRoot, "Open a folder Project."),
+      section("approvals", "Approvals", capabilities.hasBoundRoot, "Open a folder Project."),
       section("sources", "Sources", true),
       section("recap", "Recap", true),
     ];
   }
   const hasGitCheckout = capabilities.hasBoundRoot && capabilities.hasGitCheckout !== false;
   return [
-    section("git", "Git", hasGitCheckout, "Open a repository Project to view Git facts."),
-    section("changes", "Changes", hasGitCheckout, "Open a repository Project to view changes."),
-    section(
-      "checkout",
-      "Checkout",
-      hasGitCheckout,
-      "Open a repository Project to view the checkout.",
-    ),
-    section("branch", "Branch", hasGitCheckout, "Open a repository Project to view the branch."),
-    section(
-      "commit-readiness",
-      "Commit readiness",
-      hasGitCheckout,
-      "Open a repository Project to view commit readiness.",
-    ),
+    section("git", "Git", hasGitCheckout, "Open a repository Project."),
+    section("changes", "Changes", hasGitCheckout, "Open a repository Project."),
+    section("checkout", "Checkout", hasGitCheckout, "Open a repository Project."),
+    section("branch", "Branch", hasGitCheckout, "Open a repository Project."),
+    section("commit-readiness", "Commit readiness", hasGitCheckout, "Open a repository Project."),
     section(
       "local-servers",
       "Local servers",
       capabilities.hasBoundRoot,
-      "Open a repository Project to view local servers.",
+      "Open a repository Project.",
     ),
-    section(
-      "repository",
-      "Repository",
-      hasGitCheckout,
-      "Open a repository Project to view the repository.",
-    ),
+    section("repository", "Repository", hasGitCheckout, "Open a repository Project."),
     section(
       "editor-handoff",
       "Editor handoff",
       capabilities.hasBoundRoot,
-      "Open a repository Project to view editor handoff.",
+      "Open a repository Project.",
     ),
     section("notepad", "Notepad", true),
     section("project-instructions", "Project instructions", true),
@@ -795,6 +771,25 @@ function resolveRememberedBrowserOrigins(
   return replacement;
 }
 
+/**
+ * Home's sections after a replacement. One without them keeps the stored ones,
+ * and a main placement that says no width keeps the one stored for the same
+ * section: a client built before widths writes the order without them. Side
+ * placements have no width to keep.
+ */
+function replacedHomeSections(
+  stored: HomeSections | null,
+  written: HomeSections | null | undefined,
+): HomeSections | null {
+  if (written === undefined) return stored;
+  if (written === null || stored === null) return written;
+  const widths = new Map(stored.map(({ id, width }) => [id, width]));
+  return written.map((section) => {
+    const width = section.width ?? widths.get(section.id);
+    return section.column === "side" || width === undefined ? section : { ...section, width };
+  });
+}
+
 export function replaceShellSettings(
   current: ShellSettings,
   replacement: ShellSettings,
@@ -818,6 +813,11 @@ export function replaceShellSettings(
       : {}),
     ...(replacement.mobileThreadViews === undefined && current.mobileThreadViews !== undefined
       ? { mobileThreadViews: current.mobileThreadViews }
+      : {}),
+    // A client older than the harness's switch must not turn the harness off
+    // or put its limits back by saving something else.
+    ...(replacement.octantHarness === undefined && current.octantHarness !== undefined
+      ? { octantHarness: current.octantHarness }
       : {}),
     ...(replacement.sidebarListHeadings === undefined && current.sidebarListHeadings !== undefined
       ? { sidebarListHeadings: current.sidebarListHeadings }
@@ -847,9 +847,14 @@ export function replaceShellSettings(
       ...(replacement.homeCards.board !== undefined || current.homeCards.board === undefined
         ? {}
         : { board: current.homeCards.board }),
-      ...(replacement.homeCards.sections !== undefined || current.homeCards.sections === undefined
+      ...(current.homeCards.sections === undefined
         ? {}
-        : { sections: current.homeCards.sections }),
+        : {
+            sections: replacedHomeSections(
+              current.homeCards.sections,
+              replacement.homeCards.sections,
+            ),
+          }),
       ...(replacement.homeCards.customWidgets !== undefined ||
       current.homeCards.customWidgets === undefined
         ? {}
@@ -1871,6 +1876,89 @@ function removePane(
   return { layout, pane: undefined };
 }
 
+type WorkspaceSplit = Extract<WorkspaceLayoutNode, { kind: "split" }>;
+
+/** How many parts a node takes of a row or column: a split the other way is one. */
+function partsAlong(
+  layout: WorkspaceLayoutNode,
+  orientation: WorkspaceSplit["orientation"],
+): number {
+  return layout.kind === "pane" || layout.orientation !== orientation
+    ? 1
+    : partsAlong(layout.first, orientation) + partsAlong(layout.second, orientation);
+}
+
+function equalRatio(split: WorkspaceSplit): SplitRatio {
+  const { orientation } = split;
+  return clamp(
+    partsAlong(split.first, orientation) / partsAlong(split, orientation),
+    MIN_SPLIT_RATIO,
+    MAX_SPLIT_RATIO,
+  ) as SplitRatio;
+}
+
+/** The row or column `paneId` stands in, as its outermost split; none for a pane that shares neither. */
+function runOf(
+  layout: WorkspaceLayoutNode,
+  paneId: PaneId,
+  orientation: WorkspaceSplit["orientation"],
+  outer?: WorkspaceSplit,
+): WorkspaceSplit | undefined {
+  if (layout.kind === "pane") return String(layout.paneId) === String(paneId) ? outer : undefined;
+  const run = layout.orientation === orientation ? (outer ?? layout) : undefined;
+  return (
+    runOf(layout.first, paneId, orientation, run) ?? runOf(layout.second, paneId, orientation, run)
+  );
+}
+
+function sharesEqually(
+  layout: WorkspaceLayoutNode,
+  orientation: WorkspaceSplit["orientation"],
+): boolean {
+  return (
+    layout.kind === "pane" ||
+    layout.orientation !== orientation ||
+    (Math.abs(layout.ratio - equalRatio(layout)) < 0.005 &&
+      sharesEqually(layout.first, orientation) &&
+      sharesEqually(layout.second, orientation))
+  );
+}
+
+function shareEqually(
+  layout: WorkspaceLayoutNode,
+  orientation: WorkspaceSplit["orientation"],
+): WorkspaceLayoutNode {
+  return layout.kind === "pane" || layout.orientation !== orientation
+    ? layout
+    : {
+        ...layout,
+        ratio: equalRatio(layout),
+        first: shareEqually(layout.first, orientation),
+        second: shareEqually(layout.second, orientation),
+      };
+}
+
+/**
+ * Panes in a row or column share it equally for as long as nobody has dragged a
+ * line between them: `before` is the run as it was, and `layout` the whole
+ * layout after a pane joined or left it.
+ */
+function keepEqualShares(
+  layout: WorkspaceLayoutNode,
+  before: WorkspaceSplit | undefined,
+): WorkspaceLayoutNode {
+  if (before === undefined || !sharesEqually(before, before.orientation)) return layout;
+  return mapSplit(layout, before.nodeId, (split) => shareEqually(split, before.orientation)).layout;
+}
+
+/** Takes a pane out and gives its room to the others in its row or column. */
+function closePane(layout: WorkspaceLayoutNode, paneId: PaneId): ReturnType<typeof removePane> {
+  const removed = removePane(layout, paneId);
+  if (removed.pane === undefined || removed.layout === undefined) return removed;
+  const run = runOf(layout, paneId, "horizontal") ?? runOf(layout, paneId, "vertical");
+  return { ...removed, layout: keepEqualShares(removed.layout, run) };
+}
+
 function replaceLayout(
   workspace: WindowWorkspace,
   mode: ThreadRoute,
@@ -2154,7 +2242,7 @@ function applyOperation(
         // A center drop of a surface that is already visible moves it: the
         // source pane collapses and its surface object survives the move so
         // per-surface state keyed by its id (environment presentation) does.
-        const removed = removePane(layout, source.paneId);
+        const removed = closePane(layout, source.paneId);
         const removedPane = removed.pane;
         const remainingLayout = removed.layout;
         if (removedPane === undefined || remainingLayout === undefined) {
@@ -2202,7 +2290,7 @@ function applyOperation(
         // An edge drop of a visible surface moves its pane into the split
         // rather than duplicating the surface; the surface object survives so
         // per-surface state keyed by its id does.
-        const removed = removePane(layout, source.paneId);
+        const removed = closePane(layout, source.paneId);
         if (removed.pane === undefined || removed.layout === undefined) {
           reject("missing-pane", "source pane could not be removed");
         }
@@ -2211,6 +2299,7 @@ function applyOperation(
       } else if (hasSurfaceIdInWorkspace(workspace, operation.surface.id)) {
         reject("duplicate-id", "workspace surface ID already exists");
       }
+      const run = runOf(working, operation.targetPaneId, operation.orientation);
       const newPane: WorkspacePane = {
         kind: "pane",
         nodeId: operation.newPaneNodeId,
@@ -2221,18 +2310,20 @@ function applyOperation(
         kind: "split",
         nodeId: operation.splitNodeId,
         orientation: operation.orientation,
-        ratio: clamp(operation.ratio, MIN_SPLIT_RATIO, MAX_SPLIT_RATIO) as SplitRatio,
+        ratio: clamp(operation.ratio ?? 0.5, MIN_SPLIT_RATIO, MAX_SPLIT_RATIO) as SplitRatio,
         first: operation.placement === "before" ? newPane : target,
         second: operation.placement === "before" ? target : newPane,
       }));
       if (!mapped.found) reject("missing-pane", "target pane became unreachable");
+      const laidOut =
+        operation.ratio === undefined ? keepEqualShares(mapped.layout, run) : mapped.layout;
       return finishOperation(
-        activatePane(replaceLayout(workspace, mode, mapped.layout), mode, operation.newPaneId),
+        activatePane(replaceLayout(workspace, mode, laidOut), mode, operation.newPaneId),
       );
     }
 
     case "close-pane": {
-      const removed = removePane(layout, operation.paneId);
+      const removed = closePane(layout, operation.paneId);
       if (removed.pane === undefined) reject("missing-pane", "operation references a missing pane");
       // Closing the last pane leaves the mode's default welcome pane rather
       // than an empty tree: a mode always shows something.

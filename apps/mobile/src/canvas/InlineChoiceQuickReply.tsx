@@ -286,10 +286,7 @@ function InlineThreadChoiceCard(props: {
         : t("Open this artifact beside its thread to answer."));
     return (
       <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-        ]}
+        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.edge }]}
         testID={`mobile-inline-choice-${String(block.blockId)}`}
       >
         <Text style={[styles.cardTitle, { color: colors.textStrong }]}>{block.prompt}</Text>
@@ -305,8 +302,8 @@ function InlineThreadChoiceCard(props: {
                   style={[
                     styles.chip,
                     {
-                      borderColor: colors.hairlineStrong,
-                      backgroundColor: colors.surfaceElevatedSolid,
+                      borderColor: colors.edge,
+                      backgroundColor: colors.control,
                       opacity: 0.7,
                     },
                   ]}
@@ -329,7 +326,7 @@ function InlineThreadChoiceCard(props: {
       style={
         isQuickReplyBar
           ? styles.compactWrap
-          : [styles.card, { backgroundColor: colors.surface, borderColor: colors.hairlineStrong }]
+          : [styles.card, { backgroundColor: colors.surface, borderColor: colors.edge }]
       }
       testID={`mobile-inline-choice-${String(block.blockId)}`}
     >
@@ -372,8 +369,8 @@ function InlineThreadChoiceCard(props: {
                     style={[
                       styles.chip,
                       {
-                        borderColor: active ? colors.accent : colors.hairlineStrong,
-                        backgroundColor: active ? colors.selection : colors.surfaceElevatedSolid,
+                        borderColor: active ? colors.accent : colors.edge,
+                        backgroundColor: active ? colors.selection : colors.control,
                         opacity: busy || sentSummary !== undefined ? 0.6 : 1,
                       },
                     ]}
@@ -407,10 +404,8 @@ function InlineThreadChoiceCard(props: {
                   style={[
                     styles.chip,
                     {
-                      borderColor: draft.custom ? colors.accent : colors.hairlineStrong,
-                      backgroundColor: draft.custom
-                        ? colors.selection
-                        : colors.surfaceElevatedSolid,
+                      borderColor: draft.custom ? colors.accent : colors.edge,
+                      backgroundColor: draft.custom ? colors.selection : colors.control,
                       opacity: busy || sentSummary !== undefined ? 0.6 : 1,
                     },
                   ]}
@@ -441,7 +436,7 @@ function InlineThreadChoiceCard(props: {
                   {
                     color: colors.textPrimary,
                     borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
+                    backgroundColor: colors.field,
                   },
                 ]}
                 testID={`mobile-inline-choice-custom-${String(block.blockId)}-${question.id}`}
@@ -727,7 +722,7 @@ function SavedDecisionFormCard(props: {
 
   return (
     <View
-      style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.hairlineStrong }]}
+      style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.edge }]}
       testID={`mobile-canvas-choice-${String(block.blockId)}`}
     >
       <Text style={[styles.cardTitle, { color: colors.textStrong }]}>{block.prompt}</Text>
@@ -788,7 +783,7 @@ function SavedDecisionFormCard(props: {
                     style={[
                       styles.chip,
                       {
-                        borderColor: active ? colors.accent : colors.hairlineStrong,
+                        borderColor: active ? colors.accent : colors.edge,
                         backgroundColor: active ? colors.selection : colors.control,
                       },
                     ]}
@@ -821,7 +816,7 @@ function SavedDecisionFormCard(props: {
                   style={[
                     styles.chip,
                     {
-                      borderColor: draft.custom ? colors.accent : colors.hairlineStrong,
+                      borderColor: draft.custom ? colors.accent : colors.edge,
                       backgroundColor: draft.custom ? colors.selection : colors.control,
                     },
                   ]}
@@ -852,7 +847,7 @@ function SavedDecisionFormCard(props: {
                   {
                     color: colors.textPrimary,
                     borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
+                    backgroundColor: colors.field,
                   },
                 ]}
                 testID={`mobile-canvas-choice-custom-${question.id}`}
@@ -880,7 +875,7 @@ function SavedDecisionFormCard(props: {
                   {
                     color: colors.textPrimary,
                     borderColor: colors.hairlineStrong,
-                    backgroundColor: colors.instrumentWell,
+                    backgroundColor: colors.field,
                   },
                 ]}
                 testID={`mobile-canvas-choice-note-${question.id}`}
@@ -966,7 +961,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     justifyContent: "center",
   },
   chipLabel: {

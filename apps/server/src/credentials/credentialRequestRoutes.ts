@@ -1,6 +1,8 @@
 import { Schema } from "effect";
+import type { EventActor } from "@octant/contracts";
 import { CredentialRequestAnswer } from "@octant/contracts/credential-request";
 import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
+import { eventActorForPrincipal } from "../principalEventActor";
 import { readPrincipalRouteContext, resolvePrincipalRouteContext } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -51,7 +53,7 @@ export function createCredentialRequestRoutes(
         },
       });
     const authenticate = ():
-      | { readonly ok: true; readonly scopeId: string }
+      | { readonly ok: true; readonly scopeId: string; readonly actor: EventActor }
       | { readonly ok: false; readonly status: 401 | 403 } => {
       let context;
       try {
@@ -60,7 +62,11 @@ export function createCredentialRequestRoutes(
         return { ok: false, status: 401 };
       }
       if (context.principal.kind === "local-window") {
-        return { ok: true, scopeId: String(context.scopeId) };
+        return {
+          ok: true,
+          scopeId: String(context.scopeId),
+          actor: eventActorForPrincipal(context.principal),
+        };
       }
       if (!principalActsAsHostPerson(context.principal) || isAgentGrantSession(context.principal)) {
         return { ok: false, status: 403 };
@@ -72,7 +78,11 @@ export function createCredentialRequestRoutes(
       ) {
         return { ok: false, status: 401 };
       }
-      return { ok: true, scopeId: String(context.scopeId) };
+      return {
+        ok: true,
+        scopeId: String(context.scopeId),
+        actor: eventActorForPrincipal(context.principal),
+      };
     };
     const auth = authenticate();
     if (!auth.ok) return reply({ status: "refused" }, auth.status);
@@ -84,7 +94,7 @@ export function createCredentialRequestRoutes(
         [...url.searchParams.keys()].some((key) => key !== "threadId")
       )
         return reply({ status: "invalid" }, 400);
-      return reply(service.view(auth.scopeId, threadId));
+      return reply(await service.viewAsync(auth.scopeId, threadId, { ownerAuthorized: true }));
     }
     if (
       request.method !== "POST" ||
@@ -113,7 +123,12 @@ export function createCredentialRequestRoutes(
       if (!current.ok) return reply({ status: "refused" }, current.status);
       if (current.scopeId !== auth.scopeId) return reply({ status: "refused" }, 403);
       return reply({
-        status: (await service.answer(auth.scopeId, answer)) ? "accepted" : "refused",
+        status: (await service.answer(auth.scopeId, answer, {
+          ownerAuthorized: true,
+          actor: current.actor,
+        }))
+          ? "accepted"
+          : "refused",
       });
     } catch {
       return reply({ status: "invalid" }, 400);

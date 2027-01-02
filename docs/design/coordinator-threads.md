@@ -1427,7 +1427,11 @@ workers itself.
   met is not read again. After a restart its items therefore show that
   recorded outcome, where "not read yet" would stay for good. A `thread-done`
   condition stays open until the host accepts settlement (`markedDoneAt` or
-  host-recorded settlement). `Done when`
+  host-recorded settlement). A settle an agent asked for (`settledBy` `agent`)
+  does not meet it: an agent may still settle a thread to tidy up, but it must
+  not meet the condition the person set for it (maintainer decision,
+  2027-01-01). Not built: today every settle meets the condition, an agent's
+  included. `Done when`
   conditions remain strictly separate from recorded worker prerequisite edges
   in the dependency graph.
 - **Host-checked schedule with backoff.** The host evaluates each active
@@ -2303,3 +2307,24 @@ CLI designation or resolution are not added. The rules are:
   enters the ordinary first-send path. Admission/failure facts carry bounded
   metadata, not raw provider errors. The list bounds rendered history to fifty
   proposals, pending first.
+- **Coordinator voice briefings and follow-ups.** Spoken status briefings
+  (`packages/domain/src/coordinatorVoicePolicy.ts`,
+  `apps/server/src/coordinator/coordinatorVoiceBriefing.ts`, and host routes
+  `POST /api/speech/coordinator/briefing` and
+  `POST /api/speech/coordinator/follow-up` exposed to host windows via the call
+  panel's **Brief me** control and spoken follow-up commands) read strictly from
+  linked, active-grant, caller-visible Code (`coordinatorService`) and Work
+  (`workCoordinatorService` + `linkedWorkers`) workers across permitted
+  Projects, disambiguate duplicate worker titles with Project and short ID,
+  report stale or disconnected hosts honestly, suppress duplicate announcements
+  across views or reconnects via evidence keys, never mark items read as a side
+  effect of sampling, and expose inspectable source links to worker threads
+  (including workers with waiting approval cards, without switching the active
+  call target).
+  Spoken follow-ups reserve utterance IDs synchronously before dispatch, record
+  uncertain receipts on thrown send errors, resolve strictly within authorized
+  scope, and refuse with zero side effects on ambiguous names, external or
+  revoked workers, target drift after resolution, Done threads, spoken approval
+  attempts for waiting cards, or uncertain prior delivery receipts. Where the
+  worker was found but takes no message for now, the refusal says so
+  (`mayResend`), and the call keeps the words on screen to send again or discard.

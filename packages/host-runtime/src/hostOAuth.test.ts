@@ -63,6 +63,7 @@ interface FakeAuthorizationServer {
 
 async function startFakeAuthorizationServer(options?: {
   readonly rejectVerifier?: boolean;
+  readonly scope?: string;
   readonly refresh?: { readonly status: number; readonly error?: string };
   readonly device?: {
     readonly interval?: number;
@@ -179,6 +180,7 @@ async function startFakeAuthorizationServer(options?: {
           refresh_token: REFRESH,
           token_type: "Bearer",
           expires_in: 30,
+          ...(options?.scope === undefined ? {} : { scope: options.scope }),
         }),
       );
     });
@@ -551,6 +553,49 @@ describe("host OAuth runners", () => {
       expect(published).not.toContain(REFRESH);
       expect([...store.values.values()].join("\n")).toContain(REFRESH);
       expect(fake.tokenHits()).toBe(1);
+    } finally {
+      await runtime.close();
+      await fake.close();
+    }
+  });
+
+  it("returns grantedScopes from access() when issued and preserves them across refresh when omitted per RFC 6749", async () => {
+    const fake = await startFakeAuthorizationServer({ scope: "openid profile inference-api" });
+    const store = memoryStore();
+    const runtime = createHostOAuthRuntime({ store, timeoutMs: 2_000 });
+    try {
+      const started = await runtime.begin({
+        descriptor: descriptor(
+          { authorize: `${fake.url}/authorize`, token: `${fake.url}/token` },
+          "authorization-code-pkce",
+        ),
+        actorId: randomUUID(),
+        termsAcknowledgedAt: "2026-10-03T18:00:00.000Z",
+      });
+      if (started.kind !== "awaiting-consent" || started.flow !== "authorization-code-pkce") {
+        throw new Error("expected a PKCE attempt");
+      }
+      await fetch(started.authorizationUrl);
+      const done = await waitForState(() => runtime.status(started.attemptId), "signed-in");
+      expect(done.kind).toBe("signed-in");
+      if (done.kind !== "signed-in") return;
+      const credentialRef = (
+        done as Extract<ReturnType<typeof runtime.status>, { kind: "signed-in" }>
+      ).credentialRef;
+
+      expect(await runtime.access(credentialRef)).toMatchObject({
+        kind: "granted",
+        accessToken: ACCESS,
+        grantedScopes: ["openid", "profile", "inference-api"],
+      });
+
+      // Refresh response omits unchanged scope: grantedScopes MUST remain intact.
+      expect(await runtime.refresh(credentialRef)).toEqual({ kind: "refreshed" });
+      expect(await runtime.access(credentialRef)).toMatchObject({
+        kind: "granted",
+        accessToken: "rotated-access-token",
+        grantedScopes: ["openid", "profile", "inference-api"],
+      });
     } finally {
       await runtime.close();
       await fake.close();

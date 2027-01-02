@@ -398,7 +398,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
       return 0;
     }
     if (view === null) {
-      input.stdout.write("This thread has no native harness session.\n");
+      input.stdout.write("This thread has no Octant Harness session.\n");
       return 0;
     }
     printSession(view, input.stdout);

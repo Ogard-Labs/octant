@@ -8,7 +8,8 @@ of the person's registered servers, reached over SSH. Architecture owns the boun
 
 **Delivery state.** Built: the server Project catalog, its journal and replay,
 the SSH connection, and the folder check at binding (`/api/server-projects`);
-Code threads there on the Octant Harness, with file tools, commands, and Git
+Code threads there on the Octant Harness, or on Codex or Claude Code running on
+the server, with file tools, commands, and Git
 on the server at every level; thread terminals there; the Project terminal;
 the Git tab and the dock's Review tool, whose Git runs on the server; the
 Files panel and file editor, and the Tests panel, which read, write and run
@@ -740,6 +741,11 @@ Octant's window on their own computer. This placement is available in Code Proje
   binding, registry and window authority are checked again after the remote
   read. Paired-device callers are refused.
 - **Views.** Settings › Computers & devices › Your servers binds one with **Project kind: Work**.
+  While [Octant Harness is off](native-harness.md#the-switch), the form for
+  either kind says what that means for the Project's threads and has the switch
+  beside it: a Work Project's run on it and need it on, and a Code Project's
+  need an agent that runs on the server itself. Binding the Project does not
+  turn it on.
   The Work sidebar lists it under **On your servers** with its threads; the
   Work composer offers it, with only Octant Harness models choosable and no
   issue or terminal session to start from; and its thread view names its
@@ -807,8 +813,9 @@ Project's connection, under the same levels, approvals, and journal.
 - **Git tab.** A server thread's Git tab is the Git tab of any Code thread:
   status, diff, stage, unstage, discard, commit, and push. This host's own Git service runs it, and every command that
   service runs goes to the server as `git` in the folder, through the same
-  connection rules; nothing is read from or written to this host's disk. The
-  composer's strip opens it with **Git**. The approvals, refusals, and
+  connection rules; nothing is read from or written to this host's disk. **Git on
+  the server** in the thread's Environment opens it, and on a paired device, which
+  has no Environment, in the message box's plus menu. The approvals, refusals, and
   push rules are the ones a local Git tab has.
 - **Git's setup on the server is the server's.** Git there reads the server's
   own system and global config, so the person's identity, signing, and
@@ -925,7 +932,7 @@ Project's connection, under the same levels, approvals, and journal.
   `gh`, by repository and branch name alone: the branch is pushed from the
   server first (**Git** › push, or the agent's `create`, which pushes before
   it opens), and no server path is handed to a process of this host. The check that the checkout has a GitHub remote reads the remote
-  with Git on the server. The composer's strip offers **Create pull request**.
+  with Git on the server. **Create pull request** stands where **Git on the server** does.
   The same approvals, levels, and merge rules as a local thread apply.
 - **Its repository.** When the thread's Git binding names the
   composer's `local/…` placeholder (a composer reads no remote of a server),
@@ -1025,12 +1032,6 @@ the person's cloud account.
 
 ## Not built yet
 
-- A provider running on the server
-  ([Providers running on the server](#providers-running-on-the-server)): the
-  connection's pipe, Codex and then Claude Code over it, the capability, the
-  sign-in check and remote process cleanup.
-- Adding the server as a full Octant computer over SSH
-  ([Linked computers, decision H26](hub-and-spokes.md#decisions)).
 - Work file previews and editing, research sources, the status file and due
   dates for a Work Project on a server; its threads and person-operated Project
   terminal are built. A local Work Project shows its terminal whatever its
@@ -1378,16 +1379,16 @@ Inference, approvals, every authority check, and the journal stay on this
 host; a thread's files, shell, Git, and terminals are on the server. A person
 may instead run Claude Code or Codex itself on the server, signed in there, so
 its model requests leave from the server while approvals, authority checks and
-the journal stay on this host (maintainer decision, 2026-11-19; designed, not
-built; [Server Projects: Providers running on the server](#providers-running-on-the-server)).
+the journal stay on this host (maintainer decision, 2026-11-19; built;
+[Server Projects: Providers running on the server](#providers-running-on-the-server)).
 Server Projects are a catalog of their own, never the local Project catalog, so no
 service that reads a local Project's folder can be handed a server path.
 Octant connects with this host's own `ssh`, the person's SSH config, and their
 agent: keys stay with the host, nothing is forwarded, an unknown host key is
 refused, and a call that cannot reach the server fails with nothing run on
 this host instead. Built: the catalog, the connection, and the folder check
-at binding (Settings › Computers & devices › Your servers); Code threads there, which run only
-on the Octant Harness, with file tools, commands, and Git on the server under
+at binding (Settings › Computers & devices › Your servers); Code threads there, on the
+Octant Harness or on Codex or Claude Code running on the server, with file tools, commands, and Git on the server under
 the same levels, approvals, and journal as a local Project; thread
 terminals that are logins on the server; the Git tab, whose Git runs on
 the server; the dock's Review tool; the Files panel, file editor, and Tests
@@ -1400,8 +1401,8 @@ Work sidebar and composer. A local window's Work Files panel lists names and
 sizes on the server with explicit Refresh and inert rows, without previews,
 editing, watching, or output attribution. Not built: Work file previews and
 editing, research sources, the status
-file and due dates, and the Project terminal for a Work Project on a server;
-extra folders; saved Project actions; a Project-level guardrail level or
+file and due dates for a Work Project on a server;
+extra folders; a Project-level guardrail level or
 reviewer. It is tested only against a throwaway local `sshd`, never a real
 server. Octant has no sandbox on the server,
 so below Full access a remembered approval does not cover a command there. An agent in a local Project still

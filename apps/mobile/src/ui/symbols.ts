@@ -1,7 +1,10 @@
 import type { SymbolViewProps } from "expo-symbols";
 import type { Ionicons } from "@expo/vector-icons";
+import type { StateDotsName } from "./dotMarks";
 
 export type MobileIconName = keyof typeof Ionicons.glyphMap;
+/** What `Icon` draws: a glyph, or the mark of a state in dots. */
+export type DrawnIconName = MobileIconName | StateDotsName;
 export type SystemSymbol = Extract<SymbolViewProps["name"], string>;
 
 /** The system's own symbol for each icon the app draws, by the app's name for it. */
@@ -25,6 +28,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "arrow-up-circle-outline": "arrow.up.circle",
   "bar-chart-outline": "chart.bar",
   "bookmark-outline": "bookmark",
+  text: "textformat",
   "text-outline": "text.badge.plus",
   "briefcase-outline": "briefcase",
   "browsers-outline": "sidebar.left",
@@ -80,6 +84,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "eye-outline": "eye",
   "file-tray": "tray.fill",
   "file-tray-outline": "tray",
+  "film-outline": "film",
   "flag-outline": "flag",
   "flask-outline": "flask",
   "folder-outline": "folder",
@@ -113,6 +118,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "log-out-outline": "rectangle.portrait.and.arrow.right",
   "mic-outline": "mic",
   "moon-outline": "moon",
+  "musical-notes-outline": "music.note",
   "notifications-outline": "bell",
   "open-outline": "arrow.up.right.square",
   "options-outline": "line.3.horizontal.decrease",

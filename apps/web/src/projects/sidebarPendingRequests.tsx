@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  approvedInRow,
   approvedOnlyInThread,
   isFindOnlyPendingRequest,
   pendingRequestKey,
@@ -56,10 +57,12 @@ export interface SidebarThreadAsk {
   /** What the thread asks, for the row's last line. */
   readonly text: string;
   /**
-   * Answers the thread's one approval through the same command the thread's
+   * Denies the thread's one approval through the same command the thread's
    * approval card sends; absent when the row may only open the thread.
    */
-  readonly answer?: (approved: boolean) => Promise<PendingRequestAnswerResult>;
+  readonly deny?: () => Promise<PendingRequestAnswerResult>;
+  /** Allows it once; absent when `text` is not the whole ask, which only its thread then shows. */
+  readonly allowOnce?: () => Promise<PendingRequestAnswerResult>;
 }
 
 export interface SidebarPendingRequests {
@@ -85,6 +88,9 @@ export interface SidebarPendingRequests {
 export const SidebarPendingRequestsContext = createContext<SidebarPendingRequests | undefined>(
   undefined,
 );
+
+/** The longest ask the hover card says whole. `askLine` cuts a call only past this. */
+const MAX_WHOLE_ASK_CHARACTERS = 120;
 
 const EVERY_MODE: ReadonlyArray<ThreadRoute> = [
   THREAD_ROUTE.text,
@@ -165,15 +171,19 @@ export function useSidebarPendingRequests(
       if (only === undefined || !answerableInPlace(only.request)) {
         return { key: pendingRequestKey(shown.request), text: askLine(shown.request) };
       }
+      const { request } = only;
       return {
-        key: pendingRequestKey(only.request),
-        text: askLine(only.request),
-        answer: (approved) => answer(only.request, { kind: approved ? "approve" : "deny" }),
+        key: pendingRequestKey(request),
+        text: askLine(request),
+        deny: () => answer(request, { kind: "deny" }),
+        ...(approvedInRow(request, MAX_WHOLE_ASK_CHARACTERS)
+          ? { allowOnce: () => answer(request, { kind: "approve" }) }
+          : {}),
       };
     },
     [answer, byThread],
   );
-  const answersSome = waiting.some((key) => forThread(waitingThreadId(key))?.answer !== undefined);
+  const answersSome = waiting.some((key) => forThread(waitingThreadId(key))?.deny !== undefined);
   useEffect(() => setFollowing(answersSome), [answersSome]);
   // Work, Code and tool-approval changes reach the shared read, so the sidebar
   // reads only for Chat, whose navigation the shared read leaves out: when

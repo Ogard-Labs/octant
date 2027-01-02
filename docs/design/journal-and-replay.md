@@ -2,6 +2,43 @@
 
 [Architecture](../architecture.md#persistence) states the system boundary.
 
+## Storage records
+
+The host rebuilds [storage locations](connectors.md#storage-locations) and
+file links from `storage.profile-changed` and `storage.link-changed`. Their
+version 1 payloads identify the owner, generation, scope and policy with
+opaque references and digests. Paths, account secrets, proposal contents
+and the earlier bytes of a linked file stay out of these events. A retired
+link cannot be reactivated. A new selection requires a new grant.
+For queued attachments, a digest of the link and attachment IDs lets cleanup
+skip unrelated private bindings. Check the matching private binding and
+current ownership again before retiring a link.
+
+Before erasing a thread's journal, the host removes the private bindings for
+every revision of its links, including retired links. If cleanup fails, the
+next purge can retry from the journal after a restart. The original files and
+the account's shared credentials stay in place.
+
+Before changing an original, record the dispatch in the document operation
+journal. Commit the verified receipt and the new link revision together.
+An unresolved dispatch blocks writes to that target across restarts, even
+after unlinking. A person who selects the same target again can check the
+result by reading it. The private recovery record retains only the operation
+and entry references, digests and evidence of file identity. Reconciliation
+cannot grant access to a retired link's history.
+
+`storage.history-policy-changed` records the thread's opt-in.
+`storage.history-entry-changed` records capture, confirmation, restoration
+and removal by opaque identifiers. The host checks the removal record before
+using the private [version store](workspace.md#version-history-for-linked-files).
+Rebuilding projections cannot recover deleted content.
+
+[Artifact destinations](canvas.md#artifact-destinations) use
+`storage.rule-changed`, `storage.delivery-intent` and
+`storage.delivery-outcome` to rebuild the routing choices and each
+destination's result. Replay makes no provider requests, reissues no writes
+and exports no earlier versions.
+
 ## Personal thread ownership
 
 The latest `thread.personal-move@1` record projects ownership directly from
@@ -146,7 +183,10 @@ from the journal. Migration 156 (`add_extension_project_offer_mode`) adds the
 tri-state `mode` column (`inherit`, `pin`, `suppress`) to
 `extension_project_pin_projection` and backfills it from `pinned` while keeping
 `extension.project-pin-changed@1` frozen alongside
-`extension.project-offer-changed@1`.
+`extension.project-offer-changed@1`. Migration 165
+(`accept_managed_onepassword_journal_records`) advances the store version for
+the redacted `managed-onepassword.*` records on `secret-store.recorded@1` so
+older builds fail closed instead of misreading the journal.
 
 The upgrade changes known fields on their owning records. Message bodies,
 provider data, signed receipts and historical digests stay intact. Original
@@ -351,6 +391,32 @@ flowchart LR
   writes the released-turn records, so nothing is removed while a run may
   still act; [Workflows](workflows.md#purge-and-erasure) owns those steps.
 
+## Changing a stored shape
+
+- **New data is an optional field** on the event that exists. Its comment says what a
+  record without it means.
+- **A second version** (`name@2`) is written only when the first cannot hold the fact,
+  when an older build would read the record wrongly, or under the next rule. The first
+  stays readable, and is still written where it fits, unless the owning page says
+  otherwise.
+- **An older build refuses a field or an event it does not know,** so choose by who
+  will hold the new data. Where only some stores ever will, write `name@2`, so the
+  others still open in the older build. Where most will, a migration that changes no
+  table raises the store version, so that build refuses the whole store and says why.
+- **History stays as written.** A shape that changed is upgraded when it is read, and a
+  retired event name stays registered. Only a confirmed purge, a named compaction or a
+  store upgrade with its verified backup changes what is stored.
+- **A setting** is an optional field in the host's settings, and a missing one means
+  its default. One with its own structure, or its own rule for who may change it, is a
+  journaled document of its own, with a version and named refusals. The route or the
+  store checks who is asking.
+- **A change names the version it was made on.** A stale one is refused by name and
+  writes nothing.
+- **Every attempt at one act carries the same id,** and the host takes the act once.
+- **A new block or field in an artifact** comes with a new artifact version number
+  instead, so an older Octant refuses it by name
+  ([Artifact enhancements](artifact-enhancements.md)).
+
 ## Code cache, journal writes, and projections
 
 - **Compiled code cache.** The host and the desktop app keep V8's compiled
@@ -436,7 +502,10 @@ flowchart LR
   rebuild, at most once per start, and logs that it did. Damage the rebuild
   does not clear, a failed integrity check, a version gap inside the journal
   and a row this build cannot decode are journal damage and still refuse the
-  start with `recovery-required`, leaving the journal unchanged. The refusal
+  start with `recovery-required`. The start never repairs or removes the damaged
+  rows. What a start does before that check stands: it erases what
+  [earlier purges and unrecorded sessions left behind](thread-data.md), compacts,
+  and records that open checkouts and running work were cut off by the restart. The refusal
   record names what the store needs (`store-damaged`, or `removal-unfinished`
   for a staged local data removal), and the desktop's
   [recovery screen](host-lifecycle.md#quit-and-host-startup) offers only the matching actions.
@@ -1140,15 +1209,17 @@ flowchart LR
   the text), and how many of the person's comments there already carried it;
   only a higher count now shows the post landed, so an older identical comment
   ("Fixed.") never stands in for it. A comment record without that pull request
-  or count, or one whose branch now carries a different pull request, is never
-  judged against another pull request: it stays unconfirmed. An unconfirmed
+  or count can never be settled, so it ends `interrupted` and does not hold the
+  thread. One whose branch now carries a different pull request is never
+  judged against it, and stays unconfirmed. An unconfirmed
   update or merge cannot be told from an earlier one on GitHub, so the host
   never settles it; the thread's board card offers Mark resolved instead. The
   person checks GitHub and says it went through (`completed`), it did not
   (`failed`), or just stops waiting (`interrupted`). That is the
   `resolve-unconfirmed-step` operation: never gated, since it changes nothing
-  on GitHub, but accepted only from the person at a local window (an agent or
-  a paired device is refused), only for the thread's own still-unconfirmed
+  on GitHub, but accepted only from the person, at a local window or on a
+  device they paired (an agent or any other device is refused), only
+  for the thread's own still-unconfirmed
   update or merge, after the same Project access check as any operation. The
   runtime-work record and the operation result are journaled, and a repeat
   on a step already settled is refused as stale.
@@ -1226,7 +1297,8 @@ flowchart LR
   interrupted reply. The thread waits for its person, with the reason in the
   restart notice, when Settings › Threads › Continue after
   restart is off; the thread's own switch is off (`restartContinuationOff` on
-  the Chat or Work thread, set only at a local window); its own continuations
+  the Chat or Work thread, set only by the person, at a local window or on a
+  device they paired); its own continuations
   were cut off twice (the same per-thread crash-loop store as Code, keyed by
   thread id, which is unique across modes); its provider keeps its own
   conversation and the cut-off turn carries no resume cursor; the Work turn was
@@ -1267,7 +1339,8 @@ flowchart LR
   behind the same holds and harness lift as a cut-off turn and in place of a
   separate continuation turn, so the thread never gets two turns at once. A
   loop found running with no cut-off turn continues unless the Work setting,
-  the thread's switch, a person's quit or Work being off holds it, and the
+  the thread's switch, a person's quit, Work being off or
+  [Octant Harness being off](native-harness.md#the-switch) holds it, and the
   restart notice lists it either way. A loop whose rounds restarts cut off
   three times in a row (the restart's own round and two continuations, the
   same allowance as a cut-off turn's) waits with the `crash-loop` reason; the
@@ -1456,7 +1529,7 @@ flowchart LR
   as recovery. Hidden windows stop recovery timers. In-memory approval
   services publish both creation and settlement, including expiry and
   cancellation; the notice carries no approval body or authority. A notice
-  arriving during a read earns one trailing read. Consumers without the Machine feed retain their bounded polling fallback. A device the host says acts as its own person (a phone or browser it paired at Full) may follow the same feed over the remote listener (maintainer decision, 2026-12-13). The frames stay metadata only (topics, sequence and epoch, never a thread, Project or body), so they say nothing its own list reads would not. The stream ends with the device session (a revoke, expiry or lock) and when the client leaves the foreground. A host holds at most eight remote followers and answers a ninth busy (503), so local windows keep their slots. Every other device session and every agent grant is refused (403) and keeps its bounded polling. A paired device re-reads a list at most once per five seconds per computer while notices keep coming; the first notice is read at once. No answer is compressed. A running turn's start time and latest step (a tool name and one
+  arriving during a read earns one trailing read. Consumers without the Machine feed retain their bounded polling fallback. A device the host says acts as its own person (a phone or browser it paired at Full) may follow the same feed over the remote listener (maintainer decision, 2026-12-13). The frames stay metadata only (topics, sequence and epoch, never a thread, Project or body), so they say nothing its own list reads would not. The stream ends with the device session (a revoke, expiry or lock) and when the client leaves the foreground. A host holds at most eight remote followers and answers a ninth busy (503), so local windows keep their slots. Every other device session and every agent grant is refused (403) and keeps its bounded polling. A paired device re-reads a list at most once per five seconds per computer while notices keep coming; the first notice is read at once. An answer is packed only through Connect or a public entrance ([Octant Connect](octant-connect.md#reaching-a-computer-when-away)). A running turn's start time and latest step (a tool name and one
   redacted, truncated argument, or a wait on approval or an answer) ride on the
   same Chat, Work, and Code navigation rows as `executing`, optional and absent
   together outside a live turn. They are held in memory by one process-local

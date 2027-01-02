@@ -52,6 +52,7 @@ import {
   restartContinuationId,
 } from "../harness/restartContinuation";
 import { QUIT_HOLD_DETAIL } from "../checkout/checkoutThreadRestartContinuation";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 import {
   continueThreadTurnsCutOffByRestart,
   HOLD_DETAIL,
@@ -91,6 +92,7 @@ import {
   createAgentResultSteering,
   createCheckoutAgentResultDeliveryPort,
   createFolderAgentResultDeliveryPort,
+  holdWhileHarnessOff,
 } from "../agentRun/agentResultDeliveryPorts";
 import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { SideTaskReportFailureWake } from "../sideTasks/sideTaskReportFailureWake";
@@ -203,6 +205,18 @@ export function wireContinuation(deps: ContinuationDependencies) {
   // delivery of its result, whichever mode or path carries it.
   const startedFromSideTask = (run: AgentRun): boolean =>
     deps.sideTasks.offerOfAgentRun(run) !== undefined;
+  // Why a Work or Code thread runs no turn now although its account is set up:
+  // Octant Harness is off. What the host owes the thread waits for the switch.
+  const accountRefusal = (mode: FolderBoundRoute, threadId: string): string | undefined => {
+    const id = decodeThreadId(threadId);
+    const thread =
+      mode === THREAD_ROUTE.folder
+        ? folderThreadProjection.read(id)
+        : persistence.readThreadWithCheckout(id);
+    return thread === undefined
+      ? undefined
+      : harnessOffRefusal(persistence, persistence.readProviderInstance(thread.providerInstanceId));
+  };
   return Effect.gen(function* () {
     // Wake-ups a thread's agent asked for: the journal is the record, the
     // service rebuilds what waits after a restart (calling missed what came
@@ -220,6 +234,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       readGitlabMerge: deps.pullRequestMergeObserver.readGitlabMerge,
       bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
+      accountRefusal,
       limits: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -554,46 +569,57 @@ export function wireContinuation(deps: ContinuationDependencies) {
         },
       }),
       ports: {
-        [THREAD_ROUTE.text]: createFolderlessAgentResultDeliveryPort({
-          readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-          [THREAD_ROUTE.text]: folderlessThreadService,
-        }),
-        [THREAD_ROUTE.folder]: createFolderAgentResultDeliveryPort({
-          uuid: randomUUID,
-          resultText: (id) => agentRunPersistence.resultText(id),
-          startedFromSideTask,
-          isEnabled: () =>
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes(THREAD_ROUTE.folder),
-          readThread: (threadId) => folderThreadProjection.read(threadId),
-          busy: folderThreadBusy,
-          startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
-        }),
-        [THREAD_ROUTE.checkout]: createCheckoutAgentResultDeliveryPort({
-          uuid: randomUUID,
-          resultText: (id) => agentRunPersistence.resultText(id),
-          startedFromSideTask,
-          readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
-          compacting: (threadId) =>
-            contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
-            ),
-          ...(routeCheckoutThreadService.stageEvidence === undefined
-            ? {}
-            : { stageEvidence: routeCheckoutThreadService.stageEvidence }),
-          ...(routeCheckoutThreadService.executeOperation === undefined
-            ? {}
-            : (() => {
-                const execute = routeCheckoutThreadService.executeOperation;
-                return {
-                  executeOperation: (
-                    windowId: Parameters<typeof execute>[0],
-                    command: Parameters<typeof execute>[1],
-                  ) => execute(windowId, command, helperDeliveryOptions(command)),
-                };
-              })()),
-        }),
+        [THREAD_ROUTE.text]: holdWhileHarnessOff(
+          createFolderlessAgentResultDeliveryPort({
+            readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
+            [THREAD_ROUTE.text]: folderlessThreadService,
+          }),
+        ),
+        [THREAD_ROUTE.folder]: holdWhileHarnessOff(
+          createFolderAgentResultDeliveryPort({
+            uuid: randomUUID,
+            resultText: (id) => agentRunPersistence.resultText(id),
+            startedFromSideTask,
+            isEnabled: () =>
+              enabledModes(
+                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+              ).includes(THREAD_ROUTE.folder),
+            readThread: (threadId) => folderThreadProjection.read(threadId),
+            busy: folderThreadBusy,
+            startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
+          }),
+          (threadId) => accountRefusal(THREAD_ROUTE.folder, threadId),
+        ),
+        [THREAD_ROUTE.checkout]: holdWhileHarnessOff(
+          createCheckoutAgentResultDeliveryPort({
+            uuid: randomUUID,
+            resultText: (id) => agentRunPersistence.resultText(id),
+            startedFromSideTask,
+            readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
+            compacting: (threadId) =>
+              contextHarness.compactionRunning(
+                decodeContextSubjectRef({
+                  aggregateType: "thread.checkout",
+                  aggregateId: threadId,
+                }),
+              ),
+            ...(routeCheckoutThreadService.stageEvidence === undefined
+              ? {}
+              : { stageEvidence: routeCheckoutThreadService.stageEvidence }),
+            ...(routeCheckoutThreadService.executeOperation === undefined
+              ? {}
+              : (() => {
+                  const execute = routeCheckoutThreadService.executeOperation;
+                  return {
+                    executeOperation: (
+                      windowId: Parameters<typeof execute>[0],
+                      command: Parameters<typeof execute>[1],
+                    ) => execute(windowId, command, helperDeliveryOptions(command)),
+                  };
+                })()),
+          }),
+          (threadId) => accountRefusal(THREAD_ROUTE.checkout, threadId),
+        ),
       },
       onError: (message, error) => console.error(`[agent-run-delivery] ${message}`, error),
     });
@@ -1007,6 +1033,11 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           enabledModes(
             deps.persistence.readShellSettings()?.settings ?? defaultShellSettings(),
           ).includes(THREAD_ROUTE.folder),
+        accountRefusal: (thread) =>
+          harnessOffRefusal(
+            deps.persistence,
+            deps.persistence.readProviderInstance(thread.providerInstanceId),
+          ),
         connection: deps.persistence.connection,
         liftHarnessRecovery: (threadId) => deps.liftRestartRecovery(threadId),
         uncertainToolCall,
@@ -1196,6 +1227,8 @@ export interface FolderThreadRestartContinuationDependencies {
   readonly enabled: () => boolean;
   /** Whether Work is on at all; the folder turn path does not read the mode switch. */
   readonly modeEnabled: () => boolean;
+  /** Why the thread's account, though set up, runs no threads now: Octant Harness is off. */
+  readonly accountRefusal: (thread: ThreadWithFolderGrant) => string | undefined;
   /** The store the crash-loop guard counts in. */
   readonly connection: SqliteConnection;
   /** Lifts the thread's harness session out of its restart recovery (threadRestartContinuation.ts). */
@@ -1219,8 +1252,9 @@ export interface FolderThreadRestartContinuationDependencies {
  * restart cut off, the loop's next round is the continuation, through the same
  * holds a cut-off turn passes, so the thread never gets a continuation turn and
  * a round at once. A loop found running with no cut-off turn (stopped between
- * rounds) continues unless the setting, the thread's switch, Work itself or a
- * person's quit holds it. A held loop is paused with `held-after-restart`.
+ * rounds) continues unless the setting, the thread's switch, Work itself,
+ * Octant Harness being off or a person's quit holds it. A held loop is paused
+ * with `held-after-restart`.
  */
 export async function continueFolderTurns(deps: FolderThreadRestartContinuationDependencies) {
   const { goalLoops } = deps;
@@ -1251,7 +1285,8 @@ export async function continueFolderTurns(deps: FolderThreadRestartContinuationD
     if (deps.quitByPerson) return held("quit", QUIT_HOLD_DETAIL);
     if (crashLooping.has(threadId)) return held("crash-loop", LOOP_CRASH_LOOP_DETAIL);
     if (!deps.modeEnabled()) return held("refused", "Folder threads are turned off on this host.");
-    return undefined;
+    const withheld = thread === undefined ? undefined : deps.accountRefusal(thread);
+    return withheld === undefined ? undefined : held("refused", withheld);
   };
   const continued: Array<HostRestartRecovery["continued"][number]> = [];
   const held: Array<HostRestartRecovery["held"][number]> = [];

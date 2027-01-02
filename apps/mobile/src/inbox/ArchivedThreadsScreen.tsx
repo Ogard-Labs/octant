@@ -204,7 +204,6 @@ export function ArchivedThreadsScreen(props: {
         {loading && rows.length === 0 ? <SkeletonRows /> : null}
         {!loading && rows.length === 0 && (!unread || offline) ? (
           <EmptyPlace
-            icon={offline ? "desktop-outline" : "archive-outline"}
             text={[
               offline
                 ? t("Connect to read archived threads.")
@@ -225,7 +224,6 @@ export function ArchivedThreadsScreen(props: {
         ) : null}
         {!loading && rows.length === 0 && unread && !offline ? (
           <EmptyPlace
-            icon="alert-circle-outline"
             text={[MOBILE_COPY.archivedUnread, scope].join("\n")}
             actions={[
               {

@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import type { ProviderUsageLimit, UsageResumeThreadState } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { handoffAccountOf, type HandoffAccount } from "./TranscriptHandoff";
 
 /**
  * The composer's notice while a provider's usage limit holds the thread's
@@ -112,15 +113,17 @@ export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoti
 
 /**
  * The provider account alone, as the picker names it, for the strip's line.
+ * One the picker leaves out keeps its name from the computer's own list.
  * Kept here, with the lazily loaded workspaces that use it, rather than in the
  * shared label module the initial window loads.
  */
 export function providerInstanceLabel(
   groups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
   providerInstanceId: unknown,
 ): string {
   return (
-    groups.find((candidate) => String(candidate.instance.id) === String(providerInstanceId))
-      ?.instance.displayName ?? String(providerInstanceId)
+    handoffAccountOf(groups, accounts, providerInstanceId)?.displayName ??
+    String(providerInstanceId)
   );
 }

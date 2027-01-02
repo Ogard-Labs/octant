@@ -293,7 +293,7 @@ export function BulkBabysitDialog(props: {
         <OctantButton
           ref={cancel}
           type="button"
-          variant="outline"
+          variant="secondary"
           disabled={busy}
           onClick={props.onClose}
         >

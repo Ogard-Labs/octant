@@ -59,26 +59,3 @@ export function historySpanLabel(first: string, latest: string): string | undefi
   if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
   return seconds < 60 ? `${seconds} sec ago` : `${Math.round(seconds / 60)} min ago`;
 }
-
-/** SVG polyline points for `values` scaled into a width x height box, `max` at the top. */
-export function sparklinePoints(
-  values: ReadonlyArray<number>,
-  max: number,
-  width: number,
-  height: number,
-): string {
-  if (values.length === 0 || max <= 0) return "";
-  // The history so far spans the row: drawn on the scale of a full history,
-  // two samples were a 4px stub at the row's far end that read as a broken
-  // chart. The newest sample stays at the right edge.
-  const step =
-    values.length === 1 ? 0 : width / (Math.min(values.length, VITALS_HISTORY_LIMIT) - 1);
-  const offset = width - step * (values.length - 1);
-  return values
-    .map((value, index) => {
-      const x = offset + index * step;
-      const y = height - (Math.min(Math.max(value, 0), max) / max) * height;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-}

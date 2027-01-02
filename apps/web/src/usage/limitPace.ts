@@ -1,4 +1,3 @@
-import { shownPercent } from "./pooledProviderLimits";
 import { windowHours } from "./railUsageReading";
 
 /**
@@ -14,6 +13,8 @@ export interface LimitWindowReading {
   /** When the provider reported the share; a forecast is measured from here. */
   readonly observedAt?: string;
   readonly exhausted: boolean;
+  /** Its reset has passed and nothing newer has arrived, whether or not it still names the reset. */
+  readonly awaitingUpdate?: boolean;
   /** Kept from before a failed refresh, so the share may no longer be true. */
   readonly stale: boolean;
 }
@@ -21,8 +22,6 @@ export interface LimitWindowReading {
 export interface LimitForecast {
   /** Share of the window already passed, where its length and reset are known. */
   readonly elapsedPercent?: number;
-  /** The share that returns at the reset. */
-  readonly back?: { readonly percent: number; readonly inMs: number };
   /** Spending set against an even pace over the window, as of the reading. */
   readonly trend?: "slower" | "even" | "faster";
   /** Whether the share left lasts until the reset at the pace so far. */
@@ -69,18 +68,15 @@ export function limitForecast(reading: LimitWindowReading, now: number): LimitFo
   const remaining = reading.remainingPercent;
   if (reading.stale || remaining === undefined) return marker;
   const used = 100 - Math.max(0, Math.min(100, remaining));
-  // What comes back is counted from the share as shown, so the two add to 100.
-  const returning = 100 - shownPercent(100 - used);
-  const back = returning > 0 ? { back: { percent: returning, inMs: resetMs - now } } : {};
   const observed = reading.observedAt === undefined ? now : Date.parse(reading.observedAt);
   const elapsed =
     lengthMs === undefined ? undefined : elapsedShare(resetMs, lengthMs, Math.min(observed, now));
   // A spent account or allowance has nothing left to pace, whatever share one
   // window of a stopped account still reports.
   if (reading.exhausted || used >= 100 || lengthMs === undefined || elapsed === undefined) {
-    return { ...marker, ...back };
+    return marker;
   }
-  if (elapsed < EARLIEST_PACED_SHARE) return { ...marker, ...back };
+  if (elapsed < EARLIEST_PACED_SHARE) return marker;
   const ahead = used - elapsed * 100;
   const trend = ahead > EVEN_PACE_POINTS ? "faster" : ahead < -EVEN_PACE_POINTS ? "slower" : "even";
   const emptyAt =
@@ -89,7 +85,6 @@ export function limitForecast(reading: LimitWindowReading, now: number): LimitFo
       : Math.min(observed, now) + ((100 - used) / used) * elapsed * lengthMs;
   return {
     ...marker,
-    ...back,
     trend,
     outlook:
       emptyAt < resetMs
@@ -99,7 +94,7 @@ export function limitForecast(reading: LimitWindowReading, now: number): LimitFo
 }
 
 /** "1d 19h", "4h 59m" or "12m", never less than a minute. */
-export function paceDuration(ms: number): string {
+function paceDuration(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);

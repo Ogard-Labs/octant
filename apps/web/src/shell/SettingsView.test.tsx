@@ -1,7 +1,10 @@
 import { OctantCommandProvider } from "../palette/CommandRegistry";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { GATEWAY, GATEWAY_SEEN, harnessProviders } from "../settings/harness/harness.test-support";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
+import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import {
@@ -21,9 +24,9 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createElement, useState } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
@@ -31,8 +34,10 @@ import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { settingsPageOf } from "../settings/settingsPages";
 import { HostPlatformContext } from "../platform";
 import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-support";
+import { setSettingsListPlace } from "./settingsListPlace";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
@@ -100,6 +105,7 @@ function providerControllerFixture(): ProviderController {
     updatingIds: new Set(),
     credentialManagementAvailable: false,
     retry: vi.fn(async () => true),
+    refresh: vi.fn(async () => true),
   } as unknown as ProviderController;
   return { ...controller, readInstances: () => controller.instances } as ProviderController;
 }
@@ -114,6 +120,11 @@ function discoveryControllerFixture(): DiscoveryController {
   } as unknown as DiscoveryController;
 }
 
+/** A new computer's settings. Settings without the harness's switch come from a host older than it. */
+function shellSettings(harnessOn = false) {
+  return { ...defaultShellSettings(), octantHarness: defaultOctantHarnessSettings(harnessOn) };
+}
+
 function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
   const props: SettingsViewProps = {
     nativeBoundsAvailable: true,
@@ -122,11 +133,26 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
     onSearchChange: vi.fn(),
     onSettingsChange: vi.fn(),
     search: "",
-    settings: defaultShellSettings(),
+    settings: shellSettings(),
     sidebarVibrancySupported: true,
     ...overrides,
   };
   return { props, ...render(<SettingsView {...props} />) };
+}
+
+/** The window's own order: the sidebar with its place, then what stands beside it. */
+function BesideSidebar(props: { readonly sidebar?: boolean; readonly children?: ReactNode }) {
+  return (
+    <>
+      {props.sidebar === false ? null : (
+        <aside aria-label="Threads">
+          <div ref={setSettingsListPlace} />
+          <button type="button">A place</button>
+        </aside>
+      )}
+      <main>{props.children}</main>
+    </>
+  );
 }
 
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
@@ -140,35 +166,30 @@ function pageNamed(label: string) {
   return page;
 }
 
-/** Opens a part from the list and the tabs of its page; a page may also link to it by name. */
+const settingsList = () => within(screen.getByRole("navigation", { name: "Settings sections" }));
+
+/** Opens a part from the list: its page, then its own row there; a page may also link to it by name. */
 function navigateTo(label: string) {
   const page = pageNamed(label);
-  fireEvent.click(
-    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", {
-      name: page.label,
-    }),
-  );
-  if (page.parts.length === 1) return;
-  const parts = screen.queryByRole("tablist", { name: `Parts of ${page.label}` });
-  if (parts !== null) fireEvent.click(within(parts).getByRole("tab", { name: label }));
+  fireEvent.click(settingsList().getByRole("button", { name: page.label }));
+  // A page that can show one part here is that part, and has no row under it.
+  const part = label === page.label ? null : settingsList().queryByRole("button", { name: label });
+  if (part !== null) fireEvent.click(part);
 }
 
-/** The page that holds the part is open, on that part. */
+/** The part is open: its row is the one marked in the list, and its name stands over the page. */
 function expectOpen(label: string) {
+  const list = settingsList();
   const page = pageNamed(label);
-  expect(screen.getByRole("heading", { level: 1, name: page.label })).toBeVisible();
-  expect(
-    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("button", {
-      name: page.label,
-    }),
-  ).toHaveAttribute("aria-current", "page");
-  const parts =
-    page.parts.length === 1
-      ? null
-      : screen.queryByRole("tablist", { name: `Parts of ${page.label}` });
-  if (parts !== null) {
-    expect(within(parts).getByRole("tab", { selected: true })).toHaveTextContent(label);
-  }
+  // A page that keeps its parts itself is open at one of them.
+  const own = page.parts.length === 1 ? list.queryByRole("list", { name: page.label }) : null;
+  const row =
+    own === null
+      ? (list.queryByRole("button", { name: label }) ??
+        list.getByRole("button", { name: page.label }))
+      : within(own).getByRole("button", { current: "page" });
+  expect(row).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("heading", { level: 1, name: row.textContent ?? "" })).toBeVisible();
 }
 
 it("keeps the Browser without windows off until it is chosen, and promises it to automations only", async () => {
@@ -211,6 +232,11 @@ function namesInScopeLine(line: string): ReadonlyArray<string> {
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
+  [
+    "project-pr-review-comment",
+    "whose sign-in a comment is posted with, and what it never does, are read before it is on",
+  ],
+  ["project-pr-review-guide", "what each guide may cost is read before a model is chosen"],
 ]);
 
 /** One line of about 70 characters, with room for a number or a name filled in. */
@@ -383,7 +409,7 @@ describe("SettingsView", () => {
   });
 
   it.each(["orchestration", "coordinators", "harness"] as const)(
-    "puts the helper-agent posture on Orchestration, where a link to it on %s leads too, and offers no Agents or Octant Harness page",
+    "puts the helper-agent posture on Orchestration, where a link to it on %s leads too, and offers no Agents page",
     async (section) => {
       renderSettings({
         agentRunSettingsClient: {
@@ -398,29 +424,41 @@ describe("SettingsView", () => {
       });
       expect(await screen.findByRole("switch", { name: "Let threads start agents" })).toBeChecked();
       expectOpen("Orchestration");
-      for (const name of ["Agents", "Octant Harness", "Agents & coordinators", "Model jobs"]) {
+      for (const name of ["Agents", "Agents & coordinators", "Model jobs"]) {
         expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
       }
     },
   );
 
-  it("draws a page's parts as tabs under its title, and none for a page of one", async () => {
+  it("has a page's parts in the list beside it, with the open one's name over the page and no tabs", async () => {
     const user = userEvent.setup();
     renderSettings();
     navigateTo("Providers & Models");
-    const parts = screen.getByRole("tablist", { name: "Parts of Models" });
+    const parts = () => within(settingsList().getByRole("list", { name: "Models" }));
     expect(
-      within(parts)
-        .getAllByRole("tab")
-        .map((tab) => tab.textContent),
+      parts()
+        .getAllByRole("button")
+        .map((row) => row.textContent),
     ).toEqual(["Providers & Models", "Navigator & background tasks", "Voice, images & video"]);
 
-    // Its arrow keys walk the parts, and the list keeps the page.
-    await user.click(within(parts).getByRole("tab", { name: "Navigator & background tasks" }));
+    await user.click(parts().getByRole("button", { name: "Navigator & background tasks" }));
     expectOpen("Navigator & background tasks");
+    // The row that was pressed keeps the keyboard, so the arrow keys go on from it.
+    expect(parts().getByRole("button", { name: "Navigator & background tasks" })).toHaveFocus();
+    expect(screen.queryByRole("tablist")).toBeNull();
 
     navigateTo("Memory");
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(settingsList().queryByRole("list", { name: "Memory" })).toBeNull();
+  });
+
+  it("opens the next time with the parts of the open page in view and no others", () => {
+    const { props, rerender } = renderSettings({ visit: 1 });
+    navigateTo("Providers & Models");
+    navigateTo("Connectors");
+    expect(settingsList().getByRole("list", { name: "Models" })).toBeVisible();
+    rerender(<SettingsView {...props} visit={2} />);
+    expect(settingsList().queryByRole("list", { name: "Models" })).toBeNull();
+    expect(settingsList().getByRole("list", { name: "Skills & connectors" })).toBeVisible();
   });
 
   it("keeps Coordinators on Orchestration and off Threads", async () => {
@@ -576,7 +614,7 @@ describe("SettingsView", () => {
     const { unmount } = renderSettings(COMPACTION_PAGE);
     const page = screen.getByRole("region", { name: "Compaction" });
     for (const name of [
-      "Compact threads on Octant's agent",
+      "Compact threads on Octant Harness",
       "Compact threads on a provider's agent",
       "Compact quiet threads",
       "Compact Claude threads after a break",
@@ -727,7 +765,7 @@ describe("SettingsView", () => {
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);
-    const octant = screen.getByRole("combobox", { name: "Compact threads on Octant's agent" });
+    const octant = screen.getByRole("combobox", { name: "Compact threads on Octant Harness" });
     const runtime = screen.getByRole("combobox", { name: "Compact threads on a provider's agent" });
     expect(octant).toHaveTextContent("At 85% full");
     expect(runtime).toHaveTextContent("Provider decides");
@@ -858,13 +896,14 @@ describe("SettingsView", () => {
 
     // The list already names the page, so nothing above the heading repeats it.
     expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull();
-    const heading = screen.getByRole("heading", { level: 1, name: "Appearance" });
+    const heading = screen.getByRole("heading", { level: 1, name: "Text" });
     const header = heading.closest("header");
     // The one glyph is on the way back, drawn where the page has replaced the list.
     expect(
       [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
     ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
-    expect(header?.querySelectorAll("p")).toHaveLength(1);
+    // No line explains the page under its title.
+    expect(header?.querySelectorAll("p")).toHaveLength(0);
     // Text has one section here: too few for an index to save any scrolling.
     expect(document.querySelectorAll(".settings-card-section")).toHaveLength(1);
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
@@ -963,7 +1002,11 @@ describe("SettingsView", () => {
     renderSettings({
       onBack,
       themeController: {
-        draft: DEFAULT_THEME_SETTINGS,
+        // Scenery behind the whole window takes the place of the sidebar's own background.
+        draft: {
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scope: "welcome" },
+        },
         applyPatch: vi.fn(async () => true),
       } as never,
     });
@@ -1002,6 +1045,65 @@ describe("SettingsView", () => {
     answered.preventDefault();
     fireEvent(screen.getByRole("main"), answered);
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("stands with its list in the sidebar's place, where the search has the keyboard and Escape still leaves", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    const { rerender } = render(<BesideSidebar />);
+    rerender(
+      <BesideSidebar>
+        <SettingsView
+          {...defaultProps()}
+          hostBridge={{ applicationIdentity: { productName: "Octant Nightly" } } as never}
+          onBack={onBack}
+          visit={1}
+        />
+      </BesideSidebar>,
+    );
+    const place = within(screen.getByRole("complementary", { name: "Threads" }));
+    const view = within(screen.getByRole("region", { name: "Settings" }));
+    const search = place.getByRole("searchbox", { name: "Search settings" });
+    expect(search).toHaveFocus();
+    expect(place.getByRole("heading", { level: 2, name: "Settings" })).toHaveClass("sr-only");
+    expect(place.getByText("Nightly")).toBeVisible();
+    // One list, and the page has Settings to itself.
+    expect(view.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+    expect(view.queryByRole("searchbox")).toBeNull();
+
+    await user.click(place.getByRole("button", { name: "Threads" }));
+    expect(view.getByRole("heading", { level: 1, name: "Threads" })).toBeVisible();
+    expect(place.getByRole("button", { name: "Threads" })).toHaveAttribute("aria-current", "page");
+
+    // The keys of what else the sidebar holds are not Settings' own.
+    place.getByRole("button", { name: "A place" }).focus();
+    await user.keyboard("{Escape}");
+    expect(onBack).not.toHaveBeenCalled();
+    search.focus();
+    await user.keyboard("{Escape}");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the keyboard on the same control when the sidebar is hidden and shown", async () => {
+    const user = userEvent.setup();
+    const window = (sidebar: boolean) => (
+      <BesideSidebar sidebar={sidebar}>
+        <SettingsView {...defaultProps()} visit={1} />
+      </BesideSidebar>
+    );
+    const { rerender } = render(<BesideSidebar />);
+    rerender(window(true));
+    const view = within(screen.getByRole("region", { name: "Settings" }));
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+    rerender(window(false));
+    expect(view.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+
+    await user.tab();
+    await user.keyboard("{ArrowDown}");
+    expect(view.getByRole("button", { name: "Experimental" })).toHaveFocus();
+    rerender(window(true));
+    expect(view.queryByRole("button", { name: "Experimental" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Experimental" })).toHaveFocus();
   });
 
   it("puts focus in the search field when it opens beside its page list", () => {
@@ -1104,9 +1206,11 @@ describe("SettingsView", () => {
 
   it("holds the profile on General and what Octant tells you on Notifications", () => {
     renderSettings();
-    expect(screen.getByRole("heading", { name: "Your identity" })).toBeVisible();
-    expect(screen.getByLabelText("Name")).toBeVisible();
-    expect(screen.getByLabelText("Name").closest("details")).toBeNull();
+    // The profile is one row at the top, under no heading of its own.
+    const profileRow = screen.getByRole("group", { name: "Your profile setting" });
+    expect(profileRow.closest("details")).toBeNull();
+    expect(within(profileRow).getByRole("button", { name: "Edit" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Updates" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Desktop notifications" })).toBeNull();
     const pages = screen.getByRole("navigation", { name: "Settings sections" });
@@ -1124,7 +1228,11 @@ describe("SettingsView", () => {
         <SettingsView {...props} />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByText("Everything is optional and kept on this computer.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Kept on this computer, and used as the author of commits when Git has none.",
+      ),
+    ).toBeVisible();
     unmount();
 
     render(
@@ -1132,7 +1240,9 @@ describe("SettingsView", () => {
         <SettingsView {...props} />
       </HostPlatformContext.Provider>,
     );
-    expect(screen.getByText("Everything is optional and kept on this Mac.")).toBeVisible();
+    expect(
+      screen.getByText("Kept on this Mac, and used as the author of commits when Git has none."),
+    ).toBeVisible();
   });
 
   it("promises no use of a Linux computer's own apps on the Computer use page", () => {
@@ -1141,11 +1251,6 @@ describe("SettingsView", () => {
         <SettingsView {...defaultProps()} initialDeepLink={{ section: "computer-use" }} />
       </HostPlatformContext.Provider>,
     );
-    expect(
-      screen.getByText(
-        "Let agents use apps and disposable desktops, and keep the simulator tools current.",
-      ),
-    ).toBeVisible();
     expect(screen.getByRole("group", { name: "Computer use setting" })).toHaveTextContent(
       "Lets you and agents use disposable desktops here.",
     );
@@ -1179,7 +1284,6 @@ describe("SettingsView", () => {
     ["github", "Integrations"],
     ["linear", "Integrations"],
     ["todos", "Data & storage"],
-    ["harness", "Orchestration"],
     ["coordinators", "Orchestration"],
   ] as const)(
     "opens a link to the folded %s page on %s, which has no row of its own",
@@ -1193,7 +1297,6 @@ describe("SettingsView", () => {
         "Chat & Work",
         "Instructions & replies",
         "Threads & files",
-        "Octant Harness",
         "Background",
         "Remote access",
         "Sync",
@@ -1327,6 +1430,193 @@ describe("SettingsView", () => {
     expectOpen("Providers & Models");
   });
 
+  describe("Octant Harness's page", () => {
+    const listed = () => settingsList().queryByRole("button", { name: "Octant Harness" });
+    const withEndpoint = () => {
+      const { controller } = harnessProviders({ instances: [GATEWAY], seen: [GATEWAY_SEEN] });
+      return { ...controller, readInstances: () => controller.instances } as ProviderController;
+    };
+
+    it("is in the list while the harness is on or the computer keeps an endpoint, and not otherwise", () => {
+      const { props, rerender } = renderSettings({
+        providerController: providerControllerFixture(),
+        discoveryController: discoveryControllerFixture(),
+        // The list opens under Models, where its row would be.
+        initialDeepLink: { section: "providers" },
+      });
+      expect(listed()).toBeNull();
+      rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+      expect(listed()).toBeVisible();
+      // Voice, images and titles go on using an endpoint with the harness off.
+      rerender(<SettingsView {...props} providerController={withEndpoint()} />);
+      expect(listed()).toBeVisible();
+    });
+
+    it("turns on under Experimental, which then opens its page", async () => {
+      const user = userEvent.setup();
+      const { props, rerender } = renderSettings({
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "experimental" },
+      });
+      const row = screen.getByRole("group", { name: "Octant Harness setting" });
+      expect(within(row).queryByRole("button", { name: "Open its settings" })).toBeNull();
+      await user.click(within(row).getByRole("switch", { name: "Octant Harness" }));
+      expect(props.onSettingsChange).toHaveBeenCalledExactlyOnceWith({
+        octantHarness: defaultOctantHarnessSettings(true),
+      });
+
+      rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+      await user.click(within(row).getByRole("button", { name: "Open its settings" }));
+      expectOpen("Octant Harness");
+    });
+
+    it.each([undefined, "advisor", "model-endpoints", "harness-model-silence"])(
+      "answers a link to it (%s) with its switch while there is nothing else to show",
+      async (setting) => {
+        renderSettings({
+          providerController: providerControllerFixture(),
+          initialDeepLink: decodeSettingsDeepLink({
+            section: "harness",
+            ...(setting === undefined ? {} : { setting }),
+          }),
+        });
+        expectOpen("Experimental");
+        await waitFor(() =>
+          expect(screen.getByRole("switch", { name: "Octant Harness" })).toHaveFocus(),
+        );
+      },
+    );
+
+    it.each([
+      "sign in with chatgpt",
+      "verify tools",
+      "price",
+      "ollama",
+      "harness instructions",
+      "system prompt",
+      "bash",
+      "command output",
+      "retry",
+      "silent model",
+    ])(
+      "answers a search for %s with its switch, until the page is in the list and answers alone",
+      (search) => {
+        const found = () =>
+          within(screen.getByRole("listbox", { name: "Settings search results" }))
+            .getAllByRole("option")
+            .map((option) => option.textContent);
+        const { props, rerender } = renderSettings({
+          providerController: providerControllerFixture(),
+          search,
+        });
+        expect(found()).toContainEqual(
+          expect.stringMatching(/^Octant Harness\s*in General › Experimental/),
+        );
+
+        rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+        expect(found()).toContainEqual(expect.stringMatching(/in Models › Octant Harness/));
+        expect(found()).not.toContainEqual(expect.stringMatching(/› Experimental/));
+      },
+    );
+
+    it("says by the limit that a change was not saved, and not again over the page", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        onSettingsChange: vi.fn(async () => false),
+        readSettingsRefusal: () => "This computer does not have that setting.",
+        providerController: providerControllerFixture(),
+        settings: shellSettings(true),
+        initialDeepLink: { section: "harness" },
+      });
+      const tries = screen.getByRole("spinbutton", { name: "Tries when a service is busy" });
+      await user.clear(tries);
+      await user.type(tries, "7{Enter}");
+
+      const row = screen.getByRole("group", { name: "Tries when a service is busy setting" });
+      expect(await within(row).findByRole("alert")).toHaveTextContent(
+        "This change was not saved. This computer does not have that setting.",
+      );
+      expect(tries).toHaveValue(5);
+      expect(screen.getAllByText(/was not saved/)).toHaveLength(1);
+    });
+
+    it("says over the Experimental page that the switch there was not saved", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        onSettingsChange: vi.fn(async () => false),
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "experimental" },
+      });
+      const own = screen.getByRole("switch", { name: "Octant Harness" });
+      await user.click(own);
+      expect(
+        await screen.findByText("Your last change here was not saved. Make it again to save it."),
+      ).toBeVisible();
+      expect(own).not.toBeChecked();
+    });
+
+    it("opens its endpoints from Voice while it is off and not in the list, and stays there", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "voice" },
+      });
+      expect(listed()).toBeNull();
+      await user.click((await screen.findAllByRole("button", { name: "Open Octant Harness" }))[0]!);
+      expectOpen("Octant Harness");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Add endpoint" })).toHaveFocus(),
+      );
+      expect(screen.getByRole("switch", { name: "Use Octant Harness" })).not.toBeChecked();
+      // Another page takes its row out of the list again.
+      navigateTo("Voice, images & video");
+      expect(listed()).toBeNull();
+    });
+
+    it.each([
+      ["Voice, images & video", "Open Octant Harness"],
+      ["Experimental", "Open its settings"],
+    ])(
+      "opens this computer's from %s, whichever computer Providers was last set to",
+      async (page, action) => {
+        const user = userEvent.setup();
+        renderSettings({
+          hostFederationTransports: {
+            list: () => [
+              {
+                kind: "local",
+                hostId: LOCAL_HOST_ID,
+                displayName: "Linden",
+                state: { kind: "local-ready" },
+              },
+              {
+                kind: "remote",
+                hostId: decodeHostId("70000000-0000-4000-8000-000000000001"),
+                displayName: "Birch",
+                state: { kind: "unavailable", reason: "offline" },
+              },
+            ],
+            get: () => undefined,
+            subscribe: () => () => undefined,
+          } as unknown as HostFederationTransports,
+          providerController: providerControllerFixture(),
+          discoveryController: discoveryControllerFixture(),
+          settings: shellSettings(true),
+          initialDeepLink: { section: "providers" },
+        });
+        await user.click(screen.getByRole("combobox", { name: "Computer" }));
+        await user.click(await screen.findByRole("option", { name: "Birch (offline)" }));
+        expect(await screen.findByText("Birch is offline")).toBeVisible();
+
+        navigateTo(page);
+        await user.click((await screen.findAllByRole("button", { name: action }))[0]!);
+        expectOpen("Octant Harness");
+        expect(screen.getByRole("combobox", { name: "Computer" })).toHaveTextContent("Linden");
+        expect(screen.queryByText("Birch is offline")).toBeNull();
+      },
+    );
+  });
+
   it("focuses a Chat row from a link written for the old Chat page", () => {
     renderSettings({
       folderlessThreadController: folderlessThreadControllerFixture(),
@@ -1425,8 +1715,8 @@ describe("SettingsView", () => {
       </TodoListHostSettingsContext.Provider>,
     );
     expectOpen("Data & storage");
-    expect(screen.getByRole("heading", { level: 2, name: "To-dos" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Keep the list on setting" })).toHaveAttribute(
+    expect(screen.getByRole("heading", { level: 2, name: "Notebook" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Keep to-dos and notes on setting" })).toHaveAttribute(
       "data-focused",
       "true",
     );
@@ -1488,6 +1778,30 @@ describe("SettingsView", () => {
       expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
     });
 
+    it("has the open page's parts as tabs beside its title, and the pages alone in its index", async () => {
+      const user = userEvent.setup();
+      renderSettings({ onBack: vi.fn(), visit: 1 });
+      await user.click(screen.getByRole("button", { name: "Computers & devices" }));
+      const own = await screen.findByRole("tablist", { name: "Parts of Computers & devices" });
+      expect(within(own).getByRole("tab", { selected: true })).toHaveTextContent("Devices");
+      await user.click(within(own).getByRole("tab", { name: "Connections" }));
+      expect(within(own).getByRole("tab", { selected: true })).toHaveTextContent("Connections");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Computers & devices");
+
+      await user.click(screen.getByRole("button", { name: "Back to Settings" }));
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      const parts = screen.getByRole("tablist", { name: "Parts of Appearance" });
+      expect(within(parts).getAllByRole("tab")).toHaveLength(3);
+      await user.click(within(parts).getByRole("tab", { name: "Text" }));
+      expect(within(parts).getByRole("tab", { selected: true })).toHaveTextContent("Text");
+      expect(await screen.findByRole("heading", { name: "Reading" })).toBeVisible();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Appearance");
+
+      await user.click(screen.getByRole("button", { name: "Back to Settings" }));
+      expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+      expect(settingsList().queryByRole("button", { name: "Text" })).toBeNull();
+    });
+
     it("opens a linked page as the page, not the index", () => {
       renderSettings({ initialDeepLink: { section: "browser" }, visit: 1 });
       expect(screen.getByRole("heading", { level: 1, name: "Browser & apps" })).toHaveFocus();
@@ -1513,6 +1827,108 @@ describe("SettingsView", () => {
       restore = drawSettingsInOneColumn();
       expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Back to Settings" })).toBeVisible();
+    });
+
+    it("keeps the keyboard on a part as the sidebar turns its tab into a row and back", async () => {
+      const user = userEvent.setup();
+      // The window's own control takes the keyboard from a sidebar that goes with it.
+      const takeKeyboard = (control: HTMLButtonElement | null) => control?.focus();
+      const window = (sidebar: boolean) => (
+        <BesideSidebar sidebar={sidebar}>
+          {sidebar ? null : (
+            <button ref={takeKeyboard} type="button">
+              Show sidebar
+            </button>
+          )}
+          <SettingsView {...defaultProps()} visit={1} />
+        </BesideSidebar>
+      );
+      const { rerender } = render(window(false));
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      await user.click(screen.getByRole("tab", { name: "Text" }));
+      rerender(window(true));
+      expect(settingsList().getByRole("button", { name: "Text" })).toHaveFocus();
+      rerender(window(false));
+      expect(screen.getByRole("tab", { name: "Text" })).toHaveFocus();
+    });
+
+    it("leaves the keyboard in a field of the page a search opened as the sidebar takes the list", async () => {
+      const user = userEvent.setup();
+      function Window(props: { readonly sidebar: boolean }) {
+        const [search, setSearch] = useState("");
+        return (
+          <BesideSidebar sidebar={props.sidebar}>
+            <SettingsView
+              {...defaultProps()}
+              onSearchChange={setSearch}
+              search={search}
+              visit={1}
+            />
+          </BesideSidebar>
+        );
+      }
+      const { rerender } = render(<Window sidebar={false} />);
+      // The field takes what was typed, and goes out of sight with the list as Enter opens the page.
+      await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+      await user.keyboard("captures kept{Enter}");
+      const field = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
+      await user.click(field);
+      rerender(<Window sidebar />);
+      expect(field).toHaveFocus();
+    });
+
+    it("keeps the keyboard in Settings as its area gets room for two columns and loses it", async () => {
+      const user = userEvent.setup();
+      const onBack = vi.fn();
+      const watched = new Map<Element, () => void>();
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(private readonly changed: () => void) {}
+          observe(element: Element) {
+            watched.set(element, this.changed);
+          }
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      const resized = () =>
+        act(() => watched.get(screen.getByRole("region", { name: "Settings" }))?.());
+      const twoColumns = () => {
+        restore();
+        resized();
+      };
+      const oneColumn = () => {
+        restore = drawSettingsInOneColumn();
+        resized();
+      };
+      renderSettings({ onBack, visit: 1 });
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      await user.click(screen.getByRole("tab", { name: "Text" }));
+      twoColumns();
+      expect(settingsList().getByRole("button", { name: "Text" })).toHaveFocus();
+
+      // A row the keyboard only passes opens nothing, as a row or as a tab.
+      await user.keyboard("{ArrowUp}");
+      oneColumn();
+      expect(screen.getByRole("tab", { name: "Appearance" })).toHaveFocus();
+      expect(screen.getByRole("tab", { name: "Text" })).toHaveAttribute("aria-selected", "true");
+
+      // What has no place on the page leaves it to the page's name.
+      twoColumns();
+      await user.keyboard("{Home}");
+      expect(settingsList().getByRole("button", { name: "General" })).toHaveFocus();
+      oneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      twoColumns();
+      await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+      oneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(onBack).toHaveBeenCalledOnce();
     });
   });
 
@@ -1749,9 +2165,7 @@ describe("SettingsView", () => {
   it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
     renderSettings({ initialDeepLink: { section: "limits" } });
 
-    const header = screen
-      .getByRole("heading", { level: 1, name: "Agents & limits" })
-      .closest("header")!;
+    const header = screen.getByRole("heading", { level: 1, name: "Limits" }).closest("header")!;
     expect(within(header).getByLabelText("Scope: This computer")).toBeInTheDocument();
     expect(within(header).queryByText(/^Applies to/)).toBeNull();
   });
@@ -1857,7 +2271,7 @@ describe("SettingsView", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("takes the Add a model endpoint button on a model role to Model endpoints on Providers & Models", async () => {
+  it("takes the Add a provider button on a model role to Providers & Models", async () => {
     const user = userEvent.setup();
     const nativeHarnessClient = {
       routing: vi.fn(async () => ({
@@ -1888,14 +2302,14 @@ describe("SettingsView", () => {
       initialDeepLink: { section: "orchestration" },
     });
 
-    const connect = await screen.findAllByRole("button", { name: "Add a model endpoint" });
-    await user.click(connect[0]!);
+    await user.click(await screen.findByRole("button", { name: "Add a provider" }));
 
+    // A role takes any provider's model, so the way on is the list of them all.
     expectOpen("Providers & Models");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Add endpoint" })).toHaveFocus());
+    expect(await screen.findByRole("button", { name: "Add provider" })).toBeVisible();
   });
 
-  it("opens an endpoint as a sub-page under Providers & Models and comes back to its row", async () => {
+  it("opens an endpoint as a sub-page under Octant Harness and comes back to its row", async () => {
     const user = userEvent.setup();
     const endpoint = {
       id: "80000000-0000-4000-8000-0000000000c1",
@@ -1920,21 +2334,69 @@ describe("SettingsView", () => {
       probe: vi.fn(async () => true),
       probeFailures: new Map(),
     } as ProviderController;
-    renderSettings({ providerController, initialDeepLink: { section: "providers" } });
+    renderSettings({ providerController, initialDeepLink: { section: "harness" } });
 
     await user.click(await screen.findByRole("link", { name: /^Team gateway,/ }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Team gateway" })).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1, name: "Models" })).toBeNull();
-    // The endpoint is a page of its own, so the parts of Models step aside.
-    expect(screen.queryByRole("tablist", { name: "Parts of Models" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "Octant Harness" })).toBeNull();
+    // The list goes on saying where the endpoint was opened from.
+    expect(settingsList().getByRole("button", { current: "page" })).toHaveTextContent(
+      "Octant Harness",
+    );
 
-    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
-    expectOpen("Providers & Models");
+    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
+    expectOpen("Octant Harness");
     await waitFor(() => expect(screen.getByRole("link", { name: /^Team gateway,/ })).toHaveFocus());
   });
 
-  it("saves a model's context window from Providers & Models › Model endpoints", async () => {
+  it("compares a dictation model's price with the one in use on another OpenAI account", async () => {
+    const openAi = (id: string, displayName: string) =>
+      ({
+        id,
+        displayName,
+        driverKind: "openai-compatible",
+        configuration: {
+          kind: "openai-compatible-http",
+          baseUrl: "https://api.openai.com/v1",
+          authentication: "bearer",
+          protocol: "responses",
+          manualModelIds: [],
+        },
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      }) as unknown as ProviderInstance;
+    const inUse = openAi("80000000-0000-4000-8000-0000000000c2", "Old OpenAI account");
+    const opened = openAi("80000000-0000-4000-8000-0000000000c3", "New OpenAI account");
+    renderSettings({
+      providerController: {
+        ...providerControllerFixture(),
+        instances: [inUse, opened],
+        probeFailures: new Map(),
+      } as ProviderController,
+      settings: {
+        ...shellSettings(true),
+        voice: {
+          ...defaultShellSettings().voice,
+          transcription: { providerInstanceId: inUse.id, modelId: "whisper-1" as never },
+        },
+      },
+      initialDeepLink: { section: "harness" },
+    });
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("link", { name: /^New OpenAI account,/ }));
+
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      "Dictation will bill New OpenAI account using gpt-transcribe at $0.0045/min (25% less than whisper-1 at $0.006/min).",
+    );
+  });
+
+  it("saves a model's context window from Octant Harness's own list of models", async () => {
     const user = userEvent.setup();
     const instanceId = "80000000-0000-4000-8000-000000000092";
     const setModelContextWindow = vi.fn(async () => true);
@@ -1990,11 +2452,11 @@ describe("SettingsView", () => {
     renderSettings({
       providerController,
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "providers" },
+      initialDeepLink: { section: "harness" },
     });
 
-    // The box sits under Models on the endpoint's own page.
-    await user.click(await screen.findByRole("link", { name: /^Foundry relay,/ }));
+    // The box opens under the model's name, in the one list across endpoints.
+    await user.click(await screen.findByRole("button", { name: "Deployment A" }));
     await user.type(screen.getByLabelText("Context window for deployment-a"), "131072{Enter}");
 
     expect(setModelContextWindow).toHaveBeenCalledWith(instanceId, "deployment-a", 131_072);
@@ -2376,56 +2838,6 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
   });
 
-  it("sets Transparency from one control: Off makes the window solid, Sidebar limits translucency to the sidebar, and Window extends it to the whole window", async () => {
-    const user = userEvent.setup();
-    const onSettingsChange = vi.fn();
-    const { rerender } = renderSettings({ onSettingsChange });
-    navigateTo("Appearance");
-
-    const transparency = screen.getByRole("group", { name: "Transparency" });
-    expect(within(transparency).getByRole("button", { name: "Sidebar" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(transparency).getByRole("button", { name: "Window" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "system",
-    });
-
-    await user.click(within(transparency).getByRole("button", { name: "Off" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "opaque",
-      workspaceMaterial: "opaque",
-    });
-
-    rerender(
-      <SettingsView
-        nativeBoundsAvailable
-        onResetLayout={vi.fn()}
-        onResetNativeBounds={vi.fn()}
-        onSearchChange={vi.fn()}
-        onSettingsChange={onSettingsChange}
-        search=""
-        settings={{
-          ...defaultShellSettings(),
-          sidebarMaterial: "opaque",
-          workspaceMaterial: "opaque",
-        }}
-        sidebarVibrancySupported={false}
-      />,
-    );
-    const solid = screen.getByRole("group", { name: "Transparency" });
-    expect(within(solid).getByRole("button", { name: "Off" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(solid).getByRole("button", { name: "Sidebar" }));
-    expect(onSettingsChange).toHaveBeenLastCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "opaque",
-    });
-  });
   it("toggles the sidebar's More row and says what it holds", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
@@ -2478,8 +2890,6 @@ describe("SettingsView", () => {
         "Groups threads under Needs you, Finished and Earlier instead of in one list.",
       "sidebar-usage":
         "Shows what is left of your plan as a ring around your picture, or as a button.",
-      "project-view-switcher":
-        "How you switch between the Project views you saved: one menu, or a button for each.",
     };
     for (const [id, sentence] of Object.entries(sentences)) {
       expect(document.getElementById(`${id}-description`)).toHaveTextContent(sentence);
@@ -2490,77 +2900,6 @@ describe("SettingsView", () => {
     );
   });
 
-  it("says in the row what the chosen Transparency lets through", () => {
-    renderSettings();
-    navigateTo("Appearance");
-    const row = screen.getByRole("group", { name: "Transparency setting" });
-    expect(row).toHaveTextContent("Your desktop shows through the sidebar.");
-  });
-
-  it("shows the default opacity until a person drags the slider, and saves the chosen value", () => {
-    const applyPatch = vi.fn(async () => true);
-    renderSettings({
-      themeController: { draft: { ...DEFAULT_THEME_SETTINGS, mode: "dark" }, applyPatch } as never,
-    });
-    navigateTo("Appearance");
-    const opacity = screen.getByRole("slider", { name: "Opacity" });
-    expect(opacity).toHaveValue("74");
-    fireEvent.change(opacity, { target: { value: "60" } });
-    expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 60 });
-  });
-
-  it("starts the light opacity where the slider paints what the window already shows", () => {
-    renderSettings({
-      themeController: {
-        draft: { ...DEFAULT_THEME_SETTINGS, mode: "light" },
-        applyPatch: vi.fn(async () => true),
-      } as never,
-    });
-    navigateTo("Appearance");
-    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveValue("65");
-  });
-
-  it("enables vibrancy on the theme when turning on Window transparency", async () => {
-    const user = userEvent.setup();
-    const applyPatch = vi.fn(async () => true);
-    const onSettingsChange = vi.fn();
-    renderSettings({
-      onSettingsChange,
-      settings: {
-        ...defaultShellSettings(),
-        sidebarMaterial: "opaque",
-        workspaceMaterial: "opaque",
-      },
-      themeController: {
-        draft: {
-          ...DEFAULT_THEME_SETTINGS,
-          sidebarBackground: {
-            ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-            vibrancyMode: "off",
-          },
-        },
-        applyPatch,
-      } as never,
-    });
-    navigateTo("Appearance");
-
-    await user.click(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Window",
-      }),
-    );
-
-    expect(onSettingsChange).toHaveBeenCalledWith({
-      sidebarMaterial: "system",
-      workspaceMaterial: "system",
-    });
-    expect(applyPatch).toHaveBeenCalledWith({
-      sidebarBackground: {
-        ...DEFAULT_THEME_SETTINGS.sidebarBackground,
-        vibrancyMode: "subtle",
-      },
-    });
-  });
   it("edits each view's sidebar thread rows on the page and writes them through the shell settings patch", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
@@ -2601,39 +2940,65 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps a saved transparency scope while exposing the generic effective opaque fallback note", () => {
-    const { rerender } = renderSettings();
+  it("draws Glass on Appearance for the window it is in, with the reason that window has none", () => {
+    renderSettings({ glassUnavailable: true });
     navigateTo("Appearance");
-
-    expect(
-      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
-        name: "Sidebar",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    const note = screen.getByText(
-      "Transparency is off because a browser window cannot be see-through.",
+    // Glass is the window's own setting, so it does not wait for the theme.
+    expect(screen.getByRole("group", { name: "Glass setting" })).toHaveTextContent(
+      "Glass is off because a browser window cannot be see-through.",
     );
-    expect(note).toHaveClass("settings-view__effective-note");
-    expect(note).toHaveAttribute("data-visible-when-material", "opaque");
-    // It is the row's own sentence, so the row keeps its two columns.
-    const row = screen.getByRole("group", { name: "Transparency setting" });
-    expect(note.closest(".setrow-hint")).not.toBeNull();
-    expect(row.querySelector(".setrow-control")).not.toContainElement(note);
-
-    rerender(
-      <SettingsView
-        nativeBoundsAvailable
-        onResetLayout={vi.fn()}
-        onResetNativeBounds={vi.fn()}
-        onSearchChange={vi.fn()}
-        onSettingsChange={vi.fn()}
-        search=""
-        settings={{ ...defaultShellSettings(), sidebarMaterial: "opaque" }}
-        sidebarVibrancySupported={false}
-      />,
-    );
-    expect(screen.queryByText(/^Glass is off because/)).not.toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Glass" })).toBeDisabled();
   });
+
+  it.each([
+    [
+      "scenery, which the page itself draws the glass over",
+      { kind: "pixels", scene: "undersea" },
+      undefined,
+      "How much of the background shows through the side panels.",
+    ],
+    [
+      "a background drawn in the theme's ink",
+      { kind: "flowing" },
+      undefined,
+      "The side panels stay nearly solid over this background, so they can be read.",
+    ],
+    [
+      "scenery with transparency reduced",
+      { kind: "pixels", scene: "undersea" },
+      { reducedTransparency: true },
+      "Glass is off because Reduced transparency is on.",
+    ],
+    [
+      "no background",
+      { kind: "none" },
+      undefined,
+      "Glass is off because a browser window cannot be see-through.",
+    ],
+  ] as const)("answers on Glass for %s in a browser window", (_, ground, asked, said) => {
+    renderSettings({
+      glassUnavailable: true,
+      themeController: {
+        draft: {
+          ...DEFAULT_THEME_SETTINGS,
+          ...asked,
+          appBackground: {
+            ...DEFAULT_THEME_SETTINGS.appBackground,
+            ...ground,
+            scope: "everywhere",
+            coversSidebar: true,
+          },
+        },
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
+    navigateTo("Appearance");
+    expect(screen.getByRole("group", { name: "Glass setting" })).toHaveTextContent(said);
+    const slider = screen.getByRole("slider", { name: "Glass" });
+    if (said.startsWith("How much")) expect(slider).toBeEnabled();
+    else expect(slider).toBeDisabled();
+  });
+
   it("shows the effective fallback note for reduced transparency and unsupported backdrop", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
@@ -2713,7 +3078,7 @@ describe("SettingsView", () => {
     expect(screen.queryByLabelText("Sidebar overlay color")).toBeNull();
     expect(screen.queryByRole("slider", { name: "Sidebar overlay opacity" })).toBeNull();
     expect(
-      screen.getByText(/background sits behind everything, including the sidebar/),
+      screen.getByText(/background lies behind the whole window, the sidebar too/),
     ).toBeVisible();
     expect(applyPatch).not.toHaveBeenCalled();
   });
@@ -2738,7 +3103,7 @@ describe("SettingsView", () => {
       navigateTo("Sidebar");
       expect(screen.getByRole("combobox", { name: "Sidebar background type" })).toBeEnabled();
       expect(
-        screen.queryByText(/background sits behind everything, including the sidebar/),
+        screen.queryByText(/background lies behind the whole window, the sidebar too/),
       ).not.toBeInTheDocument();
     },
   );
@@ -2801,14 +3166,6 @@ describe("SettingsView", () => {
     );
   });
 
-  it("previews conversation type at the current reading size and line height", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-    const prose = styles.match(/\.settings-appearance-preview__prose\s*\{([^}]*)\}/)?.[1];
-    expect(prose).toContain("font-family: var(--oct-font-transcript)");
-    expect(prose).toContain("font-size: var(--oct-transcript-font-size)");
-    expect(prose).toContain("line-height: var(--oct-line-reading)");
-  });
-
   it("draws every preference section as a label over rows on the page, and boxes only a group that asks for one", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
@@ -2816,14 +3173,14 @@ describe("SettingsView", () => {
       /\n\.settings-view\s*\{[^}]*background:\s*var\(--octant-panel-opaque, var\(--octant-app-background\)\)/,
     );
     // A section owns its label and its rows, both on the page's ground: the
-    // group starts with a hairline and paints nothing. Only a group marked
+    // group paints nothing, and its line shows only with more contrast. Only a group marked
     // boxed, and first run, whose steps have no page to stand on, draw a card.
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*border:\s*0/);
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*box-shadow:\s*none/);
     expect(styles).toMatch(/\.settings-card-section--open\s*\{[\s\S]*box-shadow:\s*none/);
     const flat = styles.replace(/\s+/g, " ");
     expect(flat).toMatch(
-      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-hairline\);/,
+      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-part-line\);/,
     );
     expect(flat).toMatch(
       /:is\(\.settings-view \[data-boxed="true"\], \.first-run \.settings-card-section--open\) > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
@@ -2835,7 +3192,7 @@ describe("SettingsView", () => {
     // Code-only section recipe left to keep in step with them.
     expect(styles).not.toMatch(/\.code-settings__section/);
     expect(styles).toMatch(
-      /\.settings-card-section--open > \.settings-fact-list > \.settings-fact-list__row\s*\{[^}]*border-top:\s*1px solid var\(--oct-hairline\)/,
+      /\.settings-card-section--open > \.settings-fact-list > \.settings-fact-list__row\s*\{[^}]*border-top:\s*1px solid var\(--oct-part-line\)/,
     );
   });
 
@@ -2865,10 +3222,6 @@ describe("SettingsView", () => {
     );
     expect(settings).toMatch(
       /\.settings-view__content\s*\{[^}]*container:\s*settings-content \/ inline-size;/,
-    );
-    // The top edge fades once the page has moved, as the page list's does.
-    expect(settings).toMatch(
-      /\.settings-view__content\s*\{[^}]*mask-image:[^}]*animation-timeline:\s*scroll\(self block\);/,
     );
   });
 
@@ -3132,7 +3485,7 @@ describe("SettingsView", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("opens Appearance on the background's source for a link written when Background was a page", () => {
+  it("opens Appearance on Background for a link written when it was a page", () => {
     renderSettings({
       initialDeepLink: { section: "background", setting: "app-background" },
       themeController: {
@@ -3143,8 +3496,7 @@ describe("SettingsView", () => {
 
     expectOpen("Appearance");
     expect(screen.getAllByRole("heading", { name: "Background" })).toHaveLength(1);
-    const tiles = screen.getByRole("radiogroup", { name: "Application background" });
-    expect(tiles).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByRole("tab", { name: "Scenery" })).toHaveFocus();
   });
 
   it("says on Appearance why a background change was not saved", () => {
@@ -3209,10 +3561,10 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
     expect(headings()).toEqual([
       "Theme",
-      "Window",
       "Background",
+      "Glass, accent and density",
+      "Colors",
       "Accessibility",
-      "Import or export theme",
     ]);
     expect(screen.queryByRole("button", { name: "Open Text" })).toBeNull();
     navigateTo("Text");
@@ -3257,34 +3609,7 @@ describe("SettingsView", () => {
     );
     navigateTo("General");
     expect(page.queryByRole("heading", { name: "Computer resources" })).not.toBeInTheDocument();
-    expect(page.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Your identity");
-  });
-
-  it("previews character ground edits in the draft and saves once when the slider is released", () => {
-    const applyPatch = vi.fn(async () => true);
-    const updateDraft = vi.fn();
-    renderSettings({
-      initialDeepLink: { section: "appearance", setting: "app-background" },
-      themeController: {
-        draft: {
-          ...DEFAULT_THEME_SETTINGS,
-          appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, kind: "characters" },
-        },
-        applyPatch,
-        updateDraft,
-      } as never,
-    });
-    fireEvent.click(screen.getByText("Adjust"));
-    const density = screen.getByRole("slider", { name: "Density" });
-    fireEvent.change(density, { target: { value: "70" } });
-    fireEvent.change(density, { target: { value: "80" } });
-    expect(updateDraft).toHaveBeenCalledTimes(2);
-    expect(applyPatch).not.toHaveBeenCalled();
-    fireEvent.pointerUp(density);
-    expect(applyPatch).toHaveBeenCalledTimes(1);
-    expect(applyPatch).toHaveBeenCalledWith({
-      appBackground: expect.objectContaining({ characterDensity: 80 }),
-    });
+    expect(page.getByRole("group", { name: "Your profile setting" })).toBeVisible();
   });
 
   it("applies a pending deep link from another app surface and reports it consumed", () => {
@@ -3412,12 +3737,16 @@ describe("SettingsView", () => {
       await screen.findByRole("region", { name: "Local provider usage history" }),
     ).toBeVisible();
     expect(localUsageHistoryClient.load).toHaveBeenCalled();
-    // Both sources stay one control away from each other.
-    const source = screen.getByRole("group", { name: "Usage source" });
-    expect(within(source).getByRole("button", { name: "Spending" })).toBeVisible();
-    expect(within(source).getByRole("button", { name: "Requests" })).toBeVisible();
+    // Both sources stay one row away from each other.
+    const sources = within(settingsList().getByRole("list", { name: "Usage" }));
+    expect(sources.getByRole("button", { name: "Spending" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(sources.getByRole("button", { name: "Requests" })).toBeVisible();
     // The embedded view contributes its controls, not a second page title.
-    expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Spending");
+    expect(screen.queryByRole("heading", { name: "Usage" })).toBeNull();
   });
 
   it("shows the spend ceiling row switch off in Usage and saves it when turned on", async () => {
@@ -3444,7 +3773,7 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ spendCeilingShown: true });
   });
 
-  it("shows the Usage preferences under Spending and not under the other tabs", async () => {
+  it("shows the Usage preferences under Spending and not under its other parts", async () => {
     const user = userEvent.setup();
     const usageClient = {
       // Requests stays loading: the test reads only what sits beside it.
@@ -3470,15 +3799,20 @@ describe("SettingsView", () => {
     expect(scopeLine()).toHaveTextContent(
       "Applies to this computer, except Show spend ceiling, which applies to this app.",
     );
-    // Each tab draws the tabs in its own toolbar, so they are found afresh.
-    const tab = (name: string) =>
-      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
-    await user.click(tab("Requests"));
+    const part = (name: string) => settingsList().getByRole("button", { name });
+    await user.click(part("Requests"));
+    expect(screen.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
     expect(scopeLine()).toBeNull();
-    await user.click(tab("Spending"));
+    await user.click(part("Spending"));
     expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
     expect(scopeLine()).toBeVisible();
+
+    // Another page and back: the page's own row opens its first part.
+    await user.click(part("Requests"));
+    navigateTo("Memory");
+    await user.click(part("Usage"));
+    expect(screen.getByRole("heading", { level: 1, name: "Spending" })).toBeVisible();
   });
 
   it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {
@@ -3520,11 +3854,7 @@ describe("SettingsView", () => {
       }),
     );
 
-    fireEvent.click(
-      within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", {
-        name: "Turn health",
-      }),
-    );
+    fireEvent.click(settingsList().getByRole("button", { name: "Turn health" }));
 
     const turns = await screen.findByRole("table", { name: "Turns to investigate" });
     expect(within(turns).getByText(/Provider stopped\./)).toBeVisible();
@@ -3592,7 +3922,8 @@ describe("SettingsView", () => {
     renderSettings({ usageClient: usageClient as never });
     navigateTo("Usage");
     expect(await screen.findByRole("table", { name: "daily activity" })).toBeVisible();
-    expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
+    expectOpen("Usage");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("mounts provider limits beside the local usage dashboard", async () => {
@@ -3957,7 +4288,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByText("Lets an agent save files from web pages.")).toBeVisible();
+    expect(screen.getByLabelText("More about Let agents download files")).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
   });
@@ -4564,9 +4895,9 @@ describe("SettingsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     expect(screen.getByRole("switch", { name: "Stream replies" })).toHaveClass("octant-switch");
     navigateTo("Sidebar");
-    expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveClass(
-      "settings-view__range",
-    );
+    expect(
+      screen.getByRole("slider", { name: "Sidebar width" }).closest(".octant-slider-field"),
+    ).toHaveClass("settings-view__range");
     expect(screen.queryByRole("group", { name: "Mode switcher" })).toBeNull();
     navigateTo("This computer");
     expect(screen.getByRole("button", { name: "Reset pane layout" })).toHaveClass(
@@ -4668,8 +4999,16 @@ describe("every Settings row at rest", () => {
   // A row's detail is one sentence; the rest waits behind its details mark. Counted
   // on 2026-11-25, about 240 rows ran to several sentences.
   it("says what it does in one sentence on every page the window can draw", () => {
-    renderSettings();
-    const pages = Object.values(octantSettingsNavigation).map(({ label }) => label);
+    // With Octant Harness on, so its page is among them.
+    renderSettings({
+      providerController: providerControllerFixture(),
+      settings: shellSettings(true),
+    });
+    // This window has no local storage bridge.
+    expect(screen.queryByRole("button", { name: "Storage" })).toBeNull();
+    const pages = Object.values(octantSettingsNavigation)
+      .filter((section) => !("nativeRequired" in section))
+      .map(({ label }) => label);
     expect(pages.length).toBeGreaterThan(10);
     const long: string[] = [];
     let read = 0;

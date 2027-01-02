@@ -101,7 +101,7 @@ describe("Automatic model calls", () => {
     // An endpoint on this computer takes no key, so the line speaks of none.
     expect(
       screen.getByText(
-        "Choose a model from Model endpoints. Its provider may charge for each title.",
+        "Choose a model from one of your endpoints. Its provider may charge for each title.",
       ),
     ).toBeVisible();
     const api = screen.getByRole("combobox", { name: "API provider model" });
@@ -146,7 +146,7 @@ describe("Automatic model calls", () => {
         }}
       />,
     );
-    await userEvent.setup().click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(open).toHaveBeenCalledOnce();
     expect(screen.getByText(/the account you chose was removed/i)).toBeVisible();
   });

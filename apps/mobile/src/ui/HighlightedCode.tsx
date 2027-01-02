@@ -1,5 +1,6 @@
 import { Fragment, useMemo } from "react";
 import { type StyleProp, type TextStyle } from "react-native";
+import { useTheme } from "../../design-system";
 import { Text } from "./Text";
 import type { CodeToken, CodeTokenLines } from "./codeHighlight";
 
@@ -37,6 +38,7 @@ export function HighlightedCode(props: {
   readonly style: StyleProp<TextStyle>;
   readonly selectable?: boolean;
 }) {
+  const { colors } = useTheme();
   const { runs, rest } = useMemo(
     () => matchingRuns(props.code, props.lines),
     [props.code, props.lines],
@@ -44,13 +46,13 @@ export function HighlightedCode(props: {
   return (
     <Text selectable={props.selectable} style={props.style}>
       {runs.map((run, index) =>
-        run.color === undefined && run.italic !== true && run.bold !== true ? (
+        run.ink === undefined && run.italic !== true && run.bold !== true ? (
           <Fragment key={index}>{run.text}</Fragment>
         ) : (
           <Text
             key={index}
             style={{
-              ...(run.color === undefined ? {} : { color: run.color }),
+              ...(run.ink === undefined ? {} : { color: colors[run.ink] }),
               ...(run.italic === true ? { fontStyle: "italic" } : {}),
               ...(run.bold === true ? { fontWeight: "600" } : {}),
             }}

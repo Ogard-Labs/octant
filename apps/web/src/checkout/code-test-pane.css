@@ -6,15 +6,6 @@
   overflow-y: auto;
 }
 
-/* The mark stands on the head's first line, over its note, as close to its
-   words as the marks in the lists below. */
-.tool-head > .code-test-pane__mark {
-  height: calc(var(--oct-text-sm) * var(--oct-line-snug));
-  align-items: center;
-  align-self: flex-start;
-  margin-inline-end: calc(var(--oct-space-1) * -1);
-}
-
 .code-test-pane__waiting {
   display: grid;
   justify-items: start;
@@ -25,33 +16,19 @@
   margin: 0;
 }
 
-.code-test-pane__share {
-  display: flex;
-  height: 6px;
-  flex: none;
-  gap: var(--oct-space-1);
-  margin-top: calc(var(--oct-space-2) * -1);
+.code-test-pane__share [data-tone="positive"] {
+  --dot-meter-part: var(--octant-success-text);
 }
 
-.code-test-pane__share > span {
-  min-width: 6px;
-  flex: 1 1 0;
-  border-radius: var(--oct-radius-pill);
-}
-
-.code-test-pane__share > [data-tone="positive"] {
-  background: var(--oct-success);
-}
-
-.code-test-pane__share > [data-tone="negative"] {
-  background: var(--oct-danger);
+.code-test-pane__share [data-tone="negative"] {
+  --dot-meter-part: var(--octant-danger-text);
 }
 
 .code-test-pane__failures {
   display: grid;
   margin: 0;
   padding: 0;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-3);
   list-style: none;
 }
 
@@ -59,10 +36,6 @@
   display: grid;
   min-width: 0;
   gap: var(--oct-space-2);
-}
-
-.code-test-pane__failures .tool-row {
-  border-bottom: 0;
 }
 
 /* The two values hang from one edge, so a value of several lines stays apart
@@ -98,16 +71,13 @@
   gap: var(--oct-space-2);
 }
 
+/* The output's heading is the control that opens it, as wide as the bar. */
 .code-test-pane__output-toggle {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  justify-self: start;
-  gap: var(--oct-space-1);
-  padding: 0;
+  justify-content: space-between;
+  /* The button's own one-pixel border stands before this inset. */
+  padding-inline: calc(var(--oct-surface-row-out) - 1px);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-strong);
+  text-align: left;
 }
 
 .code-test-pane__output-toggle:hover {

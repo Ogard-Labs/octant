@@ -38,7 +38,7 @@ import { PULL_REQUEST_CHECK } from "../pulls/pullRequestPresentation";
 import {
   STATUS_GLYPH_ICONS,
   statusInk,
-  forgeStatusInk,
+  forgeWordInk,
   pullRequestStateInk,
 } from "../ui/statusPresentation";
 import { t, tShared } from "../language/translate";
@@ -285,7 +285,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           color: colors.textSecondary,
         },
         // A caution that asks nothing of the person: the reading ink, set apart
-        // by the warning glyph in the strong ink rather than by amber.
+        // by the warning glyph in the strong ink rather than by ember.
         caution: { flexDirection: "row", alignItems: "flex-start", gap: mobileSpacing.sm },
         cautionMark: { marginTop: 3 },
         cautionText: {
@@ -337,7 +337,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           color: colors.textPrimary,
           fontWeight: "500",
         },
-        // A decision waits on the person: its glyph is amber, its word is not.
+        // A decision waits on the person: its glyph is ember, its word is not.
         decision: { flexDirection: "row", alignItems: "center", gap: 4 },
         decisionBadge: {
           ...mobileTypography.caption,
@@ -707,7 +707,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           check.detailsUrl === undefined ? (
             <Text key={check.name} style={styles.file}>
               {check.name}:{" "}
-              <Text style={{ color: forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
+              <Text style={{ color: forgeWordInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
                 {PULL_REQUEST_CHECK[check.state].label}
               </Text>
             </Text>
@@ -720,9 +720,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
             >
               <Text style={[styles.file, { color: colors.accent }]}>
                 {check.name}:{" "}
-                <Text
-                  style={{ color: forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}
-                >
+                <Text style={{ color: forgeWordInk(PULL_REQUEST_CHECK[check.state].tone, colors) }}>
                   {PULL_REQUEST_CHECK[check.state].label}
                 </Text>{" "}
                 ↗
@@ -732,9 +730,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         )
       )}
       <Text style={styles.help}>
-        {t(
-          "Focused review on the phone. Merging asks you first. Conflict resolution stays on the desktop host.",
-        )}
+        {t("Merging asks you first. Conflict resolution stays on the desktop host.")}
       </Text>
       {mergeTarget !== undefined && review.pullRequestState === "open" ? (
         <View style={styles.block} testID="mobile-pr-merge">

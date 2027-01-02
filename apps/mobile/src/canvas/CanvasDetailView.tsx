@@ -847,7 +847,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                         key={tag}
                         style={[
                           styles.tagPill,
-                          { backgroundColor: colors.control, borderColor: colors.hairlineStrong },
+                          { backgroundColor: colors.control, borderColor: colors.edge },
                         ]}
                         testID={`mobile-canvas-tag-${tag}`}
                       >
@@ -882,7 +882,11 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                       style={[
                         styles.input,
                         styles.flexInput,
-                        { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                        {
+                          color: colors.textPrimary,
+                          backgroundColor: colors.field,
+                          borderColor: colors.edge,
+                        },
                       ]}
                       testID="mobile-canvas-tag-input"
                       value={tagDraft}
@@ -939,7 +943,10 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                       return (
                         <View
                           key={shareKey}
-                          style={[styles.shareCard, { borderColor: colors.hairline }]}
+                          style={[
+                            styles.shareCard,
+                            { backgroundColor: colors.control, borderColor: colors.edge },
+                          ]}
                           testID={`mobile-canvas-public-link-${shareKey}`}
                         >
                           <Text selectable style={[styles.shareUrl, { color: colors.textPrimary }]}>
@@ -1012,7 +1019,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                     <View
                       style={[
                         styles.approvalBox,
-                        { backgroundColor: colors.control, borderColor: colors.hairlineStrong },
+                        { backgroundColor: colors.control, borderColor: colors.edge },
                       ]}
                       testID="mobile-canvas-public-link-approval"
                     >
@@ -1052,7 +1059,7 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                                   style={[
                                     styles.tagPill,
                                     {
-                                      borderColor: selected ? colors.accent : colors.hairlineStrong,
+                                      borderColor: selected ? colors.accent : colors.edge,
                                       backgroundColor: selected ? colors.selection : "transparent",
                                     },
                                   ]}
@@ -1081,7 +1088,11 @@ function ArtifactDetail(props: CanvasDetailViewProps) {
                               secureTextEntry
                               style={[
                                 styles.input,
-                                { color: colors.textPrimary, borderColor: colors.hairlineStrong },
+                                {
+                                  color: colors.textPrimary,
+                                  backgroundColor: colors.field,
+                                  borderColor: colors.edge,
+                                },
                               ]}
                               testID="mobile-canvas-public-link-password"
                               value={linkPassword}
@@ -1134,10 +1145,7 @@ function CodeExcerptCard(props: {
   const tokens = useCodeHighlight(props.code, props.language);
   return (
     <View
-      style={[
-        styles.codeBox,
-        { backgroundColor: colors.instrumentWell, borderColor: colors.hairlineStrong },
-      ]}
+      style={[styles.codeBox, { backgroundColor: colors.instrumentWell, borderColor: colors.edge }]}
     >
       {props.label === undefined ? null : (
         <Text style={[styles.meta, { color: colors.textSecondary }]}>{props.label}</Text>
@@ -1269,7 +1277,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     if (tone === "success") return colors.success;
     if (tone === "warning") return colors.warning;
     if (tone === "danger") return colors.danger;
-    if (tone === "info") return colors.accent;
+    if (tone === "info") return colors.textStrong;
     return colors.textSecondary;
   };
   if (block.kind === "plan") {
@@ -1294,9 +1302,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   }
   if (block.kind === "callout") {
     return (
-      <View
-        style={[styles.callout, { backgroundColor: colors.control, borderColor: colors.hairline }]}
-      >
+      <View style={[styles.callout, { backgroundColor: colors.control, borderColor: colors.edge }]}>
         {block.title === undefined ? null : (
           <Text style={[styles.rowHeading, { color: colors.textStrong }]}>{block.title}</Text>
         )}
@@ -1330,9 +1336,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   }
   if (block.kind === "citation") {
     return (
-      <View
-        style={[styles.callout, { backgroundColor: colors.surface, borderColor: colors.hairline }]}
-      >
+      <View style={[styles.callout, { backgroundColor: colors.surface, borderColor: colors.edge }]}>
         <Text style={[styles.rowHeading, { color: colors.textSecondary }]}>{block.label}</Text>
         {block.quote === undefined ? null : (
           <Text style={[styles.blockBody, { color: colors.textPrimary }]}>"{block.quote}"</Text>
@@ -1408,7 +1412,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
             key={String(item.itemId)}
             label={item.title}
             last={index === block.items.length - 1}
-            {...(item.status === undefined ? {} : { iconTone: toneColor(item.status) })}
+            {...(item.status === undefined ? {} : { iconColor: toneColor(item.status) })}
           />
         ))}
       </ListSection>
@@ -1431,7 +1435,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
       <View
         style={[
           styles.codeBox,
-          { backgroundColor: colors.instrumentWell, borderColor: colors.hairlineStrong },
+          { backgroundColor: colors.instrumentWell, borderColor: colors.edge },
         ]}
       >
         {block.hunks.map((hunk, hunkIdx) => (
@@ -1582,6 +1586,8 @@ function CanvasFrames(
   );
 }
 
+const TILE_INSET = space.md - space.xs;
+
 const styles = StyleSheet.create({
   content: { paddingBottom: space.xl, gap: space.sm },
   backRow: {
@@ -1602,12 +1608,17 @@ const styles = StyleSheet.create({
   meta: { fontSize: typography.caption.fontSize },
   headerActions: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, paddingTop: space.xs },
   notice: { fontSize: typography.caption.fontSize },
-  blocks: { gap: space.sm, flexDirection: "row", flexWrap: "wrap" },
+  // Tiles start at the page's inset. A full block takes the room beside it back.
+  blocks: { gap: space.sm, flexDirection: "row", flexWrap: "wrap", paddingHorizontal: TILE_INSET },
   tile: { flexBasis: 148, flexGrow: 1, paddingHorizontal: space.xs },
-  full: { width: "100%" },
+  full: { flexBasis: "100%", flexGrow: 1, minWidth: 0, marginHorizontal: -TILE_INSET },
   dashboard: { paddingHorizontal: space.md, ...typography.detail, fontWeight: "600" },
   // A look paints its ground behind the blocks, a container's corners round.
-  lookBlocks: { padding: space.sm, borderRadius: radii.md },
+  lookBlocks: {
+    paddingVertical: space.sm,
+    paddingHorizontal: space.sm + TILE_INSET,
+    borderRadius: radii.md,
+  },
   blockCard: { paddingHorizontal: space.md },
   figure: { gap: space.xs },
   figureCaption: {
@@ -1648,7 +1659,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     paddingHorizontal: space.sm,
     paddingVertical: 5,
   },

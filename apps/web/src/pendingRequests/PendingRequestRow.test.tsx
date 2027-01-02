@@ -1,9 +1,13 @@
 import { decodeThreadPendingRequest, decodeUtcTimestamp } from "@octant/contracts";
 import { decodeWaitingAsk, type ThreadPendingRequest } from "@octant/contracts/pending-requests";
+import type { ApprovalPendingRequest } from "../palette/needsYouCommands";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  codeApproval,
   folderlessQuestion,
   codeChildQuestion,
   codeQuestion,
@@ -269,7 +273,7 @@ describe("a decision card", () => {
         request={{ ...request, deferredUntil: decodeUtcTimestamp("2026-10-06T12:00:00.000Z") }}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("The decision remains unanswered.");
+    expect(screen.getByRole("status")).toHaveTextContent(/Snoozed until/);
     await user.click(screen.getByRole("button", { name: "Bring back now" }));
     expect(onDefer).toHaveBeenCalledExactlyOnceWith(expect.anything(), null);
     expect(props.onAnswer).not.toHaveBeenCalled();
@@ -816,11 +820,20 @@ describe("the second press of a double click", () => {
       <WaitingAskRow {...shared} ask={toolApproval} presentation="slot" />,
     ],
     [
+      "an approval in the Inbox",
+      <PendingRequestRow {...shared} presentation="inbox" request={workApproval()} />,
+    ],
+    [
+      "a tool's approval in the Inbox",
+      <WaitingAskRow {...shared} ask={toolApproval} presentation="inbox" />,
+    ],
+    [
       "a workflow's choice",
       <WorkflowRunsContext.Provider
         value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
       >
         <WorkflowQuestionRow
+          presentation="slot"
           now={NOW}
           question={workflowQuestionFixture({ choices: [{ value: "Run" }] })}
         />
@@ -835,6 +848,81 @@ describe("the second press of a double click", () => {
     for (const answer of answers) fireEvent.click(answer, { detail: 2 });
     expect(onAnswer).not.toHaveBeenCalled();
     expect(answerQuestion).not.toHaveBeenCalled();
+  });
+});
+
+describe("a waiting request as a row of the Inbox", () => {
+  const shared = { now: NOW, presentation: "inbox" as const, onOpenThread: vi.fn() };
+
+  it("is never allowed with Enter, and is with Space", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    render(<PendingRequestRow {...shared} onAnswer={onAnswer} request={workApproval()} />);
+    screen.getByRole("button", { name: "Allow once" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onAnswer).not.toHaveBeenCalled();
+    await user.keyboard(" ");
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(expect.anything(), { kind: "approve" });
+  });
+
+  it("draws a call exactly as it would run, and an agent's own words as prose", () => {
+    const call = "Bash · echo `rm -rf ~`\n# tidy up\nrm -rf  build";
+    const line = () => document.querySelector(".waiting-line__ask");
+    const { rerender } = render(
+      <PendingRequestRow
+        {...shared}
+        onAnswer={vi.fn()}
+        request={{ ...workApproval(), text: call }}
+      />,
+    );
+    expect(line()?.textContent).toBe(call);
+    // Where the host sends what a denial may say, the call has a well of its own and stands there alone.
+    rerender(
+      <PendingRequestRow
+        {...shared}
+        onAnswer={vi.fn()}
+        request={{
+          ...workApproval(),
+          text: call,
+          answers: { reason: true } as NonNullable<ApprovalPendingRequest["answers"]>,
+        }}
+      />,
+    );
+    expect(line()?.textContent).toBe("Run this command?");
+    expect(screen.getByLabelText("The call it asks about")).toHaveTextContent("echo `rm -rf ~`");
+    rerender(
+      <PendingRequestRow
+        {...shared}
+        onAnswer={vi.fn()}
+        onShowChoices={vi.fn()}
+        request={{ ...codeQuestion(), text: "Keep `main` as the base?" }}
+      />,
+    );
+    expect(line()?.querySelector("code")).toHaveTextContent("main");
+  });
+
+  it("says a tool's whole input where it is allowed, in its line or under it", () => {
+    const ask = (detail: string) =>
+      decodeWaitingAsk({
+        kind: "tool-approval",
+        askId: "70000000-0000-4000-8000-000000000001",
+        mode: "code",
+        threadId: "40000000-0000-4000-8000-0000000000a1",
+        threadTitle: "Fix the flaky build",
+        text: "Run search_issues from Linear?",
+        detail,
+        requestedAt: "2026-10-06T08:00:00.000Z",
+        inPlace: true,
+      });
+    const onAnswer = vi.fn(async () => ({ status: "answered" as const }));
+    const long = JSON.stringify({ query: "flaky ".repeat(40) }, null, 2);
+    const { rerender } = render(
+      <WaitingAskRow {...shared} ask={ask('{"query":"flaky"}')} onAnswer={onAnswer} />,
+    );
+    expect(screen.getByText('{"query":"flaky"}').closest(".waiting-line__ask")).not.toBeNull();
+    rerender(<WaitingAskRow {...shared} ask={ask(long)} onAnswer={onAnswer} />);
+    expect(document.querySelector(".pending-request__ask-detail")?.textContent).toBe(long);
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeEnabled();
   });
 });
 
@@ -887,7 +975,7 @@ describe("a waiting request in a Home slot", () => {
     // The way out is quiet, the answer that proceeds is the accent, both full-size.
     expect(answers(row)).toEqual([
       { words: "Deny", variant: "secondary", size: "default" },
-      { words: "Allow once", variant: "solid", size: "default" },
+      { words: "Allow once", variant: "ask", size: "default" },
     ]);
     // Defer, a note and the review lines stay in the Inbox.
     expect(within(row).queryByRole("combobox")).toBeNull();
@@ -926,6 +1014,29 @@ describe("a waiting request in a Home slot", () => {
     await user.click(within(row).getByRole("button", { name: "release" }));
 
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "choice", label: "release" });
+  });
+
+  it("says the command under a question on the row that allows it, on its own line", () => {
+    const text = "Run this in the thread's terminal?\nrm -rf dist";
+    render(
+      <PendingRequestRow
+        now={NOW}
+        onAnswer={vi.fn()}
+        onOpenThread={vi.fn()}
+        presentation="slot"
+        request={{ ...codeApproval(), text }}
+      />,
+    );
+    const row = screen.getByRole("group");
+    expect(within(row).getByRole("button", { name: "Allow once" })).toBeInTheDocument();
+    expect(row.querySelector(".pending-request__slot-line")?.textContent).toBe(text);
+    const styles = readFileSync(
+      join(import.meta.dirname, "..", "home", "sections", "home-sections.css"),
+      "utf8",
+    );
+    expect(styles).toMatch(
+      /\.pending-request\[data-kind="approval"\] \.pending-request__slot-line \{\s*white-space: pre-wrap;/,
+    );
   });
 
   it("offers Answer… instead of an answer when the row had to cut what is asked", async () => {
@@ -1117,6 +1228,7 @@ describe("a workflow question row", () => {
     render(
       <WorkflowRunsContext.Provider value={full}>
         <WorkflowQuestionRow
+          presentation="inbox"
           now={NOW_WORKFLOW}
           projectName="octant"
           question={question}
@@ -1151,13 +1263,19 @@ describe("a workflow question row", () => {
       <WorkflowRunsContext.Provider
         value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
       >
-        <WorkflowQuestionRow now={NOW_WORKFLOW} onAnswered={onAnswered} question={question} />
+        <WorkflowQuestionRow
+          presentation="inbox"
+          now={NOW_WORKFLOW}
+          onAnswered={onAnswered}
+          question={question}
+        />
       </WorkflowRunsContext.Provider>,
     );
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: /Send/ }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
     expect(onAnswered).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce());
     const [first, second] = answerQuestion.mock.calls;
     expect(first?.[1].choice).toBe("send");
@@ -1180,13 +1298,14 @@ describe("a workflow question row", () => {
       <WorkflowRunsContext.Provider
         value={{ readTurnOwner: vi.fn(), answerQuestion, openRun: vi.fn() }}
       >
-        <WorkflowQuestionRow now={NOW_WORKFLOW} question={twoChoices} />
+        <WorkflowQuestionRow presentation="inbox" now={NOW_WORKFLOW} question={twoChoices} />
       </WorkflowRunsContext.Provider>,
     );
     await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/could not send/i);
-    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.queryByRole("button", { name: /Hold/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     await waitFor(() => expect(answerQuestion).toHaveBeenCalledTimes(2));
     expect(answerQuestion.mock.calls[1]?.[1].choice).toBe("open");
   });
@@ -1200,19 +1319,20 @@ describe("a workflow question row", () => {
         message: "That question is closed.",
       }),
     });
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    await user.click(screen.getByRole("button", { name: /Send/ }));
+    await user.click(screen.getByRole("button", { name: "Reply" }));
     expect(await screen.findByRole("status")).toHaveTextContent("That question is closed.");
   });
 
   it("a choice that needs a reason is answered from the run, not the row", () => {
     renderRow({});
-    expect(screen.queryByRole("button", { name: "Hold" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Hold/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open run" })).toBeInTheDocument();
   });
 
   it("offers no answers without a workflow access and keeps the line", () => {
-    render(<WorkflowQuestionRow now={NOW_WORKFLOW} question={question} />);
-    expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+    render(<WorkflowQuestionRow presentation="inbox" now={NOW_WORKFLOW} question={question} />);
+    expect(screen.queryByRole("button", { name: /Send/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open run" })).not.toBeInTheDocument();
   });
 

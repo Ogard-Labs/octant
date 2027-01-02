@@ -8,7 +8,7 @@ import { StatusGlyph } from "../ui/StatusGlyph";
 import { ProjectMark } from "../projects/ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantKbd } from "../ui/base/OctantKbd";
+import { OctantEnterKey, OctantKbd } from "../ui/base/OctantKbd";
 import {
   OctantListbox,
   OctantListboxInput,
@@ -227,18 +227,12 @@ export function CommandPaletteDialog(props: {
       {/* The one line a search with no match draws, where the rows were;
               outside the list, which holds options only. The offer to search
               the messages stands under it. */}
-      {results.length === 0 || onlyMessages ? (
+      {query.trim() !== "" && (results.length === 0 || onlyMessages) ? (
         <p className="command-palette__empty">
-          {query.trim() === "" ? (
-            "Type to search."
-          ) : (
-            <>
-              {NO_MATCH}{" "}
-              <OctantButton onClick={clearSearch} type="button" variant="link">
-                Clear search
-              </OctantButton>
-            </>
-          )}
+          {NO_MATCH}{" "}
+          <OctantButton onClick={clearSearch} type="button" variant="link">
+            Clear search
+          </OctantButton>
         </p>
       ) : null}
       {results.length === 0 ? null : (
@@ -271,6 +265,7 @@ export function CommandPaletteDialog(props: {
                     as="div"
                     className="command-palette__result"
                     data-active={index === active}
+                    data-whole-detail={command.wholeDetail}
                     id={optionId(index)}
                     key={command.id}
                     onClick={() => run(command)}
@@ -332,7 +327,7 @@ export function CommandPaletteDialog(props: {
                       className="command-palette__result-hint"
                       data-visible={index === active}
                     >
-                      <OctantKbd>Enter</OctantKbd>
+                      <OctantEnterKey />
                     </span>
                   </OctantListboxOption>
                 );
@@ -341,23 +336,6 @@ export function CommandPaletteDialog(props: {
           ))}
         </OctantListbox>
       )}
-      <footer className="command-palette__footer">
-        {/* Keys a person can use, not where the commands come from: "Commands
-                from this computer." told a person nothing they could act on. */}
-        {results.length === 0 ? (
-          <span />
-        ) : (
-          <span aria-hidden="true" className="command-palette__close-hint">
-            <OctantKbd>↑</OctantKbd>
-            <OctantKbd>↓</OctantKbd>
-            <span>Move</span>
-          </span>
-        )}
-        <span aria-hidden="true" className="command-palette__close-hint">
-          <OctantKbd>Esc</OctantKbd>
-          <span>Close</span>
-        </span>
-      </footer>
     </OctantDialog>
   );
 }

@@ -73,10 +73,7 @@ export function RemoteSetupGuide(props: {
   // with the checks' buttons and state loose under them.
   return (
     <div ref={root}>
-      <SettingsSection
-        description="Choose where work runs before you connect a device or server."
-        title="What do you want to do remotely?"
-      >
+      <SettingsSection title="What do you want to do remotely?">
         <div className="setgroup remote-setup">
           <div className="remote-setup__choice">
             {/* One choice of three, so a segmented control: as buttons the
@@ -144,10 +141,10 @@ export function RemoteSetupGuide(props: {
                     </li>
                   ) : (
                     <li>
-                      Under Server Projects, enter the full path of a folder on the server. This
+                      Under Server Projects, enter the full path of a folder on the server, and turn
+                      on Octant Harness, Octant's own agent, if the form says it is off. This
                       computer checks over SSH that the folder is there. Then open the Project and
-                      start a thread with Octant Harness, Octant's own agent, that only lists the
-                      files.
+                      start a thread with Octant Harness that only lists the files.
                     </li>
                   )}
                 </ol>
@@ -222,7 +219,6 @@ export function RemoteSetupGuide(props: {
           )}
           <SettingsFold
             title="Connect with Tailscale"
-            state="A private network between your own computers"
             settingId="tailscale-setup"
             focused={props.focusedSetting === "tailscale-setup"}
           >
@@ -261,7 +257,6 @@ export function RemoteSetupGuide(props: {
           </SettingsFold>
           <SettingsFold
             title="Set up Cloudflare private routing"
-            state="For a private network you reach through your Cloudflare account"
             settingId="cloudflare-setup"
             focused={props.focusedSetting === "cloudflare-setup"}
           >

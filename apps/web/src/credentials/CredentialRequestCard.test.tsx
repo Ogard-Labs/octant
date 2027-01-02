@@ -26,8 +26,8 @@ describe("credential card", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "ghost"],
-      ["Check access", "solid"],
+      ["Decline", "secondary"],
+      ["Check access", "ask"],
     ]);
   });
   it("submits from the keyboard once and clears the masked input", async () => {
@@ -127,6 +127,26 @@ it("explains a locked store without showing a value or replaying the request", (
   );
   expect(screen.getByRole("status")).toHaveTextContent("Unlock 1Password");
   expect(answer).not.toHaveBeenCalled();
+});
+
+it("explains an invalid managed token separately from locked and keeps rate-limit copy service-neutral", () => {
+  const { rerender } = render(
+    <CredentialRequestCard
+      card={{ ...card, state: "failed", failure: "invalid-token" }}
+      answer={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("service account token was rejected");
+  expect(screen.getByRole("status")).not.toHaveTextContent("Unlock 1Password");
+
+  rerender(
+    <CredentialRequestCard
+      card={{ ...card, state: "failed", failure: "rate-limited" }}
+      answer={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("The request was rate-limited");
+  expect(screen.getByRole("status")).not.toHaveTextContent("1Password");
 });
 
 describe("a thread's credential requests", () => {

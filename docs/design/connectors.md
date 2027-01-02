@@ -396,12 +396,12 @@
   the `desktop-provider` seam with its conformance suite, the host lease
   service, the host-local provider (a virtual X display in a dedicated
   Bubblewrap launch, Linux only), artifact transfer, a Code send's binding
-  of `octant_computer` to one of its thread's leases, the Code dock's
-  Desktop tool, a Code Project's stored desktop recipe with its settings
-  editor (where a local window or, not built yet, a paired device enters the key
-  a cloud recipe's provider
-  reads, kept only in the host credential store's desktop-provider
-  namespace), and E2B, the first of the two named cloud providers (E2B and Cua
+  of `octant_computer` to one of its thread's leases, the Work and Code dock's
+  Desktop tool, a Work or Code Project's stored desktop recipe with its settings
+  editor (where a local window or a device the host's own person paired enters
+  the key a cloud recipe's provider reads, kept only in the host credential
+  store's desktop-provider namespace), and E2B, the first of the two named cloud
+  providers (E2B and Cua
   Spaces), are built; Cua Spaces, reached through the person's local Cua daemon, is
   designed (accepted on 2026-10-27), and its local-daemon port and its driver
   for a Space on this computer or on another of the person's computers that
@@ -422,8 +422,8 @@
   every desktop that bills or runs off this machine while the setting
   "Confirm each billed desktop" is on, which it is by default (maintainer
   request, 2026-11-12). Billed desktops
-  are off until a person, at a local window or a paired device (not built yet:
-  today a local window only), sets a monthly spend cap; each
+  are off until a person, at a local window or a device they paired at Full,
+  sets a monthly spend cap; each
   billed lease is estimated from the recipe's hourly cost before it starts
   and refused if it would pass the cap, and no agent can change the cap
   ([Cua Spaces: C5](disposable-desktops-cua.md#expiry-and-teardown-when-the-daemons-host-may-die)).
@@ -565,9 +565,14 @@ with the call and draws it under the tool row
   `input-invalid` (the tool's input schema), `declined`, `timed-out`,
   `failed`, and `result-too-large` (a result over 2 MiB less room for its
   wrapping).
-- **Approval.** A tool that declares itself read-only runs without a prompt.
-  Every other app call needs **Allow once** or **Decline**, including at Full
-  access. A script can initiate a call without a person's gesture. To check
+- **Approval.** Outside Plan, a tool that declares itself read-only runs without
+  a prompt. Every other app call needs **Allow once** or **Decline**, including at
+  Full access. In Plan every app call asks, because the declaration is the
+  server's own claim and Plan is read-only. A Google connection that can write is
+  refused in Plan, as it is for the agent, also when the thread moved to Plan
+  while the card waited. The level is the thread's own as it stands, not that of
+  a turn still running. A card holds at most 64 KiB of input, so a longer call
+  that has to ask is refused as `declined` with no card. A script can initiate a call without a person's gesture. To check
   authority on the host before any side effect, no thread or connector grant
   substitutes for the person's decision on this call.
 - **Stopping.** When the app's caller stops waiting (Stop, the view closing,
@@ -843,8 +848,8 @@ single-event aggregate, names the provider, the account, the command kind, the
 name the person gave, whether it succeeded, and whether a secret was used;
 it carries no address, argument, value, or secret. **What stays forbidden**:
 hand-editing a provider's config files, running a command the person was not
-shown, doing it from an agent (and, not built yet otherwise, from a paired
-device today), passing a
+shown, doing it from an agent or from a device that does not act as the host's
+person, passing a
 secret on a command line, showing a command whose text can differ from what runs (control,
 format and line-separator characters are refused in every value), accepting a marketplace's own install command for
 the person (the program's `--yes` is never passed), and any command the
@@ -1101,8 +1106,10 @@ the connector from managed tool discovery, closes its sessions and withdraws
 pending approval; a connector set to Off is never offered by a Project pin or
 by **Offer in every new thread**. An in-flight write may have completed and needs checking
 before any retry. Plan, Strict, Project bounds, and service approval still
-apply. A host-owned routine or limited remote device cannot inherit the
-interactive Allow. Unsaved choices use the existing tool approval policy.
+apply. A device the person paired at Full access is that person, so its turns
+use Allow as a window's do. A routine, another turn the host runs as itself, a
+device paired below Full access and a device whose approval is not proved
+cannot, and ask each time. Unsaved choices use the existing tool approval policy.
 
 The host journals the connection's extension and component IDs, the saved
 choice, a binding digest and the actor. The digest binds the catalog route
@@ -1281,12 +1288,14 @@ contact its local server or read a document.
 Paper's official setup documentation, reviewed 2026-11-02, recommends its
 Desktop-installed CLI: copy the absolute executable path from Paper's MCP
 panel and pass `mcp` as the argument. That CLI can list tools while Desktop is
-closed, but reads and writes require Desktop running with a file open. Octant's
-app-managed stdio runtime has no network/Desktop grant, changes HOME to plugin
-data, and refuses launcher scripts; this slice does not relax those boundaries
-or claim native CLI compatibility. The Connectors page therefore explicitly selects
-Paper's still-supported local HTTP path, which Paper serves while a file is
-open. A person configuring a provider's own native MCP setup may use the
+closed, but reads and writes require Desktop running with a file open. Under
+Strict, Octant's app-managed stdio runtime has no network/Desktop grant, changes
+HOME to plugin data, and refuses launcher scripts, so it does not run that CLI.
+Outside Strict a trusted server the person adds by hand runs with the host's
+`PATH` and `HOME`, and may be given network, as [Connectors and user-added MCP
+servers](#connectors-and-user-added-mcp-servers) says. The Connectors page
+selects Paper's still-supported local HTTP path, which Paper serves while a file
+is open. A person configuring a provider's own native MCP setup may use the
 vendor-recommended CLI under that provider's existing authority instead. If the
 CLI is unavailable, the local HTTP setup does not need it. No hosted OAuth
 endpoint or client registration is a prerequisite.
@@ -1965,6 +1974,72 @@ OAuth exchange. See the [Workspace setup guide](https://developers.google.com/wo
 [native client rules](https://developers.google.com/identity/protocols/oauth2/native-app),
 and the
 [user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).
+
+## Storage locations
+
+In **Settings → Storage** or the file picker, choose a folder or connect an
+account. A location belongs to the person on this host. It gives no thread,
+agent, Project, connector or automatic export permission. Choosing a file or
+enabling a destination rule is a separate decision. Keep existing cloud
+document and MCP grants separate. A folder on disk stays local even if
+its name resembles an online service. Use a mounted folder or an existing
+sync folder without installing a client or registering a developer app.
+
+The [host adapters](../../apps/server/src/storage/providers/index.ts) browse
+on demand. Search filters the current location as pages arrive. Accept only
+host-issued file references and folder-bound, single-use cursors. Recents
+and pins use bounded references for that window session. Each use checks
+the location and identity again. Approval choices expire independently. Each
+listing is bounded to 16 pages of 100 items, cursors expire in two minutes
+and interactive files are limited to 8 MiB or a lower format or transfer
+limit. Skip unsupported child names without hiding other files. Refuse
+traversal and results outside the requested folder. Keep the 30-second I/O
+deadline. A disconnect invalidates references
+and outstanding work. Never follow a supplied discovery address or redirect.
+The existing validated Graph download handoff remains available.
+
+- **Jottacloud.** Disclose the unofficial interface and broader reach of
+  the one-time login token. Exchange it at the fixed Jottacloud issuer
+  and verify the username through the customer API before building a
+  JFS address. Read only the chosen Sync or Archive subtree on the Jotta
+  device. For edits or automatic saves, explicitly select the file or
+  destination inside **Jottacloud Sync** on disk. Never infer the matching
+  file from an online name. **Saved locally** confirms the file on this
+  computer. The sync client determines when it reaches other devices.
+- **Google Drive.** Start with the Google picker. Disclose that
+  `drive.file` grants writes to app-authorized files even when Octant
+  restricts itself to reading. Listing My Drive needs explicit
+  `drive.readonly` consent. Present supported Docs paragraphs and Slides
+  shapes as separate text selections. Only a matching `requiredRevisionId`
+  permits an update. The Sheets A1 selection and ordinary binary files
+  are read-only. New ordinary files need a writable destination and an
+  ID generated by Drive. A matching name alone never proves identity.
+- **OneDrive and SharePoint.** Bind the selected tenant, drive or library
+  and item. Allow reads and exclusive Office copies using Graph's fail-on-
+  conflict operation. Disable replacement because a condition at upload
+  session creation cannot guarantee a conditional final commit.
+- **Dropbox.** Bind the account and namespace. Check the file ID and path.
+  Use strict revision updates for originals and exclusive addition for
+  copies. Disable automatic renaming. A moved or replaced file needs a new
+  selection. Verify the returned ID, revision and content.
+- **WebDAV, Nextcloud and kDrive.** Pin the HTTPS root. Browse a single
+  level and refuse off-root results. Writes need explicit consent and
+  stable identity. Require a strong ETag for conditional replacement and
+  `If-None-Match: *` for new files. Where the service cannot establish
+  those conditions, use a mounted folder.
+- **S3-compatible archives.** A separate HTTPS endpoint, region, bucket,
+  prefix and scoped key pair enable versioned artifact output only. Require
+  a readable bucket policy containing only Deny statements, an owner-only
+  access list, a signed conditional create and read-back. A missing policy
+  leaves the audience unverified.
+  Never reuse replica keys, probe objects, retries or a HEAD-then-PUT fallback.
+
+For automatic uploads require current audience evidence before dispatch and
+afterward. Missing or changed evidence stops that destination. Verify each
+write by reading the same item and revision before reporting success. An
+ambiguous result permits read-only reconciliation. See
+[account custody](credentials.md#storage-account-credentials) for sign-in,
+refresh and withdrawal.
 
 ## Cloud document access
 

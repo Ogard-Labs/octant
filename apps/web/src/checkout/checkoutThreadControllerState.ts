@@ -297,9 +297,25 @@ function observedLater(first: CodeCheckoutIdentity, second: CodeCheckoutIdentity
 }
 
 /**
- * The open view over a newer read of the list. A restart leaves a checkout
- * Waiting until the host sees it again, and either read can be the one that
- * did: the later observation of the checkout stands.
+ * The open thread as a read of the list has it, unless the view has a later
+ * version. The view is read again as its thread changes and the list is not, so
+ * a list asked for before a change can answer after the view shows it.
+ */
+export function listedOpenThread(
+  current: CheckoutThreadView,
+  threads: CheckoutThreadBootstrap["threads"],
+): CheckoutThreadView["thread"] | undefined {
+  return threads.find(
+    (candidate) =>
+      String(candidate.id) === String(current.thread.id) &&
+      Number(candidate.version) >= Number(current.thread.version),
+  );
+}
+
+/**
+ * The open view and a read of the list, where either can be the newer one: the
+ * later version of the thread stands. A restart leaves a checkout Waiting until
+ * the host sees it again, so the later observation of the checkout does too.
  */
 export function refreshActiveThreadView(
   current: CheckoutThreadView | undefined,
@@ -311,9 +327,7 @@ export function refreshActiveThreadView(
   );
   const checkout =
     listed === undefined || observedLater(current.checkout, listed) ? undefined : listed;
-  const refreshedThread = next.threads.find(
-    (candidate) => String(candidate.id) === String(current.thread.id),
-  );
+  const refreshedThread = listedOpenThread(current, next.threads);
   if (checkout === undefined && refreshedThread === undefined) return current;
   if (
     (checkout === undefined || samePollingData(checkout, current.checkout)) &&
@@ -428,8 +442,9 @@ export function conversationFallback(
       return "The provider turn was interrupted.";
     case "failed":
       return "The provider turn failed.";
+    // No words yet: the turn's own line says that it works or what it waits for.
     case "incomplete":
-      return "Working…";
+      return "";
     case "completed":
       return "The provider turn finished without a visible reply.";
   }

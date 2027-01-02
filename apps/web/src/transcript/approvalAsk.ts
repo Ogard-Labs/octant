@@ -102,7 +102,7 @@ export function questionnaireAsk(
   const first = questions[0];
   if (first === undefined) return undefined;
   const more = questions.length - 1;
-  return more === 0 ? first.prompt : `${first.prompt} (+${String(more)} more)`;
+  return more === 0 ? first.prompt : `${first.prompt} · ${String(more)} more`;
 }
 
 /** A waiting request on one line: a notification, a sidebar card or a list shows no whole call. */

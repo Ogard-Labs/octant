@@ -385,6 +385,12 @@ changed.
 | Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                 | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
 | Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings | any of them differs                                                                                                    |
 
+While [Octant Harness is off](native-harness.md#the-switch), no run is approved
+with a model of one of its endpoints. Turned off during a run it changes no fact
+the run was approved for, so it is no `authority-changed`: the next turn on an
+endpoint is refused, and the run pauses as `turn-refused` with the harness's own
+sentence. Continue sends that turn once it is on again.
+
 A Work thread takes no agent profile, so the snapshot holds no profile fact for
 Work: a profile's version and default execution policy are not read. The
 execution posture above is what a Work step actually runs under.
@@ -1469,9 +1475,10 @@ the person reviews and enables the file again.
 - The host prepares the canonical folder and effective
   [harness policy](native-harness.md) before asking or claiming. Auto in a
   marked run needs a person's single-use **Run** or **Skip** through
-  [Needs you](#the-workflows-page). This protects the host authority boundary
-  when outside content can steer an unattended process. The host creates the
-  prompt with its own request id, reviewed text, location, timeout, environment
+  [Needs you](#the-workflows-page), because outside content can steer a run
+  nobody is watching. The person lifts the wait by enabling the workflow at Full access. The host
+  creates the prompt with its own request id, reviewed text, location, timeout,
+  environment
   names and destinations. The script cannot create or answer this prompt.
   There is no timeout, automated review, free-text answer or withdrawal.
   A changed folder, binding or policy invalidates consent. A retry is a new
@@ -1611,6 +1618,9 @@ only acts on the person's reviewed plan.
 The **Triggers** sheet shows the enabled revision's frozen commands, level
 and models as read-only, even when a saved Project action has since changed.
 **Review** lets the person enable a new revision with different choices.
+Each trigger is a row with its next step as a button and the rest in its menu.
+A watched thread is named by its title where the form has read it, else in
+words, never by its id.
 Saving triggers publishes a new trigger generation for the same revision.
 Equivalent triggers keep their source ID, occurrence keys, due
 position, checkpoint and activity window. Removed sources are archived.
@@ -1789,7 +1799,8 @@ The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.
 
 - **Where it works.** A Project select lists the Work and Code Projects, and the
-  tabs Runs and Definitions share it. Runs can be searched and filtered by
+  tabs Runs and Definitions share it. They stand in the page's bar with the search,
+  Filter and **Describe a workflow**. Runs can be searched and filtered by
   workflow and status. **Describe a workflow** starts a new thread in the Project with
   a draft that asks the agent to use the
   [writing-workflows skill](#authoring-skill); nothing is sent until the person
@@ -1804,7 +1815,8 @@ workflow client over `/api/workflows`.
   search field if the row has left the list. Resizing between panes follows
   the same rule when the focused control disappears. A refresh that removes
   the focused row returns focus to the search field. Both leave focus on
-  any control that remains available.
+  any control that remains available. In a wider window the run stands beside
+  the list, and each scrolls on its own.
 - **States.** On Windows the page says "Workflows are not supported on Windows
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host
@@ -1848,6 +1860,7 @@ workflow client over `/api/workflows`.
   on. The host names the overlay for every run, but one that has ended or is
   being stopped waits for nothing, so it reads as that (2026-12-28). A `turn` wait reads Needs you in its thread only when the window's pending
   requests list a request in that turn's own thread, and Working otherwise.
+  The run's head says where; its step reads Needs you beside **Open thread**.
 - **Run detail.** Opening a run moves neither the title nor the list. The detail
   goes from what the person came for to what a developer needs: the state and
   what the run needs from the person, then its steps with their agent position and thread,
@@ -1878,9 +1891,9 @@ workflow client over `/api/workflows`.
   repeat work. Stop run asks first too, because an ended run cannot go on, and says
   that nothing more of it runs. Reauthorize opens the sheet below. A paused run has
   one main action, the first the table above lists for its reason
-  (Continue where it is offered); at a limit that is
-  **Open Limits in Settings**, since the limit has to be raised first
-  (2026-12-28). For a Revoked run it is Reauthorize, whatever pause lies under it.
+  (Continue where it is offered). At a limit no answer leads: the limit has to be
+  raised first, and the sentence that says so ends with the link
+  **Open Limits in Settings**. For a Revoked run it is Reauthorize, whatever pause lies under it.
   Stop run is offered on any run that has not ended, apart from the others, and is never the
   main action. An open question is answered in place with one of its
   choices; a choice that needs a reason is off until

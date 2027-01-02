@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { useRef, useState, type RefObject } from "react";
 import { describe, expect, it } from "vitest";
 import { AskStack, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
-import { CardFootProvider, InCardFoot, useCardFoot, type CardFootSlots } from "./cardFoot";
+import { CardFootProvider, InCardFoot, useCardFoot } from "./cardFoot";
 
 function Foot(props: { readonly card: boolean; readonly hidden?: boolean }) {
   const frame = useRef<HTMLElement>(null);
-  const slots = useCardFoot(frame, true);
+  const foot = useCardFoot(frame, true);
   return (
     <div>
       <div className="ask-stack">
@@ -17,24 +17,22 @@ function Foot(props: { readonly card: boolean; readonly hidden?: boolean }) {
           </section>
         ) : null}
       </div>
-      <Composer frame={frame} slots={slots} />
+      <Composer foot={foot} frame={frame} />
     </div>
   );
 }
 
 function Composer(props: {
   readonly frame: RefObject<HTMLElement | null>;
-  readonly slots: CardFootSlots | undefined;
+  readonly foot: HTMLElement | undefined;
 }) {
   return (
     <section aria-label="Composer" ref={props.frame}>
-      <CardFootProvider value={props.slots}>
-        <InCardFoot slot="note">
+      <CardFootProvider value={props.foot}>
+        <InCardFoot>
           <NoteField />
         </InCardFoot>
-        <InCardFoot slot="queue">
-          <p>2 messages in queue</p>
-        </InCardFoot>
+        <p>2 queued</p>
       </CardFootProvider>
     </section>
   );
@@ -43,13 +41,13 @@ function Composer(props: {
 /** The same foot under the stack the threads use, whose card the person can fold. */
 function FoldableFoot() {
   const frame = useRef<HTMLElement>(null);
-  const slots = useCardFoot(frame, true);
+  const foot = useCardFoot(frame, true);
   return (
     <div>
       <AskStack>
         <OctantApprovalCard label="Permission" summary="Run the tests?" />
       </AskStack>
-      <Composer frame={frame} slots={slots} />
+      <Composer foot={foot} frame={frame} />
     </div>
   );
 }
@@ -61,54 +59,51 @@ function NoteField() {
   );
 }
 
-describe("the rows a composer lends to the card that waits", () => {
-  it("draws the note field and the queue line as the shown card's last rows, after its answers", () => {
+describe("the row a composer lends to the card that waits", () => {
+  const composer = () => screen.getByRole("region", { name: "Composer" });
+  const note = () => screen.queryByRole("textbox", { name: "Note for the agent" });
+
+  it("draws the note field as the shown card's last row, after its answers, and leaves the rest in the composer", () => {
     render(<Foot card />);
     const card = screen.getByRole("region", { name: "Permission" });
-    const text = card.textContent ?? "";
-    expect(card).toContainElement(screen.getByRole("textbox", { name: "Note for the agent" }));
-    expect(text.indexOf("Allow once")).toBeLessThan(text.indexOf("2 messages in queue"));
-    expect(screen.getByRole("region", { name: "Composer" })).not.toHaveTextContent(
-      "2 messages in queue",
-    );
+    expect(card).toContainElement(note());
+    expect(
+      screen.getByRole("button", { name: "Allow once" }).compareDocumentPosition(note()!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(composer()).not.toContainElement(note());
+    expect(composer()).toHaveTextContent("2 queued");
   });
 
-  it("keeps them in the composer while no card is shown", () => {
+  it("keeps the field in the composer while no card is shown", () => {
     const { rerender } = render(<Foot card={false} />);
-    const composer = screen.getByRole("region", { name: "Composer" });
-    expect(composer).toHaveTextContent("2 messages in queue");
+    expect(composer()).toContainElement(note());
     rerender(<Foot card hidden />);
-    expect(composer).toHaveTextContent("2 messages in queue");
+    expect(composer()).toContainElement(note());
   });
 
-  it("folds the note away with the request, keeping its words, and gives the queue back to the composer", async () => {
+  it("folds the note away with the request, keeping its words", async () => {
     const user = userEvent.setup();
     render(<FoldableFoot />);
-    const composer = screen.getByRole("region", { name: "Composer" });
     const card = () => screen.getByRole("group", { name: "Permission" });
-    const note = () => screen.queryByRole("textbox", { name: "Note for the agent" });
     await waitFor(() => expect(card()).toContainElement(note()));
     await user.type(note()!, "Skip the slow ones");
     await user.click(screen.getByRole("button", { name: "Fold this request" }));
-    await waitFor(() => expect(composer).toHaveTextContent("2 messages in queue"));
     // One line is left of the request: nothing to write in, for the eye or the keyboard.
-    expect(note()).toBeNull();
+    await waitFor(() => expect(note()).toBeNull());
     expect(screen.getByLabelText("Note for the agent")).not.toBeVisible();
     await user.click(screen.getByRole("button", { name: /Waiting for you/ }));
-    await waitFor(() => expect(card()).toHaveTextContent("2 messages in queue"));
-    expect(card()).toContainElement(note());
+    await waitFor(() => expect(card()).toContainElement(note()));
     expect(note()).toHaveValue("Skip the slow ones");
   });
 
-  it("brings them back to the composer when the card is answered", async () => {
+  it("brings the field back to the composer when the card is answered", async () => {
     const { rerender } = render(<Foot card />);
     rerender(<Foot card={false} />);
     // The stack's observer reads the change after the commit.
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByRole("region", { name: "Composer" })).toHaveTextContent(
-      "2 messages in queue",
-    );
+    expect(composer()).toContainElement(note());
   });
 });

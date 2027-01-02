@@ -80,7 +80,7 @@ describe("a thread's servers on another computer", () => {
       />,
     );
     await user.click(
-      await screen.findByRole("button", { name: /Preview vite on port 5173 in this thread/ }),
+      await screen.findByRole("button", { name: /Preview Vite on port 5173 in this thread/ }),
     );
     expect(preview).toHaveBeenCalledWith(
       { surface: "local-servers", threadId: THREAD, projectId: PROJECT, listenerId: LISTENER },
@@ -106,7 +106,7 @@ describe("a thread's servers on another computer", () => {
     );
 
     await user.click(
-      await screen.findByRole("button", { name: "Open vite on port 5173 in Octant" }),
+      await screen.findByRole("button", { name: "Open Vite on port 5173 in Octant" }),
     );
     expect(open).toHaveBeenCalledWith(
       { surface: "local-servers", threadId: THREAD, projectId: PROJECT, listenerId: LISTENER },
@@ -133,7 +133,7 @@ describe("a thread's servers on another computer", () => {
       />,
     );
     await user.click(
-      await screen.findByRole("button", { name: "Open vite on port 5173 in your default browser" }),
+      await screen.findByRole("button", { name: "Open Vite on port 5173 in your default browser" }),
     );
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent("Studio refused this server."),
@@ -188,7 +188,7 @@ describe("a thread's servers on another computer", () => {
         threadId={THREAD}
       />,
     );
-    await screen.findByText("vite on port 5173");
+    await screen.findByText("Vite on port 5173");
     // The next thread's listing never arrives.
     answer = () => new Promise(() => undefined);
     view.rerender(
@@ -201,7 +201,7 @@ describe("a thread's servers on another computer", () => {
         threadId={OTHER_THREAD}
       />,
     );
-    await waitFor(() => expect(screen.queryByText("vite on port 5173")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Vite on port 5173")).toBeNull());
   });
 
   it("keeps the last rows and says so when a later read of that computer fails", async () => {
@@ -222,7 +222,7 @@ describe("a thread's servers on another computer", () => {
       />,
     );
     try {
-      await screen.findByText("vite on port 5173");
+      await screen.findByText("Vite on port 5173");
       // The next read is the controller's regular refresh, five seconds on.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5_000);
@@ -230,7 +230,7 @@ describe("a thread's servers on another computer", () => {
       expect(await screen.findByRole("status")).toHaveTextContent(
         "Couldn't list this thread's servers on Studio.",
       );
-      expect(screen.getByText("vite on port 5173")).toBeTruthy();
+      expect(screen.getByText("Vite on port 5173")).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -293,7 +293,7 @@ describe("a thread's servers on another computer", () => {
         threadId={THREAD}
       />,
     );
-    await screen.findByText("vite on port 5173");
+    await screen.findByText("Vite on port 5173");
     expect(screen.queryByRole("button", { name: /Forward port/i })).toBeNull();
     expect(listForwards).not.toHaveBeenCalled();
     restricted.unmount();

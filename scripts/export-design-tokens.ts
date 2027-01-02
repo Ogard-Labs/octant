@@ -533,7 +533,7 @@ export const GROUPS: ReadonlyArray<Group> = [
     id: "color-surface",
     label: "Surfaces: the page, cards, floating surfaces, controls and the chosen row",
     pattern:
-      /^--(?:oct-(?:bg|surface|surface-warm|selection|fill-\d|fg-soft)|octant-(?:app-background|workspace|surface(?:-canvas|-muted|-hover|-selected|-raised|-inset)?|chrome|sidebar|sidebar-opaque|floating|control|control-hover|control-pressed|card|well|float|float-control|float-hover|float-pressed|float-line|selection))$/,
+      /^--(?:oct-(?:bg|surface|surface-warm|selection|fill-\d|fg-soft)|octant-(?:app-background|workspace|surface(?:-canvas|-muted|-hover|-selected|-raised|-inset)?|chrome|sidebar|sidebar-opaque|floating|control|control-hover|control-pressed|card|well|float|float-control|float-hover|float-pressed|float-line|float-rule|selection))$/,
   },
   {
     id: "color-ink",
@@ -559,8 +559,8 @@ export const GROUPS: ReadonlyArray<Group> = [
   },
   {
     id: "color-hit",
-    label: "Search hit: the mark behind a found word, and the one the find stands on",
-    pattern: /^--oct-hit(?:-current)?$/,
+    label: "Search hit: the mark behind a found word, the one the find stands on, and its ink",
+    pattern: /^--oct-hit(?:-current(?:-ink)?)?$/,
   },
   {
     id: "color-palette",

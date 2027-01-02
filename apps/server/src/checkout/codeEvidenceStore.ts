@@ -3,6 +3,7 @@ import {
   MAX_CODE_OPERATION_EVIDENCE_BYTES,
   decodeCodeEvidenceReference,
   type CodeEvidenceReference,
+  type ThreadId,
 } from "@octant/contracts";
 import type { SqliteConnection, SqliteStatement } from "../persistence/sqlitePort";
 
@@ -29,6 +30,7 @@ export class CodeEvidenceStore {
   readonly #findByDigest: SqliteStatement;
   readonly #insert: SqliteStatement;
   readonly #findById: SqliteStatement;
+  readonly #keepThread: SqliteStatement;
   #storedBytes = 0;
   #entryCount = 0;
 
@@ -61,6 +63,10 @@ export class CodeEvidenceStore {
          FROM checkout_evidence_content_store
          WHERE content_id = ?`,
     );
+    this.#keepThread = this.#connection.prepare(
+      `INSERT OR IGNORE INTO checkout_evidence_thread_store (thread_id, content_id)
+         VALUES (?, ?)`,
+    );
     this.reconcileCapacity();
   }
 
@@ -76,7 +82,22 @@ export class CodeEvidenceStore {
     this.#storedBytes = capacity.stored_bytes;
   }
 
-  put(content: string, metadata?: { readonly truncated?: boolean }): CodeEvidenceReference {
+  /**
+   * `sentFor` is the thread a text was sent for before any record names it.
+   * Some are never named, such as a typed answer, and a purge of that thread
+   * finds them by this alone.
+   */
+  put(
+    content: string,
+    metadata?: { readonly truncated?: boolean; readonly sentFor?: ThreadId },
+  ): CodeEvidenceReference {
+    const reference = this.#store(content, metadata);
+    if (metadata?.sentFor !== undefined)
+      this.#keepThread.run(metadata.sentFor, reference.contentId);
+    return reference;
+  }
+
+  #store(content: string, metadata?: { readonly truncated?: boolean }): CodeEvidenceReference {
     const bytes = encoder.encode(content);
     if (bytes.byteLength > MAX_CODE_OPERATION_EVIDENCE_BYTES) {
       throw new Error("Code evidence exceeds the bounded content limit.");

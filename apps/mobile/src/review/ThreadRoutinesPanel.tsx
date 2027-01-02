@@ -211,7 +211,8 @@ function ThreadRoutines(
             gap: mobileSpacing.xs,
             padding: mobileSpacing.md,
             borderWidth: 1,
-            borderColor: colors.border,
+            borderColor: colors.edge,
+            backgroundColor: colors.control,
             borderRadius: radii.sm,
           }}
           testID={`mobile-thread-routine-${routine.id}`}

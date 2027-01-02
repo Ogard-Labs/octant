@@ -67,6 +67,21 @@ export function useHostNetworkName(): string | undefined {
 }
 
 /**
+ * A computer's name as people say it: "studio.local" is "studio". What follows
+ * the first dot is how the network reaches it. An address keeps every part.
+ */
+export function shortHostName(networkName: string): string {
+  const name = networkName.split(".", 1)[0] ?? "";
+  return /[^\d]/.test(name) ? name : networkName;
+}
+
+/** What a list calls the computer this window drives. */
+export function useHostShortName(): string {
+  const networkName = useHostNetworkName();
+  return networkName === undefined ? "This computer" : shortHostName(networkName);
+}
+
+/**
  * How copy names the host's computer: "this Mac" when the host reports macOS,
  * "this computer" otherwise.
  *

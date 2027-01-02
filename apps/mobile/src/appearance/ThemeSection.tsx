@@ -58,7 +58,7 @@ export function ThemeSection(props: {
           padding: 12,
           gap: 12,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         group: { gap: space.sm },
         title: {
@@ -94,9 +94,7 @@ export function ThemeSection(props: {
     ? MOBILE_COPY.themePresetIncreasedContrastHelp
     : !showsThemeAsSaved(preferences, active)
       ? MOBILE_COPY.themeChangedHelp(name)
-      : active !== undefined
-        ? MOBILE_COPY.themeOwnHelp(name)
-        : listedTheme(presetId)?.description;
+      : undefined;
 
   return (
     <ListSection

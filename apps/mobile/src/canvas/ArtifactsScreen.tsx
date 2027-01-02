@@ -5,6 +5,7 @@ import { space } from "../../design-system";
 import { useMobileThreadActions } from "../inbox/MobileThreadsContext";
 import { t } from "../language/translate";
 import { useHidePlaceTabs } from "../navigation/hidePlaceTabs";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
@@ -95,22 +96,23 @@ export function ArtifactsScreen() {
               {computerPicker}
             </View>
           )}
-          <EmptyPlace
-            icon="layers-outline"
-            text={
-              hosts.length === 0
-                ? t("Connect a computer to see its artifacts.")
-                : t("This computer’s library is unavailable.")
-            }
-          />
-          {host ? (
-            <ListRow
-              label={t("Reconnect")}
-              icon="refresh-outline"
-              last
-              onPress={() => resumeHost(host.origin)}
+          <PageScroll contentContainerStyle={{ flexGrow: 1 }}>
+            <EmptyPlace
+              text={
+                hosts.length === 0
+                  ? t("Connect a computer to see its artifacts.")
+                  : t("This computer’s library is unavailable.")
+              }
             />
-          ) : null}
+            {host ? (
+              <ListRow
+                label={t("Reconnect")}
+                icon="refresh-outline"
+                last
+                onPress={() => resumeHost(host.origin)}
+              />
+            ) : null}
+          </PageScroll>
         </>
       ) : (
         <CanvasLibrarySheet

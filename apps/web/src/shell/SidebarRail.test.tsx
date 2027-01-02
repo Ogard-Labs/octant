@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NavigatorAvatarContext } from "../bots/BotAvatar";
@@ -56,6 +56,34 @@ describe("SidebarRail", () => {
 
     await user.hover(screen.getByRole("button", { name: "octant" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("octant");
+  });
+
+  it("leaves Home's name out while the list it floats stands where the name would", async () => {
+    const user = userEvent.setup();
+    const rail = (open: boolean) => (
+      <SidebarRail
+        destinations={[{ id: "thread-board", label: "Board", onSelect: vi.fn(), active: false }]}
+        home={{
+          onOpen: vi.fn(),
+          active: false,
+          peek: { open, onPointerEnter: vi.fn(), onPointerLeave: vi.fn() },
+        }}
+        onOpenSettings={vi.fn()}
+        projects={[]}
+      />
+    );
+    const { rerender } = render(rail(true));
+
+    await user.hover(screen.getByRole("button", { name: "Home" }));
+    await user.hover(screen.getByRole("button", { name: "Board" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Board");
+    await user.hover(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+
+    await user.unhover(screen.getByRole("button", { name: "Home" }));
+    rerender(rail(false));
+    await user.hover(screen.getByRole("button", { name: "Home" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Home");
   });
 
   it("anchors Navigator in the lower rail above the account control and reports its activity", async () => {
@@ -140,7 +168,7 @@ describe("SidebarRail", () => {
       <SidebarRail
         destinations={[
           { id: "inbox", label: "Inbox", onSelect: vi.fn(), active: false, count: 3 },
-          { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false },
+          { id: "todos", label: "Notebook", onSelect: vi.fn(), active: false },
           { id: "thread-board", label: "Board", onSelect: vi.fn(), active: false },
         ]}
         home={{ onOpen: vi.fn(), active: false }}
@@ -172,7 +200,7 @@ describe("SidebarRail", () => {
     const shared = [
       "Home",
       "Inbox, 3 waiting",
-      "To-dos",
+      "Notebook",
       "Board",
       "-",
       "Projects",
@@ -221,19 +249,22 @@ describe("SidebarRail", () => {
   });
 
   it("names the number of open to-dos without marking them as new", () => {
-    render(
+    const rail = (count: number) => (
       <SidebarRail
-        destinations={[
-          { id: "todos", label: "To-dos", onSelect: vi.fn(), active: false, count: 3 },
-        ]}
+        destinations={[{ id: "todos", label: "Notebook", onSelect: vi.fn(), active: false, count }]}
         onOpenSettings={vi.fn()}
         projects={[]}
-      />,
+      />
     );
+    const { rerender } = render(rail(3));
 
     expect(
-      screen.getByRole("button", { name: "To-dos, 3 open" }).querySelector(".sidebar-rail__badge"),
+      screen
+        .getByRole("button", { name: "Notebook, 3 open to-dos" })
+        .querySelector(".sidebar-rail__badge"),
     ).toBeNull();
+    rerender(rail(1));
+    expect(screen.getByRole("button", { name: "Notebook, 1 open to-do" })).toBeVisible();
   });
 
   it("keeps every destination one drawing at 16, selected or not", () => {
@@ -312,9 +343,10 @@ describe("SidebarRail", () => {
       const onOpen = vi.fn();
       const pinned = [project("p1", "Harbor", onOpen)];
       const { rerender } = render(rail({ placement: "beside", pinned }));
-      await user.click(screen.getByRole("button", { name: "Harbor" }));
+      const tile = screen.getByRole("button", { name: "Harbor" });
+      await user.click(tile);
       expect(onOpen).toHaveBeenCalledOnce();
-      expect(screen.getByText("HA")).toBeInTheDocument();
+      expect(tile.querySelector(".project-mark")).not.toBeNull();
       rerender(rail({ placement: "collapsed", pinned }));
       expect(screen.getByRole("button", { name: "Harbor" })).toBeInTheDocument();
     });

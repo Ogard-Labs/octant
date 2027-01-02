@@ -1240,6 +1240,8 @@ export interface AgentRunTargetAvailabilityInput {
     Pick<ProviderInstance, "id" | "enabled" | "displayName" | "driverKind"> &
       Partial<Pick<ProviderInstance, "configuration">>
   >;
+  /** Why an account that is on runs no agents now, in words for the person; absent, none is kept back. */
+  readonly refusal?: (instance: Pick<ProviderInstance, "driverKind">) => string | undefined;
   readonly observedState: (
     instanceId: ProviderInstance["id"],
   ) => Parameters<typeof modelCanTakeDelegatedWork>[1] | undefined;
@@ -1274,6 +1276,11 @@ export function agentRunTargetAvailability(input: AgentRunTargetAvailabilityInpu
         reason: "disabled",
         message: "Provider instance is disabled.",
       });
+      continue;
+    }
+    const refusal = input.refusal?.(instance);
+    if (refusal !== undefined) {
+      unavailable.push({ ...named, reason: "disabled", message: refusal });
       continue;
     }
     // A provider whose personal sign-in does not cover helper runs, or whose

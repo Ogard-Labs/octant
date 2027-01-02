@@ -1,7 +1,6 @@
 import { pullRequestRowStateMark } from "../checkout/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
-import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
 import type {
@@ -64,6 +63,11 @@ export interface DockProjectPullRequestReviewToolProps {
    */
   readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
+  /**
+   * The list beside the page let go of this pull request after the page read
+   * it, so it was merged or closed: the page reads it again, once.
+   */
+  readonly unlisted?: boolean;
   readonly onOpenLinkedThread?: (thread: CheckoutProjectPullRequestLinkedThread) => void;
   readonly onOpenReviewThread?: (
     detail: CodeProjectPullRequestDetailObserved,
@@ -340,6 +344,7 @@ function gitlabWithoutUnsupported(
       : { setMergeWhenReady: props.setMergeWhenReady }),
     ...(props.layout === undefined ? {} : { layout: props.layout }),
     ...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt }),
+    ...(props.unlisted === undefined ? {} : { unlisted: props.unlisted }),
   };
 }
 
@@ -640,6 +645,14 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
     }
   }
 
+  const unlisted = props.unlisted === true;
+  useEffect(() => {
+    // A read already under way answers for the list too.
+    if (unlisted && (workspace.status === "ready" || workspace.status === "error")) {
+      void runRefresh();
+    }
+  }, [unlisted]);
+
   // The page says each of these as one quiet line; the dock keeps its state card.
   const quiet = (text: string) => (
     <p className="pr-detail__quiet pr-detail__empty" role="status">
@@ -671,27 +684,21 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       <ToolUnavailable
         reason={workspace.status === "error" ? workspace.message : "Its detail could not be read."}
         title={toolCannotOpen("review")}
-        tool="review"
       />
     );
   }
 
   if (view.detail.state === "empty") {
-    const empty = {
-      title: gitlab
-        ? "Nothing read yet for this merge request"
-        : "Nothing read yet for this pull request",
-      detail: gitlab
-        ? "Its description, changes and checks show here once GitLab has sent them."
-        : "Its description, changes and checks show here once GitHub has sent them.",
-    };
+    const title = gitlab
+      ? "Nothing read yet for this merge request"
+      : "Nothing read yet for this pull request";
     // On the page the reading pane has nothing else in it, so this is the
     // pane's one empty state, centred, in words a person reads: a bare
     // sentence at its top left read as a fault.
     if (page) {
-      return <OctantEmpty {...empty} icon={<GitPullRequest size={24} />} layout="line" />;
+      return <OctantEmpty layout="line" title={title} />;
     }
-    return <OctantEmpty message={empty.detail} state="neutral" title={empty.title} />;
+    return <OctantEmpty state="neutral" title={title} />;
   }
 
   if (view.detail.state === "unavailable") {
@@ -699,7 +706,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       ? "GitLab could not return detail for this merge request."
       : "GitHub could not return detail for this pull request.";
     if (page) return quiet(unavailable);
-    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} tool="review" />;
+    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} />;
   }
 
   // A snapshot that includes GitLab also carries GitHub rows.

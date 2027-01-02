@@ -38,6 +38,9 @@ import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { Settings, Volume2, X } from "../ui/icons";
+import { formatReadAloudSpeed, READ_ALOUD_SPEEDS, VOICE_SYNTHESIS_TARGET } from "@octant/domain";
+import { OctantSelectField } from "../ui/base/OctantSelect";
+import { ReadAloudOriginProvider } from "../voice/ReadAloudContext";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
   NavigatorAssistantController,
@@ -160,8 +163,23 @@ export interface NavigatorPanelProps {
 export function NavigatorPanel(props: NavigatorPanelProps) {
   const navigator = props.controller;
   const state = navigator.state;
-  const readAloud = useReadAloud();
+  const readAloud = useReadAloud({
+    sourceId: "navigator",
+    originLabel: "Navigator",
+  });
   const [readAloudOn, setReadAloudOn] = useState(false);
+  const [readAloudNotice, setReadAloudNotice] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (readAloud.voice !== "unavailable") setReadAloudNotice(undefined);
+    else if (readAloudOn) {
+      setReadAloudOn(false);
+      if (readAloud.active) readAloud.stop();
+      setReadAloudNotice(
+        readAloud.unavailableReason ??
+          "The saved voice is unavailable. Choose another voice in Settings › Voice, images & video.",
+      );
+    }
+  }, [readAloud, readAloudOn]);
   // The reply on screen when read-aloud was switched on is not read: the
   // person has already seen it. Only replies that arrive afterwards speak.
   // `null` is the distinct baseline for "switched on with nothing on screen",
@@ -330,9 +348,9 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       props.onClose === undefined ? null : (
         <header className="navigator-panel__header">
           <div className="navigator-panel__identity">
-            {avatar}
+            {variant === "dock" ? null : avatar}
             <div className="navigator-panel__about">
-              <h2>Navigator</h2>
+              <h2 className={variant === "dock" ? "visually-hidden" : undefined}>Navigator</h2>
               {detail === undefined && !answering ? null : (
                 <p role="status">
                   {/* Two parts, because the panel's head is one row: the model gives
@@ -359,13 +377,25 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                 label={
                   readAloud.voice === "provider"
                     ? "Read replies aloud"
-                    : "Read replies aloud (system voice)"
+                    : readAloud.voice === "unavailable"
+                      ? "Read replies aloud (saved voice unavailable)"
+                      : "Read replies aloud (system voice)"
                 }
                 onClick={() => {
+                  if (readAloud.voice === "unavailable") {
+                    setReadAloudOn(false);
+                    readAloud.stop();
+                    setReadAloudNotice(
+                      readAloud.unavailableReason ??
+                        "The saved voice is unavailable. Choose another voice in Settings › Voice, images & video.",
+                    );
+                    return;
+                  }
+                  setReadAloudNotice(undefined);
                   const next = !readAloudOn;
                   setReadAloudOn(next);
                   lastHeardReply.current = latestReply?.key ?? null;
-                  if (!next) readAloud.stop();
+                  if (!next && readAloud.active) readAloud.stop();
                 }}
                 type="button"
               >
@@ -401,19 +431,80 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       {/* Reading is switched on in the header; this row exists only while a
           reply is being spoken or a voice refused, so it costs the
           conversation no room otherwise. */}
-      {state.kind === "ready" && (readAloud.speaking || readAloud.error !== undefined) ? (
+      {state.kind === "ready" &&
+      (readAloud.active || readAloud.error !== undefined || readAloudNotice !== undefined) ? (
         <div className="navigator-panel__read-aloud">
-          {readAloud.speaking ? (
+          {readAloud.active ? (
             <>
-              <span role="status">Reading the reply aloud…</span>
-              <OctantButton onClick={readAloud.stop} size="sm" type="button" variant="ghost">
-                Stop reading
-              </OctantButton>
+              <span role="status">
+                {readAloud.loading
+                  ? "Loading voice…"
+                  : readAloud.paused
+                    ? "Paused"
+                    : "Reading the reply aloud…"}
+                {readAloud.notice === undefined ? "" : ` ${readAloud.notice}`}
+              </span>
+              <div className="navigator-panel__read-aloud-controls">
+                {readAloud.paused ? (
+                  <OctantButton onClick={readAloud.resume} size="sm" type="button" variant="ghost">
+                    Resume
+                  </OctantButton>
+                ) : (
+                  <OctantButton onClick={readAloud.pause} size="sm" type="button" variant="ghost">
+                    Pause
+                  </OctantButton>
+                )}
+                <OctantSelectField
+                  aria-label="Reading speed"
+                  className="window-no-drag"
+                  onValueChange={(value) => {
+                    const parsed = Number(value);
+                    if (Number.isFinite(parsed)) readAloud.setSpeed(parsed);
+                  }}
+                  options={READ_ALOUD_SPEEDS.map((speed) => ({
+                    id: String(speed),
+                    label: formatReadAloudSpeed(speed),
+                  }))}
+                  value={String(readAloud.speed)}
+                />
+                <OctantButton
+                  aria-pressed={readAloud.mode === "brief"}
+                  onClick={() => readAloud.setMode(readAloud.mode === "brief" ? "full" : "brief")}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {readAloud.mode === "brief" ? "Read full reply" : "Short version"}
+                </OctantButton>
+                <OctantButton onClick={readAloud.stop} size="sm" type="button" variant="ghost">
+                  Stop reading
+                </OctantButton>
+              </div>
             </>
           ) : null}
-          {readAloud.error === undefined ? null : (
-            <OctantAlert tone="warning">{readAloud.error}</OctantAlert>
-          )}
+          {readAloudNotice !== undefined || readAloud.error !== undefined ? (
+            <OctantAlert
+              {...(readAloud.voice === "unavailable"
+                ? {
+                    action: (
+                      <OctantButton
+                        onClick={() =>
+                          props.onOpenSettings(readAloud.settingsTarget ?? VOICE_SYNTHESIS_TARGET)
+                        }
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Change voice
+                      </OctantButton>
+                    ),
+                  }
+                : {})}
+              tone="warning"
+            >
+              {readAloudNotice ?? readAloud.error}
+            </OctantAlert>
+          ) : null}
         </div>
       ) : null}
 
@@ -436,7 +527,6 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         <div className="navigator-panel__setup">
           <p role="status">
             <strong>Choose a model for Navigator</strong>
-            <span>It follows your threads and tells you what is running, waiting or stuck.</span>
           </p>
           {canChooseHere ? (
             <ComposerModelPicker
@@ -457,7 +547,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               onClick={() => props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Open Navigator settings
             </OctantButton>
@@ -579,49 +669,51 @@ function NavigatorConversation(props: {
   }
   return (
     <div className="navigator-panel__conversation" ref={frame}>
-      <Suspense
-        fallback={
-          <p className="navigator-panel__notice" role="status">
-            Opening Navigator…
-          </p>
-        }
-      >
-        <FolderlessWorkspace
-          controller={controller}
-          hostPrompt={({ turnActive, className }) => (
-            <>
-              <NavigatorFollowing
-                className={className}
-                following={props.clients.following}
-                // The report is the person's press with fixed words: it is
-                // not marked as typed, and leaves their unsent draft alone.
-                onReport={(prompt) =>
-                  controller.sendTurn(prompt, [], [], [], [], [], undefined, {
-                    composerDraft: "keep",
-                  })
-                }
-                turnActive={turnActive}
-              />
-              <NavigatorProposalPrompt
-                className={className}
-                client={props.clients.proposalClient}
-                threadId={String(props.threadId)}
-                turnActive={turnActive}
-              />
-            </>
-          )}
-          {...(props.narrow ? { narrow: true } : {})}
-          providerGroups={ownModelGroups}
-          {...(props.clients.threadMentionClient === undefined
-            ? {}
-            : { threadMentionClient: props.clients.threadMentionClient })}
-          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
-          {...(props.clients.providerSnapshot === undefined
-            ? {}
-            : { providerSnapshot: props.clients.providerSnapshot })}
-        />
-        <ComposerFocus frame={frame} loaded={loaded} takeFocus={props.takeFocus} />
-      </Suspense>
+      <ReadAloudOriginProvider origin={{ label: "Navigator" }}>
+        <Suspense
+          fallback={
+            <p className="navigator-panel__notice" role="status">
+              Opening Navigator…
+            </p>
+          }
+        >
+          <FolderlessWorkspace
+            controller={controller}
+            hostPrompt={({ turnActive, className }) => (
+              <>
+                <NavigatorFollowing
+                  className={className}
+                  following={props.clients.following}
+                  // The report is the person's press with fixed words: it is
+                  // not marked as typed, and leaves their unsent draft alone.
+                  onReport={(prompt) =>
+                    controller.sendTurn(prompt, [], [], [], [], [], undefined, {
+                      composerDraft: "keep",
+                    })
+                  }
+                  turnActive={turnActive}
+                />
+                <NavigatorProposalPrompt
+                  className={className}
+                  client={props.clients.proposalClient}
+                  threadId={String(props.threadId)}
+                  turnActive={turnActive}
+                />
+              </>
+            )}
+            {...(props.narrow ? { narrow: true } : {})}
+            providerGroups={ownModelGroups}
+            {...(props.clients.threadMentionClient === undefined
+              ? {}
+              : { threadMentionClient: props.clients.threadMentionClient })}
+            {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
+            {...(props.clients.providerSnapshot === undefined
+              ? {}
+              : { providerSnapshot: props.clients.providerSnapshot })}
+          />
+          <ComposerFocus frame={frame} loaded={loaded} takeFocus={props.takeFocus} />
+        </Suspense>
+      </ReadAloudOriginProvider>
     </div>
   );
 }

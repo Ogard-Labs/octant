@@ -1,7 +1,11 @@
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
+import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
+import { StateWord } from "../ui/StatusMark";
 import { computerUseApprovalPrompt, computerUseApproveLabel } from "./computerUseApprovalCopy";
+import { formatClockTime } from "../theme/timestampFormat";
 
 export interface ComputerUseLifecyclePaneProps {
   readonly view: ComputerUseSessionView;
@@ -17,66 +21,53 @@ export function ComputerUseLifecyclePane(props: ComputerUseLifecyclePaneProps) {
     props.view.state === "waiting-for-approval" ||
     props.view.state === "running" ||
     props.view.state === "stopping";
+  const approval = props.view.pendingApproval;
   return (
     <section aria-label="Computer use" className="computer-use-lifecycle">
       <header>
-        <div>
-          <p className="eyebrow">This computer</p>
-          <h3>Computer use</h3>
-        </div>
+        <h3>Computer use</h3>
         <span aria-live="polite" role="status">
-          {stateLabel(props.view.state)}
+          <StateWord state={statePresentation(props.view.state)} />
         </span>
+        {active ? (
+          <OctantButton
+            aria-label="Stop computer use"
+            className="computer-use-lifecycle__stop"
+            disabled={props.busy || props.view.state === "stopping"}
+            onClick={props.onStop}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Stop
+          </OctantButton>
+        ) : null}
       </header>
 
-      {props.view.pendingApproval !== undefined ? (
+      {approval !== undefined ? (
         <div aria-label="Computer-use approval" role="group">
-          <p>{computerUseApprovalPrompt(props.view.pendingApproval)}</p>
-          <strong>{props.view.pendingApproval.summary}</strong>
-          {props.view.pendingApproval.outsideContent === undefined ? null : (
-            <ApprovalOutsideContentNote
-              outsideContent={props.view.pendingApproval.outsideContent}
-            />
+          <p>{computerUseApprovalPrompt(approval)}</p>
+          <strong>{approval.summary}</strong>
+          {approval.outsideContent === undefined ? null : (
+            <ApprovalOutsideContentNote outsideContent={approval.outsideContent} />
           )}
           <p>
             This approval is bound to this computer, Project, thread, provider, action, and client.
           </p>
-          <div>
-            <OctantButton disabled={props.busy} onClick={props.onApprove} type="button">
-              {computerUseApproveLabel(props.view.pendingApproval)}
-            </OctantButton>
-            {props.view.pendingApproval.canRememberForProject === true &&
-            props.onRememberForProject !== undefined ? (
-              <OctantButton
-                disabled={props.busy}
-                onClick={props.onRememberForProject}
-                type="button"
-                variant="secondary"
-              >
-                Remember for this Project
-              </OctantButton>
-            ) : null}
-            <OctantButton
-              disabled={props.busy}
-              onClick={props.onDeny}
-              type="button"
-              variant="secondary"
-            >
+          <div className="computer-use-lifecycle__answers">
+            <AskAnswer disabled={props.busy} onClick={props.onDeny} tone="way-out">
               Deny
-            </OctantButton>
+            </AskAnswer>
+            {approval.canRememberForProject === true && props.onRememberForProject !== undefined ? (
+              <AskAnswer disabled={props.busy} onClick={props.onRememberForProject} tone="quiet">
+                Remember for this Project
+              </AskAnswer>
+            ) : null}
+            <AskAnswer disabled={props.busy} onClick={props.onApprove} tone="proceed">
+              {computerUseApproveLabel(approval)}
+            </AskAnswer>
           </div>
         </div>
-      ) : null}
-
-      {active ? (
-        <OctantButton
-          disabled={props.busy || props.view.state === "stopping"}
-          onClick={props.onStop}
-          type="button"
-          variant="secondary"
-        >
-          Stop computer use
-        </OctantButton>
       ) : null}
 
       <ol aria-label="Computer-use lifecycle evidence">
@@ -84,7 +75,7 @@ export function ComputerUseLifecyclePane(props: ComputerUseLifecyclePaneProps) {
           <li key={event.sequence}>
             <span>{event.detail}</span>
             <time dateTime={event.occurredAt}>
-              {new Date(event.occurredAt).toLocaleTimeString()}
+              {formatClockTime(event.occurredAt, { timeStyle: "medium" })}
             </time>
           </li>
         ))}
@@ -93,25 +84,26 @@ export function ComputerUseLifecyclePane(props: ComputerUseLifecyclePaneProps) {
   );
 }
 
-function stateLabel(state: ComputerUseSessionView["state"]): string {
+/** The state's word in the marks every other state is drawn with. */
+function statePresentation(state: ComputerUseSessionView["state"]): StatusPresentation {
   switch (state) {
     case "requesting-approval":
     case "waiting-for-approval":
-      return "Waiting for approval";
+      return { glyph: "needs-you", tone: "held", label: "Waiting for approval" };
     case "active":
     case "running":
-      return "Running";
+      return { glyph: "spinner", tone: "progress", label: "Running" };
     case "stopping":
-      return "Stopping";
+      return { glyph: "spinner", tone: "progress", label: "Stopping" };
     case "stopped":
-      return "Stopped";
+      return { glyph: "dot", tone: "neutral", label: "Stopped" };
     case "expired":
-      return "Expired";
+      return { glyph: "clock", tone: "neutral", label: "Expired" };
     case "interrupted":
-      return "Interrupted";
+      return { glyph: "alert", tone: "held", label: "Interrupted" };
     case "failed":
-      return "Failed";
+      return { glyph: "x-circle", tone: "negative", label: "Failed" };
     case "completed":
-      return "Completed";
+      return { glyph: "check-circle", tone: "positive", label: "Completed" };
   }
 }

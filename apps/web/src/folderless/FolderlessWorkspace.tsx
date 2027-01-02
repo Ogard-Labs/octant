@@ -1,3 +1,8 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   appendToResultQuoteDraft,
@@ -12,6 +17,9 @@ import { ComposerNoticePill } from "../composer/ComposerNoticePill";
 import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
+import { useRegisterVoiceCallTarget } from "../voice/useRegisterVoiceCallTarget";
+import type { VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { folderlessVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -85,7 +93,15 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
@@ -122,6 +138,7 @@ import {
 } from "./FolderlessTranscript";
 import { useFolderlessTurnSender, type FolderlessTurnSender } from "./folderlessTurnSender";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { canvasCardsForShownRun, madeInShownRun } from "./folderlessTranscriptWindow";
 import {
   LEGACY_RESULT_REFERENCE_MARK,
@@ -140,6 +157,7 @@ import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { browserApprovalDetail, browserApprovalSummary } from "../browser/browserProfileCopy";
 import { useExtensionDraftSelections } from "./useExtensionDraftSelections";
+import { useFolderlessHarnessHold } from "./useFolderlessHarnessHold";
 import { LinkedThreadParallelReviewFlow } from "../linkedThread/LinkedThreadParallelReviewFlow";
 import { useLinkedThreadParallelReview } from "../linkedThread/useLinkedThreadParallelReview";
 import { isReviewInParallelReference } from "../linkedThread/parseReviewInParallelDraft";
@@ -180,8 +198,11 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { MoveToProjectChoice } from "./MoveToProjectDialog";
 import {
   activeFolderlessTurns,
+  selectedModelOptionValue,
   standingAttemptOutcome,
+  withModelOptionValue,
 } from "@octant/domain/folderless-thread-policy";
+import { reportedProviderRunsThreads } from "@octant/domain/octant-harness-policy";
 import {
   decideHarnessProviderSearch,
   providerOwnSearchOrigin,
@@ -962,9 +983,7 @@ function OrdinaryFolderlessWorkspace(
     if (
       isImageAttachment(file) &&
       !describedImage &&
-      !supportsAttachmentFile(providerState.observation, view.thread.modelId, {
-        type: mediaType,
-      })
+      !supportsAttachmentFile(answering.observation, answering.modelId, { type: mediaType })
     ) {
       const message = `${displayName} is unavailable to the selected provider and model.`;
       setAttachmentStatus({ kind: "failed", message });
@@ -1018,8 +1037,8 @@ function OrdinaryFolderlessWorkspace(
           (isImageAttachment(file)
             ? undefined
             : folderlessFileRefusal(
-                providerState.observation,
-                view.thread.modelId,
+                answering.observation,
+                answering.modelId,
                 { type: mediaType },
                 new Uint8Array(buffer),
                 displayName,
@@ -1166,15 +1185,6 @@ function OrdinaryFolderlessWorkspace(
   const pendingExtensionSelections = props.pendingExtensionSelections ?? extensionDraft.receipts;
   const removeExtensionSelection = props.onRemoveExtensionSelection ?? extensionDraft.remove;
   const pendingBrowserApproval = browserApprovals[0];
-  // A provider's question or a tool approval asks above the composer: the
-  // queue folds to its one line under it, as in Code, read from the same
-  // facts the cards are drawn from rather than from the cards.
-  const cardAsks =
-    !readOnly &&
-    (pendingBrowserApproval !== undefined ||
-      activeFolderlessTurns(view.turns).some((turn) =>
-        turn.attempts.some((attempt) => attempt.pendingQuestion !== undefined),
-      ));
 
   async function decideBrowserApproval(decision: "approved" | "denied") {
     if (
@@ -1204,6 +1214,19 @@ function OrdinaryFolderlessWorkspace(
   }
 
   const providerState = providerPresentation(props.providerSnapshot, view);
+  const harnessOff = useFolderlessHarnessHold({
+    thread: view.thread,
+    open: !readOnly && view.thread.lifecycle === "active",
+    snapshot: props.providerSnapshot,
+    providerFallback: props.controller.bootstrap?.settings.providerFallback,
+    webSearchReady: webSearchReadyOf(props.controller),
+  });
+  // The next message goes to this model, so what it reads and searches with counts.
+  const answering = harnessOff.standIn ?? {
+    instance: providerState.instance,
+    observation: providerState.observation,
+    modelId: view.thread.modelId,
+  };
   const outsideContent = useOutsideContentMarked();
   const activeAttempt = latestActiveAttempt(view);
   const isSending = activeAttempt !== undefined;
@@ -1250,7 +1273,7 @@ function OrdinaryFolderlessWorkspace(
   // a provider can accept documents while the selected model rejects images.
   const imageAttachmentCapability: FolderlessComposerAttachmentCapability = describesImages
     ? { kind: "supported" }
-    : buildImageAttachmentCapability(providerState.observation, view.thread.modelId);
+    : buildImageAttachmentCapability(answering.observation, answering.modelId);
   const firstUpload = uploadingAttachments[0];
   const uploadingMessage =
     firstUpload === undefined
@@ -1343,8 +1366,8 @@ function OrdinaryFolderlessWorkspace(
           const bytes = new Uint8Array(await file.arrayBuffer());
           if (!isImageAttachment(file)) {
             const refusal = folderlessFileRefusal(
-              providerState.observation,
-              thread.modelId,
+              answering.observation,
+              answering.modelId,
               { type: mediaType },
               bytes,
               displayName,
@@ -1535,14 +1558,20 @@ function OrdinaryFolderlessWorkspace(
       ) {
         return { value: undefined, base: previous };
       }
-      const { [optionId]: _cleared, ...rest } = base.values;
+      const driverKind =
+        (props.providerGroups ?? []).find(
+          (group) => String(group.instance.id) === String(base.providerInstanceId),
+        )?.instance.driverKind ??
+        props.providerSnapshot?.instances.find(
+          (instance) => String(instance.id) === String(base.providerInstanceId),
+        )?.driverKind;
       const result = await props.controller.execute({
         kind: THREAD_COMMAND.text.changeProvider,
         threadId: thread.id,
         expectedVersion: base.version,
         providerInstanceId: base.providerInstanceId,
         modelId: base.modelId,
-        modelOptionValues: value === undefined ? rest : { ...rest, [optionId]: value },
+        modelOptionValues: withModelOptionValue(base.values, optionId, value, driverKind),
       });
       return { value: undefined, base: baseFromResult(result) };
     }).catch(() => undefined);
@@ -1728,6 +1757,7 @@ function OrdinaryFolderlessWorkspace(
         threadMentionChips: threadMentionChipsForSend,
       };
       let sent = false;
+      let cancelLinks: CancelStorageLinks;
       try {
         // Behind the same queue as a model or option change: a turn sent
         // in the same breath as one of those must run the settings the
@@ -1773,6 +1803,14 @@ function OrdinaryFolderlessWorkspace(
             };
           if (sideChatReturns.length > 0) args[8] = sideChatReturns;
           if (toolCatalogHandoff) args[9] = true;
+          if (attachmentIds.length)
+            cancelLinks = await bindStorageFiles(
+              claimedAttachments.map((a) => a.file),
+              sendingThreadId,
+              attachmentIds,
+              thread,
+            );
+          if (cancelLinks && activeThreadIdRef.current !== sendingThreadId) return { value: false };
           return { value: await props.controller.sendTurn(...args) };
         });
       } catch (error) {
@@ -1785,7 +1823,13 @@ function OrdinaryFolderlessWorkspace(
             discardAttachmentRef,
           );
         }
+        if (error instanceof StorageSelectionError) {
+          setSendNotice(error.message);
+          return false;
+        }
         throw error;
+      } finally {
+        if (!sent && cancelLinks) await cancelLinks();
       }
       if (sent) {
         retireStashRecovery?.();
@@ -1845,7 +1889,11 @@ function OrdinaryFolderlessWorkspace(
           provider:
             props.providerGroups === undefined
               ? "The provider"
-              : providerInstanceLabel(props.providerGroups, stoppedAttempt.providerInstanceId),
+              : providerInstanceLabel(
+                  props.providerGroups,
+                  hostAccounts,
+                  stoppedAttempt.providerInstanceId,
+                ),
           usageResume: currentStop.resume,
           ...(readOnly
             ? {}
@@ -1923,6 +1971,110 @@ function OrdinaryFolderlessWorkspace(
     invalid: props.controller.draftSideChatReturnsInvalid === true,
     onClear: () => props.controller.setPendingDraft(""),
   });
+
+  const voiceCallThread = useVoiceCallThread(
+    useMemo(
+      () => folderlessVoiceThread(view, messageQueue.snapshot),
+      [view, messageQueue.snapshot],
+    ),
+  );
+  const voicePendingQuestions = useMemo(
+    () =>
+      (view.turns ?? []).filter((turn) =>
+        (turn.attempts ?? []).some((attempt) => attempt.pendingQuestion !== undefined),
+      ).length,
+    [view.turns],
+  );
+  const voiceThreadOpen =
+    !readOnly && !archived && !anotherComputer && view.thread.lifecycle === "active";
+  // What holds Send over the message box holds a spoken message too.
+  const voiceHeldReason = voiceThreadOpen ? harnessOff.reason : undefined;
+  const voiceCanSubmit = voiceThreadOpen && voiceHeldReason === undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge>(
+    () => ({
+      target: {
+        mode: THREAD_ROUTE.text,
+        threadId: String(view.thread.id),
+        ...(view.thread.projectId === undefined
+          ? {}
+          : { projectId: String(view.thread.projectId) }),
+        title: view.thread.title,
+        agentLabel: "Chat agent",
+        hostLabel: anotherComputer ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      heldReason: voiceHeldReason,
+      pendingDecisions: browserApprovals.length + voicePendingQuestions,
+      thread: voiceCallThread,
+      submitUtterance: async (_utteranceId, text) => {
+        if (!voiceCanSubmit) {
+          return {
+            ok: false,
+            message: voiceHeldReason ?? "This thread cannot accept voice turns right now.",
+          };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        let messageId: string | undefined;
+        try {
+          if (queueFollowUp) {
+            if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain) {
+              return { ok: false, message: "Wait for the queue before sending another turn." };
+            }
+            const enqueued = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.text,
+                prompt: trimmedText,
+                attachmentIds: [],
+                previewSelections: [],
+                canvasSelections: [],
+                extensionSelections: [],
+                threadMentionIds: [],
+              },
+              (queued) => {
+                messageId = queued;
+              },
+            );
+            return enqueued === "accepted"
+              ? { ok: true, messageId }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          // Preserve any unsent typed composer draft while sending the spoken turn.
+          const ok = await props.controller.sendTurn(trimmedText, [], [], [], [], [], undefined, {
+            composerDraft: "keep",
+            onQuoteSend: (sent) => {
+              messageId = sent ?? undefined;
+            },
+          });
+          return ok
+            ? { ok: true, messageId }
+            : { ok: false, message: "This thread did not accept that spoken turn." };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    }),
+    [
+      view.thread.id,
+      view.thread.projectId,
+      view.thread.title,
+      anotherComputer,
+      voiceCanSubmit,
+      voiceHeldReason,
+      browserApprovals.length,
+      voicePendingQuestions,
+      voiceCallThread,
+      queueFollowUp,
+      messageQueue,
+      props.controller,
+    ],
+  );
+  useRegisterVoiceCallTarget(voiceCallBridge);
 
   return (
     <ThreadTranscriptScope thread={{ mode: THREAD_ROUTE.text, threadId: String(view.thread.id) }}>
@@ -2393,7 +2545,7 @@ function OrdinaryFolderlessWorkspace(
               onEdit={readOnly ? undefined : (command) => void props.controller.execute(command)}
             />
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             <ThreadVideoClips
               scopeId={
                 activeThreadId === undefined
@@ -2402,7 +2554,15 @@ function OrdinaryFolderlessWorkspace(
               }
               threadKind="thread.text"
             />
-          </div>
+          </ThreadFoot>
+          <LinkedThreadParallelReviewFlow
+            controller={parallelReview}
+            {...(view?.thread.projectId === undefined ? {} : { projectId: view.thread.projectId })}
+            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+            {...(props.windowCapability === undefined
+              ? {}
+              : { windowCapability: props.windowCapability })}
+          />
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
               <RewindDialog
@@ -2557,6 +2717,21 @@ function OrdinaryFolderlessWorkspace(
             <ComposerNoticePill alone idPrefix="text-read-only" notices={paneNotices} />
           ) : null}
           <FolderlessComposer
+            storage={
+              readOnly ||
+              anotherComputer ||
+              props.sideChat ||
+              props.onReturnSideChatReply ||
+              archived
+                ? undefined
+                : {
+                    threadId: thread.id,
+                    groups: props.providerGroups,
+                    projectId: thread.projectId,
+                    model: thread.modelId,
+                    provider: thread.providerInstanceId,
+                  }
+            }
             agentThreadId={
               props.onReturnSideChatReply === undefined ? String(view.thread.id) : null
             }
@@ -2582,6 +2757,7 @@ function OrdinaryFolderlessWorkspace(
             readOnly={readOnly}
             notices={[
               ...paneNotices,
+              ...harnessOff.notices,
               archivedThreadNotice({
                 archived,
                 awaitingAnswer: view.turns.some((turn) =>
@@ -2745,7 +2921,6 @@ function OrdinaryFolderlessWorkspace(
                 <ThreadMessageQueue
                   interrupted={stoppedAttempt?.outcome === "interrupted"}
                   connectionLost={connectionLost}
-                  foldUnderCard={cardAsks}
                   queue={messageQueue}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   showUnavailable={queueFollowUp}
@@ -2902,6 +3077,7 @@ function OrdinaryFolderlessWorkspace(
                   discardAttachmentRef,
                 );
               };
+              let cancelLinks: CancelStorageLinks;
               try {
                 if (props.controller.draftSideChatReturnsInvalid)
                   throw new Error("The saved Side Chat reference is unreadable.");
@@ -2912,6 +3088,17 @@ function OrdinaryFolderlessWorkspace(
                   return false;
                 }
                 const resultQuotes = resultQuotePlaces(typedScope, draft);
+                if (claimed.length)
+                  cancelLinks = await bindStorageFiles(
+                    claimed.map((a) => a.file),
+                    origin,
+                    context.attachmentIds,
+                    thread,
+                  );
+                if (cancelLinks && (!mountedRef.current || activeThreadIdRef.current !== origin)) {
+                  restoreClaim();
+                  return false;
+                }
                 const result = await messageQueue.enqueue(
                   {
                     mode: THREAD_ROUTE.text,
@@ -2952,10 +3139,14 @@ function OrdinaryFolderlessWorkspace(
                   // parked on a usage limit, keeps its default.
                   turnRunning ? messageTiming(turnSendPreference, opposite === true) : undefined,
                 );
+                if (result === "accepted") cancelLinks = undefined;
                 return result === "accepted";
-              } catch {
+              } catch (error) {
                 restoreClaim();
+                if (error instanceof StorageSelectionError) setSendNotice(error.message);
                 return false;
+              } finally {
+                if (cancelLinks) await cancelLinks();
               }
             }}
             pendingCanvasSelections={pendingCanvasSelections}
@@ -3107,7 +3298,7 @@ function OrdinaryFolderlessWorkspace(
               value: String(view.thread.providerInstanceId),
             }}
             research={{
-              backend: researchBackend(props.controller, providerState, view, {
+              backend: researchBackend(props.controller, answering, view, {
                 outsideContent,
                 sideChat: props.sideChat === true,
                 strict: props.strict === true,
@@ -3120,18 +3311,20 @@ function OrdinaryFolderlessWorkspace(
               : attachmentStatus.kind === "removing"
                 ? { sendDisabledReason: `Removing ${attachmentStatus.fileName}.` }
                 : {})}
-            {...(providerState.selectionReady
-              ? {}
-              : {
-                  providerDisabledReason: providerBeingChecked
-                    ? "Checking the selected provider…"
-                    : providerState.available.length === 0
-                      ? "Set up a provider before sending."
-                      : "Choose an available provider and model before sending.",
-                  // A check settles by itself, and the pill would come and go as
-                  // a thread opens.
-                  sendDisabledStands: !providerBeingChecked,
-                })}
+            {...(harnessOff.reason !== undefined
+              ? { providerDisabledReason: harnessOff.reason, sendDisabledStands: true }
+              : providerState.selectionReady || harnessOff.standIn !== undefined
+                ? {}
+                : {
+                    providerDisabledReason: providerBeingChecked
+                      ? "Checking the selected provider…"
+                      : providerState.available.length === 0
+                        ? "Set up a provider before sending."
+                        : "Choose an available provider and model before sending.",
+                    // A check settles by itself, and the pill would come and go as
+                    // a thread opens.
+                    sendDisabledStands: !providerBeingChecked,
+                  })}
             {...(archived
               ? {
                   archived: true,
@@ -3139,13 +3332,6 @@ function OrdinaryFolderlessWorkspace(
                   sendDisabledStands: false,
                 }
               : {})}
-          />
-          <LinkedThreadParallelReviewFlow
-            controller={parallelReview}
-            {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-            {...(props.windowCapability === undefined
-              ? {}
-              : { windowCapability: props.windowCapability })}
           />
         </section>
       </ThreadConnectionLostContext>
@@ -3234,7 +3420,9 @@ function providerPresentation(
           candidate.instanceId === instance.id &&
           (candidate.readiness === "ready" || candidate.readiness === "degraded"),
       );
-      if (observation !== undefined) available.push({ instance, observation });
+      if (observation !== undefined && reportedProviderRunsThreads(instance, observation)) {
+        available.push({ instance, observation });
+      }
     }
   }
   const selected = available.find(
@@ -3256,22 +3444,25 @@ function providerPresentation(
     selected?.observation.models ?? []
   ).map((model) => ({ id: model.id, label: model.displayName }));
   const modelOptionValues = view.thread.modelOptionValues ?? {};
+  const selectedDriverKind = selected?.instance.driverKind ?? configuredSelected?.driverKind;
   const declaredModelOptions: ReadonlyArray<FolderlessComposerModelOption> = (
     selectedModel?.options ?? []
-  ).flatMap((option) =>
-    option.kind === "selection"
-      ? [
-          {
-            id: option.id,
-            displayName: option.displayName,
-            values: option.values,
-            ...(modelOptionValues[option.id] === undefined
-              ? {}
-              : { value: modelOptionValues[option.id] }),
-          },
-        ]
-      : [],
-  );
+  ).flatMap((option) => {
+    if (option.kind !== "selection") return [];
+    const selectedValue = selectedModelOptionValue(
+      modelOptionValues,
+      option.id,
+      selectedDriverKind,
+    );
+    return [
+      {
+        id: option.id,
+        displayName: option.displayName,
+        values: option.values,
+        ...(selectedValue === undefined ? {} : { value: selectedValue }),
+      },
+    ];
+  });
   return {
     available,
     declaredModelOptions,
@@ -3311,8 +3502,16 @@ const NO_SEARCH_SERVICE =
 const NO_SEARCH_WITH_MODEL = "Web search is not available with this provider and model.";
 
 /**
+ * Whether the host's data policy leaves a web search backend eligible, as it
+ * says itself; a host that predates the backend list has only Chat's address.
+ */
+function webSearchReadyOf({ bootstrap }: FolderlessThreadController): boolean {
+  return bootstrap?.webSearchReady ?? bootstrap?.settings.searxngBaseUrl !== undefined;
+}
+
+/**
  * The search the thread's next query goes to, by the host's own rules: the
- * route the thread chose, then the rule for a search that Octant's agent offers
+ * route the thread chose, then the rule for a search that Octant Harness offers
  * on Anthropic's and OpenAI's own APIs. The second needs the thread's mark and
  * Strict. Where the window does not hold both (a paired browser, a Zen card and
  * Navigator's panel) the line names the provider's search although Strict may
@@ -3320,7 +3519,9 @@ const NO_SEARCH_WITH_MODEL = "Web search is not available with this provider and
  */
 function researchBackend(
   controller: FolderlessThreadController,
-  provider: Pick<ReturnType<typeof providerPresentation>, "instance" | "observation">,
+  provider: Pick<ReturnType<typeof providerPresentation>, "instance" | "observation"> & {
+    readonly modelId: string;
+  },
   view: FolderlessThreadView,
   thread: {
     readonly outsideContent: boolean;
@@ -3328,28 +3529,27 @@ function researchBackend(
     readonly strict: boolean;
   },
 ): FolderlessComposerResearchBackend {
-  const { instance, observation } = provider;
+  const { instance, observation, modelId } = provider;
   if (!view.thread.researchEnabled) return { kind: "disabled" };
+  // Nothing is known of a model's search before its account has answered.
+  if (observation === undefined || observation.readiness === "checking") {
+    return { kind: "disabled" };
+  }
   // For Foundry, the provider-level appManagedTools stays "unsupported" and
   // tools are gated per-model via verifiedToolModelIds. Use the same
   // effective tool-support check as the server: provider-level "supported"
   // OR the selected model is in verifiedToolModelIds.
   const effectiveAppManagedTools =
-    observation?.capabilities.appManagedTools === "supported" ||
-    (observation?.verifiedToolModelIds?.some((id) => String(id) === String(view.thread.modelId)) ??
-      false);
-  // The host says whether its data policy leaves a web search backend
-  // eligible; a host that predates the backend list has only Chat's address.
-  const webSearchReady =
-    controller.bootstrap?.webSearchReady ??
-    controller.bootstrap?.settings.searxngBaseUrl !== undefined;
+    observation.capabilities.appManagedTools === "supported" ||
+    (observation.verifiedToolModelIds?.some((id) => String(id) === modelId) ?? false);
+  const webSearchReady = webSearchReadyOf(controller);
   // Automatic takes the provider's own search where it has one.
   const decision = resolveResearchBackend({
     researchEnabled: true,
     routing: view.thread.researchRouting,
     webSearchReady,
     appManagedTools: effectiveAppManagedTools ? "supported" : "unsupported",
-    nativeResearch: observation?.capabilities.nativeWebResearch ?? "unavailable",
+    nativeResearch: observation.capabilities.nativeWebResearch,
   });
   const origin = instance === undefined ? undefined : providerOwnSearchOrigin(instance);
   if (
@@ -3357,7 +3557,7 @@ function researchBackend(
     decision.backend === "provider-native" &&
     origin !== undefined
   ) {
-    // Octant's agent offers this search among its tools, so a model that takes
+    // Octant Harness offers this search among its tools, so a model that takes
     // none of them has no search at all.
     if (!effectiveAppManagedTools) return { kind: "unavailable", reason: NO_SEARCH_WITH_MODEL };
     const offered =

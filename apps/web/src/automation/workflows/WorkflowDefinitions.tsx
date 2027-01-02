@@ -66,8 +66,7 @@ const INVALID_WORDS = {
 
 const FOLDER_WORDS = {
   "project-unavailable": "This Project is not available on this computer.",
-  "no-folder":
-    "This Project has no workflows yet. Put a workflow file in .octant/workflows/ in the Project's folder and it will be listed here.",
+  "no-folder": "Add workflow files to .octant/workflows/ in the Project folder.",
   "folder-link": "The workflows folder is a link, which Octant does not follow.",
   "folder-unreadable": "The workflows folder cannot be read.",
 } as const;
@@ -149,11 +148,12 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         <OctantEmpty
           layout="line"
           title="No matching workflows"
-          detail={
-            props.hasMore
-              ? "Only the workflows loaded so far were searched. Show more to look further."
-              : "Try other words."
-          }
+          {...(props.hasMore
+            ? {
+                detail:
+                  "Only the workflows loaded so far were searched. Show more to look further.",
+              }
+            : {})}
         />
       )}
       <ul aria-label="Workflow files" className="surface-table__rows workflow-definitions__rows">
@@ -189,7 +189,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                     onClick={() => next.onSelect()}
                     size="sm"
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                   >
                     {next.label}
                   </OctantButton>
@@ -214,9 +214,6 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         })}
       </ul>
       {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
-      <p className="oct-meta workflow-definitions__folder">
-        Workflow files live in .octant/workflows in the Project's folder.
-      </p>
       {props.leftOut === undefined ? null : <OctantAlert>{props.leftOut}</OctantAlert>}
       {props.loadMoreFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.loadMoreFailure}</OctantAlert>
@@ -227,7 +224,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
           disabled={props.loadingMore === true}
           onClick={props.onLoadMore}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.loadingMore === true ? "Loading more…" : "Show more"}
         </OctantButton>

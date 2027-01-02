@@ -436,4 +436,24 @@ describe("usage of a turn that fails before its reply", () => {
       outputTokens: 0,
     });
   });
+
+  it("reads Grok Build 2.0 reasoningTokens and cacheCreationTokens in turn usage", () => {
+    expect(
+      acpTurnUsage({
+        inputTokens: 30_110,
+        outputTokens: 30,
+        totalTokens: 30_140,
+        cachedReadTokens: 3_036,
+        cacheCreationTokens: 0,
+        reasoningTokens: 28,
+      }),
+    ).toEqual({
+      kind: "usage",
+      inputTokens: 30_110,
+      outputTokens: 30,
+      reasoningTokens: 28,
+      cacheReadInputTokens: 3_036,
+      cacheWriteInputTokens: 0,
+    });
+  });
 });

@@ -9,6 +9,7 @@ import {
   type ZenAssistantSnapshot,
   type ZenElementPayload,
   type ZenSourceContext,
+  type ZenSpace,
   type ZenThreadCatalogEntry,
 } from "@octant/contracts/zen";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
@@ -204,6 +205,15 @@ const DESK = space([
     ...place(48, 568, 492, 236, 5),
   },
 ]);
+
+/** The same desk over a scenery of its own, where the app's ground was. */
+const UNDERSEA_DESK: ZenSpace = {
+  ...DESK,
+  appearance: {
+    ...DESK.appearance,
+    background: { kind: "scene", scene: "undersea", dots: "medium", still: false },
+  },
+};
 
 /**
  * Three threads that each wait on another kind of request, and a fourth that
@@ -510,6 +520,11 @@ export const ZEN_RENDERERS = [
   { id: "zen-threads", render: () => <Desk threadPickerOpen /> },
   { id: "zen-add", render: () => <Desk space={space([])} /> },
   { id: "zen-appearance", render: () => <Desk space={space([])} /> },
+  {
+    id: "zen-ground-scenery",
+    render: () => <Desk space={UNDERSEA_DESK} />,
+    settled: TERMINAL_DRAWN,
+  },
   {
     id: "zen-navigator",
     render: () => (

@@ -4,7 +4,10 @@ import type { ProviderCliInstallDriverKind, ProviderDriverKind } from "@octant/c
 export function installableDriverKind(
   driverKind: ProviderDriverKind,
 ): ProviderCliInstallDriverKind | undefined {
-  return driverKind === "claude" || driverKind === "codex" || driverKind === "antigravity"
+  return driverKind === "claude" ||
+    driverKind === "codex" ||
+    driverKind === "antigravity" ||
+    driverKind === "grok"
     ? driverKind
     : undefined;
 }
@@ -14,6 +17,7 @@ export const INSTALLER_SITE: Record<ProviderCliInstallDriverKind, string> = {
   claude: "claude.ai",
   codex: "chatgpt.com",
   antigravity: "antigravity.google",
+  grok: "x.ai",
 };
 
 /** Says, before the click, what runs and where it comes from. */

@@ -1,4 +1,5 @@
-import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type { CodeProjectPullRequestFreshness, CodeProjectPullRequestRow } from "@octant/contracts";
+import { pullRequestRowStateMark } from "./pullRequestState";
 
 /**
  * The page's ordering and narrowing of the cached rows. Newest and Oldest order
@@ -110,6 +111,33 @@ function repositoryName(row: CodeProjectPullRequestRow): string {
 /** The name the Repository control lists and the window remembers. */
 export const pullRequestRepository = repositoryName;
 
+/** What a pull request's own page read of it last, and when. */
+export interface PullRequestOwnReading {
+  readonly key: string;
+  readonly state: "open" | "merged" | "closed";
+  readonly readAt: string;
+}
+
+/**
+ * The row of the pull request open beside the list, once the list has let it
+ * go. Its own page says what became of it: that it ended, or anything it read
+ * after the list did. Until then its state is unknown, never the open it was.
+ * A Project whose sign-in is gone keeps nothing of its private pull requests.
+ */
+export function departedPullRequestRow(
+  row: CodeProjectPullRequestRow,
+  listed: CodeProjectPullRequestFreshness,
+  own: PullRequestOwnReading | undefined,
+): CodeProjectPullRequestRow | undefined {
+  if (listed.staleReason === "disconnected" || listed.staleReason === "github-signed-out") {
+    return undefined;
+  }
+  const says =
+    own !== undefined &&
+    (own.state !== "open" || own.readAt >= (listed.lastSuccessfulRefreshAt ?? ""));
+  return { ...row, state: says ? own.state : "unknown" };
+}
+
 export interface PullRequestRepositoryOption {
   readonly key: string;
   readonly count: number;
@@ -200,9 +228,10 @@ function sameLogin(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
+/** What the watch over an open request waits for. One that has ended waits for nothing. */
 export function babysitProgress(row: CodeProjectPullRequestRow) {
   const watch = row.babysit;
-  if (!watch) return undefined;
+  if (!watch || row.state === "merged" || row.state === "closed") return undefined;
   const statuses = {
     checking: "Checking readiness",
     connection: "Waiting for connection",
@@ -449,28 +478,41 @@ export function pullRequestAttention(
   return undefined;
 }
 
-/**
- * The quiet chip of an open row that nothing else marks: its checks, in the
- * words the filter uses. A draft and a row whose checks never reported had no
- * chip, and so ended on their meta line, shorter than every row beside them.
- */
+/** An open row's checks, in the words the filter uses. */
 export function pullRequestChecksChip(row: CodeProjectPullRequestRow): {
   readonly label: string;
   readonly tone: "positive" | "negative" | "neutral";
-  readonly glyph?: "check-circle" | "x-circle" | "clock";
+  readonly state?: "success" | "failure" | "pending";
 } {
   // GitLab runs one pipeline per merge request, and calls it that.
   const checks = row.forge === "gitlab" ? "Pipeline" : "Checks";
   if (row.checks === "passing") {
-    return { label: `${checks} passing`, tone: "positive", glyph: "check-circle" };
+    return { label: `${checks} passing`, tone: "positive", state: "success" };
   }
   if (row.checks === "failing") {
-    return { label: `${checks} failing`, tone: "negative", glyph: "x-circle" };
+    return { label: `${checks} failing`, tone: "negative", state: "failure" };
   }
   if (row.checks === "pending") {
-    return { label: `${checks} pending`, tone: "neutral", glyph: "clock" };
+    return { label: `${checks} pending`, tone: "neutral", state: "pending" };
   }
   return { label: row.forge === "gitlab" ? "No pipeline" : "No checks", tone: "neutral" };
+}
+
+/**
+ * What a row says beside its checks: a conflict first, because nothing merges
+ * over one, then what the reviewers answered. A draft waits on no reviewer.
+ */
+export function pullRequestReviewFact(row: CodeProjectPullRequestRow):
+  | {
+      readonly label: string;
+      readonly tone: "negative" | "neutral";
+    }
+  | undefined {
+  if (row.mergeability === "conflicting") return { label: "Conflicts", tone: "negative" };
+  if (row.review === "changes-requested") return { label: "Changes requested", tone: "negative" };
+  if (row.review === "approved") return { label: "Approved", tone: "neutral" };
+  if (row.review === "pending" && !row.draft) return { label: "Review pending", tone: "neutral" };
+  return undefined;
 }
 
 export function reviewCopy(review: CodeProjectPullRequestRow["review"]): string {
@@ -489,12 +531,21 @@ export function mergeabilityCopy(value: CodeProjectPullRequestRow["mergeability"
 
 export { pullRequestReference, pullRequestLabel } from "./projectPullRequestKey";
 
-/** Every fact the one-word summary leaves out, for a tooltip and for a screen reader. */
+/**
+ * Every fact the one-word summary leaves out, for a tooltip and for a screen
+ * reader. Only an open one waits on its checks and its review.
+ */
 export function pullRequestStatusParts(row: CodeProjectPullRequestRow) {
+  if (row.state !== "open") {
+    return [
+      {
+        text: `${pullRequestRowStateMark(row).label}.`,
+        attributes: { "data-forge-state": row.state },
+      },
+    ];
+  }
   return [
-    ...(row.draft && row.state === "open"
-      ? [{ text: "Draft.", attributes: { "data-forge-state": "draft" } }]
-      : []),
+    ...(row.draft ? [{ text: "Draft.", attributes: { "data-forge-state": "draft" } }] : []),
     {
       // GitLab runs one pipeline per merge request, and calls it that.
       text: `${row.forge === "gitlab" ? "Pipeline" : "Checks"} ${row.checks}.`,

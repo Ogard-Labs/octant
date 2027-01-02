@@ -19,6 +19,10 @@ import {
 } from "@octant/contracts";
 import { archivedThreadRows, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import type { CheckoutTranscriptSearchRows } from "../persistence/checkoutTranscriptSearchProjection";
 import {
   decodeCodeRelativePath,
@@ -5402,6 +5406,85 @@ describe("CheckoutThreadService commands", () => {
     ).toBeUndefined();
   });
 
+  describe("while Octant Harness is off", () => {
+    const endpoint = decodeProviderInstance({
+      id: ids.provider,
+      displayName: "Endpoint",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://example.invalid/v1/",
+        authentication: "none",
+        protocol: "chat-completions",
+        manualModelIds: ["model-a"],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const harnessOff = (options: Parameters<typeof serviceFixture>[0]) => {
+      const fixture = serviceFixture(options);
+      fixture.persistence.readProviderInstance.mockReturnValue(endpoint);
+      fixture.persistence.readShellSettings.mockReturnValue({
+        settings: { octantHarness: defaultOctantHarnessSettings(false) },
+      });
+      return fixture;
+    };
+    const refused = {
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    };
+
+    it("creates no thread on an endpoint, and prepares no checkout for one", async () => {
+      const probeProvider = vi.fn(async () => reasoningProbe());
+      const fixture = harnessOff({ threads: [], probeProvider });
+
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread(),
+        }),
+      ).rejects.toMatchObject(refused);
+      expect(probeProvider).not.toHaveBeenCalled();
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("moves no thread onto an endpoint, and still takes back a change no turn has run on", async () => {
+      const change = {
+        kind: THREAD_COMMAND.checkout.changeProvider,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+      } as const;
+      const moving = harnessOff({ threads: [thread({ modelId: "model-b" as never })] });
+      await expect(moving.service.execute(ids.window, change)).rejects.toMatchObject(refused);
+      expect(moving.persistence.journal.append).not.toHaveBeenCalled();
+
+      const returning = harnessOff({
+        threads: [
+          thread({
+            modelId: "model-b" as never,
+            providerHandoff: {
+              previousProviderInstanceId: ids.provider,
+              previousModelId: "model-a",
+              nextProviderInstanceId: ids.provider,
+              nextModelId: "model-b",
+              changedAt: now,
+            } as never,
+          }),
+        ],
+      });
+      await expect(
+        returning.service.execute(ids.window, change, undefined, { returnsToPreviousModel: true }),
+      ).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { modelId: "model-a" },
+      });
+    });
+  });
+
   it("returns to provider defaults when a reasoning choice is cleared or the model changes", async () => {
     const fixture = serviceFixture({
       threads: [thread({ modelOptionValues: { effort: "high" } })],
@@ -8617,6 +8700,24 @@ describe("CheckoutThreadService managed thread creation", () => {
     expect(port.commit).toHaveBeenCalledTimes(1);
   });
 
+  it("prepares no managed worktree for an endpoint while Octant Harness is off", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+    fixture.persistence.readProviderInstance.mockReturnValue({
+      id: ids.provider,
+      driverKind: "ollama",
+      enabled: true,
+    } as never);
+    fixture.persistence.readShellSettings.mockReturnValue({
+      settings: { octantHarness: defaultOctantHarnessSettings(false) },
+    });
+
+    await expect(fixture.service.execute(ids.window, managedCommand)).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(port.prepare).not.toHaveBeenCalled();
+  });
+
   it("reports the host creation boundary before managed commit and after source validation", async () => {
     for (const stage of ["prepare", "commit"] as const) {
       const boundary = vi.fn();
@@ -10498,6 +10599,135 @@ describe("CheckoutThreadService.listFiles", () => {
     });
   });
 
+  it("looks at a checkout nothing has looked at since a restart, once for reads that come together", async () => {
+    const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
+    const recorded = [waiting];
+    let seconds = 0;
+    const fixture = serviceFixture({
+      allCheckouts: recorded,
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+    });
+    fixture.persistence.journal.append.mockImplementation(
+      ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof waiting } }> }) => {
+        recorded.splice(0, 1, ...events.map(({ payload }) => payload.checkout));
+      },
+    );
+    (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+    const read = () =>
+      fixture.service.listFiles(ids.window, { threadId: ids.thread, checkoutId: checkout.id });
+
+    expect(await Promise.all([read(), read()])).toMatchObject([
+      { status: "listed" },
+      { status: "listed" },
+    ]);
+    expect(await read()).toMatchObject({ status: "listed" });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+
+    // A folder that could not be read is refused, and looked at again once it
+    // has had time to come back, without a thread list having to ask first.
+    recorded[0] = waiting;
+    fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
+    const refused = { failure: { category: "waiting" } };
+    await expect(read()).rejects.toMatchObject(refused);
+    seconds = 40;
+    await expect(read()).rejects.toMatchObject(refused);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    seconds = 45;
+    expect(await read()).toMatchObject({ status: "listed" });
+  });
+
+  it.each([
+    { way: "a window loads them all", loads: true },
+    { way: "the one on a checkout its Project left is opened first", loads: false },
+  ])("one look at a Project's folder serves every thread on it when $way", async ({ loads }) => {
+    const current = "00000000-0000-4000-8000-000000001014";
+    const left = thread();
+    const own = thread({ id: ids.unauthorizedThread, checkoutId: current as never });
+    const recorded = [ids.checkout, current].map((id) =>
+      decodeCodeCheckoutIdentity({ ...checkout, id, availability: "unavailable" }),
+    );
+    let seconds = 0;
+    const fixture = serviceFixture({
+      threads: [left, own],
+      allCheckouts: recorded,
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+      observedCheckout: decodeCodeCheckoutIdentity({ ...checkout, id: current }),
+    });
+    fixture.persistence.journal.append.mockImplementation(
+      ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof checkout } }> }) => {
+        for (const { payload } of events) {
+          recorded[recorded.findIndex(({ id }) => id === payload.checkout.id)] = payload.checkout;
+        }
+      },
+    );
+    (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+    const read = ({ id, checkoutId }: ReturnType<typeof thread>) =>
+      fixture.service.listFiles(ids.window, { threadId: id, checkoutId });
+
+    if (loads) await fixture.service.bootstrap(ids.window);
+    await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(await read(own)).toMatchObject({ status: "listed" });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+
+    // Looked at again and found as it was, there is nothing more to record.
+    seconds = 60;
+    await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { on: "the same folder", first: ids.checkout },
+    { on: "a checkout its Project left", first: testUuid(41) },
+  ])(
+    "a thread's second repository is back too when a thread on $on is opened first",
+    async ({ first }) => {
+      const saw = (id: string, availability: "waiting" | "available" | "unavailable") =>
+        decodeCodeCheckoutIdentity({ ...checkout, id, availability });
+      const [second, third] = [testUuid(42), testUuid(43)];
+      const opened = thread({ checkoutId: first as never });
+      const all = thread({
+        id: ids.unauthorizedThread,
+        linkedCheckouts: [second, third].map((id, index) => ({
+          label: `lib ${index}`,
+          checkoutId: id as never,
+          repositoryId: checkout.repositoryId,
+        })),
+      });
+      const recorded = [
+        ...[...new Set([ids.checkout, first, second])].map((id) => saw(id, "waiting")),
+        saw(third, "available"),
+      ];
+      const fixture = serviceFixture({ threads: [opened, all], allCheckouts: recorded });
+      fixture.checkouts.observe.mockResolvedValue({
+        bindingRevisionId: ids.binding,
+        checkout,
+        linkedCheckouts: [
+          { label: "lib 0", checkout: saw(second, "available") },
+          { label: "lib 1", checkout: saw(third, "unavailable") },
+        ],
+      } as never);
+      fixture.persistence.journal.append.mockImplementation(
+        ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof checkout } }> }) => {
+          for (const { payload } of events) {
+            recorded[recorded.findIndex(({ id }) => id === payload.checkout.id)] = payload.checkout;
+          }
+        },
+      );
+      (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+
+      await fixture.service
+        .listFiles(ids.window, { threadId: opened.id, checkoutId: opened.checkoutId })
+        .catch(() => undefined);
+      const { checkouts } = await fixture.service.bootstrap(ids.window);
+      expect(
+        checkouts.filter(({ availability }) => availability === "available").map(({ id }) => id),
+      ).toEqual([ids.checkout, second, third]);
+      expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("lists an extra folder from its own root when the authority places the request there", async () => {
     const fixture = serviceFixture();
     const list = vi.fn(async (_request: unknown) => ({
@@ -11697,6 +11927,8 @@ function serviceFixture(
     readonly content?: CodeContentStoreOptions;
     readonly pullRequests?: CheckoutThreadServiceOptions["pullRequests"];
     readonly projectForge?: CheckoutThreadServiceOptions["projectForge"];
+    readonly pullRequestLinkRefusal?: CheckoutThreadServiceOptions["pullRequestLinkRefusal"];
+    readonly onPullRequestLinksChanged?: () => void;
     readonly touchedIssues?: CheckoutThreadServiceOptions["touchedIssues"];
     readonly linkedIssues?: CheckoutThreadServiceOptions["linkedIssues"];
     readonly issueContext?: CheckoutThreadServiceOptions["issueContext"];
@@ -11738,6 +11970,10 @@ function serviceFixture(
   const threads = options.threads ?? [thread()];
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
+    readShellSettings: vi.fn(
+      () =>
+        undefined as ReturnType<NonNullable<CheckoutThreadPersistencePort["readShellSettings"]>>,
+    ),
     readCheckoutSettings: vi.fn(() => undefined),
     readCheckoutRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
       // Answers from the per-thread read, so a test that shapes one shapes both.
@@ -11934,6 +12170,12 @@ function serviceFixture(
       : { serverGitHistory: options.serverGitHistory }),
     ...(options.pullRequests === undefined ? {} : { pullRequests: options.pullRequests }),
     ...(options.projectForge === undefined ? {} : { projectForge: options.projectForge }),
+    ...(options.pullRequestLinkRefusal === undefined
+      ? {}
+      : { pullRequestLinkRefusal: options.pullRequestLinkRefusal }),
+    ...(options.onPullRequestLinksChanged === undefined
+      ? {}
+      : { onPullRequestLinksChanged: options.onPullRequestLinksChanged }),
     ...(options.touchedIssues === undefined ? {} : { touchedIssues: options.touchedIssues }),
     ...(options.linkedIssues === undefined ? {} : { linkedIssues: options.linkedIssues }),
     ...(options.issueContext === undefined ? {} : { issueContext: options.issueContext }),
@@ -12510,6 +12752,124 @@ describe("completing and snoozing a checkout thread", () => {
     expect(append.events[0]?.payload.thread.unlinkedPullRequests).toEqual([
       { owner: "octant", repository: "octant", number: 12, unlinkedAt: now },
     ]);
+  });
+
+  it("journals a person's link of a pull request, and the newer of a link and an unlink holds", async () => {
+    const onPullRequestLinksChanged = vi.fn();
+    const unlinked = [{ owner: "Octant", repository: "octant", number: 12, unlinkedAt: nowAt }];
+    const link = (number = 12) => ({
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      owner: "octant",
+      repository: "octant",
+      number,
+    });
+    const fixture = serviceFixture({
+      threads: [thread({ unlinkedPullRequests: unlinked })],
+      onPullRequestLinksChanged,
+    });
+
+    for (const refused of [
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, link()),
+      fixture.service.execute(ids.window, link(), undefined, {
+        actor: { kind: "system", actorId: "host" as never },
+      }),
+    ]) {
+      await expect(refused).rejects.toMatchObject({
+        failure: {
+          category: "unauthorized",
+          message: "Only a person can link a pull request to a thread.",
+        },
+      });
+    }
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    expect(onPullRequestLinksChanged).not.toHaveBeenCalled();
+
+    const entry = { owner: "octant", repository: "octant", number: 12 };
+    const linked = await fixture.service.execute(ids.window, link());
+    expect(linked).toMatchObject({
+      kind: "thread-updated",
+      thread: { version: 2, linkedPullRequests: [{ ...entry, linkedAt: now }] },
+    });
+    expect(linked).not.toHaveProperty("thread.unlinkedPullRequests");
+    expect(onPullRequestLinksChanged).toHaveBeenCalledTimes(1);
+
+    // The unlink takes the link away, whatever case the repository is written in.
+    const again = serviceFixture({
+      threads: [thread({ linkedPullRequests: [{ ...entry, owner: "OCTANT", linkedAt: nowAt }] })],
+    });
+    const taken = await again.service.execute(ids.window, {
+      ...link(),
+      kind: THREAD_COMMAND.checkout.unlinkPullRequest,
+    });
+    expect(taken).toMatchObject({
+      thread: { unlinkedPullRequests: [{ ...entry, unlinkedAt: now }] },
+    });
+    expect(taken).not.toHaveProperty("thread.linkedPullRequests");
+  });
+
+  it("keeps the newest fifty pull requests a person linked", async () => {
+    const fixture = serviceFixture({
+      threads: [
+        thread({
+          linkedPullRequests: Array.from({ length: 50 }, (_, index) => ({
+            owner: "octant",
+            repository: "octant",
+            number: index + 1,
+            linkedAt: nowAt,
+          })),
+        }),
+      ],
+    });
+    const result = await fixture.service.execute(ids.window, {
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      owner: "octant",
+      repository: "octant",
+      number: 99,
+    });
+    const numbers =
+      result.kind === "thread-updated" && "linkedPullRequests" in result.thread
+        ? result.thread.linkedPullRequests?.map((entry) => entry.number)
+        : undefined;
+    expect(numbers).toHaveLength(50);
+    expect(numbers?.[0]).toBe(2);
+    expect(numbers?.at(-1)).toBe(99);
+  });
+
+  it("links nothing the Project cannot list, and says why", async () => {
+    const link = {
+      kind: THREAD_COMMAND.checkout.linkPullRequest,
+      threadId: ids.thread,
+      expectedVersion: 1,
+      owner: "someone",
+      repository: "else",
+      number: 12,
+    };
+    const message = "This thread's Project reads pull requests from octant/octant only.";
+    const pullRequestLinkRefusal = vi.fn(async () => message);
+    const elsewhere = serviceFixture({ pullRequestLinkRefusal });
+    await expect(elsewhere.service.execute(ids.window, link)).rejects.toMatchObject({
+      failure: { category: "invalid", message },
+    });
+    expect(pullRequestLinkRefusal).toHaveBeenCalledWith(ids.window, {
+      projectId: thread().projectId,
+      repositoryOwner: "someone",
+      repositoryName: "else",
+      number: 12,
+    });
+    expect(elsewhere.persistence.journal.append).not.toHaveBeenCalled();
+
+    const gitlab = serviceFixture({ projectForge: async () => "gitlab" as const });
+    await expect(gitlab.service.execute(ids.window, link)).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "Linking a GitLab merge request is not available in Octant yet.",
+      },
+    });
+    expect(gitlab.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("unlinking a GitLab merge request is refused with its reason", async () => {

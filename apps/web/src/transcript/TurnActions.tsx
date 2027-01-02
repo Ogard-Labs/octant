@@ -1,4 +1,4 @@
-import { Check, Copy, GitFork, RotateCcw, Stop, Volume2 } from "../ui/icons";
+import { Check, Copy, GitFork, Pause, Play, RotateCcw, Stop, Volume2 } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import type { PickerGroup } from "@octant/domain";
 
@@ -7,6 +7,7 @@ import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { resolvedModelName } from "../providers/providerModelLabel";
 import { OctantIconButton } from "../ui/base/OctantButton";
+import { useReadAloudOrigin } from "../voice/ReadAloudContext";
 import { useReadAloud } from "../voice/useReadAloud";
 import {
   handoffAccountOf,
@@ -16,7 +17,8 @@ import {
 import { copyText } from "./TurnActionMenu";
 import { turnTimeLabel, turnTimeTitle, type TurnHeaderOutcome } from "./TurnHeader";
 
-const FINISHED_OUTCOMES = new Set<TurnHeaderOutcome>([
+/** How a turn can have ended: its reply says nothing more. */
+export const FINISHED_OUTCOMES: ReadonlySet<TurnHeaderOutcome> = new Set<TurnHeaderOutcome>([
   "completed",
   "failed",
   "interrupted",
@@ -40,6 +42,14 @@ export interface TurnActionsProps {
   readonly onRegenerate?: (() => void) | undefined;
   readonly onFork?: (() => void) | undefined;
   readonly forkDisabled?: boolean | undefined;
+  /** Identifies this reply for the window's foreground read-aloud bar and Return action. */
+  readonly readAloudOrigin?:
+    | {
+        readonly id?: string | undefined;
+        readonly label?: string | undefined;
+        readonly onReturn?: (() => void) | undefined;
+      }
+    | undefined;
 }
 
 /**
@@ -52,7 +62,12 @@ export interface TurnActionsProps {
  * line.
  */
 export function TurnActions(props: TurnActionsProps) {
-  const readAloud = useReadAloud();
+  const inheritedOrigin = useReadAloudOrigin();
+  const readAloud = useReadAloud({
+    sourceId: props.readAloudOrigin?.id,
+    originLabel: props.readAloudOrigin?.label ?? inheritedOrigin?.label ?? "Reply",
+    onReturn: props.readAloudOrigin?.onReturn ?? inheritedOrigin?.onReturn,
+  });
   const timestampFormat = useTimestampFormat();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -76,7 +91,11 @@ export function TurnActions(props: TurnActionsProps) {
     });
   };
   return (
-    <div className="turn-actions" data-latest={props.latest ? "true" : "false"}>
+    <div
+      className="turn-actions"
+      data-latest={props.latest ? "true" : "false"}
+      {...(readAloud.active ? { "data-reading": "true" } : {})}
+    >
       <span className="oct-activity-line turn-actions__facts">
         {props.answeredBy === undefined ? null : (
           <AnsweredBy answeredBy={props.answeredBy} groups={props.providerGroups ?? []} />
@@ -131,19 +150,61 @@ export function TurnActions(props: TurnActionsProps) {
             <GitFork aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
-        {text.length === 0 || readAloud.voice === "none" ? null : readAloud.speaking ? (
+        {text.length === 0 ||
+        (readAloud.voice === "none" && !readAloud.active) ? null : readAloud.active ? (
+          <>
+            {readAloud.paused ? (
+              <OctantIconButton
+                label="Resume reading"
+                onClick={readAloud.resume}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <Play aria-hidden="true" size={16} />
+              </OctantIconButton>
+            ) : (
+              <OctantIconButton
+                label="Pause reading"
+                onClick={readAloud.pause}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <Pause aria-hidden="true" size={16} />
+              </OctantIconButton>
+            )}
+            <OctantIconButton
+              label="Stop reading"
+              onClick={readAloud.stop}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <Stop aria-hidden="true" size={16} weight="fill" />
+            </OctantIconButton>
+          </>
+        ) : readAloud.voice === "unavailable" ? (
           <OctantIconButton
-            label="Stop reading"
-            onClick={readAloud.stop}
+            disabled={readAloud.openVoiceSettings === undefined}
+            label={`Change voice — ${readAloud.unavailableReason ?? "Saved voice unavailable."}`}
+            onClick={() => readAloud.openVoiceSettings?.()}
             size="icon-sm"
             variant="ghost"
           >
-            <Stop aria-hidden="true" size={16} weight="fill" />
+            <Volume2 aria-hidden="true" size={16} />
           </OctantIconButton>
         ) : (
           <OctantIconButton
             label="Read aloud"
-            onClick={() => void readAloud.speak(text)}
+            onClick={() =>
+              void readAloud.speak(text, {
+                outcome:
+                  props.outcome === "completed" ||
+                  props.outcome === "failed" ||
+                  props.outcome === "interrupted" ||
+                  props.outcome === "cancelled"
+                    ? props.outcome
+                    : undefined,
+              })
+            }
             size="icon-sm"
             variant="ghost"
           >

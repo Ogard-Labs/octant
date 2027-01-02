@@ -238,9 +238,7 @@ describe("FolderlessWelcome", () => {
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
     const attachments = screen.getByRole("list", { name: "Attachments" });
     expect(attachments).toHaveTextContent("notes.md");
-    await waitFor(() =>
-      expect(attachments.querySelector("svg.octant-icon-file-text")).toBeInTheDocument(),
-    );
+    expect(attachments.querySelector("svg[data-file-mark='markdown']")).toBeInTheDocument();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Summarize{Enter}");
 

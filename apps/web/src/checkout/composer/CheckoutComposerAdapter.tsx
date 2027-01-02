@@ -1,3 +1,4 @@
+import { hasStorageOriginal, storageDraftRefusal } from "../../storage/storageDraft";
 import { defaultDraftScope } from "../../composer/threadDraftScopes";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
@@ -600,18 +601,21 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
   const access = permissionMode === undefined ? undefined : threadAccessOf(permissionMode);
   const executionPolicy = access?.executionPolicy;
   const autoApprove = access?.autoApprove === true;
-  const slash = useComposerSlashCommands({
-    textarea: () => textareaRef.current,
-    draft: prompt,
-    onDraftChange: setPrompt,
-    provider: composerProviderCommands(providerGroups, props.selectedProviderInstanceId),
-  });
   const providerMentions = useThreadProviderMentions(providerGroups, {
     kind: "draft",
     mode: THREAD_ROUTE.checkout,
     projectId: isServer ? undefined : props.projectId,
     providerInstanceId: props.selectedProviderInstanceId,
     executionPolicy,
+  });
+  const slash = useComposerSlashCommands({
+    textarea: () => textareaRef.current,
+    draft: prompt,
+    onDraftChange: setPrompt,
+    onResolveExtensionReference: extensionDraft.resolveReference,
+    provider: composerProviderCommands(providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    serverReach,
   });
   const atMenu = useComposerAtMenu({
     agentScope: isServer ? undefined : { mode: THREAD_ROUTE.checkout, projectId: props.projectId },
@@ -822,6 +826,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     !submitting &&
     !stayStarts.reserving &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !worktreeUnavailable &&
     serverRefusal === undefined;
   const stash = useNewTaskComposerStash({
@@ -832,7 +837,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     prompt: draftPrompt,
     textarea: textareaRef,
     setPrompt,
-    busy: props.creating === true || submitting || atMenu.resolving,
+    busy: props.creating === true || submitting || atMenu.resolving || slash.resolving,
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,
@@ -1214,6 +1219,18 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
     agentsModelSettings?.perThread === true ? agentsChoice?.choice : undefined;
   const failure = useDismissibleMessage(props.errorMessage);
   const renewFailure = failure.renew;
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    createsScratchProject: isScratch,
+    remote:
+      isServer ||
+      serverCheckoutProject !== undefined ||
+      props.fixedPrompt !== undefined ||
+      (props.fixedHostId ?? props.selectedHostId ?? "local") !== "local",
+    projectId: props.projectId,
+  };
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -1242,7 +1259,13 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
         return;
       }
       const staged = images.filesForSend();
-      const stays = startsInBackground && (how === "stay" || fanningOut);
+      const storageIssue = storageDraftRefusal(staged, storageTarget, fanningOut);
+      if (storageIssue) {
+        images.refuse(storageIssue);
+        return;
+      }
+      const stays =
+        startsInBackground && !hasStorageOriginal(staged) && (how === "stay" || fanningOut);
       const sentPrompt = sent;
       const draftGeneration = drafts?.generation(
         draftScope ?? defaultDraftScope(THREAD_ROUTE.checkout),
@@ -1921,7 +1944,9 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
                       hosts={props.hosts ?? []}
                       selectedHostId={props.selectedHostId}
                       onSelectHost={props.onSelectHost}
-                      busy={props.creating === true || submitting || atMenu.resolving}
+                      busy={
+                        props.creating === true || submitting || atMenu.resolving || slash.resolving
+                      }
                       hasLocalContext={
                         stash.draft.files.length > 0 || stash.draft.context.length > 0
                       }
@@ -2045,6 +2070,7 @@ export function CheckoutComposerAdapter(props: CheckoutComposerAdapterProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={storageTarget}
                   busy={props.creating === true}
                   onRefused={images.refuse}
                   onFileSelected={(file) =>

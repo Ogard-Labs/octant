@@ -72,10 +72,7 @@ export function BrowserRecordingPlayer(props: BrowserRecordingPlayerProps) {
 
   return (
     <View
-      style={[
-        styles.wrap,
-        { backgroundColor: colors.instrumentWell, borderColor: colors.hairlineStrong },
-      ]}
+      style={[styles.wrap, { backgroundColor: colors.instrumentWell, borderColor: colors.edge }]}
       testID={props.testID}
     >
       <VideoView nativeControls player={player} style={styles.video} />

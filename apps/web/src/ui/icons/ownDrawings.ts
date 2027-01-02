@@ -34,6 +34,13 @@ export const bot24: IconDrawing = {
   box: 24,
   line: "M12 2.75v4M5.25 7.25h13.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2ZM.75 12v3M23.25 12v3M8.75 12v3M15.25 12v3",
 };
+// A camera as an outline: the family's own is solid, and stood out among
+// outlined marks. A drawing in fills, so a design can take its paths.
+export const camera16: IconDrawing = {
+  box: 16,
+  evenOdd: true,
+  fill: "M5.5 2h5l1.25 1.5h1.75A1.5 1.5 0 0 1 15 5v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 12.5V5a1.5 1.5 0 0 1 1.5-1.5h1.75ZM6.2 3.5 4.95 5H2.5v7.5h11V5h-2.45L9.8 3.5ZM8 5.75a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5Zm0 1.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z",
+};
 // Navigator: a solid head with a ball on its antenna, so it stands apart from
 // an agent's outlined one. Whole pixels throughout.
 export const navigatorBot16: IconDrawing = {
@@ -106,7 +113,6 @@ export const listTree16: IconDrawing = {
   line: "M1.75 2.75h5M3.75 2.75v8.5a1.5 1.5 0 0 0 1.5 1.5h1.5M3.75 7.75h3M9.25 7.75h5M9.25 12.75h5",
 };
 // Three quarters of a ring; the caller turns it.
-export const loader16: IconDrawing = { box: 16, line: "M8 1.75A6.25 6.25 0 1 1 1.75 8" };
 export const mic16: IconDrawing = {
   box: 16,
   line: "M8 1.25A2.25 2.25 0 0 1 10.25 3.5v4a2.25 2.25 0 0 1-4.5 0v-4A2.25 2.25 0 0 1 8 1.25ZM3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.5",
@@ -162,3 +168,14 @@ export const volumeLow16: IconDrawing = {
   box: 16,
   fill: "M7.563 2.069A.75.75 0 0 1 8 2.75v10.5a.751.751 0 0 1-1.238.57L3.472 11H1.75A1.75 1.75 0 0 1 0 9.25v-2.5C0 5.784.784 5 1.75 5h1.723l3.289-2.82a.75.75 0 0 1 .801-.111ZM6.5 4.38 4.238 6.319a.748.748 0 0 1-.488.181h-2a.25.25 0 0 0-.25.25v2.5c0 .138.112.25.25.25h2c.179 0 .352.064.488.18L6.5 11.62ZM11.536 4.463l-.001.001a5 5 0 0 1 0 7.07.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734 3.5 3.5 0 0 0 0-4.95.75.75 0 1 1 1.061-1.061Z",
 };
+// The state work is in: eight dots round one, Octant's own mark. What is lit
+// says the state, so it reads without its colour.
+export const stateWorking16: IconDrawing = { box: 16, dots: "123104115" };
+export const stateNeedsYou16: IconDrawing = { box: 16, dots: "333353333" };
+export const stateFinished16: IconDrawing = { box: 16, dots: "555505555" };
+export const stateFailed16: IconDrawing = { box: 16, dots: "505050505" };
+export const stateLimited16: IconDrawing = { box: 16, dots: "555050555" };
+export const stateWaiting16: IconDrawing = { box: 16, dots: "111555111" };
+export const stateLater16: IconDrawing = { box: 16, dots: "252255222" };
+export const statePaused16: IconDrawing = { box: 16, dots: "505505505" };
+export const stateIdle16: IconDrawing = { box: 16, dots: "222202222" };

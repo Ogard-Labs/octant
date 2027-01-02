@@ -13,7 +13,7 @@ import {
   NativeHarnessClientFailure,
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
-import { ollamaAddressWarning } from "@octant/domain";
+import { isOpenAiApiSpeechEndpoint, ollamaAddressWarning } from "@octant/domain";
 import { createPortal } from "react-dom";
 import { Cloud, Link, MessagesSquare, X } from "../../ui/icons";
 import {
@@ -302,7 +302,9 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
         onClose={props.onClose}
         onOpenAdded={props.onOpenAdded}
         {...(props.voice === undefined ? {} : { voice: props.voice })}
-        voiceModels={voiceModelsOf(added.observed?.models, presetVoiceHintFor(added.instance))}
+        voiceModels={voiceModelsOf(added.observed?.models, presetVoiceHintFor(added.instance), {
+          instance: added.instance,
+        })}
       />
     );
   }
@@ -325,7 +327,7 @@ const FlowActionsSlot = createContext<HTMLElement | null>(null);
 function FlowActions(props: { readonly children: ReactNode }) {
   const slot = useContext(FlowActionsSlot);
   if (slot !== null) return createPortal(props.children, slot);
-  return <div className="endpoint-flow__actions">{props.children}</div>;
+  return <div className="octant-dialog__actions">{props.children}</div>;
 }
 
 function FlowSteps(props: {
@@ -342,10 +344,7 @@ function FlowSteps(props: {
           data-state={position < index ? "done" : position === index ? "current" : "next"}
           key={entry.step}
         >
-          <span aria-hidden="true" className="endpoint-flow__step-number">
-            {position + 1}
-          </span>
-          <span className="endpoint-flow__step-name">{entry.name}</span>
+          {entry.name}
         </li>
       ))}
     </ol>
@@ -822,11 +821,12 @@ function ConnectStep(props: ConnectStepProps) {
             ]}
             value={gatewaySignIn}
           />
-          <span className="endpoint-flow__hint" id={`${ids}-sign-in`}>
-            {gatewayOrganization
-              ? "For a gateway your organization runs behind its own sign-in. You sign in from the endpoint's page once it is added."
-              : "A key the service issued you."}
-          </span>
+          {gatewayOrganization ? (
+            <span className="endpoint-flow__hint" id={`${ids}-sign-in`}>
+              For a gateway your organization runs behind its own sign-in. You sign in from the
+              endpoint's page once it is added.
+            </span>
+          ) : null}
         </div>
       ) : null}
       {gatewayOrganization ? (
@@ -1050,7 +1050,7 @@ function ConnectStep(props: ConnectStepProps) {
         </SettingsDisclosure>
       ) : null}
       <FlowActions>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
@@ -1227,7 +1227,7 @@ function BedrockConnectForm(props: ConnectStepProps) {
         sign-in code.
       </p>
       <FlowActions>
-        <OctantButton onClick={props.onBack} type="button" variant="outline">
+        <OctantButton onClick={props.onBack} type="button" variant="secondary">
           Back
         </OctantButton>
         <OctantButton disabled={props.busy || submitting} form={formId} type="submit">
@@ -1585,7 +1585,7 @@ function CatalogueStep(props: ModelsStepProps) {
       {list}
       {local ? (
         catalogue.length === 0 && !checking ? (
-          <div className="endpoint-flow__actions">
+          <div className="octant-dialog__actions">
             <OctantButton
               onClick={() => void props.onProbe(instance.id, { quiet: true })}
               size="sm"
@@ -1811,20 +1811,11 @@ function VerifyStep(props: VerifyStepProps) {
               <span className="endpoint-verify__name">{name}</span>
               <span aria-live="polite" className="endpoint-verify__state">
                 {check === undefined || check.kind === "waiting" ? (
-                  <span className="endpoint-state" data-tone="unchecked">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Waiting
-                  </span>
+                  <EndpointState status={{ tone: "unchecked", label: "Waiting" }} />
                 ) : check.kind === "running" ? (
-                  <span className="endpoint-state" data-tone="checking">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Checking…
-                  </span>
+                  <EndpointState status={{ tone: "checking", label: "Checking…" }} />
                 ) : check.kind === "verified" ? (
-                  <span className="endpoint-state" data-tone="ready">
-                    <span aria-hidden="true" className="endpoint-state__dot" />
-                    Verified
-                  </span>
+                  <EndpointState status={{ tone: "ready", label: "Verified" }} />
                 ) : (
                   <>
                     <span className="verify-model-tools">
@@ -2009,7 +2000,7 @@ function AgentsStep(props: AgentsStepProps) {
   return (
     <>
       <StepHeading
-        detail="Optional. Octant's agent can hand work to these models. Only models verified for tools can take it."
+        detail="Optional. Octant Harness can hand work to these models. Only models verified for tools can take it."
         headingRef={props.headingRef}
       >
         Choose what agents use
@@ -2168,6 +2159,7 @@ function DoneStep(props: {
         <VoiceTip
           instanceId={props.added.instance.id}
           instanceName={props.added.instance.displayName}
+          isOpenAiApi={isOpenAiApiSpeechEndpoint(props.added.instance)}
           links={props.voice}
           voiceModels={props.voiceModels}
         />

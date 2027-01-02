@@ -33,7 +33,7 @@
 }
 
 .browser-markup__selection {
-  stroke: var(--oct-accent);
+  stroke: var(--oct-artwork-mark);
   stroke-dasharray: 6 4;
   stroke-width: 1.5px;
   vector-effect: non-scaling-stroke;

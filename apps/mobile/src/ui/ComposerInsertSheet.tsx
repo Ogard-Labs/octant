@@ -18,6 +18,8 @@ import {
   threadReferences,
   type ComposerInserts,
 } from "./composerInserts";
+import { fieldPaint } from "./fieldPaint";
+import { FileMark } from "./FileMark";
 import { Icon } from "./Icon";
 import { ListSection, ListRow, ListNote } from "./NativeChrome";
 import { IconButton, type MobileIconName } from "./IconButton";
@@ -145,7 +147,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
   fill: { flex: 1 },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
-  field: { ...typography.body, borderRadius: radii.sm, minHeight: 44, padding: space.sm },
+  field: { ...typography.body, minHeight: 44, padding: space.sm },
   editor: { minHeight: 108, maxHeight: 210, textAlignVertical: "top" },
   groups: { paddingBottom: space.xl },
   snippet: { flexDirection: "row", alignItems: "center", paddingRight: space.xs },
@@ -158,7 +160,7 @@ export function ComposerInsertSheet(
     readonly onGone: () => void;
   },
 ) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { source, visible, onChoose } = props;
   const { demo, transport, thread, snippets } = source;
   const [page, setPage] = useState<Page>("Insert");
@@ -265,7 +267,8 @@ export function ComposerInsertSheet(
       onChangeText={setQuery}
       style={[
         styles.field,
-        { backgroundColor: colors.control, color: colors.textPrimary },
+        fieldPaint(colors),
+        { color: colors.textPrimary },
         editing && styles.editor,
       ]}
       testID="mobile-insert-text"
@@ -296,6 +299,7 @@ export function ComposerInsertSheet(
             keyExtractor={(item) => item.text}
             renderItem={({ item, index }) => (
               <View style={styles.row}>
+                {item.path === undefined ? null : <FileMark path={item.path} size={17} />}
                 {choice(
                   item.label,
                   () => onChoose(item.text, item.path),
@@ -367,7 +371,7 @@ export function ComposerInsertSheet(
                 {!snippets ? (
                   <ListNote text={t("Snippet storage is unavailable.")} last />
                 ) : snippets.length === 0 ? (
-                  <ListNote text={t("Save text you use often with Add.")} last />
+                  <ListNote text={t("No snippets yet.")} last />
                 ) : (
                   snippets.map((text, index) => (
                     <View key={index} style={styles.snippet}>

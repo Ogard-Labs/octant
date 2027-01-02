@@ -395,12 +395,6 @@ export function workflowButtonNote(
 
 const NEEDS_YOU = WORK_GROUP_PRESENTATION["needs-you"];
 
-/** What a run or a step says while the thread it works in asks the person something. */
-export const WORKFLOW_THREAD_ASKS: StatusPresentation = {
-  ...NEEDS_YOU,
-  label: `${NEEDS_YOU.label} in its thread`,
-};
-
 /** Where a run stands: its state from the shared table, and beside it what it is held on. */
 export interface WorkflowRunStanding {
   readonly state: StatusPresentation;
@@ -533,7 +527,8 @@ export function workflowStepState(
         thread !== undefined &&
         threadsAwaitingPerson.has(`${thread.mode}:${thread.threadId}`)
       ) {
-        return WORKFLOW_THREAD_ASKS;
+        // The run's own state says where; the step's button opens that thread.
+        return NEEDS_YOU;
       }
       // Revoked or suspended, a run starts nothing new, and a turn it already
       // started goes on.

@@ -32,9 +32,7 @@ export const AUTOMATIONS_COPY = {
   paused: t("Paused"),
   blocked: t("Stopped"),
   neverRan: t("No runs yet"),
-  empty: t(
-    "Nothing is scheduled. An automation starts work on its own, on a schedule or when something happens.",
-  ),
+  empty: t("Nothing is scheduled."),
   noneMatch: t("No automation matches."),
   clearFilters: t("Clear filters"),
   noComputer: t("Pair a computer to see its automations here."),
@@ -52,7 +50,7 @@ export const AUTOMATIONS_COPY = {
   stale: (computer: string) => t`${computer} is out of reach. This is what it last said.`,
   outOfReach: (computers: ReadonlyArray<string>) => t`Out of reach: ${computers.join(", ")}.`,
   truncated: t("Not every automation is shown."),
-  pickOne: t("Pick an automation to see it here."),
+  pickOne: t("Select an automation."),
 
   // One automation
   loading: t("Loading automation"),
@@ -271,7 +269,6 @@ export const AUTOMATIONS_COPY = {
 
   // Making and changing one
   describe: t("Describe with Octant"),
-  describeNote: t("Say what to do and when, in your own words."),
   describeLabel: t("What and when"),
   describePlaceholder: t("Every weekday at 9:00, summarize what changed overnight"),
   describeUse: t("Fill in the form"),
@@ -390,9 +387,7 @@ export const AUTOMATIONS_COPY = {
   noThreads: t("This Project has no open threads."),
   pickThread: t("Pick the thread each run continues in."),
   freshEachRun: t("Start a fresh session each run"),
-  freshNote: t(
-    "Each run starts on a clean session in its thread; the next message there continues from the latest run.",
-  ),
+  freshNote: t("Your next message in the thread continues from the latest run."),
   runAccess: t("Access for each run"),
   accessInThread: t(
     "Follow the thread runs each turn with its thread's access when it runs, Full access included if the thread is raised to it. Any other access picked here is what each run uses, above or below its thread's.",

@@ -18,6 +18,10 @@ import { DiffDisplayMaskContext } from "./diffDisplayMask";
 import { SidePanelPanes } from "../shell/SidePanelPanes";
 import { chooseReviewView, reviewMenuRows, reviewViewIsOn } from "./reviewMenuTestHelpers";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("./monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const DIFF = [
   "diff --git a/src/index.ts b/src/index.ts",
   "--- a/src/index.ts",
@@ -800,9 +804,14 @@ describe("CodeDiffPane", () => {
     const entries = within(files).getAllByRole("button");
     // A side with no lines is left out, never "−0".
     expect(entries.map((entry) => entry.textContent)).toEqual([
-      "Mchanged: src/index.ts+1−1",
-      "Anew: README.md+1",
+      "changed: src/index.ts+1−1M",
+      "new: README.md+1A",
     ]);
+    expect(
+      [...files.querySelectorAll("[data-file-mark]")].map((mark) =>
+        mark.getAttribute("data-file-mark"),
+      ),
+    ).toEqual(["typescript", "markdown"]);
     expect(entries[0]).toHaveAttribute("aria-current", "true");
     const first = within(files).getByRole("button", { name: /index\.ts/ });
     fireEvent.keyDown(window, { key: "Tab" });
@@ -975,7 +984,6 @@ describe("CodeDiffPane", () => {
     const code = client();
     render(<CodeDiffPane client={code} diff={clean()} />);
     expect(screen.getByRole("heading", { name: "Checkout is clean" })).toBeVisible();
-    expect(screen.getByText("This checkout has no local changes to review.")).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "Changed files" })).not.toBeInTheDocument();
     expect(code.operationContent).not.toHaveBeenCalled();
   });

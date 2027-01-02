@@ -115,10 +115,12 @@ function service(
   limits?: ThreadWakeupLimits,
   refusesNewTurns?: () => boolean,
   readPullRequest?: ThreadWakeupServiceOptions["readPullRequest"],
+  accountRefusal?: ThreadWakeupServiceOptions["accountRefusal"],
 ) {
   return new ThreadWakeupService({
     ...(limits === undefined ? {} : { limits: () => limits }),
     ...(refusesNewTurns === undefined ? {} : { refusesNewTurns }),
+    ...(accountRefusal === undefined ? {} : { accountRefusal }),
     ...(readPullRequest === undefined ? {} : { readPullRequest, bindingCurrent: () => true }),
     journal,
     clock: () => new Date(time.now()),
@@ -678,6 +680,158 @@ describe("thread wake-ups", () => {
     await time.advanceTo(START + 60_000 + 15_000);
     expect(work.startTurn).toHaveBeenCalledTimes(2);
     expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+  });
+
+  describe("while Octant Harness is off on the thread's account", () => {
+    const sentence = "Octant Harness is off.";
+
+    it("keeps a due wake-up waiting, however long, and fires it once the harness is on", async () => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      let off = true;
+      const code = port();
+      const accountRefusal = vi.fn(() => (off ? sentence : undefined));
+      const wakeups = service(
+        time,
+        journal,
+        code,
+        new Date(time.now()),
+        { waitingPerThread: 8, runMissedOnReturn: false },
+        undefined,
+        undefined,
+        accountRefusal,
+      );
+      wakeups.start();
+      await wakeups.forSession("code", threadId).schedule({
+        kind: "delay",
+        providerToolName: "ScheduleWakeup",
+        delaySeconds: 60,
+        prompt: "Check again.",
+      });
+      // Ten minutes, longer than the due-time grace.
+      for (let at = START + 60_000; at <= START + 11 * 60_000; at += 15_000) {
+        await time.advanceTo(at);
+      }
+      expect(accountRefusal).toHaveBeenCalledWith("code", threadId);
+      expect(code.startTurn).not.toHaveBeenCalled();
+      expect(wakeups.list("code", threadId)).toMatchObject([{ status: "pending" }]);
+
+      off = false;
+      await time.advanceTo(START + 11 * 60_000 + 15_000);
+      expect(code.startTurn).toHaveBeenCalledOnce();
+      expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+    });
+
+    it("keeps a wake-up whose turn was refused because the harness went off as it started", async () => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      let off = false;
+      const code = port({
+        startTurn: vi
+          .fn<ThreadWakeupModePort["startTurn"]>()
+          .mockImplementationOnce(async () => {
+            off = true;
+            return { status: "refused", message: sentence };
+          })
+          .mockResolvedValue({ status: "started", turnId: "turn-1" }),
+      });
+      const wakeups = service(
+        time,
+        journal,
+        code,
+        new Date(time.now()),
+        undefined,
+        undefined,
+        undefined,
+        () => (off ? sentence : undefined),
+      );
+      wakeups.start();
+      await wakeups.forSession("code", threadId).schedule({
+        kind: "delay",
+        providerToolName: "ScheduleWakeup",
+        delaySeconds: 60,
+        prompt: "Check again.",
+      });
+      await time.advanceTo(START + 60_000);
+      expect(code.startTurn).toHaveBeenCalledOnce();
+      expect(wakeups.list("code", threadId)).toMatchObject([{ status: "pending" }]);
+
+      off = false;
+      await time.advanceTo(START + 60_000 + 15_000);
+      expect(code.startTurn).toHaveBeenCalledTimes(2);
+      expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+    });
+
+    it("asks nothing about a merge it waits for, then resumes the thread for one that came meanwhile", async () => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      let off = false;
+      let observation: PullRequestMergeObservation = { ...target, status: "open" };
+      const observe = vi.fn(async () => observation);
+      const code = port();
+      const wakeups = service(
+        time,
+        journal,
+        code,
+        new Date(time.now()),
+        undefined,
+        undefined,
+        observe,
+        () => (off ? sentence : undefined),
+      );
+      wakeups.start();
+      await wakeups.schedulePullRequestMerge(mergeRequest);
+      off = true;
+      observation = merged;
+      observe.mockClear();
+      await time.advanceTo(START + 60_000);
+      await time.advanceTo(START + 120_000);
+      expect(observe).not.toHaveBeenCalled();
+      expect(wakeups.list("code", threadId)).toHaveLength(1);
+
+      off = false;
+      await time.advanceTo(START + 180_000);
+      expect(code.startTurn).toHaveBeenCalledOnce();
+      expect(wakeups.list("code", threadId)).toEqual([]);
+    });
+
+    it("answers Run now with the reason and keeps the missed wake-up", async () => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      const before = service(time, journal, port());
+      before.start();
+      await before.forSession("code", threadId).schedule({
+        kind: "delay",
+        providerToolName: "ScheduleWakeup",
+        delaySeconds: 600,
+        prompt: "Resume the migration.",
+      });
+      before.stop();
+      const later = fakeTime(START + 60 * 60_000);
+      const code = port();
+      const after = service(
+        later,
+        journal,
+        code,
+        new Date(later.now()),
+        { waitingPerThread: 8, runMissedOnReturn: false },
+        undefined,
+        undefined,
+        () => sentence,
+      );
+      after.start();
+      await flush();
+      const [missed] = after.list("code", threadId);
+      if (missed === undefined) throw new Error("Expected the missed wake-up");
+
+      await expect(after.runMissed(missed.id)).resolves.toEqual({
+        kind: "thread-wakeup-refused",
+        message: sentence,
+      });
+      expect(code.startTurn).not.toHaveBeenCalled();
+      expect(after.list("code", threadId)).toMatchObject([{ status: "missed" }]);
+      expect(journaledChanges(journal)).toEqual(["scheduled", "missed"]);
+    });
   });
 
   it("ends a recurring wake-up that outlived its seven days while its thread was busy, without starting a turn", async () => {

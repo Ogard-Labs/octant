@@ -807,6 +807,38 @@ describe("the model a launched thread runs on", () => {
     });
   });
 
+  it("refuses a provider that runs no threads now in its own words, and passes it over for a model named alone", () => {
+    const withheld = [
+      {
+        providerInstanceId: "endpoint-1",
+        displayName: "My endpoint",
+        enabled: true,
+        threadsRefused: "The harness is off.",
+        ready: true,
+        modelIds: ["gpt-a", "local-a"],
+      },
+      { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a"] },
+    ];
+    const refused = { status: "refused", message: "The harness is off." };
+
+    expect(
+      launchModelPair({
+        providerInstanceId: "endpoint-1",
+        modelId: "local-a",
+        fallback,
+        offered: withheld,
+      }),
+    ).toEqual(refused);
+    expect(
+      launchModelPair({ providerInstanceId: "My endpoint", fallback, offered: withheld }),
+    ).toEqual(refused);
+    expect(launchModelPair({ modelId: "gpt-a", fallback, offered: withheld })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-1",
+      modelId: "gpt-a",
+    });
+  });
+
   it("prefers the one ready provider that lists a named model, and falls back to an unready one only when no ready one lists it", () => {
     const mixed = [
       { providerInstanceId: "openai-1", ready: false, modelIds: ["gpt-a", "gpt-c"] },

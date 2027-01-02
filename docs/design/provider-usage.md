@@ -59,7 +59,8 @@ it is earlier with its range, coverage and time, and the surface reads again
 at once.
 
 Context usage is a circular used-versus-available meter on
-the active thread's composer; opening it shows an authoritative breakdown
+the active thread's composer once the window fills up, and a row of its plus menu
+before that ([context meter](thread-view.md#context-meter)); opening it shows an authoritative breakdown
 popover without a further provider call, and Inspect context opens the
 composition inspector for pin, exclude, and rebuild. Each of those commands
 (`update-context-overrides` and `rebuild-context-plan` on `/api/context/commands`)
@@ -429,7 +430,10 @@ Octant sent inside the prompt is counted. Per runtime:
   with every request. They are `octant-tools`, `conservative-heuristic` (the
   serialized definition at four characters to a token, floor 16 per tool), and
   are never added when the runtime reported its own categories, so a part is
-  never counted twice.
+  never counted twice. The repository's
+  [instruction files](native-harness.md#repository-instruction-files) a turn on
+  Octant Harness carries stand in its system prompt and travel the same way, so
+  they are counted once, as `memory-files`.
 
 **What Octant sends with each turn.** Octant's instructions (a profile's
 instructions, the Browser guidance), skills (a profile's admitted skills and the
@@ -605,6 +609,11 @@ waiting: its full usage (input, output, reasoning, cache read and write, the
 provider's own cost), its real start and end, how it stopped, and its timing.
 `TurnMetricsStore` folds the frames back after a restart, so session totals are
 identical to the live ones, and a thread purge erases them with the thread. The
+host's own person reads usage for every Project and for what is filed in none,
+at a window or on a device they paired at Full access, whichever Projects the
+window has open. Any other device and an agent's grant read only the Projects of
+their own workspace, or what is in no Project when it holds none; a request that
+names another Project is refused. The
 usage query (`POST /api/usage/query`) returns them as `turnMetrics`: totals
 over every matching turn plus the most recent fifty, within the same Project
 scope as the ledger rows. The usage page and Settings usage read that field for
@@ -723,6 +732,14 @@ workspace names no Project, so its route's Project is used. Turns and run time c
 actual admitted-to-settled time; a turn still in flight counts its elapsed time,
 and a turn a host exit interrupted records nothing.
 
+**A token ceiling stops work when the budget is used up, not when one turn ran
+long** (maintainer decision, 2027-01-01). A turn that used more than its bound
+counts in full, and the next turn is refused only when what is left cannot cover
+its own bound, so the last turn can end over the budget, as it can with money.
+Not built: today one turn past its bound is recorded as an overrun, and every
+later turn is refused until the person raises or clears the ceiling, also with
+budget left.
+
 A money budget is whole US cents (`costBudgetUsdCents`); a raise must be
 strictly above the current budget and cannot add money to a ceiling that has
 none, as for the other dimensions. Spend is the sum of the window's
@@ -764,6 +781,12 @@ were incomplete; it stays unpriced rather than falling back to pricing the
 aggregate or treating the missing amount as zero. An absent estimate retains the
 existing single-report pricing rule for other runtimes. This does not rewrite
 historical usage or change token totals.
+
+A [price the person gave an endpoint's
+model](native-harness.md#prices) is used for that model in place of the table,
+at one rate whatever a request's size, and the estimate it gives is recorded the
+same way. A chat on the model with its tools off is priced by it too. Changing
+the price changes no cost already recorded.
 
 A turn's usage is accumulated as the runtime contract defines it
 (`accumulateTurnUsage`): reports that name their request add up, a whole-turn

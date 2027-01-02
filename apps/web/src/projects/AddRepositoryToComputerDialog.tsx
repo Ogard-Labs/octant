@@ -583,7 +583,6 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
       open={props.open}
     >
       <OctantDialogHeader
-        description="Clone this repository and optionally copy local gitignored files."
         title="Add to another computer"
         titleId={titleId}
         {...(eligibleDestinations.length === 0 ? { onClose: handleCloseRequest } : {})}
@@ -880,7 +879,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
               </OctantButton>
             ) : (
               <>
-                <OctantButton onClick={handleCloseRequest} type="button" variant="outline">
+                <OctantButton onClick={handleCloseRequest} type="button" variant="secondary">
                   {running ? "Cancel clone" : "Cancel"}
                 </OctantButton>
                 <OctantButton

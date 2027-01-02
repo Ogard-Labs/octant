@@ -55,20 +55,21 @@
 
 .library__note {
   margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* The categories are the list's fold rows, Settings' one fold: each closed
    category is one 44px row in the row's ink and weight with its count at the
-   end and a hairline above it. Bold category heads on their own lines read as a
+   end. Bold category heads on their own lines read as a
    second kind of fold. */
 .library__groups {
   display: grid;
 }
 
 .library__groups > .library__group {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .library__list {
@@ -83,16 +84,21 @@
   min-width: 0;
 }
 
-/* One line per item, the same height all down the list. The hairline between
-   rows is inset to the mark, so the list reads as one object, not a stack of
-   boxes. */
+/* The list stands on the page's edge: a row's mark is under the fold's mark and
+   its name under the fold's name. */
+.library__group > .setfold > .setfold__body {
+  padding: 0 0 var(--oct-space-2);
+}
+
+/* One line per item, the same height all down the list, with the room round its
+   button that a Settings row has. */
 .library__row {
   display: grid;
-  grid-template-columns: 28px minmax(0, auto) minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
   min-width: 0;
-  min-height: max(36px, calc(36px + var(--oct-list-row-step, 0px)));
+  min-height: max(44px, calc(44px + var(--oct-list-row-step, 0px)));
   padding: var(--oct-space-1) 0;
   color: inherit;
 }
@@ -102,25 +108,18 @@
    the room it needs. */
 @container (width >= 640px) {
   .library__row[data-state="available"] {
-    grid-template-columns: 28px 11rem minmax(0, 1fr) auto;
+    grid-template-columns: 16px 10rem minmax(0, 1fr) auto;
   }
 }
 
 .library__list > li:not(:first-child) > .library__row {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* The list keeps one column at every width, as every other Settings list
    does, with each item's state at the end of its own row. */
 .library {
   container-type: inline-size;
-}
-
-.library__row .library__mark {
-  width: 28px;
-  height: 28px;
-  align-self: center;
-  border-radius: var(--oct-radius-sm);
 }
 
 /* The name is the row's one button and opens the detail. Rendered bare so it
@@ -136,6 +135,7 @@
   margin-inline-start: calc(-1 * var(--oct-space-2));
   border-radius: var(--oct-radius-sm);
   overflow: hidden;
+  color: var(--oct-fg);
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   text-align: left;
@@ -155,7 +155,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -205,33 +205,24 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   animation: none;
 }
 
+/* A service's mark, bare and in the words' ink. */
 .library__mark {
   display: inline-flex;
+  width: 16px;
+  height: 16px;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  align-self: start;
   color: var(--oct-fg);
-  background: var(--octant-workspace);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
 }
 
-.library__mark--large {
-  width: 48px;
-  height: 48px;
-  border-radius: var(--oct-radius-md);
-}
-
-/* A connector with no licensed mark gets a two-letter tile, set a step
-   quieter than a logo so the page never mixes loud and silent tiles. */
+/* A connector with no licensed mark has two letters of its name, a step
+   quieter than a logo. */
 .library__mark[data-logo="none"] {
   color: var(--oct-fg-2);
 }
 
 .library__monogram {
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-2xs);
   font-weight: var(--oct-weight-strong);
   line-height: 1;
 }
@@ -275,41 +266,41 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 /* No match is the list's one grey row, under the same hairline as the category
    rows it stands in for. */
 .library__none {
-  border-top: 1px solid var(--oct-hairline);
+  border-top: 1px solid var(--oct-part-line);
 }
 
 /* Detail */
 
 .library-detail {
+  /* The shared popup caps a width set here at its own default. */
+  --octant-dialog-width: var(--oct-dialog-md);
+  --octant-dialog-part-margin: 0px;
+
   display: grid;
   gap: var(--oct-space-4);
-  /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: var(--oct-dialog-md);
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
 }
 
-.library-detail__head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+/* The mark stands beside the name in the name's ink, with no tile of its own. */
+.library-detail__title {
+  display: flex;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
 }
 
-.library-detail__meta,
+.library-detail__title .library__mark {
+  flex: none;
+  width: auto;
+  height: auto;
+  align-self: center;
+  border: 0;
+  background: none;
+}
+
 .library-detail__summary {
   margin: 0;
-}
-
-.library-detail__meta {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.library-detail__summary {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
-  line-height: 1.5;
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .library-detail__cols {
@@ -350,13 +341,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   text-underline-offset: 3px;
 }
 
-.library-detail__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-}
-
 .library-detail__options {
   display: flex;
   flex-wrap: wrap;
@@ -388,8 +372,12 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   grid-column: 1 / -1;
 }
 
-.library-detail__foot {
-  margin: 0;
+/* Where the window cannot show the whole detail the bar comes after what it
+   says, so nobody presses Connect before what it allows has passed. */
+@container scroll-state(scrollable: y) {
+  .library-detail > .library-detail__foot {
+    position: static;
+  }
 }
 
 .library__steps {
@@ -421,7 +409,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   width: 20px;
   height: 20px;
   font-size: var(--oct-text-xs);
-  border: 1px solid var(--oct-hairline);
+  border: 1px solid var(--oct-part-line);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-pill);
 }
 
@@ -468,16 +457,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   display: block;
 }
 
-/* The colour style draws a mark in its brand colour where the colour reads on
-   the tile in this theme mode; the component sets only the modes where it
-   does, so a near-black mark keeps the ink. Mono keeps the ink everywhere. */
-:root[data-octant-style="colour"] .library__logo {
-  color: light-dark(
-    var(--library-logo-light, var(--oct-fg)),
-    var(--library-logo-dark, var(--oct-fg))
-  );
-}
-
 .library-detail__review,
 .library-detail__signin {
   display: grid;
@@ -503,13 +482,24 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 }
 
 .library-detail__key {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
-.library-detail__key > .oct-meta,
-.library-detail__key > [data-slot="field-error"] {
-  grid-column: 1 / -1;
+.library-detail__key > input {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+.library-detail__key > :is(label, .oct-meta, [data-slot="field-error"]) {
+  flex: 1 0 100%;
+}
+
+.library-detail__key > label {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }

@@ -3682,6 +3682,123 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 157,
+    name: "accept_signal_background",
+    // Changes no table. The application's background, and a Zen space's own, may
+    // name the Signal picture, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of failing to read
+    // the saved settings.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 158,
+    name: "accept_landscape_backgrounds",
+    // Changes no table. The theme's application background gains three scenes
+    // and `strength`. An older build refuses both; advancing the version makes
+    // that build refuse the store instead of calling it damaged.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 159,
+    name: "accept_sea_landscapes",
+    // Changes no table. The theme's application background gains two scenes, the
+    // lighthouse and under the sea, that an older build refuses as it did the
+    // three before them.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 160,
+    name: "accept_linked_pull_requests",
+    // Changes no table. A thread's record gains the pull requests a person
+    // linked to it by hand, which an older build's decoder refuses; advancing
+    // the version makes that build refuse the store instead of losing the thread.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 161,
+    name: "accept_saved_notes",
+    // Changes no table. The person's notes and prompts are events an older build
+    // does not know; advancing the version makes that build refuse the store
+    // instead of failing to read its journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 162,
+    name: "add_checkout_evidence_threads",
+    // The threads a Code text was sent for. No event names a typed answer, or a
+    // message that was reworded or refused before its turn, so a purge could
+    // not tell whose they were.
+    sql: `
+      CREATE TABLE checkout_evidence_thread_store (
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        content_id TEXT NOT NULL CHECK(length(trim(content_id)) > 0),
+        PRIMARY KEY (thread_id, content_id)
+      ) STRICT, WITHOUT ROWID;
+      CREATE INDEX checkout_evidence_thread_content_idx
+        ON checkout_evidence_thread_store(content_id);
+    `,
+  },
+  {
+    version: 163,
+    name: "accept_voice_transcription_languages",
+    // Changes no table. Voice settings gain `languages` when a person chooses
+    // more than one dictation language, which an older build's decoder refuses;
+    // advancing the version makes that build refuse the store instead of
+    // calling it damaged.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 164,
+    name: "queue_purge_leftover_sweep",
+    // Purges once left a thread's review comments, notes, goal, plan, to-dos
+    // and requests, and its Code text. Finding them needs a scan SQL cannot
+    // express, so this only queues it; startup runs it once and clears the row
+    // in the same transaction as its erasure. A sweep still queued stays queued.
+    sql: `
+      CREATE TABLE pending_session_sweep_next (
+        sweep TEXT PRIMARY KEY CHECK(sweep IN ('unrecorded-sessions', 'purge-leftovers'))
+      ) STRICT;
+      INSERT INTO pending_session_sweep_next (sweep) SELECT sweep FROM pending_session_sweep;
+      INSERT INTO pending_session_sweep_next (sweep) VALUES ('purge-leftovers');
+      DROP TABLE pending_session_sweep;
+      ALTER TABLE pending_session_sweep_next RENAME TO pending_session_sweep;
+    `,
+  },
+  {
+    version: 165,
+    name: "accept_managed_onepassword_journal_records",
+    // Changes no table. Managed 1Password configuration, binding, and redacted
+    // operation receipt records join `secret-store.recorded@1`, which an older
+    // build's decoder refuses; advancing the version makes that build refuse
+    // the store instead of failing to replay its journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 166,
+    name: "accept_signal_landscape",
+    // Changes no table. The theme's application background gains one more scene,
+    // Signal as a landscape, that an older build refuses as it did the ones
+    // before it.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 167,
+    name: "accept_more_backgrounds",
+    // Changes no table. The theme's application background gains five scenes and
+    // five pictures, and a Zen space those and a ground that is drawn. An older
+    // build refuses them as it did the ones before them.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 168,
+    name: "accept_octant_harness_settings",
+    // Changes no table. The host's settings gain Octant Harness's switch and
+    // limits, a model a price the person typed, blocked tools the harness's
+    // own, and the journal the instructions for the harness alone. An older
+    // build refuses each of them when it replays.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 169,
     name: "index_open_checkout_planner_proposers",
     // Every thread list names the threads that left proposals open, in any
     // Project. This index holds open proposals only and answers from itself,

@@ -92,23 +92,32 @@ describe("the artifact gallery", () => {
 
     const card = screen.getByRole("button", { name: /^Launch plan/ });
     expect(within(card).getByText("Storefront").parentElement).toHaveTextContent(
-      "Storefront · Chart",
+      "Storefront · Chart · Edited 3h ago",
     );
+    expect(within(card).getByText("3h ago")).toHaveAttribute("title");
+    // Shared is said as soon as anybody else can open it; until then nothing is.
     expect(within(card).getByText("Shared")).toBeInTheDocument();
-    expect(within(card).getByText("Edited 3 hours ago")).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("button", { name: /^Schema map/ })).getByText("Private"),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Schema map/ })).not.toHaveTextContent(
+      /shared|private/i,
+    );
+  });
+
+  it("leaves the Project off the tiles and rows under the Project's own heading", async () => {
+    view();
+    const group = screen.getByRole("region", { name: "Storefront" });
+    expect(within(group).getByRole("button", { name: /^Launch plan/ })).not.toHaveTextContent(
+      "Storefront",
+    );
   });
 
   it("draws the host's preview rather than deriving a second one", () => {
     view({ filters: { tab: "all", query: "" } });
 
-    expect(document.querySelector(".artifact-card__preview-svg svg")).not.toBeNull();
+    expect(document.querySelector(".artifact-preview svg")).not.toBeNull();
     // An artifact the host could not draw shows its kind drawn instead of a
     // broken picture, and says the kind in words.
     const undrawn = screen.getByRole("button", { name: /^Schema map/ });
-    expect(undrawn.querySelector(".artifact-card__preview > svg.miniature")).not.toBeNull();
+    expect(undrawn.querySelector(".artifact-card__picture > svg.miniature")).not.toBeNull();
     expect(undrawn).toHaveTextContent("· Diagram");
   });
 
@@ -237,7 +246,9 @@ describe("the artifact gallery", () => {
     view({ listing: threadOwned });
 
     const group = screen.getByRole("region", { name: "No Project" });
-    expect(within(group).getByText("No Project · Document")).toBeInTheDocument();
+    expect(within(group).getByRole("button", { name: /^Trip notes/ })).toHaveTextContent(
+      "Document · Edited 1h ago",
+    );
   });
 
   it("opens the artifact the user picked", async () => {
@@ -330,7 +341,6 @@ describe("the artifact gallery", () => {
 
     const title = screen.getByText("Nothing is shared right now");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(screen.getByText("Artifacts you share will appear here.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "View all artifacts" }));
     expect(onFiltersChange).toHaveBeenLastCalledWith({ tab: "all", query: "" });
   });
@@ -419,37 +429,44 @@ describe("choosing how the page reads", () => {
     await user.click(screen.getByRole("button", { name: "List" }));
 
     expect(onViewChange).toHaveBeenCalledWith("list");
-    expect(document.querySelector(".artifact-table-row")).not.toBeNull();
+    expect(document.querySelector(".artifact-row")).not.toBeNull();
     expect(document.querySelector(".artifact-card")).toBeNull();
   });
 
-  it("shows the list view as a table with a column head and each artifact's facts in its columns", () => {
+  it("shows each artifact's facts in the list's columns, and nothing where there is nothing to say", () => {
     renderView("list", { tab: "all", query: "" });
-
-    const head = document.querySelector(".artifact-table__head");
-    expect(head?.textContent).toBe("NameTagsSharedEdited");
 
     const row = screen.getByRole("button", { name: "Launch plan" }).closest("li");
     expect(row).not.toBeNull();
     const cells = within(row as HTMLElement);
-    expect(cells.getByText(/Storefront/)).toBeInTheDocument();
+    expect(cells.getByText("Storefront")).toBeInTheDocument();
+    expect(cells.getByText("Chart")).toBeInTheDocument();
     expect(cells.getByText("Launch")).toBeInTheDocument();
-    expect(cells.queryByText("No tags")).toBeNull();
-    // A row with no tags says so with the pages' one dash, never with a blank cell.
-    const bare = [...document.querySelectorAll<HTMLElement>(".artifact-table-row")].filter(
-      (each) => each.querySelector(".artifact-tags__chip") === null,
-    );
-    expect(bare).not.toHaveLength(0);
-    for (const each of bare) expect(within(each).getByText("No tags")).toBeInTheDocument();
-    expect(row?.querySelector(".artifact-kind svg")).not.toBeNull();
     expect(cells.getByText("Shared")).toBeInTheDocument();
-    // Under the Edited head the cell does not say the word again for the eye,
-    // and the exact time is on hover.
+    expect(row?.querySelector(".artifact-kind svg")).not.toBeNull();
     expect(cells.getByText("3h ago").tagName).toBe("TIME");
     expect(cells.getByText("3h ago")).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Launch plan" })).toHaveAccessibleDescription(
-      /Storefront.*Shared.*Edited 3h ago/,
+      /Storefront.*Chart.*Shared.*Edited 3h ago/,
     );
+
+    // A row with no tags that nobody else can open keeps both columns empty, so
+    // its age still stands under the others'.
+    const bare = screen.getByRole("button", { name: "Schema map" }).closest("li");
+    expect(bare?.querySelector(".artifact-row__tags")).toBeEmptyDOMElement();
+    expect(bare?.querySelector(".artifact-row__share")).toBeEmptyDOMElement();
+  });
+
+  it("adds a tag from a row's menu", async () => {
+    const user = userEvent.setup();
+    const onTagAdd = vi.fn();
+    view({ filters: { tab: "all", query: "" }, onTagAdd, view: "list" });
+
+    await user.click(screen.getByRole("button", { name: "More actions for Schema map" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Add tag…" }));
+    await user.type(screen.getByLabelText("Tag name"), "Q4{Enter}");
+
+    expect(onTagAdd).toHaveBeenCalledWith("10000000-0000-4000-8000-00000000000b", "Q4");
   });
 
   it("keeps grouped sections in the list view too", async () => {
@@ -486,7 +503,7 @@ describe("the person's own tags", () => {
     expect(onTagRemove).toHaveBeenCalledWith("10000000-0000-4000-8000-00000000000a", "Launch");
   });
 
-  it("adds a tag from the card and the row alike", async () => {
+  it("adds a tag from a tile's menu", async () => {
     const user = userEvent.setup();
     const onTagAdd = vi.fn();
     view({ filters: { tab: "all", query: "" }, onTagAdd });
@@ -575,10 +592,10 @@ describe("artifacts synced across this person's computers", () => {
       onSync: vi.fn(),
       onRestore: vi.fn(),
     });
-    expect(screen.getByText("Written on MacBook Air")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /on MacBook Air$/ })).toBeTruthy();
     const fromElsewhere = screen.getByRole("region", { name: "From your other computers" });
-    expect(within(fromElsewhere).getByText("Written on Mac mini")).toBeTruthy();
-    expect(within(fromElsewhere).getAllByText("Field notes · Document")).toHaveLength(2);
+    expect(within(fromElsewhere).getByText(/on Mac mini$/)).toBeTruthy();
+    expect(within(fromElsewhere).getAllByText(/^Field notes · Document/)).toHaveLength(2);
   });
 
   it("shows Two versions with a way to choose, and Deleted on a computer with Restore", async () => {

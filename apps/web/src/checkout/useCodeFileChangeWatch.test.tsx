@@ -96,6 +96,64 @@ describe("useCodeFileChangeWatch", () => {
   });
 });
 
+describe("a host that is not ready to watch", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const notReady = () =>
+    new CodeFileListingClientFailure("File watching is not ready.", 503, "waiting");
+
+  it("gives live notices once the host has looked at the checkout", async () => {
+    const change = { ...notice([], true), threadId, checkoutId } as CodeFileChangeNotice;
+    let opened = 0;
+    const watch = vi.fn(async function* (_target: unknown, signal: AbortSignal) {
+      opened += 1;
+      if (opened === 1) throw notReady();
+      yield change;
+      await new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    });
+    const onChanged = vi.fn();
+    const client = { watch };
+    const { unmount } = renderHook(() =>
+      useCodeFileChangeWatch({ checkoutId, client, enabled: true, onChanged, threadId }),
+    );
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onChanged).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onChanged).toHaveBeenCalledExactlyOnceWith(change);
+    unmount();
+  });
+
+  it("asks less and less often while the checkout stays away", async () => {
+    const watch = vi.fn(async function* (): AsyncGenerator<CodeFileChangeNotice> {
+      throw notReady();
+    });
+    const { unmount } = watching(watch as never);
+
+    // 2, 4, 8 and 16 seconds apart, and then half a minute.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(watch).toHaveBeenCalledTimes(5);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(watch).toHaveBeenCalledTimes(15);
+
+    // Opened at last and then dropped, it is back as soon as any other.
+    watch.mockImplementation(async function* () {});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(watch).toHaveBeenCalledTimes(16);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(watch).toHaveBeenCalledTimes(17);
+    unmount();
+  });
+});
+
 describe("noticeTouches", () => {
   it("treats a truncated notice as concerning every path", () => {
     expect(noticeTouches(notice([], true) as CodeFileChangeNotice, "src/index.ts")).toBe(true);

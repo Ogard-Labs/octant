@@ -16,7 +16,9 @@ import {
   decodeKeychainServiceFamily,
   KEYCHAIN_SERVICE_FAMILY_ENVIRONMENT,
   loadWindowsHostProfileNative,
+  makeManagedOnePasswordStore,
   makeWindowsCredentialStore,
+  managedOnePasswordStatePath,
   resolveReportedHostVersion,
   startCredentialBroker,
   type HostRuntimeBackupOutcome,
@@ -180,6 +182,10 @@ export async function runWindowsForeground(
           namespace,
         });
       phase = "broker";
+      const managedOnePassword = makeManagedOnePasswordStore({
+        statePath: managedOnePasswordStatePath(paths.dataDirectory),
+        tokenStore: store("onepassword-service-account"),
+      });
       broker = await startCredentialBroker(
         store("provider"),
         undefined,
@@ -198,6 +204,12 @@ export async function runWindowsForeground(
         store("cloud-machine-credential"),
         store("connect-key"),
         { store: store("cloud-document"), installationId: paths.profileId },
+        {
+          store: store("storage-vault-key"),
+          accounts: store("storage-account-credential"),
+          installationId: paths.profileId,
+        },
+        managedOnePassword,
       );
       phase = "imports";
       // Server/native persistence imports follow the actual native owner claim.

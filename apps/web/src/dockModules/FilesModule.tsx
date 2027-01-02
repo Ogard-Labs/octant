@@ -5,12 +5,14 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { unavailable } from "./moduleState";
 import { FolderlessCitedFilesViewer } from "../folderless/FolderlessCitedFilesViewer";
+import { StorageFileTools, StorageThreadContext } from "../storage/StorageThread";
+import "../storage/storage.css";
 import { WorkFilesPanel } from "../folder/WorkFilesPanel";
 import { CodeFileExplorerPanel } from "../checkout/CodeFileExplorerPanel";
 import { CodeFilesViewer } from "../checkout/CodeFilesViewer";
 import { filesCloseScope } from "../checkout/filesCloseGuard";
 import { decodeThreadId } from "@octant/contracts";
-import { Suspense } from "react";
+import { useContext, Suspense } from "react";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 
 type Props = Pick<
@@ -22,6 +24,7 @@ type Props = Pick<
   | "onOpenFile"
   | "onOpenWorkFile"
   | "onOpenDocument"
+  | "onReviewFile"
   | "previewClient"
   | "projectExtraFolders"
   | "requestedCitedFile"
@@ -32,6 +35,22 @@ type Props = Pick<
 >;
 
 export default function FilesModule(props: Props) {
+  const storage = useContext(StorageThreadContext);
+  if (
+    !storage ||
+    storage.threadId !== props.subject.threadId ||
+    (props.subject.hostId && props.subject.hostId !== "local")
+  )
+    return <ThreadFiles {...props} />;
+  return (
+    <div className="storage-files-panel">
+      <StorageFileTools threadId={storage.threadId} />
+      <ThreadFiles {...props} />
+    </div>
+  );
+}
+
+function ThreadFiles(props: Props) {
   const server = serverCodeProjectFor(
     useServerCodeProjects().folderProjects,
     props.subject.projectId,
@@ -121,6 +140,7 @@ export default function FilesModule(props: Props) {
           filesCloseScope={filesCloseScope(props.subject.hostId, props.subject.threadId)}
           hostBridge={props.hostBridge}
           onOpenInMainArea={props.onOpenFile}
+          {...(props.onReviewFile === undefined ? {} : { onReviewFile: props.onReviewFile })}
           {...(props.requestedCitedFile === undefined
             ? {}
             : { requestedFile: props.requestedCitedFile })}

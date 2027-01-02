@@ -146,6 +146,7 @@ import {
 } from "../agentRun/agentRunChildWorktreePort";
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { AgentRunSettingsStore } from "../agentRun/agentRunSettingsStore";
 import { currentParentAuthorityForWaiter } from "../agentRun/agentRunWaiterAuthority";
 import { createAgentRunSettingsRouteHandler } from "../agentRun/agentRunSettingsRoutes";
@@ -215,6 +216,7 @@ import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeS
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 /**
  * Whether the child's thread has Full access now. Read for each attempt, so
@@ -333,7 +335,7 @@ export function authorizeAgentRunParentThread(input: {
   );
 }
 
-/** Full devices can reach unfiled threads and those in an active Project. */
+/** The host's own person reaches unfiled threads and those in an active Project. */
 export function devicePartOfAgentRunParent(input: {
   readonly persistence: PersistenceService;
   readonly parentThreadId: string;
@@ -366,6 +368,25 @@ export function authorizeScopedAgentRunCreation(
     : authorizeAgentRunCreation({ ...input, deviceParent });
 }
 
+/** Whether a run is this host's own, of a thread its person reaches, and still fits that thread. */
+function hostPersonReachesRun(persistence: PersistenceService, run: AgentRun): boolean {
+  const parent = devicePartOfAgentRunParent({
+    persistence,
+    parentThreadId: String(run.parentThreadId),
+  });
+  const mode = run.routingReceipt.mode;
+  return (
+    parent !== undefined &&
+    parent.mode === mode &&
+    run.workspaceReceipt.mode === mode &&
+    String(run.routingReceipt.hostId) === String(LOCAL_HOST_ID) &&
+    (run.routingReceipt.projectId === undefined ||
+      String(run.routingReceipt.projectId) === String(parent.projectId)) &&
+    (run.workspaceReceipt.kind === THREAD_WORKSPACE.text ||
+      String(run.workspaceReceipt.projectId) === String(parent.projectId))
+  );
+}
+
 /**
  * Who may read a parent thread's subagents and stop one through the AgentRun
  * routes. A window here is judged by its own workspace, as before. A device
@@ -373,13 +394,19 @@ export function authorizeScopedAgentRunCreation(
  * thread whose Project is active on this host, as it reaches the thread's live
  * tasks. Every other device (a narrower level, an unproved one, an
  * agent grant) is refused here as well as by the remote action catalogue.
+ *
+ * `hostPersonReachesRun` is asked only once the route knows the request is the
+ * person's own, for a list that names runs and opens their threads.
  */
 export function createAgentRunRouteAuthority(input: {
   readonly persistence: PersistenceService;
   readonly readWindowReach: WindowReachReader;
   readonly isPairedDeviceScope: (scopeId: WindowId) => boolean;
   readonly isRestrictedDeviceScope: (scopeId: WindowId) => boolean;
-}): Pick<AgentRunRouteDependencies, "authorizeCancellation" | "authorizeParentThread"> {
+}): Pick<
+  AgentRunRouteDependencies,
+  "authorizeCancellation" | "authorizeParentThread" | "hostPersonReachesRun"
+> {
   const { persistence, readWindowReach } = input;
   const fullDevice = (windowId: string): boolean | undefined => {
     const scopeId = windowId as WindowId;
@@ -397,23 +424,9 @@ export function createAgentRunRouteAuthority(input: {
           windowId,
         });
       }
-      if (!device) return false;
-      const parent = devicePartOfAgentRunParent({
-        persistence,
-        parentThreadId: String(run.parentThreadId),
-      });
-      const mode = run.routingReceipt.mode;
-      return (
-        parent !== undefined &&
-        parent.mode === mode &&
-        run.workspaceReceipt.mode === mode &&
-        String(run.routingReceipt.hostId) === String(LOCAL_HOST_ID) &&
-        (run.routingReceipt.projectId === undefined ||
-          String(run.routingReceipt.projectId) === String(parent.projectId)) &&
-        (run.workspaceReceipt.kind === THREAD_WORKSPACE.text ||
-          String(run.workspaceReceipt.projectId) === String(parent.projectId))
-      );
+      return device && hostPersonReachesRun(persistence, run);
     },
+    hostPersonReachesRun: (run) => hostPersonReachesRun(persistence, run),
     authorizeParentThread: ({ parentThreadId, windowId }) => {
       const device = fullDevice(windowId);
       if (device === undefined) {
@@ -1485,6 +1498,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           },
         ),
       sessionStore: agentRunSessionStore.sessions,
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       verifyCodeWorkspace: async ({ run, signal }) => {
         const workspace = run.workspaceReceipt;
         const refused = {
@@ -1575,8 +1591,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
             undefined
         );
       },
-      helperRunRefusal: (providerInstanceId) =>
-        helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),
+      helperRunRefusal: (providerInstanceId) => {
+        const instance = persistence.readProviderInstance(providerInstanceId);
+        return harnessOffRefusal(persistence, instance) ?? helperRunRefusalOf(instance);
+      },
       reviewerRefusal: (run) =>
         agentRunReviewerUnavailable(
           run,
@@ -1805,7 +1823,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ),
       isReady: ({ providerInstanceId, modelId, executionPolicy }) => {
         const instance = persistence.readProviderInstance(providerInstanceId as never);
-        if (instance === undefined || !instance.enabled) return false;
+        if (instance === undefined || !accountRunsThreads(persistence, instance)) return false;
         const observed = providerRuntimeRegistry.observedState(providerInstanceId as never);
         return (
           observed !== undefined &&
@@ -1938,6 +1956,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ...(executionPolicy === undefined ? {} : { level: { executionPolicy } }),
       project: projectId === undefined ? undefined : persistence.readProject(projectId),
       instances: persistence.readProviderInstances(),
+      refusal: (instance) => harnessOffRefusal(persistence, instance),
       observedState: (instanceId) => providerRuntimeRegistry.observedState(instanceId),
       // Deferred: the policy check is declared later in this scope.
       isTargetAllowed: (project, instanceId, modelId) =>
@@ -2518,7 +2537,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     }
     const instance = persistence.readProviderInstance(candidate.providerInstanceId as never);
     if (instance === undefined) return ineligible("unconfigured", false);
-    if (!instance.enabled) return ineligible(instance.driverKind, true);
+    if (!accountRunsThreads(persistence, instance)) return ineligible(instance.driverKind, true);
     const observed = providerRuntimeRegistry.observedState(candidate.providerInstanceId as never);
     return {
       candidate,

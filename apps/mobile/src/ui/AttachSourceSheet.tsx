@@ -1,14 +1,14 @@
 import { useMemo, useRef } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { Text } from "./Text";
-import { Icon } from "./Icon";
 import type { MobileIconName } from "./symbols";
 import type { MobileAttachmentSource } from "@octant/client-runtime";
 import { t } from "../language/translate";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
+import { ListRow, ListSection } from "./NativeChrome";
 
 export interface AttachSourceSheetProps {
   readonly visible: boolean;
@@ -34,7 +34,7 @@ const SOURCE_PRESENTATION: Readonly<
 };
 
 export function AttachSourceSheet(props: AttachSourceSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { promptLink } = props;
   const takesFiles = props.sources.length > 0;
   // The camera or picker opens once this sheet has gone, and a notice shows then.
@@ -51,31 +51,26 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
           paddingHorizontal: mobileSpacing.md,
           paddingBottom: mobileSpacing.sm,
         },
-        row: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: mobileSpacing.md,
-          marginHorizontal: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: mobileSpacing.md,
-          borderRadius: radii.md,
-        },
-        icon: {
-          width: 34,
-          height: 34,
-          borderRadius: radii.pill,
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: colors.glassFillThin,
-        },
-        disabled: { opacity: 0.45 },
-        label: {
-          color: colors.textPrimary,
-          fontSize: mobileTypography.body.fontSize,
-          fontWeight: "500",
-        },
       }),
     [colors],
+  );
+  const row = (
+    choice: NonNullable<typeof chosen.current>,
+    look: { readonly label: string; readonly icon: MobileIconName },
+    disabled = false,
+  ) => (
+    <ListRow
+      key={choice}
+      accessory="none"
+      disabled={disabled}
+      icon={look.icon}
+      label={look.label}
+      onPress={() => {
+        chosen.current = choice;
+        props.onClose();
+      }}
+      testID={`mobile-attach-${choice}`}
+    />
   );
 
   return (
@@ -97,76 +92,22 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
       {takesFiles ? (
         <Text style={styles.help}>{props.help ?? MOBILE_COPY.attachSheetHelp}</Text>
       ) : null}
-      {props.sources.map((source) => {
-        const presentation = SOURCE_PRESENTATION[source];
-        return (
-          <Pressable
-            accessibilityRole="button"
-            key={source}
-            onPress={() => {
-              chosen.current = source;
-              props.onClose();
-            }}
-            style={styles.row}
-            testID={`mobile-attach-${source}`}
-          >
-            <View style={styles.icon}>
-              <Icon color={colors.textPrimary} name={presentation.icon} size={18} />
-            </View>
-            <Text style={styles.label}>{presentation.label}</Text>
-          </Pressable>
-        );
-      })}
-      {props.onPasteImage !== undefined && props.sources.includes("library") ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            chosen.current = "clipboard";
-            props.onClose();
-          }}
-          style={styles.row}
-          testID="mobile-attach-clipboard"
-        >
-          <View style={styles.icon}>
-            <Icon color={colors.textPrimary} name="copy-outline" size={18} />
-          </View>
-          <Text style={styles.label}>{MOBILE_COPY.attachFromClipboard}</Text>
-        </Pressable>
-      ) : null}
-      {props.onInsert ? (
-        <Pressable
-          accessibilityRole="button"
-          style={styles.row}
-          testID="mobile-attach-insert"
-          onPress={() => {
-            chosen.current = "insert";
-            props.onClose();
-          }}
-        >
-          <View style={styles.icon}>
-            <Icon color={colors.textPrimary} name="bookmark-outline" size={18} />
-          </View>
-          <Text style={styles.label}>{t("Insert reference")}</Text>
-        </Pressable>
-      ) : null}
-      {promptLink === undefined ? null : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: promptLink.disabled }}
-          disabled={promptLink.disabled}
-          onPress={() => {
-            chosen.current = "prompt-link";
-            props.onClose();
-          }}
-          style={[styles.row, promptLink.disabled ? styles.disabled : null]}
-          testID="mobile-attach-prompt-link"
-        >
-          <View style={styles.icon}>
-            <Icon color={colors.textPrimary} name="link-outline" size={18} />
-          </View>
-          <Text style={styles.label}>{MOBILE_COPY.promptLinkCopy}</Text>
-        </Pressable>
-      )}
+      <ListSection>
+        {props.sources.map((source) => row(source, SOURCE_PRESENTATION[source]))}
+        {props.onPasteImage !== undefined && props.sources.includes("library")
+          ? row("clipboard", { label: MOBILE_COPY.attachFromClipboard, icon: "copy-outline" })
+          : null}
+        {props.onInsert
+          ? row("insert", { label: t("Insert reference"), icon: "bookmark-outline" })
+          : null}
+        {promptLink === undefined
+          ? null
+          : row(
+              "prompt-link",
+              { label: MOBILE_COPY.promptLinkCopy, icon: "link-outline" },
+              promptLink.disabled,
+            )}
+      </ListSection>
     </BottomSheet>
   );
 }

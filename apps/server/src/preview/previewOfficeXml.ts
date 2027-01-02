@@ -67,6 +67,16 @@ interface Visitor {
 // Match namespaces, not publisher-specific prefixes. Only direct text and
 // ordinary attributes are exposed. No DTD, entity declarations or DOM.
 export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor): void {
+  visitBoundedXml(bytes, root, visitor, namespaces);
+}
+
+/** Other bounded formats supply their own namespace allowlist. */
+export function visitBoundedXml(
+  bytes: Uint8Array,
+  root: string,
+  visitor: Visitor,
+  allowed: ReadonlyMap<string, string>,
+): void {
   const decoded = decoder.decode(bytes);
   // Match workbook revisions. Normalize literal line endings before decoding
   // character references so an explicit &#13; remains a carriage return.
@@ -108,7 +118,7 @@ export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor
         const value = unescapeXml(attr[2] ?? attr[3] ?? "");
         if (key === "xmlns" || key.startsWith("xmlns:")) {
           own ??= new Map(parent?.prefixes);
-          own.set(key.slice(6), namespaces.get(value) ?? "?");
+          own.set(key.slice(6), allowed.get(value) ?? "?");
           if (own.size > 256) invalid();
         } else {
           if (attrs.has(key)) invalid();

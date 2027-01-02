@@ -79,7 +79,7 @@
 }
 
 .move-to-worktree__more {
-  margin: calc(-1 * var(--oct-space-2)) 0 var(--oct-space-4);
+  margin: calc(-1 * var(--oct-space-1)) 0 var(--oct-space-3);
 }
 
 /* The chevron's drawn mark starts on the field's edge, not 4px inside its
@@ -90,9 +90,9 @@
 
 .move-to-worktree__more > p {
   margin: var(--oct-space-2) 0 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-  line-height: var(--oct-line-snug);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 /* The branch field: its label, the field, then the one red line when the

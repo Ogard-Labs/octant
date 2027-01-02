@@ -52,8 +52,9 @@ about behaviour, permission or data is marked in the text below.
   (2026-12-08).
 - Several workers started in one turn are one line in the transcript, and those
   that work or wait are a pill above the message box (2026-12-28).
-- The file tool is called Files, and each kind of file has its own mark and
-  colour (2026-12-10).
+- The file tool is called Files. Each type of file has its own mark in its own
+  hue, and a folder has an arrow that turns as it opens (2026-12-10,
+  2026-12-31).
 - The live Browser card keeps one place, and several pages share one card
   (2026-12-27).
 - In a paired browser one tool at a time opens beside the thread, or under it
@@ -307,21 +308,20 @@ to the directory. Neither view adds a second sidebar. Other destinations
 replace the directory while preserving the underlying Project selection.
 
 **Pinning Projects to the rail.** A Project can be pinned to the icon rail from
-its row menu in the sidebar or its card on the Projects page (Pin to rail, then
+its row menu in the sidebar or its row's **⋯** on the Projects page (Pin to rail, then
 Unpin from rail), or unpinned from the context menu of its tile (the
-context-menu key or Shift+F10 opens it from the keyboard). Pinning from a card
-leaves the page open. The action shows with the pointer or the keyboard on the
-card, and always on a touch screen. It is absent where the rail would draw no
+context-menu key or Shift+F10 opens it from the keyboard). Pinning from the
+Projects page leaves the page open. It is absent where the rail would draw no
 tile: an archived Project, a Project of a mode that is off, and a window without
 the rail. A pinned Project is a tile in the rail, in the order it was pinned,
-whether the sidebar is shown or collapsed. It shows the Project's icon or its
-initials, is named beside the rail, and is current while that Project is the
+whether the sidebar is shown or collapsed. It shows the Project's
+[mark](#project-mark), is named beside the rail, and is current while that Project is the
 open one. A pinned Code Project always opens its conversation and preserves the
 remembered view. Unpinning preserves the conversation and its history. In the
 collapsed rail the automatic list fills what is left of six Project tiles
 without repeating a pinned one. The rail draws no more than six pinned tiles, so
 a long list of pins never pushes the account face out of the window; once six
-Projects are pinned, Pin to rail in another Project's menu or on its card is
+Projects are pinned, Pin to rail in another Project's menu is
 held back with its reason and Unpin from rail stays available, and pins saved
 beyond six are kept, and the Projects page still lists every Project. Pins are
 the shell setting `sidebarPinnedProjects`, a list of Project ids saved the way
@@ -334,16 +334,26 @@ does not show.
 
 <a id="project-mark"></a>
 **Project mark.** A Project has one mark, drawn by one component wherever it is
-named beside a thread or listed: its own icon, or two letters on its colour. The
-letters are the first of the name's first two words, or the first two of a
-single word. A thread with no Project gets the folder glyph.
+named beside a thread or listed: its own icon, or a small landscape in its
+colour, a sun over a horizon in whole pixels. A thread with no Project gets the
+folder glyph. The mark is a picture without words of its own, so the Project's
+name always stands beside it, in the row's accessible name or in its tooltip.
 
 The colour is the one a person picked. Left on **Automatic**, Octant assigns one
 of seven hues, oldest Project first and the least used hue first. Orange and
-yellow are never assigned, because amber means that something waits for the
+yellow are never assigned, because they mean that something waits for the
 person. A person may still pick them. A picked colour is drawn on the mark
-everywhere, not only on the Project's page. The mark says which Project and
-never a state. Under Mono it is grey.
+everywhere, not only on the Project's page.
+
+There are six landscapes, and they differ in where the sun stands and what is
+beside it: a hill, or two stars by a small moon. Projects that share a hue get
+different ones, so 42 Projects look different before one looks like another.
+Picking a colour changes the colour alone, and a new Project never changes an
+older one's look. The mark says which Project and never a state. Under Mono it
+is grey. With forced colors it keeps its own colours, as an icon does.
+
+**Today:** the phone draws two letters of the Project's name where a window draws
+the landscape.
 
 **Project icons.** A Project shows its own icon wherever Projects are listed or
 named. The icon is the favicon or app icon in the Project's folder. The host
@@ -373,7 +383,7 @@ folder's icon, over `PUT` and `DELETE` on the same path from a window on this
 host that can reach the Project; the original file is never read again, and the
 page says why a file was refused. The renderer draws it as an `<img>` and never
 inlines SVG markup. The picture is fetched once per Project per session, not per
-render or per navigation poll. The letters show while it loads, when the Project
+render or per navigation poll. The landscape shows while it loads, when the Project
 has none, and when the image fails. A Project's colour still shows in its menus
 but not on a mark that shows an icon. A thread with no Project keeps the folder
 glyph and asks for nothing, and many rows in one Project share the one request.
@@ -388,7 +398,9 @@ The header names the Project, and on a Code or Work Project it holds the
 **Conversation** and **Overview** switch. In a narrow window it keeps the
 Project's name, since nothing else names the pane.
 
-**New thread** is the page's one primary action. While the page is the active
+The header is the page's one bar: after the name and the switch stand the page's
+tabs, and **New thread** and **More Project actions** end it. With no room for the
+tabs there they take a line of their own under it. While the page is the active
 surface, the Project's saved actions stand on it, as in a thread's header (see
 [Shell grid and thread
 header](workspace-presentation.md#shell-grid-and-thread-header)), so where they
@@ -397,15 +409,15 @@ Project** (Archive on a Chat Project) are in its **More Project actions** menu.
 Archive asks first, from the page and from the sidebar's row alike: it says how
 many threads leave the sidebar with the Project, how many of them wait for the
 person or are still working, and that nothing is deleted. Once archived, a toast
-offers **Undo** for five seconds. An archived or stale Project's name is plain
-text, not a field. When the Project's folder is unavailable, **Choose new root**
+offers **Undo** for five seconds. The Project's name and colour are the first rows
+of **Settings**, and **Rename…** in the menu opens that tab with the name ready to
+write over. An archived or stale Project offers neither. When the Project's folder is unavailable, **Choose new root**
 stays beside New thread, because it is then the remedy.
 
-The page has three tabs:
-Under the header the page has three tabs, each as wide as the header, in the page's one
-column ([One column](../../DESIGN.md#page-shell)):
+The page has three tabs, each as wide as the pane:
 
-- **Threads**, where the page opens: the Project's threads and its folders. A
+- **Threads**, where the page opens: the Project's threads and, beside them where
+  the pane has room and under them where it has not, its folders. A
   Work Project's tab goes on with what its `STATUS.md` and its folder say: one
   section each for what is in the folder, what Octant produced, approvals,
   versions, validation and exports, drawn only when it holds something or could
@@ -414,7 +426,7 @@ column ([One column](../../DESIGN.md#page-shell)):
   waits stands open.
 - **Memory & instructions**: what agents remember, the Project's instructions,
   and the switch that lets agents write memory without asking.
-- **Settings**: every other choice, in a few named parts. A part with nothing in
+- **Settings**: its name and colour, and every other choice, in a few named parts. A part with nothing in
   it is not drawn.
 
 Every tab stays mounted, so what is typed on one is there on the way back.
@@ -436,7 +448,7 @@ person's decision, so while one waits the row says how many do and stands open
 without a press, and the Threads tab says so over the list, with **Review** that
 opens Settings. A refused choice of the three says so on its row.
 
-The Repository card (Folders on a Work Project) holds:
+The Repository part (Folders on a Work Project) holds:
 
 - the Project's folders, the main folder first, each with its whole path in its
   tooltip and for screen readers. When the main folder is the only repository
@@ -447,10 +459,11 @@ The Repository card (Folders on a Work Project) holds:
   folder)
 - **Add folder…**, which opens the native folder picker on desktop and the host
   folder browser elsewhere
-- the folder's availability, and one line on what the binding grants
+- one line on what the binding grants, and, only when the folder cannot be reached,
+  that it is not
 
 A refused folder (one above home, a system or credential folder, one inside or
-around another folder of the Project) shows the host's reason on the card. The
+around another folder of the Project) shows the host's reason there. The
 home folder itself shows the host's warning, naming that threads may read and
 change every file in it while its credential folders stay protected, with **Add
 home folder** and **Cancel**. A thread's environment panel lists the Project's
@@ -551,8 +564,9 @@ and Chat in that order. Leave those older choices intact. Use **Activity** if
 there is no saved choice. The stored values are `status` for Activity, `off` for
 Projects and `folders` for Groups. Treat an older `on` as Activity.
 
-By default the list has one heading, **Pinned**, which also holds the
-coordinators. The rest follows with no heading of its own in the order a person
+By default the list has no heading. The person's [groups](#thread-groups) lead it,
+then the pinned threads, each with a pin on its row, and the
+coordinators. The rest follows in the order a person
 acts on it: the threads waiting on the person first, then every other thread
 newest first. Newest first counts from when a thread last moved, which a pin, a
 rename, a snooze and the Undo of a Settle do not change ([Thread visibility and
@@ -645,28 +659,36 @@ approval card's own words, with the approving answer last. A row whose thread
 waits says that it needs the person and keeps its height, so a thread that
 starts or stops waiting moves no other row. A host that does not say what kind
 of request waits is an older one, and its request is read as a permission. The
-row's right-click menu and its overflow menu lead with Allow once and Deny,
-which is how the keyboard reaches them, and what is asked is part of the row's
-accessible name. A thread the window shows is the focused thread or one in
-another pane while the workspace is on screen. A page that covers the workspace,
-such as Board, the Inbox or Settings, keeps the panes behind it open but shows
-none of them, so their rows offer answers. The answers appear only when the host
-lists exactly one request for that thread and the host says it approves one tool
-call (`approves: "tool-call"`): not an approval to enter or leave Plan, which
-changes the level the thread's later turns run at and, leaving Plan, accepts a
-plan only the thread's card shows; not an approval from a host that does not say
-what it approves; not a question, a decision or a secret; not a subagent's or
-the agent's own approval (which the thread finds rather than answers elsewhere);
-and not a Browser site ask, whose site the card has no room to name. Otherwise,
-and in a window with no pending-request reader, the card offers Open thread
-alone. Allow once and Deny send the same answer command the thread's approval
-card and Home's Needs you card send, through the clients the thread view already
-holds; Allow once never remembers the answer for the Project, which stays on the
-card. The host re-checks the answer, and a refusal is one quiet line under the
-buttons until the host stops listing the request; an answer given from a menu
-has no such line, so a refusal there opens the thread. The rows list from the
-window's own pending-request read, the one that counts the threads a subagent or
-the agent itself holds waiting, which re-reads on Work, Code and tool-approval
+row's right-click menu and its overflow menu lead with Allow once and Deny, or
+with Open thread and Deny where the card has no Allow once, which is how the
+keyboard reaches them, and what is asked is part of the row's accessible name. A
+thread the window shows is the focused thread or one in another pane while the
+workspace is on screen. A page that covers the workspace, such as Board, the
+Inbox or Settings, keeps the panes behind it open but shows none of them, so
+their rows offer answers. The answers appear only when the host lists exactly
+one request for that thread and the host says it approves one tool call
+(`approves: "tool-call"`): not an approval to enter or leave Plan, which changes
+the level the thread's later turns run at and, leaving Plan, accepts a plan only
+the thread's card shows; not an approval from a host that does not say what it
+approves; not a question, a decision or a secret; not a subagent's or the
+agent's own approval (which the thread finds rather than answers elsewhere); and
+not a Browser site ask, whose site the card has no room to name. Otherwise, and
+in a window with no pending-request reader, the card offers Open thread alone.
+Allow once is offered only when the card says the whole ask (maintainer
+decision, 2027-01-01), because an answer covers what the person was shown: one
+line of at most 120 characters that names a tool Octant knows and its call, by
+the same rule as the [command
+palette](start-screen.md#needs-you-across-surfaces), which lists what that
+leaves out. Those words wrap and are never cut. Any other approval is cut after
+three lines and offers Open thread and Deny, which grants nothing. Allow once
+and Deny send the same answer command the thread's approval card and Home's
+Needs you card send, through the clients the thread view already holds; Allow
+once never remembers the answer for the Project, which stays on the card. The
+host re-checks the answer, and a refusal is one quiet line under the buttons
+until the host stops listing the request; an answer given from a menu has no
+such line, so a refusal there opens the thread. The rows list from the window's
+own pending-request read, the one that counts the threads a subagent or the
+agent itself holds waiting, which re-reads on Work, Code and tool-approval
 changes; the sidebar does not follow those changes alongside it. The sidebar
 adds a read only for Chat navigation, which the window's read leaves out because
 a streaming reply moves it on every delta, and only while a waiting row the
@@ -689,8 +711,11 @@ the Work navigation read uses only active Work Project and thread projections pl
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
 recover them, and so does the phone's thread list. Reading one thread does not. A window's bootstrap can be older
 than its access to the Project, so the window asks for one more when a thread opens on a checkout that still waits.
-Between two reads of one checkout the window keeps the later observation. Available and unavailable checkouts are
-not re-probed, and the sidebar timer never walks the checkout tree.
+A thread opened right after a start asks for its files, their changes and its history before that answer, so the
+host looks at the checkout then, once for all of them, rather than refuse the first read.
+A Project's own folder that could not be read is looked at again when the thread list or such a read asks for it, at
+most once every 45 seconds, and one look answers for every thread on it. Between two reads of one checkout the window
+keeps the later observation. No other checkout is re-probed, and the sidebar timer never walks the checkout tree.
 Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
@@ -894,7 +919,7 @@ where a coordinator and its workers appear.
   open drafts, search, Needs you, and Inbox independent. An empty filtered list
   explains that nothing was deleted and offers **Clear filters**.
 - **List.** Activity remains the default arrangement when no saved choice
-  exists. Named coordinators stay under **Pinned** while coordinating (once per
+  exists. Named coordinators stay among the pinned threads while coordinating (once per
   assignment, alongside manual pins). Used permanent Project conversations
   appear by activity when **Project conversations** is enabled, and can be
   pinned or unpinned in Activity independently of the icon rail. **Needs you**
@@ -1053,7 +1078,8 @@ where a coordinator and its workers appear.
   **Idle** (nothing runs and nothing is new, or its latest turn met a usage
   limit), **In review** (a pull request of its own is still open) and
   **Settled** (folded). A closed or merged pull request alone does not put a
-  worker in Settled, and stays visible on the row. A group with no worker is not
+  worker in Settled, and stays visible on the row. A group opens with the heading
+  bar a tool's parts have, its count after its name. A group with no worker is not
   drawn. Each row has the title, the model (with the same fallback or chosen
   note as the Agents dock's worker row), the [review
   flow](coordinator-threads.md#a-workers-review-flow) it was started with when
@@ -1151,9 +1177,9 @@ where a coordinator and its workers appear.
   read, review dialog, and one-decision-at-a-time guard. The review starts on
   the requested provider, model, and level and offers no mode above that level.
   A paired browser's Code workspace and the phone's Code thread screen show the
-  same cards and decide them as a window does (maintainer decision, 2026-11-12;
-  not built yet: today they are read-only there, with "Approve at a window on
-  this computer" and no decision).
+  same cards and decide them as a window does (maintainer decision, 2026-11-12).
+  A device that does not act as the host's person reads them only, with "Approve
+  at a window on this computer".
 - **Needs you.** A worker's row in Needs you and the Inbox is marked as a
   worker's and names its coordinator, from the window's thread list. Requests
   are never hidden by Show workers.
@@ -1191,7 +1217,7 @@ the list answers, and each list says which it is (maintainer decision,
   reads the sidebar's own rule over the same rows (`isFinishedThread`), so a
   thread is in the one list exactly when it is in the other, a Chat thread and a
   thread with No Project included, whichever thread is in front. Where the
-  sidebar keeps a finished thread under **Pinned**, its row says Finished there
+  sidebar keeps a finished thread among the pinned ones, its row says Finished there
   and Home lists it. Settled, snoozed and archived threads are in neither.
 - **What is not settled.** On the [Board](workspace-presentation.md#board) and
   in the [Inbox](#inbox-finished), a Work or Code thread whose latest turn came to
@@ -1292,7 +1318,7 @@ cannot rank the same facts differently.
   every reporting Project in that same recency-then-name order.
 
 The [desktop sidebar](workspace-presentation.md#sidebar) has one set of
-saved views across Chat, Work and Code. **Project view filters** controls
+saved views across Chat, Work and Code. The list's menu, **List options**, controls
 status filtering and ordering. Until the person saves a view in the
 unified list, the sidebar reads the older Work and Code views together
 without rewriting either set.
@@ -1314,20 +1340,23 @@ how many.
 ### Thread groups
 
 A **thread group** is the person's own set of open threads, of any kind and from
-any Project. **Groups** is the sidebar's third view, beside Activity and
-Projects. Choosing Groups turns **Settings › Sidebar › Thread groups** on
-(`threadFoldersEnabled`, stored off), so the choice needs no visit to Settings.
+any Project. The person's groups lead Activity's list, and **Groups** is the sidebar's third
+view, beside Activity and Projects. Choosing Groups, **New group…** in the list's menu, or
+dropping one thread on another turns **Settings › Sidebar › Thread groups** on
+(`threadFoldersEnabled`, stored off), so none of them needs a visit to Settings.
 While it is off the host runs no group rules, registers no group agent tools and
 serves no sidebar group reads. Groups, what is in them, rules and the two
 choices under the switch stay on disk. A host too old to keep groups is offered
-no Groups view.
+no Groups view and no new group.
 
-- **Dragging makes a group.** Dropping a thread on another in Ungrouped puts
+- **Dragging makes a group.** Dropping a thread on another in no group puts
   both in a new group and asks for its name. Dropping one on a group files it
-  there, and on Ungrouped takes it out. Either also unpins, wakes or un-settles
-  a thread that was pinned or put away, so it lands where it was dropped. The
+  there, and among the threads in no group takes it out. Either also wakes or un-settles
+  a thread that was put away, so it lands where it was dropped. In the Groups view it
+  unpins a pinned one too; in Activity, where a pinned thread stands in its group, the
+  pin stays. The
   row's menu does the same with **Move to group…**, and with several rows
-  selected files them all. **New group** in the head makes an empty one. Every
+  selected files them all. **New group…** in the list's menu makes an empty one. Every
   drop has that menu as its keyboard path.
 - **One group for every kind.** The host keeps one list for Chat and Work and one
   for Code, and a thread is in at most one group. The sidebar shows two groups of
@@ -1348,7 +1377,7 @@ no Groups view.
   rule only while **Sort new threads into groups** is on (off by default).
 - **Nothing is lost.** Moving a thread into or out of a group never changes its
   status, Project, branch or worktree. Deleting a group returns its threads to
-  Ungrouped and deletes none.
+  those in no group and deletes none.
 - **On the phone.** The person's own paired phone offers the same Groups view and
   turns the setting on for the computers it is chosen for. It reads the groups,
   files threads and changes groups on the computers that keep them. The host
@@ -1387,9 +1416,9 @@ be ahead. Settling drops the pin and any snooze.
 (`pinned`; absent and `false` mean the same, and unpinning drops the field), set
 and cleared by the mode's own pin command ([host
 commands](host-reads-and-commands.md#thread-pin-and-archive-commands)). A pinned
-Chat, Work or Code thread is listed under **Pinned** in the list, with the
+Chat, Work or Code thread leads the threads in no group, with a pin on its row and the
 status headings on or off, and keeps its place there while it runs instead of
-moving to Working. A Code Project's page marks it and offers Pin and Unpin on
+moving to Working. In a group it keeps its place in the group. A Code Project's page marks it and offers Pin and Unpin on
 its row, and a Work or Chat Project's page offers Pin and Unpin on its rows
 (maintainer request, 2026-12-19). A Chat Project's **Show archived threads**
 lists that Project's archived threads from the host's Chat archive read, a page
@@ -1778,15 +1807,15 @@ offered on hover or keyboard focus. It returns the thread to the list without
 opening it and offers the same Undo as the menu.
 
 **Dragging a row within the sidebar** (maintainer decision, 2026-11-26) uses the
-same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Chat,
+same pointer drag as a drop on a pane. Dropped among the pinned threads a Chat,
 Work or Code row is pinned; on the **Settled** shelf a row is settled. Dragged
-out of the Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere
+out from among the pinned threads, the Settled shelf or the Snoozed shelf, onto anywhere
 else in the list, a row is unpinned, un-settled or woken (in the Project tree a
-pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never
+pinned row stands in its Project, so no drop unpins it). Snoozed is never
 a target, because snoozing requires a choice in the row menu or the palette.
 While the row is over a target, that group or shelf is marked and the dragged
-label says what letting go does; a list that shows no Pinned group (the Project
-tree, or the list with nothing pinned) or no Settled shelf draws a slot for it
+label says what letting go does; a list that shows no pinned run (the Project
+tree, or the list with nothing pinned) or no Settled shelf draws a named slot for it
 while a row is dragged. Each drop sends the mode's ordinary command through the
 row menu's own handler, so the host decides and a refusal shows its sentence.
 Every drop has the row menu's item as its keyboard path.
@@ -2398,11 +2427,18 @@ menu, lay out in that pane: two side by side, three in equal columns, four as a
 2×2 grid, in tab order. More than four keeps the first four and says the rest
 stayed as tabs. With no selection, **Show side by side** puts the right-clicked
 tab beside the open one. The layout is made of ordinary split commands, so
-closing or resizing a pane afterwards works as for any split, and a placement
+closing or resizing a pane afterwards works as for any split. Panes in a row or
+column share it equally as they are opened, closed and moved, until somebody
+drags a line between two of them; from then on that row keeps its widths and a
+new pane halves the one it opens beside. A placement
 the window's authority refuses (another mode or host) is refused with the usual
 message. Threads of one mode and host can be pinned or dropped into that tree,
 from any of that mode's Projects; pointer activity and keyboard input make
-exactly one pane active, and it is marked. The pane region carries
+exactly one pane active, and it is marked: it alone has the strong title, the
+header's controls and the whole message box ([Window row and stage
+headers](../../DESIGN.md#window-row-and-stage-headers)). A click counts however
+slowly the host answers the one before it, and clicking the pane that was just
+left goes back to it. The pane region carries
 `aria-current` and its accessible name for assistive technology.
 Increased-contrast mode marks it more strongly. Completed layout operations go
 through server-authoritative workspace commands. One visible tree belongs to one
@@ -2519,17 +2555,18 @@ nothing.
 Work's Files previews offer Edit for plain text and Source for Markdown. The
 person may switch Markdown between Preview, Source and Split; switching views
 keeps the editor model and its undo history. Code keeps its file editor and adds
-a file breadcrumb and a Problems list whose rows reveal the reported range in
-the current file.
+the [line over the file](workspace-presentation.md#file-editors) and a Problems
+list whose rows reveal the reported range in the current file.
 
 Work edits apply only to existing ordinary files, including files in an
 approved extra folder. Saved artifact versions, attachments, PDFs and
 images retain their viewers and external handoffs. Text source is
 loaded in full through an independently authorized source route; preview chunks
-may be normalized or truncated and are never editable source. A local window
-may manually save inside the current Work Project at its existing access level;
-this human action grants no agent write, shell or Code authority. Plan refuses
-editing. The source route is not admitted for paired-device principals.
+may be normalized or truncated and are never editable source. A local window, or
+a device the host's own person paired (maintainer decision, 2026-11-12), may
+manually save inside the current Work Project at its existing access level; this
+human action grants no agent write, shell or Code authority. Plan refuses
+editing. The source route refuses every other device.
 
 Work source editing accepts regular, single-link UTF-8 files up to 5 MiB,
 preserves BOM and line endings, and rejects binary or invalid text. The host
@@ -2555,28 +2592,32 @@ In a Code thread a file opens inside the **Files tool**, in the dock beside the
 thread, and a plain click never replaces the thread with a Code file tab. It
 lists the whole bound folder, and a file opens through a host-minted target id
 and opaque reference, never a path; a forgotten or cross-Project token resolves
-to nothing. The tool shows the open files as tabs, a breadcrumb of the open
-file's path, the editor, and the file tree with a filter. In every folder the
-folders come first and the files after them. Filtering keeps the ancestors of
-each match open. Folders folded in the results stay folded for that query only.
+to nothing. The tool shows the open files as tabs, one
+[line over the open file](workspace-presentation.md#file-editors), the editor,
+and the file tree with a filter. In every folder the folders come first and the
+files after them. A folder that holds one folder and nothing else shares that
+folder's row, as `apps/web/src`, unless the listing is incomplete. Filtering
+keeps the ancestors of each match open. Folders folded in the results stay folded for that query only.
 Each changed row keeps its Git letter beside the name and names the change on
 hover and keyboard focus. When open files share a name, their tabs and close
-controls use paths and the editor keeps the path visible even for a file at the
-root. Local Office and PDF choices open in Document and leave editor tabs
+controls use paths and the line over the file says its whole path. Local Office and PDF choices open in Document and leave editor tabs
 intact. For other files a single click on a tree row previews the file in one
 tab that the next single click replaces, and that tab looks different from a
 kept one; a double click on the row or the tab, or an edit, keeps the tab. In a
-narrow tool the tree and the editor take turns: choosing a file closes the tree.
+narrow tool the file has the room and the tree stands over it while the person
+asks for it. Choosing a file, in the tree, on its tab or in a reply, sends the
+tree away, and once there is room for both the tree is as it was left.
 The row a person presses stays under the pointer while a file opens, so a double
 click lands on one row: the first file opens at once and its tab follows half a
 second later, and a second click that lands elsewhere still counts for the row
-the first one hit. Save is offered only while the buffer is dirty. Open
+the first one hit. Save is offered only while the buffer is dirty. **Review**
+opens Review at the file, for a file that differs from the last commit. Open
 externally, Commands, Find, Replace, Format, Go to line, Outline, Send selection
 to agent, Editor settings, Find references in checkout, Preview rename, Find
 quick fixes and **Open in main area** are actions of the tool, with Monaco's own
 shortcuts unchanged. Open in main area is the only way to open a file as a
 workspace Code file tab, which has the same actions. Long lines wrap until the
-person turns that off in Editor settings. A line over the code says that a
+person turns that off in Editor settings. A line under the code says that a
 language server is starting, stopped or found problems; when it found none there
 is no line, and only a screen reader is told. The editor marks its current line
 only while it has the keyboard. Markdown (`.md`, `.markdown`), HTML (`.html`,
@@ -2590,7 +2631,12 @@ metadata notice; on a local desktop window for a local checkout that notice
 offers **Open in default app** through the existing desktop file-open bridge
 (without requiring a configured external code editor), while a paired browser or
 remote session keeps the plain notice with no desktop-open button. A changed
-file ends in **M** (modified) or **A** (added) from the host's Git observation.
+file ends in **M** (modified) or **A** (added) from the host's Git observation,
+and the open one says how many lines were added and removed since the last
+commit and marks the added ones beside their numbers. A file the last commit
+does not have marks none, since every line is new. A change longer than 256 KB
+is Review's alone to show. Refresh stands beside the filter and comes with the
+pointer or the keyboard, since the tree follows the folder by itself.
 The row's accessible name includes the full relative path and the change in
 words. Keyboard focus or hover reveals both in a tooltip without moving the
 tree, selecting the file or opening it. An incomplete tree says so.
@@ -2999,7 +3045,129 @@ leaves a changed Office source in place.
 The final filesystem comparison and rename or removal are separate system
 operations. Another program can still race in that interval. An abrupt exit
 can leave a temporary file, both names of a rename or a complete file ahead
-of the journal. The host provides no crash recovery or file history here.
+of the journal. These legacy Work revisions have no crash recovery or file
+history. The opt-in history for files linked from storage is separate.
+
+### Link an original
+
+Use **Attach from storage** in the composer or **Open from storage** in
+Files. Show the location, file, recipient and a static preview. **Attach a
+copy** sends the snapshot only. **Work on original** can additionally grant
+the active personal thread access to that one file or selected region.
+Offering an original requires a supported preserving edit and a complete
+read that fits the provider tool budget. A draft that will create a
+temporary Project can send a copy. Open that thread before linking the
+original so the person reviews the actual Project.
+
+A draft selection expires after two minutes, can be removed and is
+consumed once. Mark expired selections and check before creating a thread.
+Removing a queued message retires its unowned links. Require
+the intended window, thread or draft, Project and model when sending.
+Until a turn owns the attachment, the agent cannot list, read or change
+the original. A later turn must have the same authority and read the
+reviewed revision before proposing a replacement. A person can open the
+original without sharing a new revision. Keep the preview open while
+reporting the conflict detected by that read, including when the host
+clears the previous online snapshot. **Use current version** shares
+the revision shown. Require this review after a restore or loss of the
+in-memory online snapshot. Rewinding the conversation pauses linked
+access and ends automatic edits. A rewound turn no longer grants access
+to its originals. Restoring only checkout files leaves the conversation
+and its attachments in place.
+
+In **Changed in this thread**, show the original and proposed contents,
+file and destination. Default to **Save once**. Only for eligible local
+and synced files outside Strict, offer **Allow edits to this file in this
+thread**. It starts unchecked. The current turn's permissions still apply.
+Stop automatic saving when authority or the baseline changes. A conflict
+keeps the proposal for comparison and requires a fresh decision. Preserve
+the proposal while the link and thread still allow access if the provider
+refuses the save, sign-in expires or a temporary failure occurs. A retry
+requires fresh approval. The person can save a separate copy even if the
+local original has moved.
+Only a verified Octant write earns a saved status. **Stop allowing edits** ends
+automatic saves. **Unlink** withdraws access and leaves sent messages and
+the external file alone.
+
+### Local and synced storage folders
+
+Choosing a storage folder lets the person browse that location. A storage
+connection never grants a Project or agent access to its contents. Only a
+separate selection can put an individual file in a thread. An artifact
+destination authorizes its reviewed layout and sources independently.
+
+The local desktop window can open the system folder chooser for storage,
+including a synced or mounted folder outside the home directory. The
+renderer supplies no path. The desktop passes the selection directly to
+the local host. The window receives the folder name and a single-use
+receipt bound to that window, its current generation and the selected
+directory. It expires after two minutes. Review the folder before adding
+it, with writes off by default. This leaves the ordinary folder browser
+and Project roots unchanged.
+
+The host pins the canonical directory, volume and physical identity. Each
+listing searches just the requested folder, with up to 100 entries per page
+and 16 pages. Check the current Secret guard before disclosing an entry or
+using it. Omit protected files and folders, hidden staging names, links and
+undownloaded placeholders. Never trigger a download by opening a placeholder.
+Require the authorized root, each selected parent and the file to remain the
+same through a read or a save. Refuse traversal, reserved names, crossed
+mounts, redirected paths, extra hard links and hosts that cannot prove a
+confined open. These checks apply even with Strict off because the person
+granted only this location and file. If an editor replaces the file at
+the same name in the pinned directory, the person can preview that file
+and explicitly adopt its reviewed revision. An automatic save can never
+adopt a replacement.
+
+Create a copy exclusively. For a replacement, check the previous revision,
+including the file identity, change time and contents, and require write
+access. Hold a single writer across aliases. Flush and verify a complete
+sibling before publishing it with the guarded operation used for Office
+files. Preserve the permission bits, owner and group on replacement. Verify
+the published bytes and physical identity before advancing the baseline.
+A separate program can still write between the final comparison and rename.
+If Octant cannot verify the result, offer a read-only check and never resend
+the write automatically. A matching read-back can confirm the save after
+reselection without transferring earlier history to the new link. If an
+authorized read shows a newer revision with different contents or a
+different local file identity, the person can review and adopt it. That
+includes a replacement with identical bytes. Adoption ends the conflict
+without reporting the previous save as successful. An unchanged, uncertain
+result stays blocked.
+
+A verified result says **Saved locally**, including in Jottacloud Sync. The
+sync client controls delivery to other devices. A matching name in an online
+account proves nothing about which local file the person chose.
+
+### Version history for linked files
+
+**Keep file history on this computer** starts off in each thread. Before
+enabling it, explain the retention limits, who can see the files and how to
+clear history. A protected save captures the exact previous contents, or
+only the authorized region for a selection, before dispatch. If capture or
+verification fails, stop the save. A receipt alone cannot reconstruct the
+file. History covers only changes made through Octant in this thread. It
+does not monitor folders, shell writes, external editors or provider history.
+
+**Version history** groups changes by file and distinguishes the current
+file, the first retained version and subsequent saves. Show time, person or
+agent and the originating turn when available. Compare two available
+versions within the same scope. Omit restore when the bytes already match
+the current version. Never present a truncated preview as the
+full change. Recheck access before showing either version. A missing or
+expired snapshot cannot be restored.
+
+**Restore this version** shows the file and destination, the current
+revision and the proposed change. Require fresh confirmation from the
+person even if edits are allowed in this thread. Check the current thread,
+grant, target, region anchor and revision again before committing. Plan,
+Done, lost access, a changed file or another writer blocks restoration.
+Preserve the displaced version first and publish the selected contents
+as a new revision through the normal guarded save. Pause automatic edits
+until the person reviews the new baseline. Restoring a file never rewinds
+the conversation, touches unrelated files or changes Git history or the
+index. See [Thread data lifecycle](thread-data.md#data-lifecycle) for
+retention and purge.
 
 ### Files a reply cites
 
@@ -3184,7 +3352,7 @@ specifies each widget's rows and reads.
   action. A row that starts work opens New thread on this computer and never
   sends.
 - **Customize Home** arranges the page in place: a section can be dragged or
-  moved from its menu, and hidden, and Add a widget opens the widget gallery.
+  moved from its menu, given a width, and hidden, and Add a widget opens the widget gallery.
   Each change is stored at once in the `homeCards` shell setting's `sections`;
   Reset brings back Octant's order. A board saved in the older tile shape is
   read as an order of sections that keeps every widget it held.
@@ -3206,27 +3374,33 @@ nothing. The assigned-work read lists open items only. A draft pull request
 carries the search result's draft flag (optional, so an older host still
 decodes) and is named a draft; merged and closed cannot occur. Each source tab
 says how many of its rows are unseen. **Refresh Inbox** reads every source.
-Needs you filters by what waits; GitHub and Linear filter to **All** or
-**Unseen**. The rows are the focus stops, and Up and Down move between them; the
+**Filter** in the page's bar narrows the tab in view: Threads by what waits,
+GitHub and Linear to **All** or **Unseen**. The rows are the focus stops, and Up and Down move between them; the
 tab panel is no stop of its own. A Linear list cut at its first page says so and
 links to Linear for the rest.
 
 ### List pages and empty states
 
-An empty list page has at most one action, the page's own next step: Inbox
-offers Start a thread; To review and Agents' Runs and Graph offer none and say
-when something arrives. Artifacts, a page for making things, shows [start
-tiles](canvas.md#artifact-library-and-tags) instead. The empty Projects page
+An empty list page is its words, with no mark over them, and at most one action,
+the page's own next step: Inbox offers Start a thread; To review and Agents'
+Runs and Graph offer none and say when something arrives. Artifacts, a page for
+making things, shows [start tiles](canvas.md#artifact-library-and-tags) instead. The empty Projects page
 says what a Project is and offers **Add Project**. A state that needs the person
 (Archived, Relink required, Unverified) is said in words on the Projects list.
+The Projects page is a table, a Project a row: its mark and name, its folder, its
+state, how many threads it has and when it was last active. The state counts the
+threads that wait for the person. The row opens the Project, and its **⋯** holds Open
+Project and Pin to rail.
 Issues open on the current Project's GitHub repository when the Project has one
 and the host has used it.
 
 **Agents.** The page has Active work, Runs and Graph, reachable at every width,
 and opens on [Active work](#active-work). Runs and Graph have search, one Filter
-menu and Save as artifact, and say that they cover the threads open in this
-window. Runs are grouped as Working, Waiting and Ended. Pressing a run's row
-opens its detail, and **Open thread** opens its thread. The detail says the
+menu and Save as artifact, and say at the page's foot that they cover the
+threads open in this window. Runs are grouped as Working, Waiting and Ended. Pressing a run's row
+opens its detail, a pane beside the list parted from it by one line, and **Open
+thread** opens its thread. What agents said to each other stands under the
+runs. The detail says the
 run's state and why it waits or stopped, and holds its actions, a note to a
 running agent, and its facts. Escape closes it and puts focus back on the run,
 also after a click on its words or on the page around it, unless a note is being
@@ -3253,7 +3427,7 @@ The form for an automation covers **Where it runs** (the kind of thread with
 what a run of that kind can work with, Project, Environment, Model with its
 provider, Access with what the chosen level means, and whether each run starts a
 thread or continues in one), **When it runs** and **Afterwards**. Save is always
-in view. A Save that lacks something marks every such field with its own
+in view, in a bar at the form's foot with the confirmation it needs. A Save that lacks something marks every such field with its own
 message, puts focus on the first, and says that the marked fields must be filled
 in. A mark goes when its field is right. What a person has typed is kept while
 the window is open: leaving the page and coming back opens the form as it was,
@@ -3261,7 +3435,11 @@ without its confirmation, and Cancel or a save lets it go. A General threads
 Project that has no thread in a worktree of its own cannot hold an automation
 yet, and the form names it and says to start one there first.
 
-The calendar draws only what is still to come: a time that has passed would read
+An open automation or its form stands beside the list, and each scrolls on its own;
+where the pane is too narrow for both, it stands in the list's place. Advanced and
+Run history start folded.
+
+The calendar fills the page. It draws only what is still to come: a time that has passed would read
 as a run that happened, also on days before the automation was made, and what
 did run stands in its Run history. There a run has **Open thread**, and says
 whether a notification was sent. A Webhook source's fields that group and skip
@@ -3316,16 +3494,22 @@ is not counted on the Filter button and Reset filters leaves it.
 
 ### Inbox page
 
-The Inbox opens on **Needs you**, which holds requests alone. The threads that
+The Inbox opens on its **Threads** tab, where **Needs you** holds requests alone. The threads that
 came to an end are in a list of their own, [Finished](#inbox-finished). With
 nothing to answer and finished threads listed, the page says so and opens on
-Finished (maintainer decision, 2026-12-27). When only other computers ask, their rows are listed, each naming its
-computer. With neither it is an empty page with **Start a thread**. While
+Finished (maintainer decision, 2026-12-27). What other computers ask stands under **Other computers**
+with a count of its own, each row naming its computer. With neither it is an empty page with **Start a thread**. While
 anything waits, the page says how much of it is urgent, and how much waits is
 said once. The page says how old it is, with **Refresh Inbox**, when it reads
 anything beyond the window's own threads.
 
-Each connected source (**GitHub**, **Linear**) has a separate tab. Hover,
+Everything that waits is one row, whatever asked it: its state, the thread over
+what is asked, then the Project, the age and the answers, in columns that line
+up. The oldest wait stands first, after what is urgent, and no heading parts the
+Projects. A row that can be answered shows all that is asked, a long command
+under the row, and only the answer that proceeds has colour.
+
+Each connected source (**GitHub**, **Linear**) has a separate tab in the page's bar. Hover,
 keyboard focus and the tab's accessible name give the unseen count and reason.
 GitHub distinguishes review requests, assigned issues and pull request updates.
 Its pull request feed includes both assigned and authored work. Linear counts
@@ -3336,7 +3520,7 @@ own state name visible.
 
 **Needs you** carries the count of what asks something. Its filter narrows to
 what is urgent, what is a decision, what is stuck and what is finished, with
-counts, and applies only to Needs you. All lists the requests with the finished
+counts, and applies only to the Threads tab. All lists the requests with the finished
 threads and counts the requests; Finished lists the finished threads alone. The
 [triage order](start-screen.md#needs-you-across-surfaces) determines the first
 open question or decision with choices. Other such requests show their thread
@@ -3430,8 +3614,8 @@ ends) loses its card and is not asked about again. A session that lives in one
 of those pages is shown once, by that page's card, and by none while that
 Browser is on screen in a pane or the bottom panel. Opening a card brings that
 page to the front of the Browser in the side panel; from a pane of a split that
-is not the focused one it focuses that pane first, as the pane's own buttons do,
-because the panel describes the focused pane's thread. Hiding a side panel that
+is not the focused one it focuses that pane first, because the panel describes
+the focused pane's thread, and it opens nothing where the host refuses that. Hiding a side panel that
 shows the Browser (its toggle, its close, or the terminal's toggle while the
 Browser is beside it) minimizes the Browser as its menu does: the card shows, a
 dismissed one included. Hiding a panel that shows another tool shows the card
@@ -3465,8 +3649,10 @@ When the person selects computers, it reads, lists and names only those
 
 - **Rows** are grouped by the [Board](workspace-presentation.md#board)'s own
   states in its order, Needs you, Working, Finished, Waiting and Paused, newest
-  first, with the same derivation, marks and counts. A row adds only what its
-  group leaves out: what it asks, that it was cut off, that it is catching up,
+  first, with the same derivation, marks and counts. A row leads with its
+  state's mark, and its heading has the name and the count alone. In a narrow
+  window a row is two lines: its name over its facts, its age over its Project.
+  A row adds only what its group leaves out: what it asks, that it was cut off, that it is catching up,
   that it waits for its agents. A finished thread the Inbox lists because its
   reply asked something is under Needs you here too, with what it asks. A row is
   a thread, a coordinator, a subagent under the thread it works for, or a thread
@@ -3583,31 +3769,84 @@ meets the person's request.
 
 Code also has a Project-scoped Pull requests workspace that
 lists active open and draft pull requests from authorized connected Code
-Projects. The same cached read backs the right dock's Pull requests tool and
-each Code thread's Environment group, scoped to the active Code thread's
-Project. The list is a cached read of a
-private host-local snapshot: navigating, ordinary board queries, the dock's
-tool and a visit to the page with a cached check do not call GitHub. GitHub is
-reached only by an explicit Refresh pull requests or per-Project refresh, by the page's
-first visit, or — for Projects that opted in — by a bounded background refresh
-cadence, all through the installed authenticated `gh` CLI. The first visit
-fetches once, as Refresh does (maintainer decision, 2026-11-29): when the Pull
-requests page opens with GitHub connected and its pull-request read allowed, at
-least one listed Project is on GitHub, and no listed Project has a cached
-check (a failed one counts), it starts the same refresh of every Project, through the same
-route, authority and rate-limit handling, and shows its refreshing state and
-any refusal as Refresh does. A window starts this at most once while it stays
-loaded; every later visit reads the cache. It is the person opening the page,
-not a background poll, and a refused fetch is not retried. The cadence is a
-journaled per-Project setting, off by default, floored at 30 seconds with a conservative default interval, backs off
-on failure without advancing its per-Project sync position, skips re-observing
+Projects. The same cached read backs Home, the right dock's Pull requests tool
+and each Code thread's Environment group, the last two scoped to the active Code
+thread's Project. The list is a cached read of a private host-local snapshot:
+ordinary board queries, the dock's tool and moving between threads do not call
+GitHub. GitHub is reached only by an explicit Refresh pull requests or
+per-Project refresh, by a person opening the list (below), or — for Projects
+that opted in — by a bounded background refresh cadence, all through the
+installed authenticated `gh` CLI. The cadence is a journaled per-Project
+setting, off by default, floored at 30 seconds with a conservative default
+interval, backs off on failure without advancing its per-Project sync position,
+skips re-observing
 cached merged/closed identities, and stops with an honest `unavailable` state
 when `gh` is missing or unauthenticated. Independent repository reads run
 concurrently, results reconcile in stable Project order, and every refresh path
 remains within preview bounds. The journal never stores that cache and never
 sees a per-poll event; it stores only the user's opt-in toggle and exact PR
 identities already produced by Code operations. The bounded list cache survives
-host restart and is cleared when GitHub authority is revoked.
+host restart and is cleared when GitHub authority is revoked. It holds 100 pull
+requests. Open ones come before merged and closed ones however many of those
+there are, and the list says it is not complete while a Project it shows had
+open ones cut. Where threads are joined to them, on a card, in the sidebar and
+for Babysit, those linked to a thread come before all others.
+
+**Opening the pull request list** (maintainer request, 2027-01-01). A cached list
+still calls a pull request open that was merged elsewhere since. In a window on
+the computer running Octant, opening the Pull requests page or Home, refreshing
+Home, or coming back to the window with either of them open therefore has the
+host read again each Project it last read 30 seconds ago or more, the bound
+Issues has. What is held is drawn at once and stands until the answer comes. The
+page shows its refreshing state and any refusal as Refresh does, and Home says
+nothing.
+
+It is the person opening the list, never a timer while it stays open, and never
+the dock. A page opened before any Project is connected asks once, when one is.
+The host decides which Projects are due when the read's turn comes, so two lists
+opened together read GitHub and GitLab once. A Project whose read failed waits
+30 seconds, doubling to 15 minutes while it keeps failing, and a rate limit's
+own time is kept to. The same wait holds for asking which of two GitHub remotes
+a Project follows, except for a pull request's own page, and for asking a `glab`
+that gave no answer whose address a remote is, where a list is only drawn. The
+wait belongs to the repository that was read and the login it was read with: a
+Project pointed at another one, also one of the same name on another host, or
+given another login, is read at once. So is one that had no repository or was
+signed out once it is connected, one that was archived once it is back, and one
+whose own Refresh has worked. Should it fail once more, the wait starts at 30
+seconds again. Being signed out is an answer, and a window that closes before the
+answer comes is no failure, so neither makes a Project wait.
+Pull requests a list has read as merged or closed are not read again. One that
+only its own page has read so is read once more with the next list, also after a
+restart, so that every Project on its repository records what it closed. A read
+that gets no answer leaves them merged or closed. Refresh waits for none of this.
+Nothing is asked while GitHub cannot be read and a listed Project is on GitHub,
+because the refusal would empty the list.
+
+Any other window asks on its first visit only (maintainer decision, 2026-11-29).
+When the Pull requests page opens there with GitHub connected and its
+pull-request read allowed, at least one listed Project is on GitHub, and no
+listed Project has a cached check (a failed one counts), it starts the same
+refresh of every Project as Refresh, through the same route, authority and
+rate-limit handling. A window starts this at most once while it stays loaded;
+every later visit reads the cache, and a refused fetch is not retried.
+
+A Project that cannot be read keeps its rows, says why and holds back no other.
+A `glab` that runs out of time takes nothing out of the list and sends nobody to
+sign in. A Project whose folder gives no answer is out of the list meanwhile, and
+its rows are back with the folder as far as the others left them room. Until its
+host has been read once after a start, they go with the next read GitHub answers,
+and with any sign-out unless the Project has a login of its own, because nobody
+can tell whose they are. A sign-out takes the Project's rows, its pull requests'
+own pages, its last read and its wait, on GitLab as on GitHub, also where the host
+is an Enterprise one `gh` signs in to no longer and where the Project has left the
+list meanwhile. A Project that moves to another host or forge keeps none of them
+either: no sign-out on the old one would find them. The list kept for after a
+restart does not name its host, so one that moved while Octant was closed shows its
+old rows until it is read. One that moves during a refresh makes that refresh come
+to nothing, and the next one reads it. A pull request merged here, or found merged
+or closed when its own page reads it, leaves the list at once in every Project on
+its repository, and stays out after a restart.
 
 **GitLab on the Pull requests page.** A Code Project on GitLab lists its merge
 requests in the same page when the host answers with GitLab ([Pull requests:
@@ -3617,18 +3856,14 @@ repository's full path (the namespace and name) where the list spans
 repositories; groups are kept per forge and address, so one path on two
 addresses is two groups. Two open tabs of the same forge and number are each
 qualified with the repository. Desktop windows on the host request GitLab merge
-requests. A remote web window still omits them. The [phone
-app](mobile-maturity.md) requests GitLab alongside GitHub. The first-visit fetch
-runs once per window session, never in the dock. When every listed connected
-Project is unchecked (no cached check and no successful refresh) and there is a
-default GitHub viewer, or the page is GitLab-only, it refreshes every Project
-(asking for GitLab when the page shows it). A saved Project login alone does not
-trigger this fetch. Otherwise, when the host included GitLab and some listed
-Projects already have a check, each unchecked connected GitLab Project is
-refreshed alone, one at a time; GitHub Projects with a cached check and GitLab
-Projects already checked (fresh, or stale such as refused) are left to Refresh,
-and GitLab has no background cadence. The folder Octant makes for a thread
-started with no Project is not a Project the person chose, so without a GitHub
+requests, and opening the list reads them by the same rule. A remote web window
+still omits them. The [phone app](mobile-maturity.md) requests GitLab alongside
+GitHub. GitLab has no background cadence. While GitHub cannot be read and a
+listed Project is on GitHub, the page's first visit asks for each connected
+GitLab Project never checked, alone and one at a time, once per window session
+and never in the dock; one already checked (fresh, or stale such as refused) is
+left to Refresh. A saved Project login alone is not a default GitHub viewer and
+starts no fetch. The folder Octant makes for a thread started with no Project is not a Project the person chose, so without a GitHub
 or GitLab remote, or while its remotes cannot be read, it is left out of the
 page and of every count on it; with one it stands there as **No Project**. With
 no checkout Project at all the page offers **Add Project**, which opens the same
@@ -3681,8 +3916,12 @@ the list to the one it names. A count beside a status choice counts the rows the
 list would hold under every other choice, so it never promises rows the list
 lacks. The page says when some Project repositories could not be refreshed, and
 how many rows are cached. Before any Project has been refreshed (while the
-first-visit fetch runs, or when it cannot start) the page is one empty state
-with **Refresh**. How the page looks is in [Workspace presentation: Pull
+first read runs, or when it cannot start) the page is one empty state
+with **Refresh**. The pull request open beside the list keeps its row until
+another is opened, with the state its own page read last, so one that was merged
+neither shuts while it is read nor goes on saying open. Such a row says only its
+state and is in none of the page's counts. Nothing is kept of a Project whose
+sign-in is gone. How the page looks is in [Workspace presentation: Pull
 requests and issues](workspace-presentation.md#pull-requests-and-issues).
 
 The [pull request row](workspace-presentation.md#pull-requests-and-issues) gives
@@ -3739,11 +3978,13 @@ threads.
 
 With grouping on, each repository has a menu of its own. GitLab has the settings
 above. The GitHub menu holds **Auto-refresh**, **Agents may merge**, **Agents
-may push to the default branch**, **Agents may comment on pull requests** and
-Refresh. **Agents may comment on pull requests** is on until turned off
+may push to the default branch**, **Agents may replace their own branch**,
+**Agents may comment on pull requests** and Refresh. **Agents may comment on pull requests** is on until turned off
 (maintainer decision, 2026-12-07). **Agents may push to the default branch** is
 off until turned on: an agent's `create` from a named head can push to the
-default branch (maintainer decision, 2026-11-12). With grouping off those
+default branch (maintainer decision, 2026-11-12). **Agents may replace their own
+branch** is off until turned on, and covers an agent's `force-push` of a branch
+its own thread put on the remote (maintainer decision, 2027-01-01). With grouping off those
 switches are in the page's **Repository settings** menu, one group per connected
 repository, because they act on a Project and must stay one step from the list;
 they are never in Filter, which only narrows what is shown. The permission is
@@ -3751,7 +3992,7 @@ readable without opening a menu: where Agents may merge is on, the page says so
 and names those repositories, with grouping on or off. Auto-refresh is not an
 authority and shows only in the menu. The server still owns every one of these
 settings, refuses a device that may not set them, and enforces the merge,
-comment and default-branch choices at the act. The page counts Projects on
+comment, default-branch and own-branch choices at the act. The page counts Projects on
 neither supported forge and names them on request. A connected Project never
 refreshed is named (flat) or keeps its group with the empty sentence (grouped).
 While grouped, every connected repository keeps its header and menu even when a
@@ -3813,8 +4054,7 @@ under the cursor. Only placement is held: each held slot shows the card's newest
 content, a card the host no longer lists keeps its slot with its last content,
 and a newly listed card joins the end of its column. Leaving the board applies
 the host's placement. Touch and keyboard use never hold, because neither hovers.
-An empty Board says that there are no open threads and that it lists a thread
-until it is settled, while text conversations stay in the sidebar. A ready,
+An empty Board says that there are no open threads. A ready,
 unfiltered Board offers **New thread** when the window can open the usual draft.
 It sends nothing. A filtered Board offers **Clear filters** instead. Clearing
 the filters returns focus to **Search threads**. **Filter** opens with focus on
@@ -4078,7 +4318,8 @@ content before it exists, and journals the framed read-only history on that
 thread ([details](host-reads-and-commands.md#terminal-sessions)). Its first
 admitted turn reads this snapshot once. The receipt and UI distinguish that new
 session from native adoption. Native adoption is a separate path: an empty
-Code thread on Claude Code continues a session of the same account and folder
+Work or Code thread, on a provider that lists sessions of its own, continues a
+session of the same account and folder
 from its own row ([Thread view: Sessions started outside
 Octant](thread-view.md#sessions-started-outside-octant)), because the driver
 lists only sessions stored under that account's configuration folder for the
@@ -4086,13 +4327,12 @@ thread's folder and refuses one another Octant thread already resumes. This
 tab never adopts natively: a folder, filename or current provider login here
 is not proof of the account that created an external session, so it offers
 only the labeled text handoff, and it never resumes an unverified native
-session or clones its writer. Native adoption for Work threads and for Codex
-is not built yet. Nothing is uploaded or written back to the command-line
+session or clones its writer. Nothing is uploaded or written back to the command-line
 tool's files.
 
 ## Context and usage
 
-The composer's context meter opens the host's attributed context breakdown
+The composer's [context meter](thread-view.md#context-meter) opens the host's attributed context breakdown
 without another provider call. Inspect context opens the composition inspector;
 before a plan exists it is a successful empty view. Saved observations retain
 their original time after restart. Unknown limits and measurements remain
@@ -4155,7 +4395,8 @@ activity and can be stopped. Opening Navigator is what creates the conversation,
 if the host has none, and puts it on the configured model; the composer names
 that model and offers no other, and **Change model** opens the setting. Its head
 holds its chosen avatar, which opens the Avatar setting, its name, read replies
-aloud, Change model and Close, and the caret starts in the composer. Closed, the
+aloud, Change model and Close, and the caret starts in the composer. It stands in
+the window's top row as a thread's does, before the first message too. Closed, the
 main workspace surface only hides: its conversation keeps following a reply
 still on its way, and it opens again where it was, the draft in its composer
 included. The thread menu is not offered, because Navigator's conversation is
@@ -4243,7 +4484,7 @@ header](workspace-presentation.md#shell-grid-and-thread-header)), and entries in
 the command palette's Actions group. Their menu also holds where the actions run
 ("Run in") and the task's Worktrees setup. Where to run is offered only when
 there is an action to run. Worktrees setup is always found under **More Git
-actions** on Environment's branch row. The Project overview's Actions section
+actions**, which the branch's name opens in Environment. The Project overview's Actions section
 edits them and offers suggestions the person confirms. Choosing one previews its
 actual folder and branch, then starts a dedicated run beside the task. A Code
 thread defaults to its active checkout; the Project folder and approved extra
@@ -4462,8 +4703,8 @@ several is one at a time until the person chooses **All at once** on the card,
 which the phone remembers (maintainer request, 2026-11-29; detail in [Thread
 view](thread-view.md)).
 
-A Code task's **Worktrees** control (an entry of **More Git actions** on
-Environment's branch row, and
+A Code task's **Worktrees** control (an entry of **More Git actions**, the menu
+that the branch's name opens in Environment, and
 an entry of the header's More menu when the Project has saved actions) opens its Setup tab beside
 that task, including a selector for its child checkouts. It shows the reviewed
 command and relative folder, bounded output, exit result, Retry, Cancel and
@@ -4657,9 +4898,9 @@ without delaying transcript frames or dropping the final navigation refresh.
 
 **Human file editing.** Work previews of ordinary UTF-8 text and Markdown use
 the shared embedded editor and a Project-confined source read/save route for
-a local window or a paired device (maintainer decision, 2026-11-12; not built yet:
-today the route is local-window only). Full source, physical identity and revision are checked
-independently of preview chunks; no agent or remote write authority is added.
+a local window or a device the host's own person paired (maintainer decision,
+2026-11-12). Full source, physical identity and revision are checked
+independently of preview chunks; no agent write authority is added.
 Draft recovery remains on the client. Code keeps its authoritative file-helper
 save path for text. [Workspace: File editing](#file-editing) owns
 source restrictions, recovery, conflict comparison, reviewed workspace
@@ -4680,6 +4921,13 @@ a Code thread there opens its Files beside the thread instead, where a device
 the host's own person paired at Full edits and saves as a window does and any
 other session reads
 ([Workspace: Files in a paired browser](#files-in-a-paired-browser)).
+
+A window keeps one request open for each thread it shows, for the turn that runs
+in it and for the files beside it, and a browser engine opens at most six
+connections to one address. Three threads side by side would take them all, and
+every click would wait. The desktop app lifts that limit for this computer's own
+address and for no other (`apps/desktop/src/hostConnections.ts`). **Today:** a
+browser keeps it.
 
 ## Local client context
 
@@ -5232,7 +5480,7 @@ number of **extra folders** the person adds, up to 16 (maintainer decision,
 thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks may choose an approved working folder; Code checkouts and Git remain bound to their own checkout. Built.
 
 - **Adding and removing.** Only a person adds or removes one, from the
-  Project page's folders card. Add folder… opens the native folder picker on
+  Project page's Repository or Folders part. Add folder… opens the native folder picker on
   desktop (the host folder browser elsewhere), which issues the same
   single-use binding receipt a Project's creation or relink consumes, so the
   path is the folder's real path and an agent, a routine, or an import never

@@ -269,12 +269,14 @@ As for images:
   and offers **Ask again**. It restores the video confirmation at Full access
   and keeps the Project's image choice.
 - A kept choice the host can no longer run (its profile turned off, its driver
-  plugin disabled or its model removed) is dropped and the person is asked. It
+  plugin disabled or its model removed) is dropped and the person is asked, at
+  Full access too. It
   is never swapped for another model.
 
 A routine or goal loop may generate video where its Project keeps a choice,
-since nobody is there to answer a card. Reference images always need the card
-under Strict, as for images. Plan refuses, because Plan changes nothing outside the host. A
+since nobody is there to answer a card. Reference images always need the card,
+at every level, as for images. Plan refuses, because Plan changes nothing
+outside the host. A
 Side Chat never gets the tool.
 
 ### Limits

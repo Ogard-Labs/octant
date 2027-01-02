@@ -29,7 +29,6 @@
     "@shikijs/core": "4.8.2",
     "@shikijs/engine-javascript": "4.8.2",
     "@shikijs/langs": "4.8.2",
-    "@shikijs/themes": "4.8.2",
     "expo": "~58.1.5",
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",

@@ -41,7 +41,7 @@ import type { FolderBoardProps, FolderThreadOpenTarget } from "../folder/FolderB
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import type { SettleListed } from "../threadBoard/SettleThread";
-import type { TodosPageProps } from "../todos/TodosView";
+import type { TodosPageProps } from "../todos/TodosPage";
 import type { ArchivedThreadEntry } from "./archivedThreads";
 import type { ArchiveProject, ArchiveViewProps } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
@@ -89,8 +89,8 @@ import { ArrowLeft } from "../ui/icons";
 const InboxView = lazy(() =>
   import("../inbox/InboxView").then((module) => ({ default: module.InboxView })),
 );
-const TodosView = lazy(() =>
-  import("../todos/TodosView").then((module) => ({ default: module.TodosView })),
+const TodosPage = lazy(() =>
+  import("../todos/TodosPage").then((module) => ({ default: module.TodosPage })),
 );
 const ReviewPage = lazy(() =>
   import("../review/ReviewPage").then((module) => ({ default: module.ReviewPage })),
@@ -128,7 +128,7 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenProjects?: () => void;
   readonly onAddCodeProject?: () => void;
   /** Reads a pull request beside the list; without it a row opens in the dock. */
-  readonly renderProjectPullRequestDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
+  readonly renderProjectPullRequestDetail?: CodeProjectPullRequestsProps["renderDetail"];
   readonly githubViewerLogin?: string;
   readonly githubProjectLogins?: ReadonlyMap<string, string>;
   /** Present on a window on this computer: the Pull requests page shows GitLab too. */
@@ -219,7 +219,7 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenInboxThread: (signal: ThreadAttentionSignal) => void;
   /** The Review page, where finished threads are triaged with single keys. */
   readonly reviewPage?: ReviewPageProps;
-  /** The person's to-do list, present while its page is open. */
+  /** The person's to-dos, notes and prompts, present while their page is open. */
   readonly todosPage?: TodosPageProps;
   readonly loadAssignedGithubWork?: () => Promise<GithubCatalogueReadResponse>;
   readonly loadAssignedLinearIssues?: () => Promise<AssignedLinearIssuesList>;
@@ -295,8 +295,8 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       ) : null}
       {props.todosPage === undefined ? null : (
         <div className="inbox-layer">
-          <LazyRailSurface label="To-dos">
-            <TodosView {...props.todosPage} boards={boards} />
+          <LazyRailSurface label="Notebook">
+            <TodosPage {...props.todosPage} boards={boards} />
           </LazyRailSurface>
         </div>
       )}
@@ -363,6 +363,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 : {
                     forges: props.gitlabPullRequests.forges,
                     readGitlabConnection: props.gitlabPullRequests.readConnection,
+                    readsWhenOpened: true,
                   })}
               {...(props.selectedProjectPullRequestKey === undefined
                 ? {}

@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts/canvas-board";
 import type { UtcTimestamp } from "@octant/contracts";
 import { CHART_SCALE_ROLE_IDS, getDefaultToken } from "@octant/theme";
+import { REQUEST_INKS } from "@octant/theme/side-panels";
 import {
   DESIGN_FRAME_THEME_TOKENS,
   designBrandRoleValues,
@@ -146,6 +147,7 @@ export function canvasLookProperties(
     ["--octant-control", control],
     ["--octant-control-hover", ink(11)],
     ["--octant-control-pressed", ink(15)],
+    ["--octant-well", scheme === "light" ? tint(control, 65) : "rgb(0 0 0 / 34%)"],
     ["--octant-divider-strong", `color-mix(in oklab, ${strong} 55%, ${bg})`],
     ["--octant-text-strong", strong],
     ["--octant-text-primary", text],
@@ -198,6 +200,7 @@ export function canvasLookProperties(
     // The ink the stylesheets mix their own faint lines and fills from: a
     // chart's gridlines, a card's edge, a bar's track.
     ["--oct-wash-ink", strong],
+    ["--oct-held-mark", `oklch(from ${warning} max(l, 0.6) calc(c * 1.25) h)`],
     ["--oct-fill-1", ink(14)],
     ["--oct-fill-2", ink(8)],
     ["--oct-fill-3", ink(6)],
@@ -212,6 +215,9 @@ export function canvasLookProperties(
     ["--oct-hairline-strong", ink(13)],
     ["--oct-chart-grid", `color-mix(in oklab, ${border} 70%, ${bg})`],
     ["--oct-chart-axis", border],
+    // A link keeps the app's blue, in the one its own scheme reads: a side panel
+    // over a picture has a blue for the window's.
+    ["--oct-link", REQUEST_INKS[scheme].link],
     ["--oct-accent", accent],
     ["--oct-accent-fg", accentText],
     ["--oct-accent-on", onAccent],

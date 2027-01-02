@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Image, ScrollView, StyleSheet, View } from "react-native";
+import { fieldPaint } from "../ui/fieldPaint";
 import { Text, TextInput } from "../ui/Text";
 import {
   sendMobileProjectBrowser,
@@ -92,7 +93,7 @@ const terminalNumber = (id: CodeTerminalId) => String(id).slice(-6);
  * Stop terminal ends it, and so does revoking the phone that opened it.
  */
 export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [state, setState] = useState<TerminalState>({ kind: "idle" });
   const [snapshot, setSnapshot] = useState<TerminalSnapshot>();
   const [note, setNote] = useState<string>();
@@ -544,7 +545,7 @@ export interface ProjectPageSheetProps {
  * window on the computer; the host says so if one is asked for.
  */
 export function ProjectPageSheet(props: ProjectPageSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [address, setAddress] = useState("");
   const [view, setView] = useState<ProjectBrowserView>();
   const [busy, setBusy] = useState(false);
@@ -622,14 +623,7 @@ export function ProjectPageSheet(props: ProjectPageSheetProps) {
             placeholder={MOBILE_COPY.projectPageAddressPlaceholder}
             placeholderTextColor={colors.textSecondary}
             returnKeyType="go"
-            style={[
-              styles.input,
-              {
-                color: colors.textPrimary,
-                borderColor: colors.hairlineStrong,
-                backgroundColor: colors.control,
-              },
-            ]}
+            style={[styles.input, fieldPaint(colors), { color: colors.textPrimary }]}
             testID="mobile-project-page-address"
             value={address}
           />
@@ -661,7 +655,7 @@ export function ProjectPageSheet(props: ProjectPageSheetProps) {
                 source={{ uri: page.screenshotDataUrl }}
                 style={[
                   styles.picture,
-                  { borderColor: colors.hairlineStrong, backgroundColor: colors.control },
+                  { borderColor: colors.edge, backgroundColor: colors.control },
                 ]}
                 testID="mobile-project-page-picture"
               />
@@ -711,8 +705,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 44,
     paddingHorizontal: mobileSpacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
   },
   page: { gap: mobileSpacing.xs },
   picture: {

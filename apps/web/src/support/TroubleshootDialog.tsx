@@ -202,15 +202,7 @@ export function TroubleshootDialog(props: TroubleshootProps) {
         if (!pending) props.onClose();
       }}
     >
-      <OctantDialogHeader
-        title="Troubleshoot Octant"
-        titleId={title}
-        description={
-          review
-            ? "Edit the exact text you want to share."
-            : "Describe the problem, then choose what to include."
-        }
-      />
+      <OctantDialogHeader title="Troubleshoot Octant" titleId={title} />
       <OctantFieldGroup className="settings-form-dialog__fields">
         {!review ? (
           <>
@@ -297,14 +289,14 @@ export function TroubleshootDialog(props: TroubleshootProps) {
         {status ? <p role="status">{status}</p> : null}
       </OctantFieldGroup>
       <OctantDialogFooter reason={held} reasonId={reason}>
-        <OctantButton type="button" variant="outline" onClick={props.onClose} disabled={pending}>
+        <OctantButton type="button" variant="secondary" onClick={props.onClose} disabled={pending}>
           Cancel
         </OctantButton>
         {!review ? (
           <>
             <OctantButton
               type="button"
-              variant="outline"
+              variant="secondary"
               disabled={!!held}
               onClick={() => prepare(true)}
             >
@@ -323,7 +315,7 @@ export function TroubleshootDialog(props: TroubleshootProps) {
           <>
             <OctantButton
               type="button"
-              variant={sending ? "outline" : "default"}
+              variant={sending ? "secondary" : "default"}
               disabled={pending || !!held}
               aria-describedby={held ? reason : undefined}
               onClick={() => void share(true)}

@@ -634,7 +634,7 @@ describe("UI stylesheet check", () => {
     expect(compareWithBaseline(findings, {})).toHaveLength(1);
   });
 
-  it("holds a dialog to three widths, and names the few with one of their own", () => {
+  it("holds a dialog to four widths, and names the few with one of their own", () => {
     const widths = (rule: string) =>
       findStylesheetFindings({ [CSS]: rule }).map((finding) => finding.rule);
     expect(widths(".report { --octant-dialog-width: 640px; }")).toEqual(["dialog-width"]);
@@ -642,17 +642,17 @@ describe("UI stylesheet check", () => {
     expect(widths(".report { --octant-dialog-width: var(--oct-dialog-md, 640px); }")).toEqual([
       "dialog-width",
     ]);
-    for (const size of ["sm", "md", "lg"]) {
+    for (const size of ["sm", "md", "lg", "xl"]) {
       expect(widths(`.report { --octant-dialog-width: var(--oct-dialog-${size}); }`)).toEqual([]);
     }
-    expect(widths(".octant-dialog__popup.thread-snooze { --octant-dialog-width: 320px; }")).toEqual(
-      [],
-    );
+    expect(
+      widths(".octant-dialog__popup.image-preview-dialog { --octant-dialog-width: 90vw; }"),
+    ).toEqual([]);
     // An exception covers its own dialog, not one written beside it or inside it.
-    expect(widths(".thread-snooze, .report { --octant-dialog-width: 320px; }")).toEqual([
+    expect(widths(".image-preview-dialog, .report { --octant-dialog-width: 90vw; }")).toEqual([
       "dialog-width",
     ]);
-    expect(widths(".thread-snooze .report { --octant-dialog-width: 320px; }")).toEqual([
+    expect(widths(".image-preview-dialog .report { --octant-dialog-width: 90vw; }")).toEqual([
       "dialog-width",
     ]);
     // A plain width on the dialog's own class goes round the variable.

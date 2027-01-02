@@ -1,4 +1,5 @@
 import type { ThemeTimestampFormat } from "@octant/contracts";
+import { interfaceLocale } from "./interfaceLocale";
 
 /**
  * Clock-format preference passed by reactive React callers:
@@ -63,7 +64,7 @@ export function formatClockTime(
   const resolved = withHour12(options, format);
   return resolved === undefined
     ? date.toLocaleTimeString()
-    : date.toLocaleTimeString(undefined, resolved);
+    : date.toLocaleTimeString(interfaceLocale, resolved);
 }
 
 /**
@@ -78,5 +79,7 @@ export function formatDateTime(
   const date = toDate(value);
   if (Number.isNaN(date.getTime())) return typeof value === "string" ? value : "";
   const resolved = withHour12(options, format);
-  return resolved === undefined ? date.toLocaleString() : date.toLocaleString(undefined, resolved);
+  return resolved === undefined
+    ? date.toLocaleString()
+    : date.toLocaleString(interfaceLocale, resolved);
 }

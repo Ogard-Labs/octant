@@ -57,6 +57,12 @@ export interface NativeHarnessTurnScope {
    * checkout after the turn (a compaction rule) resolves it under that window.
    */
   readonly windowId?: WindowId | undefined;
+  /**
+   * The provider session the turn opens or resumes, given as it starts: the
+   * host lets that session open for a turn it has taken on, whatever is
+   * turned off meanwhile.
+   */
+  readonly sessionId?: string | undefined;
 }
 
 export interface NativeHarnessTurnObserverOptions {

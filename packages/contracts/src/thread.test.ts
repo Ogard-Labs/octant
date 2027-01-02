@@ -162,6 +162,7 @@ it("round-trips every checkout field through the shared record and back to the c
       completionReceiptId: other,
       putAwayForPullRequests: [{ baseRepository: "team/project", number: 12 }],
       unlinkedPullRequests: [{ owner: "team", repository: "project", number: 9, unlinkedAt: now }],
+      linkedPullRequests: [{ owner: "team", repository: "project", number: 8, linkedAt: now }],
       completedAt: later,
       settledBy: "person",
       settledFrom: { at: later, activityAt: now },
@@ -203,4 +204,19 @@ it.each([
   { ...checkout, projectId: undefined },
 ])("refuses incomplete or mixed authority in record %#", (input) => {
   expect(() => decodeThread(input)).toThrow();
+});
+
+it("keeps at most fifty pull requests a person linked to a thread by hand", () => {
+  const linked = (count: number) => ({
+    ...checkout,
+    linkedPullRequests: Array.from({ length: count }, (_, index) => ({
+      owner: "team",
+      repository: "project",
+      number: index + 1,
+      linkedAt: now,
+    })),
+  });
+  expect(decodeThreadWithCheckout(checkout)).not.toHaveProperty("linkedPullRequests");
+  expect(decodeThreadWithCheckout(linked(50)).linkedPullRequests).toHaveLength(50);
+  expect(() => decodeThreadWithCheckout(linked(51))).toThrow();
 });

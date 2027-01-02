@@ -30,6 +30,7 @@
 }
 
 .workflow-definitions {
+  container-type: inline-size;
   --surface-table-columns: minmax(0, 1fr) 12rem 6rem 11rem;
   gap: 0;
 }
@@ -39,26 +40,24 @@
   grid-column: 1 / span 4;
 }
 
-.workflow-definitions__folder {
-  margin-block-end: 0;
-}
-
-/* The next step's button, then the menu with the rest at the row's end. The
-   buttons start on one line, as the cells before them do: ending on one, with
-   a menu's empty place after most of them, they read as uneven. */
+/* The next step's button, then the menu with the rest, at the row's end. The
+   menu keeps its place where a row has none, so the buttons end on one line. */
 .workflow-definitions__actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 28px;
   gap: var(--oct-space-1);
   align-items: center;
-  justify-items: start;
+  justify-items: end;
 }
 
-/* A run reads down the page, so it keeps a reading width: across a wide pane a
-   step's name and its time stood too far apart to belong together. */
+/* The sentences keep a reading width; the parts and their steps take the pane's. */
 .workflow-detail {
-  gap: var(--oct-space-5);
-  max-inline-size: 760px;
+  gap: var(--oct-space-4);
+}
+
+.workflow-detail
+  :is(.workflow-detail__pause, .workflow-question, .workflow-signal, .workflow-detail__effects) {
+  max-inline-size: 88ch;
 }
 
 .workflow-detail__header,
@@ -71,6 +70,15 @@
   gap: var(--oct-space-2);
 }
 
+/* A notice's words start where the rows' do. */
+.workflow-detail .callout--row {
+  padding-inline: 0;
+}
+
+.workflow-detail > .page-section {
+  margin-block: 0;
+}
+
 /* The run's name, its state beside it, and Stop run at the end. */
 .workflow-detail__title {
   display: flex;
@@ -81,12 +89,6 @@
 
 .workflow-detail__title > h2 {
   min-width: 0;
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: var(--oct-line-snug);
-  overflow-wrap: anywhere;
 }
 
 .workflow-detail__head-stop {
@@ -96,6 +98,9 @@
 .workflow-detail__title > .surface-table__state {
   flex: none;
   max-width: 100%;
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: var(--oct-space-1);
 }
 
 .workflow-detail__facts,
@@ -117,8 +122,15 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.workflow-detail__pause > [data-slot="button"] {
-  margin-block-start: var(--oct-space-1);
+/* The way to a limit reads as a link in the sentence that says to raise it. */
+.workflow-detail__pause .workflow-detail__link {
+  display: inline;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  vertical-align: baseline;
 }
 
 .workflow-steps__command {
@@ -174,12 +186,12 @@
    walked: what is done over what goes on now. */
 .workflow-steps__item {
   position: relative;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-1));
 }
 
 .workflow-steps__item:not(:last-child)::before {
   position: absolute;
-  inset-block: calc(var(--oct-space-2) + 28px) calc(-1 * var(--oct-space-2) - 4px);
+  inset-block: 28px -4px;
   inset-inline-start: 7.5px;
   border-inline-start: 1px solid var(--oct-hairline-strong);
   content: "";
@@ -191,6 +203,7 @@
 
 .workflow-steps__line {
   display: flex;
+  min-height: 32px;
   align-items: center;
   gap: var(--oct-space-3);
 }
@@ -218,16 +231,9 @@
   transform: rotate(90deg);
 }
 
-.workflow-detail__part {
-  margin: 0 0 var(--oct-space-1);
-  padding-block-end: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-hairline-strong);
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-strong);
-}
-
+/* Its word stands where the steps' names do. */
 .workflow-detail__details > summary {
+  gap: var(--oct-space-3);
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
 }
@@ -321,28 +327,33 @@
   }
 }
 
-@media (max-width: 760px) {
+/* A narrow list of files gives up the last run first and stays a table: the
+   state and the actions keep their columns, so nothing falls to a line of its own. */
+@container (max-width: 48rem) {
+  .workflow-definitions > .surface-table__head,
+  .workflow-definitions__row {
+    --surface-table-columns: minmax(0, 1fr) 12rem 10.5rem;
+  }
+
+  .workflow-definitions > .surface-table__head > :nth-child(3),
+  .workflow-definitions__last-run {
+    display: none;
+  }
+}
+
+/* Narrower still, the state stands under the name, the actions beside them both. */
+@container (max-width: 32rem) {
   .workflow-definitions > .surface-table__head {
     display: none;
   }
 
-  /* One width for every row's state, so the marks stand in one column. */
-  .workflow-definitions {
-    --surface-table-columns: minmax(0, 1fr) 12rem;
-  }
-
   .workflow-definitions__row {
+    --surface-table-columns: minmax(0, 1fr) auto;
     padding-block: var(--oct-space-2);
-    row-gap: var(--oct-space-2);
-  }
-
-  .workflow-definitions__last-run {
-    display: none;
+    row-gap: 2px;
   }
 
   .workflow-definitions__actions {
-    grid-column: 1 / -1;
-    grid-template-columns: auto 28px;
-    justify-content: start;
+    grid-area: 1 / 2 / span 2;
   }
 }

@@ -107,6 +107,7 @@ const NAMES: Record<ProviderCliInstallDriverKind, string> = {
   claude: "Claude Code",
   codex: "Codex",
   antigravity: "Google Antigravity",
+  grok: "Grok Build",
 };
 
 export interface ProviderCliInstaller {

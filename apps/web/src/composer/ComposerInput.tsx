@@ -35,6 +35,7 @@ import {
 } from "./resultQuoteDraft";
 import { lazyOr } from "../lib/lazyOr";
 import { useLiveComposerDraft } from "./liveComposerDrafts";
+import { drawTypedText } from "./typedText";
 import type { SentPrompt } from "./sentPrompts";
 import type { ComposerQuotePlace } from "./composerQuote";
 import {
@@ -51,7 +52,6 @@ import { useMarkdownAsYouType } from "./composerMarkdownPreference";
 import { useComposerControl } from "./composerControl";
 import { isApplePlatform } from "../platform";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
-import { Sparkles } from "../ui/icons";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import type { ComposerSuggestionOffer } from "./useComposerSuggestionInput";
 
@@ -174,6 +174,11 @@ export interface ComposerInputProps extends ForwardedAttributes {
    * key that takes it, which a click takes too.
    */
   readonly suggestion?: ComposerSuggestionOffer | undefined;
+  /**
+   * The caller keeps every word as it is typed (a note) and reports what it could
+   * not keep, so closing the window does not ask about this as an unsent message.
+   */
+  readonly savesItself?: boolean | undefined;
 }
 
 const TAG_NAME = "octant-composer-input";
@@ -298,11 +303,14 @@ const OPEN_POPUP =
  * Whether the person is in an open menu or dialog this composer is not part
  * of, or on the button that has just opened one. A menu closes when focus
  * leaves it, so a composer that finished loading meanwhile took away the item
- * under the pointer before the click on it arrived.
+ * under the pointer before the click on it arrived. A dialog that is leaving is
+ * inert and holds nothing, though it still counts as open for one step more:
+ * a draft opened from New thread's list left the keyboard on a page now gone.
  */
 function openPopupHoldsFocus(root: HTMLElement): boolean {
   const popup = document.activeElement?.closest(OPEN_POPUP);
-  return popup !== undefined && popup !== null && !popup.contains(root);
+  if (popup === undefined || popup === null) return false;
+  return !popup.contains(root) && popup.closest("[inert]") === null;
 }
 
 function isElement(node: Node): node is HTMLElement {
@@ -670,9 +678,10 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       recall,
       onPasteAsFile,
       suggestion,
+      savesItself,
       ...attributes
     } = props;
-    useLiveComposerDraft(readOnly !== true && value.length > 0);
+    useLiveComposerDraft(savesItself !== true && readOnly !== true && value.length > 0);
     const ownScope = `composer:${useId()}`;
     const scopeRef = useRef(typedScope ?? ownScope);
     scopeRef.current = typedScope ?? ownScope;
@@ -751,7 +760,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
     // so its caller's state is current before the next key arrives; the prompt
     // reports its changes the same way, or an Enter right after typing would
     // send the draft as it was before. Batch `onChange` and `tick` into one
-    // `flushSync` so each keystroke triggers one commit instead of two.
+    // commit, so each keystroke triggers one instead of two.
     const report = (root: ComposerInputElement, typed = true, withTick = false) => {
       // Only the person's own edits come through here: typing, paste, cut, undo,
       // and dictation. A value a caller writes does not, and undoing back to one
@@ -765,7 +774,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       } else {
         composerTextReplaced(scopeRef.current, modelRef.current);
       }
-      flushSync(() => {
+      const draw = typed ? drawTypedText : flushSync;
+      draw(() => {
         onChangeRef.current?.({ target: root, currentTarget: root });
         if (withTick) tick();
       });
@@ -1877,13 +1887,12 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       },
     });
 
-    // Grey words in an empty field read as a placeholder; the mark and the
-    // key after them say they are an offer. The line is drawn for the eye
-    // only: the prompt itself names the offer and describes the key.
+    // Grey words in an empty field read as a placeholder; the key after them
+    // says they are an offer. The line is drawn for the eye only: the prompt
+    // itself names the offer and describes the key.
     const offer =
       suggestion === undefined || value.length > 0 ? null : (
         <span aria-hidden="true" className="composer-suggestion">
-          <Sparkles className="composer-suggestion__mark" size={16} />
           <span className="composer-suggestion__text">{suggestion.text}</span>
           <span
             className="composer-suggestion__hint"
@@ -1896,7 +1905,6 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
           >
             {suggestion.position === undefined ? null : <span>{suggestion.position}</span>}
             <OctantKbd>Tab</OctantKbd>
-            <span className="composer-suggestion__to">to accept</span>
           </span>
         </span>
       );

@@ -27,7 +27,9 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
 import { BottomSheet } from "../ui/BottomSheet";
 import { EmptyPlace } from "../ui/EmptyPlace";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticSelect } from "../ui/haptics";
+import { FileMark } from "../ui/FileMark";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
 import { ListNote, ListSection } from "../ui/NativeChrome";
@@ -106,7 +108,7 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
 }
 
 function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: string }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { confirmOperation, onChanged, thread, transport, visible } = props;
   const key = props.scope;
   const generation = useRef(0);
@@ -374,8 +376,10 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
         page: { flex: 1 },
         content: { paddingTop: space.sm, paddingBottom: space.lg },
         input: {
+          ...fieldPaint(colors),
           minHeight: TOUCH_TARGET,
-          paddingHorizontal: space.md,
+          marginHorizontal: space.md,
+          paddingHorizontal: 12,
           paddingVertical: 12,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
@@ -390,7 +394,7 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
           paddingHorizontal: space.md,
           paddingVertical: space.xs,
         },
-        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
         words: { flex: 1, gap: 1 },
         label: {
           color: colors.textPrimary,
@@ -402,14 +406,7 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
           fontSize: typography.detail.fontSize,
           lineHeight: typography.detail.lineHeight,
         },
-        branchInput: {
-          marginHorizontal: space.md,
-          marginBottom: space.md,
-          borderRadius: radii.sm,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.instrumentWell,
-        },
+        branchInput: { marginBottom: space.md },
         more: { minHeight: TOUCH_TARGET, alignItems: "center", justifyContent: "center" },
         moreText: { color: colors.accent, fontSize: typography.detail.fontSize },
       }),
@@ -517,7 +514,6 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
           actions={[
             { label: COPY.readAgain, onPress: () => void read(), testID: "mobile-commit-reread" },
           ]}
-          icon="alert-circle-outline"
           text={unread}
         />
       );
@@ -545,7 +541,6 @@ function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: strin
             actions={[
               { label: COPY.readAgain, onPress: () => void read(), testID: "mobile-commit-reread" },
             ]}
-            icon="checkmark-circle-outline"
             text={COPY.nothingToCommit}
           />
         </View>
@@ -763,6 +758,7 @@ function CommitFileRow(props: {
       </Text>
     </View>
   );
+  const mark = <FileMark path={file.path} size={18} />;
   const box = (
     <Icon
       color={props.checked ? colors.accent : colors.textTertiary}
@@ -779,14 +775,17 @@ function CommitFileRow(props: {
     testID: props.testID,
   };
   const line = props.divided
-    ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline }
+    ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge }
     : null;
   // A file with no lines to show is one target: the whole row ticks it.
   if (props.onOpen === undefined) {
     return (
       <Pressable {...tick} style={[rowStyles.row, line]}>
         <View style={rowStyles.tick}>{box}</View>
-        {words}
+        <View style={rowStyles.open}>
+          {mark}
+          {words}
+        </View>
       </Pressable>
     );
   }
@@ -802,6 +801,7 @@ function CommitFileRow(props: {
         style={rowStyles.open}
         testID={`${props.testID}-open`}
       >
+        {mark}
         {words}
         <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
       </Pressable>

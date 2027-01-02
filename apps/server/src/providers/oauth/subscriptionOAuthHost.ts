@@ -42,6 +42,11 @@ export function subscriptionOAuthHostFromBroker(
       ) {
         return { kind: "unavailable" };
       }
+      const grantedScopes =
+        Array.isArray(raw.grantedScopes) &&
+        raw.grantedScopes.every((entry): entry is string => typeof entry === "string")
+          ? raw.grantedScopes
+          : undefined;
       return {
         kind: "granted",
         accessToken: raw.accessToken,
@@ -49,6 +54,7 @@ export function subscriptionOAuthHostFromBroker(
         ...(raw.subscriptionUsageGranted === undefined
           ? {}
           : { subscriptionUsageGranted: raw.subscriptionUsageGranted }),
+        ...(grantedScopes === undefined ? {} : { grantedScopes }),
       };
     },
   };

@@ -30,7 +30,7 @@ export interface TodoQuickAddProps {
   readonly autoFocus?: boolean;
   /**
    * In a dialog: Add moves to the footer after Cancel, the way out every
-   * dialog shows. On the To-dos page it stays at the field's end.
+   * dialog shows. On the Notebook page it stays at the field's end.
    */
   readonly onCancel?: () => void;
   /** The field's visible label, in a dialog whose other forms label theirs. */
@@ -98,16 +98,14 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   }
 
   const chips = draft.tags.length + draft.projects.length;
-  const reasonId = useId();
   const inDialog = props.onCancel !== undefined;
-  const held = inDialog && !busy && draft.title === "";
   const submit = (
     <OctantButton
       className="todo-quick-add__submit"
-      {...(held ? { "aria-describedby": reasonId } : {})}
       disabled={busy || draft.title === ""}
       onClick={() => void add()}
       type="button"
+      {...(inDialog ? {} : { size: "sm", variant: "secondary" })}
     >
       Add
     </OctantButton>
@@ -204,11 +202,8 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
         </OctantAlert>
       ) : null}
       {props.onCancel === undefined ? null : (
-        <OctantDialogFooter
-          reason={held ? "Type a to-do to add it." : undefined}
-          reasonId={reasonId}
-        >
-          <OctantButton onClick={props.onCancel} type="button" variant="outline">
+        <OctantDialogFooter>
+          <OctantButton onClick={props.onCancel} type="button" variant="secondary">
             Cancel
           </OctantButton>
           {submit}

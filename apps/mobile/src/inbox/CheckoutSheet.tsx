@@ -15,7 +15,7 @@ export interface CheckoutSheetProps {
 }
 
 export function CheckoutSheet(props: CheckoutSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [branchIntent, setBranchIntent] = useState(() => props.proposal?.branchIntent ?? "");
   const [remoteName, setRemoteName] = useState(() => props.proposal?.remoteName ?? "");
   const [baseRepository, setBaseRepository] = useState(
@@ -45,7 +45,8 @@ export function CheckoutSheet(props: CheckoutSheetProps) {
           color: colors.textPrimary,
           ...mobileTypography.body,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
           borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.sm,

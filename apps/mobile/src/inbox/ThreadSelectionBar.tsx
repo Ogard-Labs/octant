@@ -3,8 +3,10 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { SIDEBAR_LINE_HEIGHT } from "../navigation/columns";
 import { ActionMenu } from "../ui/ActionMenu";
 import { ToolbarButton } from "../ui/NativeChrome";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { Text } from "../ui/Text";
 import { CustomSnoozeSheet } from "./CustomSnoozeTime";
 import { MoveToFolderSheet } from "./MoveToFolderSheet";
@@ -111,7 +113,7 @@ export function ThreadSelectionHeader(props: {
   readonly selection: ThreadSelection;
   readonly inset: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, sheet, sidebarSheet } = useTheme();
   const insets = useSafeAreaInsets();
   const { selection } = props;
   const android = Platform.OS === "android";
@@ -121,13 +123,10 @@ export function ThreadSelectionHeader(props: {
       style={[
         styles.header,
         {
-          backgroundColor: android
-            ? colors.selection
-            : props.inset
-              ? colors.sidebar
-              : colors.canvas,
+          backgroundColor: android ? colors.selection : (props.inset ? sidebarSheet : sheet)[0],
           paddingTop: props.inset ? 0 : insets.top,
         },
+        props.inset ? styles.inSidebar : null,
       ]}
     >
       {android ? (
@@ -179,7 +178,7 @@ export function ThreadSelectionFooter(props: {
   readonly selection: ThreadSelection;
   readonly inset: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, sheet, sidebarSheet } = useTheme();
   const insets = useSafeAreaInsets();
   if (Platform.OS === "android" || props.selection.actions.length === 0) return null;
   return (
@@ -188,7 +187,7 @@ export function ThreadSelectionFooter(props: {
         styles.footer,
         {
           borderTopColor: colors.hairline,
-          backgroundColor: props.inset ? colors.sidebar : colors.canvas,
+          backgroundColor: (props.inset ? sidebarSheet : sheet).at(-1),
           paddingBottom: Platform.OS === "ios" || props.inset ? insets.bottom : 0,
         },
       ]}
@@ -205,6 +204,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     minHeight: Platform.OS === "android" ? 64 : 48,
     paddingHorizontal: Platform.OS === "android" ? 4 : 12,
+  },
+  // It takes the place of the list's own line, so the list under it stays put.
+  inSidebar: {
+    minHeight: SIDEBAR_LINE_HEIGHT,
+    ...(Platform.OS === "android" ? {} : { paddingHorizontal: SIDEBAR_ROW.edge }),
   },
   count: { flex: 1, ...typography.pageTitle, fontWeight: "600" },
   button: { minHeight: 44, minWidth: 44, justifyContent: "center" },

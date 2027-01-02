@@ -14,6 +14,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { clockTime } from "../lib/relativeTime";
 
 /**
  * What this computer and the ones linked to it ask of each other: setup offers
@@ -654,11 +655,20 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
                   </span>
                   <p className="setrow-hint">
                     {request.state === "asked"
-                      ? `Nothing starts until you accept. Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
-                      : `${request.guidance ?? ""} Expires at ${new Date(request.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`}
+                      ? `Nothing starts until you accept. Expires at ${clockTime(request.expiresAt)}.`
+                      : `${request.guidance ?? ""} Expires at ${clockTime(request.expiresAt)}.`}
                   </p>
                   <div className="setrow-control">
                     <div className="row">
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Decline
+                      </OctantButton>
                       {request.state === "asked" ? (
                         <OctantButton
                           disabled={busy}
@@ -680,15 +690,6 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
                           Check sign-in
                         </OctantButton>
                       )}
-                      <OctantButton
-                        disabled={busy}
-                        onClick={() => void answerSignIn("sign-in-decline", request.requestId)}
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                      >
-                        Decline
-                      </OctantButton>
                     </div>
                   </div>
                 </li>
@@ -698,9 +699,11 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
         </SettingsSection>
       )}
       {message === undefined ? null : (
-        <SettingsSection title="Connections">
+        <SettingsSection title="Result">
           {shown?.outcome === "waiting" ? (
-            <OctantAlert layout="row">{message}</OctantAlert>
+            <div className="setgroup">
+              <OctantAlert layout="row">{message}</OctantAlert>
+            </div>
           ) : (
             <SettingsState kind={shown?.outcome === "failed" ? "error" : "success"}>
               {message}
@@ -713,8 +716,9 @@ export function HubSettingsSection({ hub, linkRevision }: HubSettingsSectionProp
         <SettingsSection title="Tailscale certificate">
           <div className="setgroup">
             <SettingRow
+              atDefault={!certificate.enabled}
+              defaultValue="Off"
               description="A browser on your Tailscale network then opens this web app without a warning."
-              more="Off by default."
               label="Use a Tailscale certificate"
               scope="host"
               settingId="hub-tailscale-certificate"

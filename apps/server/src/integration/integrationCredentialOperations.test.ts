@@ -73,5 +73,32 @@ describe("integration credential contributions", () => {
     operations.register(operation);
     expect(operations.list()[0]).not.toBe(operation);
     expect(Object.isFrozen(operations.list()[0]?.request)).toBe(true);
+    expect(operations.list()[0]?.readOnly).toBe(false);
+  });
+  it("preserves readOnly: true for bundled read-only checks, refuses invalid readOnly values, and enforces the 16-operation cap", () => {
+    const operations = new IntegrationCredentialOperations();
+    const runtime = createLinearIntegration(
+      createIntegrationHostPort({
+        registerCredentialOperation: (value) => operations.register(value),
+      }),
+      { redirectUri: "http://127.0.0.1/callback" },
+    );
+    expect(operations.list()[0]).toMatchObject({
+      id: "linear-account-check",
+      readOnly: true,
+    });
+    const invalidReadOnly = { ...operation, id: "bad-readonly" };
+    Reflect.set(invalidReadOnly, "readOnly", "yes");
+    expect(operations.register(invalidReadOnly)).toEqual({ kind: "refused" });
+    for (let i = 1; i <= 15; i += 1) {
+      expect(
+        operations.register({ ...operation, id: `extra-op-${String(i)}`, readOnly: true }).kind,
+      ).toBe("registered");
+    }
+    expect(operations.list()).toHaveLength(16);
+    expect(operations.register({ ...operation, id: "extra-op-16", readOnly: true })).toEqual({
+      kind: "refused",
+    });
+    return runtime.close();
   });
 });

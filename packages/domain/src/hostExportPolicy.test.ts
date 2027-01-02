@@ -3,6 +3,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { threadExportContainsForbiddenKey } from "./threadExportPolicy";
 import { describe, expect, it } from "vitest";
 import {
+  assembleHostExportBundle,
   authorizeHostExport,
   encodeHostExportPage,
   hostExportOmissions,
@@ -121,6 +122,57 @@ describe("host export secrets", () => {
   });
 });
 
+describe("assembleHostExportBundle", () => {
+  const pages = [
+    {
+      kind: "header",
+      octant: { format: "octant.host-export/1", hostId: "local", generatedAt, threadCount: 0 },
+    },
+    { kind: "instructions", instructions: { yours: "Be brief." } },
+    {
+      kind: "settings",
+      settings: { textThreadsEnabled: true, folderThreadsEnabled: true, themeMode: "dark" },
+    },
+    { kind: "omissions", omissions: [] },
+    { kind: "complete", threadCount: 0 },
+  ];
+
+  it("reads an export a newer host added fields to", () => {
+    const newer = pages.map((page) =>
+      page.kind === "instructions"
+        ? {
+            ...page,
+            writtenBy: "a newer host",
+            instructions: { ...page.instructions, another: "Text." },
+          }
+        : page,
+    );
+    const assembled = assembleHostExportBundle(newer);
+    expect(assembled).toEqual(assembleHostExportBundle(pages));
+    expect(assembled.kind === "exported" && assembled.bundle.instructions).toEqual({
+      yours: "Be brief.",
+    });
+  });
+
+  it("refuses an export with a page it does not know, which would go missing unsaid", () => {
+    expect(
+      assembleHostExportBundle([...pages.slice(0, 2), { kind: "later-page" }, ...pages.slice(2)]),
+    ).toEqual({ kind: "refused", reason: "incomplete" });
+  });
+
+  it("refuses a forbidden key in a field it does not know, and does not return it", () => {
+    const assembled = assembleHostExportBundle([
+      ...pages.slice(0, 1),
+      {
+        kind: "instructions",
+        instructions: { yours: "", another: { apiKey: SEEDED_CREDENTIAL } },
+      },
+      ...pages.slice(2),
+    ]);
+    expect(assembled).toEqual({ kind: "refused", reason: "unrepresentable" });
+  });
+});
+
 describe("hostExportOmissions", () => {
   it("names what a host export leaves out and why", () => {
     const omissions = hostExportOmissions();
@@ -130,6 +182,7 @@ describe("hostExportOmissions", () => {
       "attachment-bytes",
       "raw-provider-payloads",
       "composer-drafts",
+      "personal-lists",
       "paired-device-keys",
       "window-capabilities",
     ]);

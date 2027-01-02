@@ -54,6 +54,7 @@ import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
 import { pullRequestRef } from "../inbox/keptPages";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import type { MobilePullRequestRouteParams, PullRequestDetailTab } from "../navigation/routes";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
@@ -73,7 +74,12 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { KeyboardScroll } from "../ui/KeyboardScroll";
 import { ForgeStatePill } from "../ui/ForgeStatePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { pullRequestStateInk, STATUS_GLYPH_ICONS, forgeStatusInk } from "../ui/statusPresentation";
+import {
+  pullRequestStateInk,
+  STATUS_GLYPH_ICONS,
+  forgeStatusInk,
+  forgeWordInk,
+} from "../ui/statusPresentation";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import {
   UnifiedDiff,
@@ -84,7 +90,7 @@ import { nextLineId, reviewScope, type ReviewDraft, type ReviewScope } from "./r
 import { useReviewDraft } from "./useReviewDraft";
 import { ChangedFilePager } from "./ChangedFilePager";
 import { PullRequestGuideSection } from "./PullRequestGuideSection";
-import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
+import { PullRequestChecksMeter } from "./PullRequestChecksMeter";
 import {
   FailedChecksButton,
   openExternalCheckUrl,
@@ -1287,7 +1293,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           paddingTop: space.sm,
           paddingBottom: space.xl,
           width: "100%",
-          maxWidth: 820,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         lead: { paddingHorizontal: space.md + 4, paddingBottom: space.md, gap: 6 },
@@ -1295,7 +1301,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         stateBadge: {
           paddingHorizontal: 9,
           paddingVertical: 3,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           overflow: "hidden",
           color: colors.statusForeground,
           fontSize: typography.meta.fontSize,
@@ -1345,7 +1351,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           paddingVertical: space.sm,
           gap: 6,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         timelineWho: { flexDirection: "row", alignItems: "center", gap: 8 },
         timelineAuthor: {
@@ -1360,8 +1366,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           padding: space.sm,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.surfaceElevatedSolid,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
           textAlignVertical: "top",
@@ -1378,13 +1384,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           borderRadius: radii.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
         },
         buttonPrimary: { backgroundColor: colors.send, borderColor: colors.send },
-        buttonDanger: {
-          backgroundColor: withAlpha(colors.danger, 0.12),
-          borderColor: colors.danger,
-        },
         buttonDisabled: { opacity: 0.45 },
         buttonText: {
           color: colors.textPrimary,
@@ -1403,12 +1405,17 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         labelChip: {
           paddingHorizontal: 10,
           paddingVertical: 4,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
         },
         labelChipText: { color: colors.textPrimary, fontSize: typography.meta.fontSize },
+        checksMeter: {
+          paddingHorizontal: space.md,
+          paddingTop: space.md,
+          paddingBottom: space.xs,
+        },
         methodWrap: { paddingHorizontal: space.md, paddingVertical: space.xs },
         taskRow: {
           flexDirection: "row",
@@ -1427,8 +1434,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           paddingVertical: 8,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.surfaceElevatedSolid,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           fontSize: typography.body.fontSize,
         },
@@ -1460,7 +1467,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           gap: space.sm,
         },
         draftSummaryText: {
-          color: colors.accent,
+          color: colors.textStrong,
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
         },
@@ -1533,13 +1540,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             controls={props.stageBar}
             subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
             title={numberLabel}
-            titleTone={stateInk}
           />
         ) : (
           <ScreenHeader
             subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
             title={numberLabel}
-            titleTone={stateInk}
           />
         )}
         {pendingNewHeadSha !== undefined && !editing ? (
@@ -1701,7 +1706,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         removeDraftLineComment(editingLineTarget.id);
                       }
                     }}
-                    style={[styles.button, styles.buttonDanger]}
+                    style={styles.button}
                     testID="mobile-pr-line-comment-remove"
                   >
                     <Text style={[styles.buttonText, styles.buttonDangerText]}>
@@ -1729,6 +1734,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               canReview && !editing && !actionBusy ? openDraftLineEditor : undefined
             }
             onPressLine={canReview && !actionBusy ? openLineComposer : undefined}
+            request
             testID="mobile-pr-unified-diff"
             truncated={observed?.diffTruncated === true}
           />
@@ -1928,7 +1934,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       accessibilityRole="button"
                       disabled={actionBusy}
                       onPress={() => removeDraftLineComment(draft.id)}
-                      style={[styles.button, styles.buttonDanger]}
+                      style={styles.button}
                       testID={`mobile-pr-draft-comment-remove-${draftIndex}`}
                     >
                       <Text style={[styles.buttonText, styles.buttonDangerText]}>
@@ -1984,7 +1990,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 onPress={() => setReviewPreview({ kind, headSha: reviewedHead, actor })}
                 style={[
                   styles.button,
-                  changes ? styles.buttonDanger : styles.buttonPrimary,
+                  changes ? null : styles.buttonPrimary,
                   disabled ? styles.buttonDisabled : null,
                 ]}
                 testID={`mobile-pr-action-${kind}`}
@@ -2020,13 +2026,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           controls={props.stageBar}
           subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
           title={numberLabel}
-          titleTone={stateInk}
         />
       ) : (
         <ScreenHeader
           subtitle={`${switchTarget.repositoryOwner}/${switchTarget.repositoryName}`}
           title={numberLabel}
-          titleTone={stateInk}
         />
       )}
       <KeyboardScroll
@@ -2367,13 +2371,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       icon={STATUS_GLYPH_ICONS[review.glyph]}
                       label={review.label}
                       iconColor={forgeStatusInk(review.tone, colors)}
-                      labelTone={forgeStatusInk(review.tone, colors)}
+                      labelTone={forgeWordInk(review.tone, colors)}
                     />
                     <ListRow
                       icon="git-branch-outline"
                       label={mergeability.label}
                       iconColor={forgeStatusInk(mergeability.tone, colors)}
-                      labelTone={forgeStatusInk(mergeability.tone, colors)}
+                      labelTone={forgeWordInk(mergeability.tone, colors)}
                       last={badges.length === 0}
                     />
                   </>
@@ -2384,7 +2388,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     key={badge.label}
                     label={badge.label}
                     iconColor={forgeStatusInk(badge.tone, colors)}
-                    labelTone={forgeStatusInk(badge.tone, colors)}
+                    labelTone={forgeWordInk(badge.tone, colors)}
                     last={index === badges.length - 1}
                   />
                 ))}
@@ -2392,30 +2396,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             ) : null}
 
             <ListSection testID="mobile-pr-checks" title={MOBILE_COPY.pullRequestSectionChecks}>
-              {sortedObservedChecks.length > 0 ? (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    paddingHorizontal: space.md,
-                    paddingTop: space.sm,
-                    paddingBottom: space.xs,
-                    gap: space.sm,
-                  }}
-                >
-                  {checks?.meter ? <PullRequestChecksDonut {...checks.meter} /> : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setChecksSheetOpen(true)}
-                    testID="mobile-pr-checks-open-sheet"
-                  >
-                    <Text style={[styles.meta, { color: colors.accent, fontWeight: "600" }]}>
-                      {checksTruncated
-                        ? t("Checks")
-                        : t`All checks (${String(sortedObservedChecks.length)})`}
-                    </Text>
-                  </Pressable>
+              {checks?.meter ? (
+                <View style={styles.checksMeter}>
+                  <PullRequestChecksMeter {...checks.meter} />
                 </View>
               ) : null}
               {checks !== undefined ? (
@@ -2423,8 +2406,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   icon={STATUS_GLYPH_ICONS[checks.glyph]}
                   label={checks.label}
                   iconColor={forgeStatusInk(checks.tone, colors)}
-                  labelTone={forgeStatusInk(checks.tone, colors)}
+                  labelTone={forgeWordInk(checks.tone, colors)}
                   last={sortedObservedChecks.length === 0 && failing.length === 0}
+                  testID="mobile-pr-checks-open-sheet"
                   onPress={
                     sortedObservedChecks.length > 0 ? () => setChecksSheetOpen(true) : undefined
                   }
@@ -2445,7 +2429,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         : () => openExternalCheckUrl(check.detailsUrl ?? "", check.name)
                     }
                     value={PULL_REQUEST_CHECK[check.state].label}
-                    valueTone={forgeStatusInk(PULL_REQUEST_CHECK[check.state].tone, colors)}
+                    valueTone={forgeWordInk(PULL_REQUEST_CHECK[check.state].tone, colors)}
                   />
                 ))
               ) : failing.length > 0 ? (
@@ -2714,11 +2698,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             {!gitlab || threads.length > 0 ? (
               <ListSection
                 footer={
-                  gitlab || hostStale
-                    ? undefined
-                    : open
-                      ? MOBILE_COPY.pullRequestWorkOnPrHelp
-                      : MOBILE_COPY.pullRequestStartCheckoutThreadHelp
+                  gitlab || hostStale || !open ? undefined : MOBILE_COPY.pullRequestWorkOnPrHelp
                 }
                 testID="mobile-pr-threads"
                 title={MOBILE_COPY.pullRequestSectionThreads}
@@ -3013,6 +2993,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   {shownFiles.map((file, index) => (
                     <ListRow
                       key={file.path}
+                      file={file.path}
                       label={file.path}
                       ellipsizeMode="middle"
                       accessory={reviewed.has(file.path) ? "check" : "chevron"}
@@ -3103,7 +3084,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                           <Text
                             style={[
                               styles.timelineState,
-                              { color: forgeStatusInk(pullRequestReviewTone(item.state), colors) },
+                              { color: forgeWordInk(pullRequestReviewTone(item.state), colors) },
                             ]}
                           >
                             {REVIEW_WORD[item.state]}

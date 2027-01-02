@@ -73,10 +73,10 @@ These follow from current specifications and are not reopened here:
   material, and broker coordinates are stripped from every child
   ([Credentials](provider-registry.md#driver-policy-catalog-and-accounts)).
 - A paired device starts a sign-in, acknowledges terms, refreshes and signs out
-  as a local window does (maintainer decision, 2026-11-12); the grant still goes
+  as a local window does (maintainer decision, 2026-11-12; built for a device the
+  host's own person paired); the grant still goes
   only to the credential broker and is never returned. A peer host and an
-  agent grant cannot. Not built yet: today no remote principal can start a
-  sign-in, acknowledge terms, refresh, sign out, or change broker material; it
+  agent grant cannot. Any other device session can do none of it either; it
   may run turns on an instance that is
   already signed in, under the same mode, Project, and approval gates as an
   API-key instance ([host-driven provider sign-in](provider-registry.md#provider-sign-in-and-account-usage)).
@@ -277,9 +277,9 @@ Rules slice 1b resolved in the broker, each the most conservative reading:
   refresh-token reuse, so this dialect never reports `refresh-reused`.
 - **Remote principals.** The broker answers only the server: a loopback peer
   carrying the launch token and no browser `Origin`. The server's principal
-  gate refuses a remote begin, refresh, or sign-out before any broker call, for
-  every dialect (what is built today; a paired device's are admitted once the
-  rule above is built).
+  gate refuses a begin, refresh, or sign-out from every device session but one
+  the host's own person paired at Full, before any broker call, for every
+  dialect.
 - **Left to 1c.** The binding argument on the server's broker client, the
   server contract's `interaction-required`, and how Settings shows the account
   label; slice 1c settled each (below).
@@ -591,16 +591,17 @@ conservative reading of decision 4 and the broker operations above:
   asks the portal to end the session and deletes the grant whatever the
   portal answers.
 - **Settings.** Add endpoint creates an instance from the region, portal,
-  portal region, account, role, and models, with no key; it is listed under
-  Model endpoints, and its page names who is signed in and offers Sign out
+  portal region, account, role, and models, with no key; it is listed among
+  Octant Harness's endpoints, and its page names who is signed in and offers Sign out
   ([Providers and model endpoints](model-endpoints.md) owns the rows and
   copy). Settings' `/api/providers/oauth` route answers only `status` (whether
   the instance's stored pointer names a grant for its current binding; the
   account label is built from the configuration, so no broker call is made;
   the panel therefore defers to the endpoint's last check, and does not say
   Signed in as when that check found no grant) and `sign-out` for the Bedrock
-  descriptor. Sign out is refused for a remote
-  principal before the pointer is read; otherwise the broker asks the portal
+  descriptor. Sign out is refused for every device
+  session but one the host's own person paired at Full, before the pointer is read;
+  otherwise the broker asks the portal
   to end the session and deletes the grant, and only then is the pointer
   deleted and `host-oauth.signed-out` journaled, so a grant the broker could
   not delete stays named and can be signed out again. Every other command
@@ -650,7 +651,7 @@ and its consumer sign-in delta (O1–O5):
 | E1  | A directory refresh token is longer-lived than an API key              | Broker-only storage; never journaled, logged, exported, or renderer-visible; local sign-out deletes it and Settings says the directory session is not revoked; residual risk is a valid refresh token until the directory invalidates it                                                                                                                                                                                     | 1           |
 | E2  | Reusable identity material reaches a provider child                    | Material classes above; harness endpoints have no child; spawning runtimes report the kinds `incompatible`; broker coordinates stay stripped; a conformance case proves a child environment carries neither class                                                                                                                                                                                                            | 1, 4        |
 | E3  | Enterprise identity becomes a vendor-shaped host API                   | Kinds and ports in `@octant/provider-sdk`; the directory dialect is descriptor data; request signing is implemented from the documented algorithm with the platform's crypto, not a cloud SDK                                                                                                                                                                                                                                | 1, 4        |
-| E4  | A thread or remote principal spends on the organization's account      | Mode, Project, and approval gates stay in front; remote principals cannot sign in, out, or rotate material                                                                                                                                                                                                                                                                                                                   | 1           |
+| E4  | A thread or remote principal spends on the organization's account      | Mode, Project, and approval gates stay in front; no device session but one the host's own person paired at Full can sign in, out, or rotate material                                                                                                                                                                                                                                                                         | 1           |
 | E5  | A mis-set instance talks to the wrong tenant or host                   | Four-point binding above; GUID tenant only; closed audience and endpoint host lists; a gateway's issuer fixed at creation and its bearer bound to the origin it was signed in for                                                                                                                                                                                                                                            | 1, 3        |
 | E6  | A compromised server uses the signer as a general cloud oracle         | `sign` receives request fields, not a digest; the broker checks method, host, and path against the binding it stored (service, region, host, path prefix, method), builds the canonical request itself, and refuses everything else, so an allowed binding cannot cover another request; the server never holds a key                                                                                                        | 4           |
 | E7  | A bearer leaks through an error, diagnostic, fork, or `journal-lookup` | Fixed Octant sentences for every failure; the bearer joins the turn's redacted credential values; secret-absence tests extend to the new kinds                                                                                                                                                                                                                                                                               | 1           |

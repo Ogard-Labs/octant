@@ -1,78 +1,123 @@
+/* The threads a parallel review started, on the reply's own card
+   (components.css), and what each of them made, as rows under one heading. */
+.linked-threads__head {
+  padding-block-end: var(--oct-space-2);
+}
+
+/* A name that opens its thread keeps the edge of a button around it. */
+.linked-threads__open {
+  min-width: 0;
+  justify-content: flex-start;
+  margin-inline-start: -1px;
+  text-align: start;
+  white-space: normal;
+}
+
+.linked-threads__reason {
+  display: block;
+  color: var(--oct-meta);
+}
+
+.linked-threads__state {
+  margin-inline-end: var(--oct-space-1);
+  color: var(--oct-meta);
+}
+
 .parallel-runs {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--octant-border-subtle);
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  --parallel-runs-start: calc(var(--oct-space-5) + var(--oct-icon-md));
+
+  min-width: 0;
+  padding-top: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
   overflow-wrap: anywhere;
 }
 
 .parallel-runs__header {
   display: flex;
+  min-height: 28px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  color: var(--octant-text-primary);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-3) var(--oct-space-1) var(--parallel-runs-start);
 }
 
-.parallel-runs__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
+/* A quiet button's words, not its room, end where the lines under it do. */
+.parallel-runs__header > [data-slot="button"] {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
+}
+
+.parallel-runs__header > span {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+}
+
+.parallel-runs__contested,
+.parallel-runs__message {
+  margin: 0;
+  padding: 0 var(--oct-space-3) var(--oct-space-2) var(--parallel-runs-start);
+}
+
+.parallel-runs__list,
+.parallel-runs__files {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .parallel-runs__entry {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--oct-space-2) 8px;
-  border: 1px solid var(--octant-border-subtle);
-  border-radius: var(--oct-radius-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--parallel-runs-start);
 }
 
-.parallel-runs__entry-header {
+.parallel-runs__entry > * {
+  min-width: 0;
+  margin: 0;
+}
+
+/* A button in the row stands at its words' edge or, with an answer, at the end. */
+.parallel-runs__entry > [data-slot="button"] {
+  justify-self: end;
+}
+
+.parallel-runs__entry > [data-variant="link"] {
+  justify-self: start;
+}
+
+.parallel-runs__entry-header,
+.parallel-runs__files li {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-}
-
-.parallel-runs__entry-label {
-  color: var(--octant-text-primary);
+  gap: 0 var(--oct-space-3);
 }
 
 .parallel-runs__files {
-  margin: var(--oct-space-1) 0;
-  padding: 0;
-  list-style: none;
   max-height: 14rem;
   overflow-y: auto;
 }
 
-.parallel-runs__files li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 var(--oct-space-2);
-}
-
 .parallel-runs__files code {
-  color: var(--octant-text-primary);
+  color: var(--oct-fg-2);
   font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
   white-space: break-spaces;
 }
 
+/* The question before a merge takes the row's foot, with its answers at the end. */
 .parallel-runs__confirm {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: var(--oct-space-1);
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}
+
+.parallel-runs__confirm > :first-child {
+  flex: 1 1 14rem;
+  color: var(--oct-fg);
 }

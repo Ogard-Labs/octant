@@ -101,7 +101,7 @@ function fromDevice(body: unknown, admittedBy?: "host-person" | "hub-roster", or
 
 const block = (
   version: number,
-  provider: "claude" | "codex" | "opencode" | "pi" = "claude",
+  provider: "claude" | "codex" | "opencode" | "pi" | "octant-harness" = "claude",
   tool = "WebFetch",
   blocked = true,
 ) => ({ kind: "set-provider-tool-blocked", provider, tool, blocked, expectedVersion: version });
@@ -193,6 +193,39 @@ describe("blocked provider tools in Settings", () => {
       fromWindow(BLOCKED_TOOLS_COMMAND_PATH, "POST", block(2, "claude", "Web Fetch")),
     );
     expect(malformed?.status).toBe(400);
+  });
+
+  it("names Octant Harness's blocked tools beside the list, which an older app refuses whole when it names a provider it does not know", async () => {
+    const connection = openConnection();
+    const { handler } = host(connection);
+    const post = async (...change: Parameters<typeof block>) => {
+      const response = await handler(
+        fromWindow(BLOCKED_TOOLS_COMMAND_PATH, "POST", block(...change)),
+      );
+      return [response?.status, await response?.json()] as const;
+    };
+    await post(0);
+    expect(await post(1, "octant-harness", "bash")).toMatchObject([
+      200,
+      {
+        settings: {
+          tools: [{ provider: "claude", tool: "WebFetch" }],
+          harnessTools: ["bash"],
+          version: 2,
+        },
+      },
+    ]);
+
+    const restarted = host(connection);
+    expect(restarted.service.toolsFor("octant-harness")).toEqual(["bash"]);
+    const read = await restarted.handler(fromWindow(BLOCKED_TOOLS_PATH, "GET"));
+    expect(await read?.json()).toMatchObject({
+      tools: [{ provider: "claude", tool: "WebFetch" }],
+      harnessTools: ["bash"],
+    });
+    expect((await post(2, "octant-harness", "bash", false))[1]).toMatchObject({
+      settings: { tools: [{ provider: "claude", tool: "WebFetch" }], harnessTools: [] },
+    });
   });
 
   it("turns one of a provider's own servers off for Octant from a window, journals it, and keeps it after a restart", async () => {

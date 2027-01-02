@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
 export interface ResultQuoteTarget {
   readonly row: string;
@@ -20,22 +28,22 @@ export function ResultQuoteScope(props: {
   readonly threadId: string;
   readonly children: ReactNode;
 }) {
+  const { threadId } = props;
   const [request, setRequest] = useState<ResultQuoteTarget & { readonly threadId: string }>();
   const revealed = useCallback(() => setRequest(undefined), []);
-  const target = request?.threadId === props.threadId ? request : undefined;
-  return (
-    <ResultQuoteContext.Provider
-      value={{
-        threadId: props.threadId,
-        target,
-        revealRow: target?.row,
-        reveal: (next) => setRequest({ ...next, threadId: props.threadId }),
-        revealed,
-      }}
-    >
-      {props.children}
-    </ResultQuoteContext.Provider>
+  const target = request?.threadId === threadId ? request : undefined;
+  // Every message reads this, so it stays the same until a source is asked for.
+  const scope = useMemo(
+    () => ({
+      threadId,
+      target,
+      revealRow: target?.row,
+      reveal: (next: ResultQuoteTarget) => setRequest({ ...next, threadId }),
+      revealed,
+    }),
+    [threadId, target, revealed],
   );
+  return <ResultQuoteContext.Provider value={scope}>{props.children}</ResultQuoteContext.Provider>;
 }
 
 export function useResultQuoteScope() {

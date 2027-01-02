@@ -50,7 +50,7 @@ describe("ThreadSearchOverlay", () => {
     expect(screen.queryByLabelText("Modes to search")).toBeNull();
     expect(
       screen.getByText(
-        "Searches titles, messages, attachment names, artifacts, and tool output in live and archived threads. Every word must appear. Quote a phrase to match it exactly.",
+        "Includes live and archived threads. Every word must match. Quote a phrase to match it exactly.",
       ),
     ).toBeVisible();
     expect(screen.getByRole("group", { name: "Threads" })).toBeVisible();
@@ -155,11 +155,18 @@ describe("ThreadSearchOverlay", () => {
     const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
       "Release branchNo Project",
-      // The Project's mark stands before its name; a thread with none is words alone.
-      "Release checklistOCOctant",
+      "Release checklistOctant",
       "Release notesNo Project",
       "Release planNo Project",
       "Release archiveNo ProjectArchived",
+    ]);
+    // The Project's mark stands before its name; a thread with none is words alone.
+    expect(options.map((option) => option.querySelector(".project-mark") !== null)).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
     ]);
   });
 

@@ -576,6 +576,7 @@ function fixture(
       String(run.parentThreadId) === String(ids.thread) && windowId === String(ids.window),
     authorizeParentThread: ({ parentThreadId, windowId }) =>
       String(parentThreadId) === String(ids.thread) && windowId === String(ids.window),
+    hostPersonReachesRun: (run) => String(run.parentThreadId) === String(ids.thread),
     resolveCenterContext: () => ({ parentThreadTitle: "Fixture parent" }),
     now: () => Date.parse(now),
   });

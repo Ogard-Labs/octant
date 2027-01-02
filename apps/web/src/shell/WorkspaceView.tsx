@@ -54,6 +54,7 @@ import { NewThreadDraftContext, type NewThreadDraftBinding } from "../composer/n
 import { ComposerNoticeProvider, type ComposerNoticeItem } from "../composer/ComposerNotice";
 import { createPortal } from "react-dom";
 import { OctantToast } from "../ui/base/OctantToast";
+import { ReadAloudOriginProvider } from "../voice/ReadAloudContext";
 import { WindowNoticeStackContext } from "./windowNotice";
 import { windowRecovery } from "./windowRecovery";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
@@ -120,12 +121,14 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { DocumentPaneActive } from "../preview/documentComposer";
 import { ComposerContextMeterGate } from "../context/composerContextMeterScope";
 import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./SplitWorkspace";
+import type { EndedThreadState } from "./paneThreadStates";
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
 import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
 import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveControls";
+import type { PullRequestLinking } from "../environment/LinkedPullRequestsDialog";
 import type { ProviderController } from "../providers/useProviderController";
 import {
   modelRolePickerGroups,
@@ -229,6 +232,8 @@ const CoordinatorWorkerAskRows = lazy(() =>
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
+import { useOpenStage } from "../theme/openStage";
+import { onlyStartScreens, SceneryContext, StageScenery } from "../theme/Scenery";
 import {
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
@@ -553,6 +558,7 @@ export interface WorkspaceViewProps {
     projectId: ProjectId,
     draft: string,
     modelOptionValues?: import("@octant/contracts/providers").ProviderModelOptionValues,
+    images?: ReadonlyArray<File>,
   ) => boolean | Promise<boolean>;
   readonly onOpenFolderlessThread?: (
     threadId: ThreadId,
@@ -895,6 +901,8 @@ export interface WorkspaceViewProps {
   >;
   /** Threads parked on the person, by whether each asks a question or a permission. */
   readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
+  /** Threads whose turn ended and that nobody has looked at since, by how it ended. */
+  readonly endedThreadStates?: ReadonlyMap<string, EndedThreadState>;
   /** Mirrors the sidebar preference for the compact pane tab mark. */
   readonly showProviderIcons?: boolean;
   /** Host names by host id, for the pane title's environment mark. */
@@ -999,6 +1007,8 @@ export interface WorkspaceViewProps {
   readonly onOpenImageSettings?: () => void;
   /** Opens Settings at Connectors, where MCP servers and Project overrides live. */
   readonly onOpenConnectorSettings?: () => void;
+  /** Opens Settings where public links to artifacts are turned on. */
+  readonly onOpenPublicLinkSettings?: () => void;
   readonly onOpenSettings?: () => void;
   /** Opens Settings on the Orchestration section when available. */
   readonly onOpenOrchestrationSettings?: () => void;
@@ -1205,6 +1215,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     return facts;
   }, [checkoutThreadNavigation, projectNamesById]);
 
+  const scenery = useContext(SceneryContext);
+  const startOnly = onlyStartScreens(props.layout);
+  useOpenStage(startOnly && props.hidden !== true);
   const keptViews = useWorkspaceViewStore(
     workspaceContentStorageKey(
       props.projectServerUrl ?? globalThis.location?.origin ?? "",
@@ -1242,10 +1255,12 @@ export function WorkspaceView(props: WorkspaceViewProps) {
               className="workspace"
               hidden={props.hidden}
               inert={props.hidden || undefined}
-              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+              {...(props.welcomeGround === true && startOnly
                 ? { "data-octant-start-only": "true" }
                 : {})}
+              {...(scenery === undefined ? {} : { "data-octant-scenery": "true" })}
             >
+              <StageScenery layout={props.layout} />
               {inlineNotice ? null : contextToast()}
               <SplitWorkspace
                 key={JSON.stringify(props.workspace.contextByMode[props.mode])}
@@ -1388,6 +1403,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 {...(props.waitingThreadAsks === undefined
                   ? {}
                   : { waitingThreadAsks: props.waitingThreadAsks })}
+                {...(props.endedThreadStates === undefined
+                  ? {}
+                  : { endedThreadStates: props.endedThreadStates })}
                 {...(props.showProviderIcons === undefined
                   ? {}
                   : { showProviderIcons: props.showProviderIcons })}
@@ -1435,15 +1453,8 @@ function newThreadTab(
  * `ShellFrame`), and it is shown only while every pane holds a start screen:
  * a thread beside one paints its own fill over it. The stage exists only while
  * a ground is configured, so a person who chose "None" keeps the exact page
- * they had.
+ * they had. A landscape is the stage's own (`StageScenery`) and needs none.
  */
-function onlyStartScreens(layout: WorkspaceLayoutNode): boolean {
-  if (layout.kind === "split") {
-    return onlyStartScreens(layout.first) && onlyStartScreens(layout.second);
-  }
-  return layout.surface.kind === "welcome" || layout.surface.kind === "draft-thread";
-}
-
 function onWelcomeGround(surface: WorkspaceTab, hasGround: boolean, content: ReactNode) {
   if (!hasGround) return content;
   if (surface.kind !== "welcome" && surface.kind !== "draft-thread") return content;
@@ -2364,153 +2375,166 @@ function renderCodeTab(
       />
     ) : undefined;
   const content = (
-    <Suspense
-      // The spinner is hidden from a screen reader, so the title says it: the
-      // tab's name alone read as a state with nothing happening in it.
-      fallback={<OctantEmpty eyebrow="Workspace" state="loading" title={`Loading ${tab.title}`} />}
+    <ReadAloudOriginProvider
+      origin={{
+        label: tab.title,
+        ...(tab.kind === "thread" && tab.mode === THREAD_ROUTE.checkout
+          ? { onReturn: () => props.onOpenCheckoutThread(tab.threadId, tab.title, project?.id) }
+          : {}),
+      }}
     >
-      <CodeWorkspaceTab
-        transfer={transfer}
-        {...(props.revealTurn?.mode === THREAD_ROUTE.checkout &&
-        String(props.revealTurn.threadId) === String(tab.threadId)
-          ? {
-              revealOperationId: props.revealTurn.operationId,
-              ...(props.onTurnRevealed === undefined
-                ? {}
-                : { onTurnRevealed: props.onTurnRevealed }),
-            }
-          : {})}
-        {...(props.appleToolchainClient === undefined
-          ? {}
-          : { appleToolchainClient: props.appleToolchainClient })}
-        {...(props.extensionClient === undefined ? {} : { extensionClient: props.extensionClient })}
-        {...(props.projectClient === undefined
-          ? {}
-          : { memoryProposalClient: props.projectClient })}
-        {...(props.automationClient === undefined
-          ? {}
-          : { automationClient: props.automationClient })}
-        controller={checkoutThreadController}
-        holdAccessNotice={props.checkoutThreadControllers.holdAccessNotice}
-        onOpenCheckoutThread={props.onOpenCheckoutThread}
-        {...(coordinatorProposals === undefined ? {} : { coordinatorProposals })}
-        {...(coordinatorWorkerAsks === undefined ? {} : { coordinatorWorkerAsks })}
-        {...(report === undefined ? {} : { projectReport: report })}
-        {...(coordinatorWorkers === undefined
-          ? {}
-          : {
-              coordinatorWorkers: projectConversation
-                ? {
-                    ...coordinatorWorkers,
-                    onOpenBeside: (id: string) => {
-                      const worker = props.checkoutThreadController.navigation.find(
-                        (thread) => String(thread.threadId) === id,
-                      );
-                      if (worker !== undefined) openBeside(worker.threadId, worker.title);
-                    },
-                  }
-                : coordinatorWorkers,
-            })}
-        {...(props.onNewThreadInProject === undefined
-          ? {}
-          : { onNewThreadInProject: props.onNewThreadInProject })}
-        {...(props.onPinTerminal === undefined ? {} : { onPinTerminal: props.onPinTerminal })}
-        {...(props.onOpenSurface === undefined
-          ? {}
-          : { onOpenBrowser: () => props.onOpenSurface?.("browser", paneId) })}
-        {...(props.onOpenReview === undefined
-          ? {}
-          : {
-              onOpenReview: (request?: CodeReviewFileRequest) =>
-                props.onOpenReview?.(tab.threadId, request),
-            })}
-        {...(props.onOpenCitedFile === undefined
-          ? {}
-          : {
-              onOpenCitedFile: (file: CitedFile) =>
-                props.onOpenCitedFile?.(String(tab.threadId), file, THREAD_ROUTE.checkout),
-            })}
-        onOpenSurface={(kind, options) =>
-          options?.terminalId === undefined
-            ? props.onOpenCodeSurface(kind, tab.threadId, codeSurfaceTitle(kind))
-            : props.onOpenCodeSurface(
-                kind,
-                tab.threadId,
-                options.title ?? codeSurfaceTitle(kind),
-                options.terminalId,
-                options.program,
-              )
+      <Suspense
+        // The spinner is hidden from a screen reader, so the title says it: the
+        // tab's name alone read as a state with nothing happening in it.
+        fallback={
+          <OctantEmpty eyebrow="Workspace" state="loading" title={`Loading ${tab.title}`} />
         }
-        {...(props.onOpenCodeFile === undefined
-          ? {}
-          : {
-              onOpenFile: (relativePath: string) =>
-                props.onOpenCodeFile?.({
-                  threadId: tab.threadId,
-                  relativePath: relativePath as never,
-                }),
-            })}
-        tab={tab}
-        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        {...(props.checkoutProviderGroups === undefined && props.draftProviderGroups === undefined
-          ? {}
-          : { providerGroups: props.checkoutProviderGroups ?? props.draftProviderGroups })}
-        {...(harnessAutoReviewSupported === undefined ? {} : { harnessAutoReviewSupported })}
-        strictDefault={strictDefault}
-        {...(autoReview === undefined ? {} : { autoReview })}
-        {...(project === undefined ? {} : { project })}
-        {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
-        {...(project?.type === THREAD_ROUTE.checkout && (project.extraFolders ?? []).length > 0
-          ? { projectExtraFolders: project.extraFolders?.map((folder) => folder.canonicalRoot) }
-          : {})}
-        {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
-        {...(props.imageGenerationClient === undefined
-          ? {}
-          : { imageGenerationClient: props.imageGenerationClient })}
-        {...(props.serviceOfferClient === undefined
-          ? {}
-          : { serviceOfferClient: props.serviceOfferClient })}
-        {...(props.imageGenerationProfiles === undefined
-          ? {}
-          : { imageGenerationProfiles: props.imageGenerationProfiles })}
-        {...(browserAutomationClient === undefined ? {} : { browserAutomationClient })}
-        {...(props.desktopPaneClient === undefined
-          ? {}
-          : { desktopPaneClient: props.desktopPaneClient })}
-        {...(props.onOpenConnectorSettings === undefined
-          ? {}
-          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
-        {...(props.onOpenImageSettings === undefined
-          ? {}
-          : { onOpenImageSettings: props.onOpenImageSettings })}
-        {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
-        {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { windowCapability: props.projectWindowCapability })}
-        {...(props.onOpenCanvasReference === undefined
-          ? {}
-          : { onOpenCanvas: props.onOpenCanvasReference })}
-        {...(props.onOpenCanvasInSidebar === undefined
-          ? {}
-          : { onOpenCanvasInSidebar: props.onOpenCanvasInSidebar })}
-        {...(props.onCanvasReferencesObserved === undefined
-          ? {}
-          : {
-              onCanvasReferencesObserved: (
-                threadId: string,
-                cards: ReadonlyArray<CanvasThreadReferenceCard>,
-              ) => props.onCanvasReferencesObserved?.(THREAD_ROUTE.checkout, threadId, cards),
-            })}
-        {...(props.onThreadHandedOff === undefined
-          ? {}
-          : {
-              onThreadHandedOff: (threadId: string, outcome: ThreadHandOffOutcome) =>
-                props.onThreadHandedOff?.(threadId, outcome, THREAD_ROUTE.checkout),
-            })}
-        {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
-      />
-    </Suspense>
+      >
+        <CodeWorkspaceTab
+          transfer={transfer}
+          {...(props.revealTurn?.mode === THREAD_ROUTE.checkout &&
+          String(props.revealTurn.threadId) === String(tab.threadId)
+            ? {
+                revealOperationId: props.revealTurn.operationId,
+                ...(props.onTurnRevealed === undefined
+                  ? {}
+                  : { onTurnRevealed: props.onTurnRevealed }),
+              }
+            : {})}
+          {...(props.appleToolchainClient === undefined
+            ? {}
+            : { appleToolchainClient: props.appleToolchainClient })}
+          {...(props.extensionClient === undefined
+            ? {}
+            : { extensionClient: props.extensionClient })}
+          {...(props.projectClient === undefined
+            ? {}
+            : { memoryProposalClient: props.projectClient })}
+          {...(props.automationClient === undefined
+            ? {}
+            : { automationClient: props.automationClient })}
+          controller={checkoutThreadController}
+          holdAccessNotice={props.checkoutThreadControllers.holdAccessNotice}
+          onOpenCheckoutThread={props.onOpenCheckoutThread}
+          {...(coordinatorProposals === undefined ? {} : { coordinatorProposals })}
+          {...(coordinatorWorkerAsks === undefined ? {} : { coordinatorWorkerAsks })}
+          {...(report === undefined ? {} : { projectReport: report })}
+          {...(coordinatorWorkers === undefined
+            ? {}
+            : {
+                coordinatorWorkers: projectConversation
+                  ? {
+                      ...coordinatorWorkers,
+                      onOpenBeside: (id: string) => {
+                        const worker = props.checkoutThreadController.navigation.find(
+                          (thread) => String(thread.threadId) === id,
+                        );
+                        if (worker !== undefined) openBeside(worker.threadId, worker.title);
+                      },
+                    }
+                  : coordinatorWorkers,
+              })}
+          {...(props.onNewThreadInProject === undefined
+            ? {}
+            : { onNewThreadInProject: props.onNewThreadInProject })}
+          {...(props.onPinTerminal === undefined ? {} : { onPinTerminal: props.onPinTerminal })}
+          {...(props.onOpenSurface === undefined
+            ? {}
+            : { onOpenBrowser: () => props.onOpenSurface?.("browser", paneId) })}
+          {...(props.onOpenReview === undefined
+            ? {}
+            : {
+                onOpenReview: (request?: CodeReviewFileRequest) =>
+                  props.onOpenReview?.(tab.threadId, request),
+              })}
+          {...(props.onOpenCitedFile === undefined
+            ? {}
+            : {
+                onOpenCitedFile: (file: CitedFile) =>
+                  props.onOpenCitedFile?.(String(tab.threadId), file, THREAD_ROUTE.checkout),
+              })}
+          onOpenSurface={(kind, options) =>
+            options?.terminalId === undefined
+              ? props.onOpenCodeSurface(kind, tab.threadId, codeSurfaceTitle(kind))
+              : props.onOpenCodeSurface(
+                  kind,
+                  tab.threadId,
+                  options.title ?? codeSurfaceTitle(kind),
+                  options.terminalId,
+                  options.program,
+                )
+          }
+          {...(props.onOpenCodeFile === undefined
+            ? {}
+            : {
+                onOpenFile: (relativePath: string) =>
+                  props.onOpenCodeFile?.({
+                    threadId: tab.threadId,
+                    relativePath: relativePath as never,
+                  }),
+              })}
+          tab={tab}
+          {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+          {...(props.checkoutProviderGroups === undefined && props.draftProviderGroups === undefined
+            ? {}
+            : { providerGroups: props.checkoutProviderGroups ?? props.draftProviderGroups })}
+          {...(harnessAutoReviewSupported === undefined ? {} : { harnessAutoReviewSupported })}
+          strictDefault={strictDefault}
+          {...(autoReview === undefined ? {} : { autoReview })}
+          {...(project === undefined ? {} : { project })}
+          {...(props.projectClient === undefined ? {} : { projectClient: props.projectClient })}
+          {...(project?.type === THREAD_ROUTE.checkout && (project.extraFolders ?? []).length > 0
+            ? { projectExtraFolders: project.extraFolders?.map((folder) => folder.canonicalRoot) }
+            : {})}
+          {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
+          {...(props.imageGenerationClient === undefined
+            ? {}
+            : { imageGenerationClient: props.imageGenerationClient })}
+          {...(props.serviceOfferClient === undefined
+            ? {}
+            : { serviceOfferClient: props.serviceOfferClient })}
+          {...(props.imageGenerationProfiles === undefined
+            ? {}
+            : { imageGenerationProfiles: props.imageGenerationProfiles })}
+          {...(browserAutomationClient === undefined ? {} : { browserAutomationClient })}
+          {...(props.desktopPaneClient === undefined
+            ? {}
+            : { desktopPaneClient: props.desktopPaneClient })}
+          {...(props.onOpenConnectorSettings === undefined
+            ? {}
+            : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
+          {...(props.onOpenImageSettings === undefined
+            ? {}
+            : { onOpenImageSettings: props.onOpenImageSettings })}
+          {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+          {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
+          {...(props.projectWindowCapability === undefined
+            ? {}
+            : { windowCapability: props.projectWindowCapability })}
+          {...(props.onOpenCanvasReference === undefined
+            ? {}
+            : { onOpenCanvas: props.onOpenCanvasReference })}
+          {...(props.onOpenCanvasInSidebar === undefined
+            ? {}
+            : { onOpenCanvasInSidebar: props.onOpenCanvasInSidebar })}
+          {...(props.onCanvasReferencesObserved === undefined
+            ? {}
+            : {
+                onCanvasReferencesObserved: (
+                  threadId: string,
+                  cards: ReadonlyArray<CanvasThreadReferenceCard>,
+                ) => props.onCanvasReferencesObserved?.(THREAD_ROUTE.checkout, threadId, cards),
+              })}
+          {...(props.onThreadHandedOff === undefined
+            ? {}
+            : {
+                onThreadHandedOff: (threadId: string, outcome: ThreadHandOffOutcome) =>
+                  props.onThreadHandedOff?.(threadId, outcome, THREAD_ROUTE.checkout),
+              })}
+          {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
+        />
+      </Suspense>
+    </ReadAloudOriginProvider>
   );
   const workersPanel =
     coordinatorWorkers === undefined ? null : (
@@ -2790,6 +2814,14 @@ function renderCodeTab(
                     },
                   })}
               checkoutKind={activeCheckout?.kind}
+              {...(activeThread === undefined || activeCheckout?.kind !== "remote-root"
+                ? {}
+                : {
+                    serverThread: {
+                      projectId: activeThread.projectId,
+                      checkoutId: activeThread.checkoutId,
+                    },
+                  })}
               {...(activeThread !== undefined &&
               activeCheckout?.kind === "plain-folder" &&
               props.hostBridge !== undefined
@@ -2904,7 +2936,18 @@ function renderCodeTab(
               onExecute={checkoutThreadController.execute}
               {...(props.onOpenReview === undefined
                 ? {}
-                : { onOpenChanges: () => props.onOpenReview?.(tab.threadId) })}
+                : {
+                    onOpenChanges: () => props.onOpenReview?.(tab.threadId),
+                    ...(activeThread === undefined
+                      ? {}
+                      : {
+                          onOpenChange: (path: string) =>
+                            props.onOpenReview?.(tab.threadId, {
+                              checkoutId: activeThread.checkoutId,
+                              path,
+                            }),
+                        }),
+                  })}
               {...(props.usageDashboardClient === undefined
                 ? {}
                 : { usageDashboardClient: props.usageDashboardClient })}
@@ -3211,110 +3254,125 @@ function renderNonCodeTab(
   }
   if (tab.kind === "thread" && tab.mode === THREAD_ROUTE.text) {
     return (
-      <FolderlessWorkspaceHost
-        {...(props.projectClient === undefined
-          ? {}
-          : { memoryProposalClient: props.projectClient })}
-        // As the host resolves it: a text conversation has no Strict of its own.
-        strict={
-          props.checkoutThreadController.bootstrap?.settings.defaultStrict === true ||
-          props.folderDefaultStrict === true
-        }
-        threadMove={threadMoveEnvironmentFor(props, THREAD_ROUTE.text)}
-        {...(props.onCreateProject === undefined ? {} : { onCreateProject: props.onCreateProject })}
-        folderlessThreadClient={props.folderlessThreadClient}
-        folderlessThreadReadCursorStore={props.folderlessThreadReadCursorStore}
-        {...(props.agentRunClient === undefined ? {} : { agentRunClient: props.agentRunClient })}
-        {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
-        {...(props.extensionClient === undefined ? {} : { extensionClient: props.extensionClient })}
-        {...(props.browserAutomationClient === undefined
-          ? {}
-          : { browserAutomationClient: props.browserAutomationClient })}
-        {...threadBrowserPreview(props, paneId, String(tab.threadId))}
-        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
-        active={paneIsActive(props, paneId)}
-        {...(props.environmentDockOpen === undefined
-          ? {}
-          : { environmentOpen: props.environmentDockOpen })}
-        {...(props.usageDashboardClient === undefined
-          ? {}
-          : { usageDashboardClient: props.usageDashboardClient })}
-        {...(props.spendCeilingClient === undefined
-          ? {}
-          : { spendCeilingClient: props.spendCeilingClient })}
-        {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
-        {...(props.onOpenUsageDashboard === undefined
-          ? {}
-          : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
-        {...(props.automationClient === undefined
-          ? {}
-          : { automationClient: props.automationClient })}
-        {...(props.onOpenRoutine === undefined ? {} : { onOpenRoutine: props.onOpenRoutine })}
-        key={tab.threadId}
-        onClearCanvasSelections={canvasContext.clearCanvasSelections}
-        onAttachCanvasContext={canvasContext.onAttachCanvasContext}
-        onRemoveCanvasSelection={canvasContext.onRemoveCanvasSelection}
-        pendingCanvasSelections={canvasContext.pendingCanvasSelections}
-        projects={props.projects}
-        tab={tab}
-        providerController={props.providerController}
-        {...(props.revealTurn?.mode === THREAD_ROUTE.text &&
-        String(props.revealTurn.threadId) === String(tab.threadId)
-          ? {
-              revealTurnId: props.revealTurn.turnId,
-              ...(props.onTurnRevealed === undefined
-                ? {}
-                : { onTurnRevealed: props.onTurnRevealed }),
-            }
-          : {})}
-        {...(props.projectServerUrl === undefined
-          ? {}
-          : { projectServerUrl: props.projectServerUrl })}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { projectWindowCapability: props.projectWindowCapability })}
-        {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
-        {...(props.imageGenerationClient === undefined
-          ? {}
-          : { imageGenerationClient: props.imageGenerationClient })}
-        {...(props.serviceOfferClient === undefined
-          ? {}
-          : { serviceOfferClient: props.serviceOfferClient })}
-        {...(props.imageGenerationProfiles === undefined
-          ? {}
-          : { imageGenerationProfiles: props.imageGenerationProfiles })}
-        {...(props.onOpenConnectorSettings === undefined
-          ? {}
-          : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
-        {...(props.onOpenImageSettings === undefined
-          ? {}
-          : { onOpenImageSettings: props.onOpenImageSettings })}
-        {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
-        {...(props.onOpenCanvasReference === undefined
-          ? {}
-          : { onOpenCanvasReference: props.onOpenCanvasReference })}
-        {...(props.onOpenCitedFile === undefined
-          ? {}
-          : {
-              onOpenCitedFile: (file: CitedFile) =>
-                props.onOpenCitedFile?.(String(tab.threadId), file, THREAD_ROUTE.text),
-            })}
-        {...(props.onCanvasReferencesObserved === undefined
-          ? {}
-          : {
-              onCanvasReferencesObserved: (threadId, cards) =>
-                props.onCanvasReferencesObserved?.(THREAD_ROUTE.text, threadId, cards),
-            })}
-        {...(props.onThreadHandedOff === undefined
-          ? {}
-          : { onThreadHandedOff: props.onThreadHandedOff })}
-        {...(props.onOpenFolderlessThread === undefined
-          ? {}
-          : { onOpenThread: props.onOpenFolderlessThread })}
-        {...(props.onOpenSideChat === undefined ? {} : { onOpenSideChat: props.onOpenSideChat })}
-        threadId={tab.threadId}
-      />
+      <ReadAloudOriginProvider
+        origin={{
+          label: tab.title,
+          ...(props.onOpenFolderlessThread === undefined
+            ? {}
+            : {
+                onReturn: () => props.onOpenFolderlessThread?.(tab.threadId, tab.title),
+              }),
+        }}
+      >
+        <FolderlessWorkspaceHost
+          {...(props.projectClient === undefined
+            ? {}
+            : { memoryProposalClient: props.projectClient })}
+          // As the host resolves it: a text conversation has no Strict of its own.
+          strict={
+            props.checkoutThreadController.bootstrap?.settings.defaultStrict === true ||
+            props.folderDefaultStrict === true
+          }
+          threadMove={threadMoveEnvironmentFor(props, THREAD_ROUTE.text)}
+          {...(props.onCreateProject === undefined
+            ? {}
+            : { onCreateProject: props.onCreateProject })}
+          folderlessThreadClient={props.folderlessThreadClient}
+          folderlessThreadReadCursorStore={props.folderlessThreadReadCursorStore}
+          {...(props.agentRunClient === undefined ? {} : { agentRunClient: props.agentRunClient })}
+          {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
+          {...(props.extensionClient === undefined
+            ? {}
+            : { extensionClient: props.extensionClient })}
+          {...(props.browserAutomationClient === undefined
+            ? {}
+            : { browserAutomationClient: props.browserAutomationClient })}
+          {...threadBrowserPreview(props, paneId, String(tab.threadId))}
+          {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+          {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
+          active={paneIsActive(props, paneId)}
+          {...(props.environmentDockOpen === undefined
+            ? {}
+            : { environmentOpen: props.environmentDockOpen })}
+          {...(props.usageDashboardClient === undefined
+            ? {}
+            : { usageDashboardClient: props.usageDashboardClient })}
+          {...(props.spendCeilingClient === undefined
+            ? {}
+            : { spendCeilingClient: props.spendCeilingClient })}
+          {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
+          {...(props.onOpenUsageDashboard === undefined
+            ? {}
+            : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
+          {...(props.automationClient === undefined
+            ? {}
+            : { automationClient: props.automationClient })}
+          {...(props.onOpenRoutine === undefined ? {} : { onOpenRoutine: props.onOpenRoutine })}
+          key={tab.threadId}
+          onClearCanvasSelections={canvasContext.clearCanvasSelections}
+          onAttachCanvasContext={canvasContext.onAttachCanvasContext}
+          onRemoveCanvasSelection={canvasContext.onRemoveCanvasSelection}
+          pendingCanvasSelections={canvasContext.pendingCanvasSelections}
+          projects={props.projects}
+          tab={tab}
+          providerController={props.providerController}
+          {...(props.revealTurn?.mode === THREAD_ROUTE.text &&
+          String(props.revealTurn.threadId) === String(tab.threadId)
+            ? {
+                revealTurnId: props.revealTurn.turnId,
+                ...(props.onTurnRevealed === undefined
+                  ? {}
+                  : { onTurnRevealed: props.onTurnRevealed }),
+              }
+            : {})}
+          {...(props.projectServerUrl === undefined
+            ? {}
+            : { projectServerUrl: props.projectServerUrl })}
+          {...(props.projectWindowCapability === undefined
+            ? {}
+            : { projectWindowCapability: props.projectWindowCapability })}
+          {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
+          {...(props.imageGenerationClient === undefined
+            ? {}
+            : { imageGenerationClient: props.imageGenerationClient })}
+          {...(props.serviceOfferClient === undefined
+            ? {}
+            : { serviceOfferClient: props.serviceOfferClient })}
+          {...(props.imageGenerationProfiles === undefined
+            ? {}
+            : { imageGenerationProfiles: props.imageGenerationProfiles })}
+          {...(props.onOpenConnectorSettings === undefined
+            ? {}
+            : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
+          {...(props.onOpenImageSettings === undefined
+            ? {}
+            : { onOpenImageSettings: props.onOpenImageSettings })}
+          {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
+          {...(props.onOpenCanvasReference === undefined
+            ? {}
+            : { onOpenCanvasReference: props.onOpenCanvasReference })}
+          {...(props.onOpenCitedFile === undefined
+            ? {}
+            : {
+                onOpenCitedFile: (file: CitedFile) =>
+                  props.onOpenCitedFile?.(String(tab.threadId), file, THREAD_ROUTE.text),
+              })}
+          {...(props.onCanvasReferencesObserved === undefined
+            ? {}
+            : {
+                onCanvasReferencesObserved: (threadId, cards) =>
+                  props.onCanvasReferencesObserved?.(THREAD_ROUTE.text, threadId, cards),
+              })}
+          {...(props.onThreadHandedOff === undefined
+            ? {}
+            : { onThreadHandedOff: props.onThreadHandedOff })}
+          {...(props.onOpenFolderlessThread === undefined
+            ? {}
+            : { onOpenThread: props.onOpenFolderlessThread })}
+          {...(props.onOpenSideChat === undefined ? {} : { onOpenSideChat: props.onOpenSideChat })}
+          threadId={tab.threadId}
+        />
+      </ReadAloudOriginProvider>
     );
   }
   if (tab.kind === "thread" && tab.mode === THREAD_ROUTE.folder) {
@@ -3496,138 +3554,159 @@ function renderNonCodeTab(
                 )}
                 threadId={tab.threadId as never}
               >
-                <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
-                  <FolderWorkspace
-                    transfer={transfer}
-                    {...(props.onThreadHandedOff === undefined
+                <ReadAloudOriginProvider
+                  origin={{
+                    label: initialThread?.title ?? tab.title,
+                    ...(props.onOpenFolderThread === undefined ||
+                    initialThread?.projectId === undefined
                       ? {}
                       : {
-                          onThreadHandedOff: (outcome: ThreadHandOffOutcome) =>
-                            props.onThreadHandedOff?.(
-                              String(tab.threadId),
-                              outcome,
-                              THREAD_ROUTE.folder,
-                            ),
-                        })}
-                    {...(isFolderProjectConversation ? { projectConversation: true } : {})}
-                    projects={props.projects}
-                    {...(props.folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
-                    {...(props.revealTurn?.mode === THREAD_ROUTE.folder &&
-                    String(props.revealTurn.threadId) === String(tab.threadId)
-                      ? {
-                          revealTurnId: props.revealTurn.turnId,
-                          ...(props.onTurnRevealed === undefined
-                            ? {}
-                            : { onTurnRevealed: props.onTurnRevealed }),
-                        }
-                      : {})}
-                    {...(props.browserAutomationClient === undefined
-                      ? {}
-                      : { browserAutomationClient: props.browserAutomationClient })}
-                    {...(props.desktopPaneClient === undefined
-                      ? {}
-                      : { desktopPaneClient: props.desktopPaneClient })}
-                    {...(props.workChangeRevision === undefined
-                      ? {}
-                      : { changeRevision: props.workChangeRevision })}
-                    {...(initialThread === undefined ? {} : { initialThread })}
-                    onDisplayReadyChange={onDisplayReadyChange}
-                    {...(props.workMutationClient === undefined
-                      ? {}
-                      : { mutationClient: props.workMutationClient })}
-                    {...(props.folderTurnClient === undefined
-                      ? {}
-                      : { turnClient: props.folderTurnClient })}
-                    {...(props.workRequestClient === undefined
-                      ? {}
-                      : { requestClient: props.workRequestClient })}
-                    threadClient={folderThreadClient}
-                    threadId={tab.threadId}
-                    title={tab.title}
-                    providerGroups={props.folderProviderGroups ?? []}
-                    {...(props.canvasClient === undefined
-                      ? {}
-                      : { canvasClient: props.canvasClient })}
-                    {...(props.onCanvasReferencesObserved === undefined
-                      ? {}
-                      : {
-                          onCanvasReferencesObserved: (threadId, cards) =>
-                            props.onCanvasReferencesObserved?.(
-                              THREAD_ROUTE.folder,
-                              threadId,
-                              cards,
-                            ),
-                        })}
-                    {...(props.imageGenerationClient === undefined
-                      ? {}
-                      : { imageGenerationClient: props.imageGenerationClient })}
-                    {...(props.serviceOfferClient === undefined
-                      ? {}
-                      : { serviceOfferClient: props.serviceOfferClient })}
-                    {...(props.imageGenerationProfiles === undefined
-                      ? {}
-                      : { imageGenerationProfiles: props.imageGenerationProfiles })}
-                    {...(openProviderSettings === undefined
-                      ? {}
-                      : { onOpenSettings: openProviderSettings })}
-                    {...(props.onOpenConnectorSettings === undefined
-                      ? {}
-                      : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
-                    {...(props.onOpenImageSettings === undefined
-                      ? {}
-                      : { onOpenImageSettings: props.onOpenImageSettings })}
-                    {...(props.onOpenCitedFile === undefined
-                      ? {}
-                      : {
-                          onOpenCitedFile: (file: CitedFile) =>
-                            props.onOpenCitedFile?.(
-                              String(tab.threadId),
-                              file,
-                              THREAD_ROUTE.folder,
-                            ),
-                        })}
-                    {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
-                    {...(props.projectServerUrl === undefined
-                      ? {}
-                      : { serverUrl: props.projectServerUrl })}
-                    {...(props.projectWindowCapability === undefined
-                      ? {}
-                      : { windowCapability: props.projectWindowCapability })}
-                    {...(props.extensionClient === undefined
-                      ? {}
-                      : { extensionClient: props.extensionClient })}
-                    {...(props.automationClient === undefined
-                      ? {}
-                      : { automationClient: props.automationClient })}
-                    {...(props.projectClient === undefined
-                      ? {}
-                      : { memoryProposalClient: props.projectClient })}
-                    {...(props.onOpenCanvasReference === undefined
-                      ? {}
-                      : { onOpenCanvas: props.onOpenCanvasReference })}
-                    {...(props.onOpenCanvasInSidebar === undefined
-                      ? {}
-                      : { onOpenCanvasInSidebar: props.onOpenCanvasInSidebar })}
-                    {...(props.onFolderThreadUpdated === undefined
-                      ? {}
-                      : { onThreadUpdated: props.onFolderThreadUpdated })}
-                    {...(props.onOpenFolderThread === undefined
-                      ? {}
-                      : {
-                          onOpenFolderThread: (opened) =>
-                            props.onOpenFolderThread?.(opened.id, opened.projectId, opened.title),
-                        })}
-                    {...(workCoordinatorAsks === undefined
-                      ? {}
-                      : { coordinatorAsks: workCoordinatorAsks })}
-                    {...(workCoordinatorWorkers === undefined
-                      ? {}
-                      : { coordinatorWorkers: workCoordinatorWorkers })}
-                    {...(workCoordinatorWorkerAsks === undefined
-                      ? {}
-                      : { coordinatorWorkerAsks: workCoordinatorWorkerAsks })}
-                  />
-                </Suspense>
+                          onReturn: () => {
+                            const projectId = initialThread?.projectId;
+                            if (projectId !== undefined) {
+                              props.onOpenFolderThread?.(
+                                tab.threadId,
+                                projectId,
+                                initialThread?.title ?? tab.title,
+                              );
+                            }
+                          },
+                        }),
+                  }}
+                >
+                  <Suspense fallback={<OctantEmpty state="loading" title="Loading work" />}>
+                    <FolderWorkspace
+                      transfer={transfer}
+                      {...(props.onThreadHandedOff === undefined
+                        ? {}
+                        : {
+                            onThreadHandedOff: (outcome: ThreadHandOffOutcome) =>
+                              props.onThreadHandedOff?.(
+                                String(tab.threadId),
+                                outcome,
+                                THREAD_ROUTE.folder,
+                              ),
+                          })}
+                      {...(isFolderProjectConversation ? { projectConversation: true } : {})}
+                      projects={props.projects}
+                      {...(props.folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
+                      {...(props.revealTurn?.mode === THREAD_ROUTE.folder &&
+                      String(props.revealTurn.threadId) === String(tab.threadId)
+                        ? {
+                            revealTurnId: props.revealTurn.turnId,
+                            ...(props.onTurnRevealed === undefined
+                              ? {}
+                              : { onTurnRevealed: props.onTurnRevealed }),
+                          }
+                        : {})}
+                      {...(props.browserAutomationClient === undefined
+                        ? {}
+                        : { browserAutomationClient: props.browserAutomationClient })}
+                      {...(props.desktopPaneClient === undefined
+                        ? {}
+                        : { desktopPaneClient: props.desktopPaneClient })}
+                      {...(props.workChangeRevision === undefined
+                        ? {}
+                        : { changeRevision: props.workChangeRevision })}
+                      {...(initialThread === undefined ? {} : { initialThread })}
+                      onDisplayReadyChange={onDisplayReadyChange}
+                      {...(props.workMutationClient === undefined
+                        ? {}
+                        : { mutationClient: props.workMutationClient })}
+                      {...(props.folderTurnClient === undefined
+                        ? {}
+                        : { turnClient: props.folderTurnClient })}
+                      {...(props.workRequestClient === undefined
+                        ? {}
+                        : { requestClient: props.workRequestClient })}
+                      threadClient={folderThreadClient}
+                      threadId={tab.threadId}
+                      title={tab.title}
+                      providerGroups={props.folderProviderGroups ?? []}
+                      {...(props.canvasClient === undefined
+                        ? {}
+                        : { canvasClient: props.canvasClient })}
+                      {...(props.onCanvasReferencesObserved === undefined
+                        ? {}
+                        : {
+                            onCanvasReferencesObserved: (threadId, cards) =>
+                              props.onCanvasReferencesObserved?.(
+                                THREAD_ROUTE.folder,
+                                threadId,
+                                cards,
+                              ),
+                          })}
+                      {...(props.imageGenerationClient === undefined
+                        ? {}
+                        : { imageGenerationClient: props.imageGenerationClient })}
+                      {...(props.serviceOfferClient === undefined
+                        ? {}
+                        : { serviceOfferClient: props.serviceOfferClient })}
+                      {...(props.imageGenerationProfiles === undefined
+                        ? {}
+                        : { imageGenerationProfiles: props.imageGenerationProfiles })}
+                      {...(openProviderSettings === undefined
+                        ? {}
+                        : { onOpenSettings: openProviderSettings })}
+                      {...(props.onOpenConnectorSettings === undefined
+                        ? {}
+                        : { onOpenConnectorSettings: props.onOpenConnectorSettings })}
+                      {...(props.onOpenImageSettings === undefined
+                        ? {}
+                        : { onOpenImageSettings: props.onOpenImageSettings })}
+                      {...(props.onOpenCitedFile === undefined
+                        ? {}
+                        : {
+                            onOpenCitedFile: (file: CitedFile) =>
+                              props.onOpenCitedFile?.(
+                                String(tab.threadId),
+                                file,
+                                THREAD_ROUTE.folder,
+                              ),
+                          })}
+                      {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+                      {...(props.projectServerUrl === undefined
+                        ? {}
+                        : { serverUrl: props.projectServerUrl })}
+                      {...(props.projectWindowCapability === undefined
+                        ? {}
+                        : { windowCapability: props.projectWindowCapability })}
+                      {...(props.extensionClient === undefined
+                        ? {}
+                        : { extensionClient: props.extensionClient })}
+                      {...(props.automationClient === undefined
+                        ? {}
+                        : { automationClient: props.automationClient })}
+                      {...(props.projectClient === undefined
+                        ? {}
+                        : { memoryProposalClient: props.projectClient })}
+                      {...(props.onOpenCanvasReference === undefined
+                        ? {}
+                        : { onOpenCanvas: props.onOpenCanvasReference })}
+                      {...(props.onOpenCanvasInSidebar === undefined
+                        ? {}
+                        : { onOpenCanvasInSidebar: props.onOpenCanvasInSidebar })}
+                      {...(props.onFolderThreadUpdated === undefined
+                        ? {}
+                        : { onThreadUpdated: props.onFolderThreadUpdated })}
+                      {...(props.onOpenFolderThread === undefined
+                        ? {}
+                        : {
+                            onOpenFolderThread: (opened) =>
+                              props.onOpenFolderThread?.(opened.id, opened.projectId, opened.title),
+                          })}
+                      {...(workCoordinatorAsks === undefined
+                        ? {}
+                        : { coordinatorAsks: workCoordinatorAsks })}
+                      {...(workCoordinatorWorkers === undefined
+                        ? {}
+                        : { coordinatorWorkers: workCoordinatorWorkers })}
+                      {...(workCoordinatorWorkerAsks === undefined
+                        ? {}
+                        : { coordinatorWorkerAsks: workCoordinatorWorkerAsks })}
+                    />
+                  </Suspense>
+                </ReadAloudOriginProvider>
               </ThreadActivityPictureInPicture>
               {workCoordinatorWorkers === undefined ? null : (
                 <CoordinatorWorkersPanelSlot
@@ -3648,10 +3727,8 @@ function renderNonCodeTab(
         {...(props.onOpenSettings === undefined
           ? {}
           : { action: { label: "Open Settings", onClick: props.onOpenSettings } })}
-        eyebrow="Settings moved"
-        message="Settings now opens from the app sidebar without changing this workspace."
         state="neutral"
-        title="Open Settings"
+        title="Settings opens from the sidebar"
       />
     );
   }
@@ -3699,6 +3776,7 @@ function renderNonCodeTab(
           {...(props.onOpenSettings === undefined
             ? {}
             : { onOpenConnectSettings: props.onOpenSettings })}
+          onOpenPublicLinkSettings={props.onOpenPublicLinkSettings}
           {...(props.imageGenerationClient === undefined
             ? {}
             : { imageResults: props.imageGenerationClient })}
@@ -3796,8 +3874,7 @@ function renderNonCodeTab(
   if (tab.kind === "files") {
     return (
       <OctantEmpty
-        eyebrow="Files surface"
-        message="Files surfaces open inside the bound Project context."
+        message="Open Files from a Project or thread."
         state="neutral"
         title={tab.title}
       />
@@ -3901,11 +3978,12 @@ function renderNonCodeTab(
                       props.folderlessThreadController.status === "ready" &&
                       props.onCreateMemoryProjectThread !== undefined
                         ? {
-                            onCreateThread: (draft, modelOptionValues) =>
+                            onCreateThread: (draft, modelOptionValues, images) =>
                               props.onCreateMemoryProjectThread?.(
                                 project.id,
                                 draft,
                                 modelOptionValues,
+                                ...(images ? [images] : []),
                               ) ?? false,
                           }
                         : {})}
@@ -4566,6 +4644,7 @@ function threadPullRequestProps(
   readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   readonly onLinkIssue: (reference: string) => Promise<string | undefined>;
   readonly onUnlinkIssue: (issue: LinkedIssueRef) => Promise<string | undefined>;
+  readonly pullRequestLinking?: PullRequestLinking;
 } {
   const entry = checkoutThreadController.navigation?.find(
     (item) => String(item.threadId) === threadId,
@@ -4608,6 +4687,8 @@ function threadPullRequestProps(
     ...(linkedIssues === undefined ? {} : { linkedIssues }),
     onLinkIssue: (reference) => changeLinks({ kind: THREAD_COMMAND.checkout.linkIssue, reference }),
     onUnlinkIssue: (issue) => changeLinks({ kind: THREAD_COMMAND.checkout.unlinkIssue, issue }),
+    ...(checkoutThreadController.bootstrap?.pullRequestLinkSupported === true &&
+      pullRequestLinkingOf(props, checkoutThreadController, threadId)),
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {
@@ -4616,6 +4697,43 @@ function threadPullRequestProps(
         projectRepositoryHost(props.projects, identity.projectId),
       );
       if (url !== undefined) openExternalUrl(hostBridge, url);
+    },
+  };
+}
+
+/**
+ * What linking a pull request by hand needs: the repository `#12` stands for
+ * (the thread's own, or the Project's where the thread works in a plain
+ * folder), the host an address must name, and the two commands.
+ */
+function pullRequestLinkingOf(
+  props: WorkspaceViewProps,
+  controller: CheckoutThreadController,
+  threadId: string,
+): { readonly pullRequestLinking?: PullRequestLinking } {
+  const thread = controller.bootstrap?.threads.find((entry) => String(entry.id) === threadId);
+  if (thread === undefined) return {};
+  const project = props.projects.find((entry) => String(entry.id) === String(thread.projectId));
+  const connected =
+    project?.type === THREAD_ROUTE.checkout ? project.connectedRepository : undefined;
+  const own = thread.deliveryTarget.proposedBaseRepository;
+  const change =
+    (act: CheckoutThreadController["linkPullRequest"]): PullRequestLinking["onLink"] =>
+    async (identity) => {
+      const outcome = await act(thread.id, identity);
+      return outcome.status === "ok" ? undefined : outcome.message;
+    };
+  return {
+    pullRequestLinking: {
+      projectId: thread.projectId,
+      repository:
+        own.startsWith("local/") && connected !== undefined
+          ? `${connected.owner}/${connected.repository}`
+          : own,
+      host: projectRepositoryHost(props.projects, String(thread.projectId)),
+      client: controller.client,
+      onLink: change(controller.linkPullRequest),
+      onUnlink: change(controller.unlinkPullRequest),
     },
   };
 }

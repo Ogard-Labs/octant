@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   type ComponentProps,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -22,6 +23,12 @@ import { OctantTooltip } from "./OctantTooltip";
 
 export interface OctantPopoverProps {
   readonly align?: "start" | "center" | "end";
+  /**
+   * What the popup lines up with instead of its trigger: a composer's box, for
+   * the menu that is as wide as it. Asked each time the popup opens; without an
+   * answer it stands by its trigger.
+   */
+  readonly anchor?: (() => Element | null) | undefined;
   readonly children: ReactNode;
   readonly className?: string;
   /** Keeps a tall picker on its preferred axis instead of falling back to a side rail. */
@@ -52,6 +59,8 @@ export interface OctantPopoverProps {
   readonly openOnHover?: boolean;
   /** The popup's own element, for a part inside it that places something by the popup's edges. */
   readonly popupRef?: RefObject<HTMLDivElement | null>;
+  /** Custom properties the popup's stylesheet sizes it by. */
+  readonly popupStyle?: CSSProperties | undefined;
   /** The control that opened the popup, when it was not the trigger: focus goes back to it. */
   readonly returnFocus?: RefObject<HTMLElement | null> | undefined;
   /**
@@ -59,7 +68,8 @@ export interface OctantPopoverProps {
    * that opens a list of its own, like a submenu.
    */
   readonly side?: "top" | "bottom" | "inline-end";
-  readonly sideOffset?: number;
+  /** A distance, or how to find it from the popup's own height once that is known. */
+  readonly sideOffset?: ComponentProps<typeof PopoverPositioner>["sideOffset"];
   /**
    * Accessible name for the popup, rendered as an own sr-only heading. Omit
    * it and pass `titledBy` instead when the content already renders its own
@@ -92,12 +102,12 @@ export interface OctantPopoverProps {
   /** Adds a hover tooltip over the trigger, for a compact icon-only trigger the visible label alone won't identify. */
   readonly triggerTooltip?: ReactNode;
   /** Paints the trigger with the owned button recipe, so a custom-content trigger (icon, label, chevron) still reads as a button. */
-  readonly triggerVariant?: "ghost" | "ghost-icon" | "outline";
+  readonly triggerVariant?: "ghost" | "ghost-icon" | "secondary";
 }
 
 /** Product-facing popover adapter over the owned shadcn/Base UI recipe. */
 export function OctantPopover(props: OctantPopoverProps) {
-  const { onOpenChange } = props;
+  const { anchor, onOpenChange } = props;
   const ownPopup = useRef<HTMLDivElement>(null);
   const popup = props.popupRef ?? ownPopup;
   // Base UI's Popover calls this with a second, internal event-details
@@ -188,6 +198,7 @@ export function OctantPopover(props: OctantPopoverProps) {
           {...(props.collisionAvoidance === undefined
             ? {}
             : { collisionAvoidance: props.collisionAvoidance })}
+          {...(anchor === undefined ? {} : { anchor: () => anchor() ?? trigger.current })}
           {...(area === undefined ? {} : { collisionBoundary: area })}
           side={side}
           sideOffset={props.sideOffset ?? 4}
@@ -197,6 +208,7 @@ export function OctantPopover(props: OctantPopoverProps) {
             finalFocus={props.returnFocus ?? (props.modal ? trigger : undefined)}
             {...(props.initialFocus === "popup" ? { initialFocus: popup } : {})}
             ref={popup}
+            {...(props.popupStyle === undefined ? {} : { style: props.popupStyle })}
             {...(props.titledBy === undefined ? {} : { "aria-labelledby": props.titledBy })}
           >
             {props.titledBy !== undefined || props.title === undefined ? null : (

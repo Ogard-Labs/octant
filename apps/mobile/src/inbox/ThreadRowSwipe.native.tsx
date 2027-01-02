@@ -8,8 +8,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { hasActiveGroundPicture, typography, useTheme } from "../../design-system";
-import { useOptionalAppearance } from "../appearance/AppearanceContext";
+import { typography, useTheme } from "../../design-system";
 import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { useReduceMotion } from "../ui/useReduceMotion";
@@ -25,12 +24,13 @@ const MIN_FULL_SWIPE = ACTION_WIDTH * 1.7;
 // The action's colour runs on behind the row as it is dragged further.
 const STRETCH = 2_000;
 
-/** Keeps swipe action buttons tucked outside the row over transparent picture grounds. */
+/** Keeps swipe action buttons tucked outside a row that lets its ground through. */
 function SwipeActionStrip(props: {
   readonly side: "leading" | "trailing";
   readonly offered: ReadonlyArray<SwipeAction>;
   readonly translation: SharedValue<number>;
-  readonly overPicture: boolean;
+  /** The row covers nothing, since its ground has more than one tone. */
+  readonly seeThrough: boolean;
   readonly onCross: (past: boolean) => void;
   readonly onPress: (action: SwipeAction) => void;
 }) {
@@ -38,7 +38,7 @@ function SwipeActionStrip(props: {
   const reduced = useReduceMotion();
   // Both strips observe the same translation. Opening the two-button tray
   // travels farther than a single full swipe, but must never arm either side.
-  const { translation, onCross, overPicture, side, offered } = props;
+  const { translation, onCross, seeThrough, side, offered } = props;
   const totalWidth = offered.length * ACTION_WIDTH;
   const threshold = Math.max(MIN_FULL_SWIPE, totalWidth + 28);
   useAnimatedReaction(
@@ -52,13 +52,13 @@ function SwipeActionStrip(props: {
     // Both trays fill the row. Hide the opposite tray's extended background
     // as well as its buttons, or Settle paints over Pin and Snooze.
     const opacity = (side === "leading" ? tx : -tx) > 0.5 ? 1 : 0;
-    if (!overPicture) return { opacity };
+    if (!seeThrough) return { opacity };
     const shift = side === "leading" ? Math.min(0, tx - totalWidth) : Math.max(0, totalWidth + tx);
     return {
       opacity,
       transform: [{ translateX: shift }],
     };
-  }, [overPicture, side, totalWidth, translation]);
+  }, [seeThrough, side, totalWidth, translation]);
 
   // Only the outermost icon grows beyond the open tray. The tap targets,
   // labels and the gesture's measured width stay still.
@@ -82,7 +82,7 @@ function SwipeActionStrip(props: {
             onPress={() => props.onPress(action)}
             style={[styles.action, { backgroundColor: action.fill }]}
           >
-            {index === 0 && !overPicture ? (
+            {index === 0 && !seeThrough ? (
               <View
                 pointerEvents="none"
                 style={[
@@ -119,15 +119,9 @@ function SwipeActionStrip(props: {
  * the row's own menu, so the swiped ones are not read out again.
  */
 export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
-  const { colors, increasedContrast } = useTheme();
-  const appearance = useOptionalAppearance();
-  const overPicture =
-    props.surfaceColor === undefined &&
-    hasActiveGroundPicture({
-      picture: appearance?.preferences.picture,
-      customImageUri: appearance?.preferences.customImageUri,
-      increasedContrast,
-    });
+  const { backgroundActive, sheet, sidebarSheet } = useTheme();
+  const tones = props.inset === true ? sidebarSheet : sheet;
+  const seeThrough = backgroundActive || tones.length > 1;
   const swipe = useRef<SwipeableMethods>(null);
   const armed = useRef<{ readonly side: "leading" | "trailing"; readonly id: string } | undefined>(
     undefined,
@@ -153,7 +147,7 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
               swipe.current?.close();
               action.onPress();
             }}
-            overPicture={overPicture}
+            seeThrough={seeThrough}
             side={side}
             translation={translation}
           />
@@ -187,11 +181,7 @@ export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
       {...(left === undefined ? {} : { renderLeftActions: left })}
       {...(right === undefined ? {} : { renderRightActions: right })}
     >
-      <View
-        style={overPicture ? undefined : { backgroundColor: props.surfaceColor ?? colors.canvas }}
-      >
-        {props.children}
-      </View>
+      <View style={seeThrough ? undefined : { backgroundColor: tones[0] }}>{props.children}</View>
     </Swipeable>
   );
 }

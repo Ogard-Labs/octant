@@ -152,7 +152,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { COMPUTER_TOOL_HOST_LINE, computerUseSelection } from "@octant/plugin-host/computer-use";
-import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -204,6 +204,7 @@ import {
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
+import { withOctantHarnessSwitch } from "../harness/octantHarnessSwitch";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { OutlivingSessions } from "../providers/outlivingSessions";
@@ -229,6 +230,10 @@ import {
 } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { STOPPED_BY_ANOTHER, stoppedByPerson } from "@octant/domain/turn-outcome-words";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -13704,13 +13709,13 @@ describe("CodeOperationRuntime", () => {
   it("leaves a pull request GitHub never confirmed waiting rather than ready", async () => {
     const fixture = runtimeFixture({
       pullRequestTarget: true,
-      gitObservation: readyGitObservation([
+      gitRemotes: [
         {
           name: "origin",
           fetchUrl: "https://github.com/octant/octant.git",
           pushUrl: "https://github.com/octant/octant.git",
         },
-      ]),
+      ],
       pullRequestPort: {
         ensure: async () => ({ status: "unavailable" }),
         observeReview: async () => ({ status: "unavailable" }),
@@ -13729,7 +13734,11 @@ describe("CodeOperationRuntime", () => {
       authorization: { kind: "approved", approvalId: operationId(101) },
     });
 
-    expect(created).toMatchObject({ kind: "pull-request-state", state: "unavailable" });
+    expect(created).toEqual({
+      kind: "pull-request-state",
+      operationId: delivery,
+      state: "unavailable",
+    });
     expect(fixture.runtimeWorks()).toEqual([
       { id: String(delivery), kind: "delivery", state: "running" },
       { id: String(delivery), kind: "delivery", state: "ambiguous" },
@@ -14079,6 +14088,7 @@ describe("CodeOperationRuntime", () => {
         readonly projectForgeChoices?: {
           readonly comments: boolean;
           readonly defaultBranchPush: boolean;
+          readonly ownBranchReplace: boolean;
         };
         readonly nativeApproval?: boolean;
         /** Whether the thread has read outside content; absent, the host cannot tell. */
@@ -14088,6 +14098,8 @@ describe("CodeOperationRuntime", () => {
         readonly resolvePullRequestTarget?: Parameters<
           typeof createCodeOperationRuntime
         >[0]["resolvePullRequestTarget"];
+        /** What the port answers a change to the title, body or draft state. */
+        readonly textUpdate?: "updated" | "pr-observation-unavailable" | "pr-update-unavailable";
       },
     ) {
       const done = { status: "done" as const };
@@ -14142,7 +14154,12 @@ describe("CodeOperationRuntime", () => {
             }),
         pullRequestPort: {
           ensure: async () => ({ status: "unavailable" }),
-          update: async () => ({ status: "none" }),
+          update: async () =>
+            overrides.textUpdate === undefined
+              ? { status: "none" }
+              : overrides.textUpdate === "updated"
+                ? { status: "updated", pullRequest: identity }
+                : { status: "unavailable", code: overrides.textUpdate },
           observeReview: async () => ({ status: "unavailable" }),
           locate,
           actions,
@@ -14327,7 +14344,7 @@ describe("CodeOperationRuntime", () => {
         // gate that let the claim through; the post itself still checks the level.
         for (const comments of [false, true]) {
           const { fixture, actions } = actionFixture({
-            projectForgeChoices: { comments, defaultBranchPush: false },
+            projectForgeChoices: { comments, defaultBranchPush: false, ownBranchReplace: false },
           });
           fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy }));
           expect(
@@ -14353,7 +14370,7 @@ describe("CodeOperationRuntime", () => {
       const gated = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
       const allowed = actionFixture({
         approved: false,
-        projectForgeChoices: { comments: true, defaultBranchPush: false },
+        projectForgeChoices: { comments: true, defaultBranchPush: false, ownBranchReplace: false },
         readOutsideContent: false,
       });
       allowed.fixture.setThread(gated);
@@ -14369,7 +14386,11 @@ describe("CodeOperationRuntime", () => {
         actionFixture({
           approved: false,
           standing: ["project"],
-          projectForgeChoices: { comments: false, defaultBranchPush: true },
+          projectForgeChoices: {
+            comments: false,
+            defaultBranchPush: true,
+            ownBranchReplace: false,
+          },
           readOutsideContent: false,
         }),
       ]) {
@@ -14383,7 +14404,7 @@ describe("CodeOperationRuntime", () => {
 
       // Plan stays read-only whatever the Project chose.
       const plan = actionFixture({
-        projectForgeChoices: { comments: true, defaultBranchPush: false },
+        projectForgeChoices: { comments: true, defaultBranchPush: false, ownBranchReplace: false },
       });
       plan.fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy: "plan" }));
       for (const authorization of [base.authorization, { kind: "full-access" } as const]) {
@@ -14402,7 +14423,7 @@ describe("CodeOperationRuntime", () => {
         body: "Looks right.",
         authorization: { kind: "standing", allowedBy: "project" } as const,
       };
-      const choices = { comments: true, defaultBranchPush: false };
+      const choices = { comments: true, defaultBranchPush: false, ownBranchReplace: false };
       const gated = decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" });
 
       // Marked, or a host that cannot tell: the stored choice does not stand
@@ -14535,6 +14556,120 @@ describe("CodeOperationRuntime", () => {
         .runtimeWorks()
         .filter((work) => work.id === String(operationId(id)))
         .at(-1)?.state;
+
+    const unread = async () => ({ status: "unavailable" as const });
+    const lost = async () => ({ status: "unavailable" as const, reason: "unavailable" as const });
+    it.each([
+      ["a merge refused while its checks run", "merge", { requiredChecks: "pending" }, "failed"],
+      ["a merge of a pull request that could not be read", "merge", { summary: unread }, "failed"],
+      ["a merge whose answer was lost", "merge", { merge: lost }, "ambiguous"],
+      ["a comment with no open pull request", "comment", { located: "none" }, "failed"],
+      [
+        "a comment whose pull request was not found out",
+        "comment",
+        { located: "unread" },
+        "failed",
+      ],
+      ["a comment whose answer was lost", "comment", { comment: lost }, "ambiguous"],
+      [
+        "a new title never sent, since the pull request could not be read",
+        "title",
+        { textUpdate: "pr-observation-unavailable" },
+        "failed",
+      ],
+      [
+        "a new title whose answer was lost",
+        "title",
+        { textUpdate: "pr-update-unavailable" },
+        "ambiguous",
+      ],
+      // Nothing says later whether it landed, so it must not hold the thread for good.
+      [
+        "a lost comment nothing can settle",
+        "comment",
+        { comment: lost, ownComments: unread },
+        "interrupted",
+      ],
+    ] as const)(
+      "holds the thread only for a step that may have landed: %s",
+      async (_case, kind, given, ends) => {
+        const { located, requiredChecks, ...actionsGiven } = {
+          located: "found",
+          requiredChecks: "passing",
+          ...given,
+        } as const;
+        const { fixture, locate } = actionFixture({
+          standing: ["project"],
+          requiredChecks: async () => requiredChecks,
+          ...(actionsGiven as object),
+        });
+        try {
+          if (located !== "found")
+            locate.mockResolvedValue({
+              status: located === "none" ? "none" : "unavailable",
+            } as never);
+          await fixture.runtime.execute(windowId, {
+            ...(kind === "merge"
+              ? { kind: "merge-pull-request" as const, method: "squash" as const, headSha: head }
+              : kind === "title"
+                ? { kind: "update-pull-request" as const, title: "New title" }
+                : { kind: "comment-pull-request" as const, body: "Looks right." }),
+            ...scope(170),
+            authorization: approved(171),
+          });
+          expect(latestState(fixture, 170)).toBe(ends);
+          expect(fixture.boardActivity().awaitingInput).toBe(ends === "ambiguous");
+        } finally {
+          fixture.close();
+        }
+      },
+    );
+
+    it("says a comment GitHub never confirmed may be there, so it is not sent twice", async () => {
+      for (const given of [{}, { ownComments: unread }]) {
+        const { fixture } = actionFixture({ comment: lost, ...given });
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "comment-pull-request",
+            ...scope(172),
+            body: "Looks right.",
+            authorization: approved(173),
+          }),
+        ).toMatchObject({
+          kind: "operation-failed",
+          failure: { message: expect.stringContaining("may already be posted") },
+        });
+        fixture.close();
+      }
+    });
+
+    it.each([
+      [
+        "a label the repository lacks",
+        { editLabels: async () => ({ status: "refused", reason: "label-not-found" }) },
+        "failed",
+      ],
+      ["a lost answer about the labels", { editLabels: lost }, "ambiguous"],
+    ] as const)(
+      "says the new title is on GitHub when only the labels stop: %s",
+      async (_case, given, ends) => {
+        const { fixture } = actionFixture({ textUpdate: "updated", ...(given as object) });
+        expect(
+          await fixture.runtime.execute(windowId, {
+            kind: "update-pull-request",
+            ...scope(174),
+            title: "New title",
+            addLabels: ["bug"],
+            authorization: approved(175),
+          }),
+        ).toMatchObject({
+          kind: "operation-failed",
+          failure: { message: expect.stringContaining("is on GitHub") },
+        });
+        expect(latestState(fixture, 174)).toBe(ends);
+        fixture.close();
+      },
+    );
 
     it.each([
       ["already reached the pull request", true, 1, "completed"],
@@ -15088,23 +15223,24 @@ describe("CodeOperationRuntime", () => {
       });
       const lease = { mode: "with-lease", expectedRemoteOid: "e".repeat(40) } as const;
 
-      it("lets a thread force-with-lease its own branch past the policy", async () => {
-        const fixture = runtimeFixture({});
+      it("lets an approved force-with-lease of the thread's own branch past the policy", async () => {
+        const fixture = runtimeFixture({ approvalValidator: () => true });
         const result = await fixture.runtime.execute(windowId, {
           ...to("feature/runtime", lease),
           ...scope(180),
           gitOperationId: operationId(181),
-          authorization: { kind: "full-access" },
+          authorization: approved(194),
         } as never);
         // The fixture's Git stub fails the push itself; the policy did not refuse it.
         expect(result).not.toMatchObject({ failure: { category: "unauthorized" } });
         fixture.close();
       });
 
-      it("refuses a plain force-push or the default branch without an approval for that act", async () => {
+      it("refuses a force-push or the default branch without an approval for that act", async () => {
         const fixture = runtimeFixture({});
         for (const [index, command] of [
           to("feature/runtime", { mode: "plain" }),
+          to("feature/runtime", lease),
           to("development"),
           to("development", lease),
         ].entries()) {
@@ -15124,7 +15260,11 @@ describe("CodeOperationRuntime", () => {
 
       it("lets an ordinary push reach the default branch when the Project allows it, never a force", async () => {
         const fixture = runtimeFixture({
-          projectForgeChoices: { comments: false, defaultBranchPush: true },
+          projectForgeChoices: {
+            comments: false,
+            defaultBranchPush: true,
+            ownBranchReplace: false,
+          },
         });
         const allowed = await fixture.runtime.execute(windowId, {
           ...to("development"),
@@ -15134,10 +15274,14 @@ describe("CodeOperationRuntime", () => {
         } as never);
         // The fixture's Git stub fails the push itself; the policy did not refuse it.
         expect(allowed).not.toMatchObject({ failure: { category: "unauthorized" } });
-        for (const [index, force] of [{ mode: "plain" } as const, lease].entries()) {
+        for (const [index, command] of [
+          to("development", { mode: "plain" }),
+          to("development", lease),
+          to("feature/runtime", lease),
+        ].entries()) {
           expect(
             await fixture.runtime.execute(windowId, {
-              ...to("development", force),
+              ...command,
               ...scope(198 + index * 2),
               gitOperationId: operationId(199 + index * 2),
               authorization: { kind: "full-access" },
@@ -18901,6 +19045,8 @@ function selectThreadConversation(
 }
 
 function runtimeFixture(options: {
+  /** Whether Octant Harness is on; absent is a host older than its switch. */
+  octantHarness?: { current: boolean };
   onProjectHookTurnSettled?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["onProjectHookTurnSettled"];
@@ -18977,6 +19123,9 @@ function runtimeFixture(options: {
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
+  repositoryInstructions?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["repositoryInstructions"];
   personMemoryBlock?: Parameters<typeof createCodeOperationRuntime>[0]["personMemoryBlock"];
   isCoordinatorThread?: Parameters<typeof createCodeOperationRuntime>[0]["isCoordinatorThread"];
   reviewFlowsBlock?: Parameters<typeof createCodeOperationRuntime>[0]["reviewFlowsBlock"];
@@ -19009,8 +19158,12 @@ function runtimeFixture(options: {
   >[0]["resolvePullRequestTarget"];
   /** The standing merge permissions the stored choices give the thread. */
   standingMergeAllowance?: ReadonlyArray<"project" | "routine">;
-  /** The Project's stored choices for comments and default-branch pushes. */
-  projectForgeChoices?: { readonly comments: boolean; readonly defaultBranchPush: boolean };
+  /** The Project's stored choices for comments and pushes. */
+  projectForgeChoices?: {
+    readonly comments: boolean;
+    readonly defaultBranchPush: boolean;
+    readonly ownBranchReplace: boolean;
+  };
   repositoryTestDiscovery?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["repositoryTestDiscovery"];
@@ -19434,6 +19587,14 @@ function runtimeFixture(options: {
     ...(options.activeTurns === undefined ? {} : { activeTurns: options.activeTurns }),
     persistence: {
       journal,
+      readShellSettings: () =>
+        options.octantHarness === undefined
+          ? undefined
+          : {
+              settings: {
+                octantHarness: defaultOctantHarnessSettings(options.octantHarness.current),
+              },
+            },
       readCheckoutRuntimeWorkAggregateVersion: (id) =>
         readCheckoutRuntimeWorkAggregateVersion(connection, id),
       readCheckoutRuntimeWorks: (id) => readCheckoutRuntimeWorks(connection, id),
@@ -19570,6 +19731,9 @@ function runtimeFixture(options: {
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),
+    ...(options.repositoryInstructions === undefined
+      ? {}
+      : { repositoryInstructions: options.repositoryInstructions }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -19659,7 +19823,11 @@ function runtimeFixture(options: {
       ? {}
       : {
           projectForgeChoices: () =>
-            options.projectForgeChoices ?? { comments: false, defaultBranchPush: false },
+            options.projectForgeChoices ?? {
+              comments: false,
+              defaultBranchPush: false,
+              ownBranchReplace: false,
+            },
         }),
     resolvePullRequestTarget:
       options.resolvePullRequestTarget ??
@@ -22662,10 +22830,22 @@ describe("the threads tool on checkout turns", () => {
     readonly operation: number;
     /** A local branch to open from instead of the thread's own. */
     readonly head?: string;
+    /** What the agent sends instead of a create. */
+    readonly toolInput?: Readonly<Record<string, unknown>>;
+    /** The commit the remote holds for the branch; left out, it has no such branch. */
+    readonly remoteOid?: string;
+    readonly executionPolicy?: "full-access";
+    /** The Project lets agents replace their own branch. */
+    readonly ownBranchReplace?: boolean;
+    /** Git says the push made the branch on the remote. */
+    readonly createdBranch?: true;
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
-    const gitPush = vi.fn(async () => ({ status: "applied" as const }));
+    const gitPush = vi.fn(async () => ({
+      status: "applied" as const,
+      ...(input.createdBranch === undefined ? {} : { createdBranch: input.createdBranch }),
+    }));
     const remotes = [
       {
         name: "origin",
@@ -22693,17 +22873,31 @@ describe("the threads tool on checkout turns", () => {
       gitObservation: readyGitObservation(remotes),
       gitRemotes: remotes,
       gitPush,
-      remoteHead: async () => ({ status: "absent" as const }),
+      remoteHead: async () =>
+        input.remoteOid === undefined
+          ? { status: "absent" as const }
+          : { status: "found" as const, oid: input.remoteOid },
       pullRequestPort: {
         ensure,
         observeReview: async () => ({ status: "unavailable" }),
         // GitHub names the base as the repository's default branch.
         actions: { defaultBranch: async () => "development" } as never,
       },
+      ...(input.ownBranchReplace === undefined
+        ? {}
+        : {
+            projectForgeChoices: {
+              comments: false,
+              defaultBranchPush: false,
+              ownBranchReplace: input.ownBranchReplace,
+            },
+          }),
       // `stack-two` is checked out in a second worktree of the repository.
       // `trunk`, the repository's default branch, is checked out in a third.
       gitBranchWorktree: async (_root, branch) =>
-        branch === "stack-two" || branch === "trunk"
+        branch === "stack-two" ||
+        branch === "trunk" ||
+        (branch === "feature/runtime" && input.ownBranchReplace !== undefined)
           ? {
               status: "checked-out",
               oid: "c".repeat(40),
@@ -22723,7 +22917,12 @@ describe("the threads tool on checkout turns", () => {
           : observation;
       },
     });
-    fixture.setThread(decodeThreadWithCheckout({ ...thread(), executionPolicy: "approval-gated" }));
+    fixture.setThread(
+      decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: input.executionPolicy ?? "approval-gated",
+      }),
+    );
     const start = operationId(input.operation);
     await fixture.runtime.execute(windowId, {
       kind: "start-provider-turn",
@@ -22741,12 +22940,14 @@ describe("the threads tool on checkout turns", () => {
           kind: "tool-request",
           requestId: "create-1",
           toolName: CODE_PULL_REQUEST_TOOL_NAME,
-          inputJson: JSON.stringify({
-            operation: "create",
-            title: "Add the parser",
-            body: "Parser.",
-            ...(input.head === undefined ? {} : { head: input.head }),
-          }),
+          inputJson: JSON.stringify(
+            input.toolInput ?? {
+              operation: "create",
+              title: "Add the parser",
+              body: "Parser.",
+              ...(input.head === undefined ? {} : { head: input.head }),
+            },
+          ),
         }),
       ),
     );
@@ -22793,6 +22994,31 @@ describe("the threads tool on checkout turns", () => {
         ),
       );
       expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it.each([
+    ["made the branch on the remote", { createdBranch: true }],
+    ["found one of that name there", {}],
+  ] as const)("keeps on a push's record whether it %s", async (_case, made) => {
+    const turn = await createTurn({ strict: () => false, operation: 1_402, ...made });
+    try {
+      const pushed = () =>
+        readCheckoutRuntimeWorks(turn.fixture.connection, threadId)
+          .map((entry) => entry.work)
+          .filter((work) => work.remoteStep?.kind === "push");
+      // The agent's push ends as the person's does: nothing waits for it after.
+      await vi.waitFor(() => expect(pushed()).toMatchObject([{ state: "completed" }]));
+      expect(pushed()[0]?.remoteStep).toEqual({
+        kind: "push",
+        remote: "origin",
+        remoteRef: "refs/heads/feature/runtime",
+        commitOid: expect.any(String),
+        ...made,
+      });
     } finally {
       await turn.fixture.runtime.close();
       turn.fixture.close();
@@ -22924,6 +23150,95 @@ describe("the threads tool on checkout turns", () => {
       );
       expect(turn.gitPush).not.toHaveBeenCalled();
       expect(turn.ensure).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it.each([
+    { decision: "approved", pushes: 1 },
+    { decision: "denied", pushes: 0 },
+  ] as const)(
+    "force-push asks at Full access, outside Strict too, and a card $decision pushes $pushes times",
+    async ({ decision, pushes }) => {
+      const replaced = "e".repeat(40);
+      const turn = await createTurn({
+        strict: () => false,
+        operation: 1_470,
+        executionPolicy: "full-access",
+        remoteOid: replaced,
+        toolInput: { operation: "force-push", expectedHeadSha: replaced },
+      });
+      try {
+        const card = await turn.card();
+        expect(card.summary.split("\n")[0]).toBe("Force-push feature/runtime to origin?");
+        expect(card.summary).toContain(
+          "origin: refs/heads/feature/runtime → refs/heads/feature/runtime",
+        );
+        expect(card.summary).toContain(`only if it is still ${replaced}`);
+        expect(card.summary).toContain("HEAD ");
+        expect(turn.gitPush).not.toHaveBeenCalled();
+        await turn.answer(card.approvalId, decision);
+        await vi.waitFor(() =>
+          expect(turn.connection.answerTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requestId: "create-1",
+              isError: decision === "denied",
+              resultJson: expect.stringContaining(
+                decision === "denied" ? "The person declined" : '"status":"force-pushed"',
+              ),
+            }),
+          ),
+        );
+        expect(turn.gitPush).toHaveBeenCalledTimes(pushes);
+        if (decision === "approved")
+          expect(turn.gitPush).toHaveBeenCalledWith(
+            expect.objectContaining({
+              force: { mode: "with-lease", expectedRemoteOid: replaced },
+            }),
+            undefined,
+          );
+        // The journal keeps what was replaced, and that the person answered.
+        const journaled = (
+          await turn.fixture.runtime.subscribe(windowId, threadId, operationId(1_470), 0, 100)
+        ).map((frame) => frame.event);
+        expect(journaled.filter((event) => event.kind === "approval-requested")).toHaveLength(1);
+        expect(journaled).toContainEqual(
+          expect.objectContaining({ kind: "approval-answered", approvalId: card.approvalId }),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    },
+  );
+
+  it("force-push shows no card where the Project lets agents replace their own branch", async () => {
+    const replaced = "e".repeat(40);
+    const turn = await createTurn({
+      strict: () => false,
+      operation: 1_490,
+      remoteOid: replaced,
+      ownBranchReplace: true,
+      toolInput: { operation: "force-push", expectedHeadSha: replaced },
+    });
+    try {
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: false,
+            resultJson: expect.stringContaining('"allowedBy":"project"'),
+          }),
+        ),
+      );
+      expect(await turn.cards()).toBe(0);
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.objectContaining({ force: { mode: "with-lease", expectedRemoteOid: replaced } }),
+        undefined,
+      );
     } finally {
       await turn.fixture.runtime.close();
       turn.fixture.close();
@@ -23831,6 +24146,97 @@ it("gives a Code session your and its Project's instructions after Octant's own,
     await fixture.runtime.close();
     fixture.close();
   }
+});
+
+describe("the repository's own instruction files in a checkout turn", () => {
+  const blocks = [
+    { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+    {
+      kind: "repository-instructions",
+      key: "text",
+      text: "Contents of AGENTS.md: Run the checks.",
+    },
+  ] as const;
+  const startTurn = async (
+    options: Parameters<typeof runtimeFixture>[0],
+    driverKind: "openai-compatible" | "codex",
+    onServer = false,
+  ) => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const repositoryInstructions = vi.fn(async () => blocks);
+    const fixture = runtimeFixture({
+      ...options,
+      provider: { ...providerDriver(connection), kind: driverKind },
+      repositoryInstructions,
+      octantInstructionBlocks: () => [
+        { kind: "person-instructions", key: "octant-person-instructions", text: "Be brief." },
+      ],
+    });
+    try {
+      if (onServer) fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1490),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const context = vi.mocked(connection.send).mock.calls[0]?.[0].context ?? [];
+      return { context, repositoryInstructions };
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  };
+
+  it("reach Octant Harness after the person's own instructions, read from the folder the turn works in", async () => {
+    const { context, repositoryInstructions } = await startTurn({}, "openai-compatible");
+    const yours = context.findIndex((sent) => sent.kind === "person-instructions");
+    expect(context.slice(yours + 1, yours + 3)).toEqual(blocks);
+    expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith({
+      providerInstanceId: thread().providerInstanceId,
+      modelId: thread().modelId,
+      from: { kind: "host", workingFolder: expect.any(String) },
+    });
+  });
+
+  it("are left to a runtime that reads them itself", async () => {
+    const { context, repositoryInstructions } = await startTurn({}, "codex");
+    expect(context.map((sent) => sent.kind)).not.toContain("repository-instructions");
+    expect(repositoryInstructions).not.toHaveBeenCalled();
+  });
+
+  it("are read on the server for a server Project, and never from this computer", async () => {
+    const tools = { definitions: [], execute: async () => ({ result: {} }) };
+    const instructionFiles = {
+      read: async () => ({ kind: "refused", reason: "path-not-found" }) as const,
+    };
+    const bound = await startTurn(
+      {
+        holdsServerThread: () => true,
+        serverCheckoutTurn: () => ({ status: "bound", tools, instructionFiles }),
+      },
+      "openai-compatible",
+      true,
+    );
+    expect(bound.context).toEqual(expect.arrayContaining([...blocks]));
+    expect(bound.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: { kind: "server", files: instructionFiles } }),
+    );
+
+    const withoutFiles = await startTurn(
+      {
+        holdsServerThread: () => true,
+        serverCheckoutTurn: () => ({ status: "bound", tools }),
+      },
+      "openai-compatible",
+      true,
+    );
+    expect(withoutFiles.repositoryInstructions).not.toHaveBeenCalled();
+  });
 });
 
 it("lists the tasks a restart cut off in the next checkout turn's instructions, once", async () => {
@@ -28455,6 +28861,330 @@ describe("continuing a checkout turn a restart cut off", () => {
     }
   });
 
+  it("refuses a turn on an endpoint while Octant Harness is off, and takes it once it is on", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: false };
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(74))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.start).not.toHaveBeenCalled();
+
+      octantHarness.current = true;
+      await expect(host.runtime.execute(windowId, start(75))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("answers a request with the turn it already took after Octant Harness has gone off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const carryAgentMessages = vi.fn(async () => []);
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      carryAgentMessages,
+    });
+    const taken = { kind: "provider-turn-state", state: "running" };
+    try {
+      await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      octantHarness.current = false;
+
+      // Sent again while the turn runs, and again once it has ended.
+      await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "text-delta", text: "Done." })),
+      );
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(statuses(host)).toEqual([[String(operationId(79)), "completed"]]),
+      );
+      await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+      // Nor was anything prepared again, such as the messages a turn takes along.
+      expect(carryAgentMessages).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("starts no turn anew for a repeated request while Octant Harness is off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let whileChecked: () => Promise<void> = async () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // What a turn with a chosen effort waits for after its request is let through.
+      probeProvider: async () => {
+        await whileChecked();
+        return {
+          readiness: "ready",
+          models: [
+            {
+              id: thread().modelId,
+              displayName: "Model A",
+              reasoning: "supported",
+              inputModalities: ["text"],
+              source: "discovered",
+              verification: "verified",
+              options: [
+                { id: "effort", displayName: "Effort", kind: "selection", values: ["high"] },
+              ],
+            },
+          ],
+        };
+      },
+    });
+    host.setThread({ ...thread(), modelOptionValues: { effort: "high" } });
+    const refused = { failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE } };
+    try {
+      await expect(host.runtime.execute(windowId, start(80))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      octantHarness.current = false;
+
+      // The turn still runs when its request comes in again, and ends without a
+      // word before the request is answered.
+      whileChecked = async () => {
+        await Effect.runPromise(
+          Queue.offer(
+            endpoint.queue,
+            providerEvent({ kind: "failed", message: "Provider failed." }),
+          ),
+        );
+        await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(80))).toBe(false));
+      };
+      await expect(host.runtime.execute(windowId, start(80))).rejects.toMatchObject(refused);
+      expect(statuses(host)).toEqual([[String(operationId(80)), "failed"]]);
+
+      // Nor does one that comes in after the turn has ended.
+      whileChecked = async () => {};
+      await expect(host.runtime.execute(windowId, start(80))).rejects.toMatchObject(refused);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("starts no turn anew when Octant Harness goes off while a repeated request is prepared", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let whilePrepared = () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // Read after the request is let through and before the runtime takes its turn on.
+      carryAgentMessages: async () => {
+        whilePrepared();
+        return [];
+      },
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(82))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "failed", message: "Provider failed." })),
+      );
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(82))).toBe(false));
+
+      whilePrepared = () => {
+        octantHarness.current = false;
+      };
+      await expect(host.runtime.execute(windowId, start(82))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      // It was let through first, and refused while it was prepared.
+      expect(octantHarness.current).toBe(false);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+      expect(statuses(host)).toEqual([[String(operationId(82)), "failed"]]);
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("gives a slower copy of a request the turn another copy ran, and starts none anew once Octant Harness is off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const preparing = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    let whilePrepared: () => Promise<void> = async () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // Read after a request is let through and before the runtime takes its turn on.
+      carryAgentMessages: async () => {
+        await whilePrepared();
+        return [];
+      },
+    });
+    const running = { kind: "provider-turn-state", state: "running" };
+    try {
+      await expect(host.runtime.execute(windowId, start(83))).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "failed", message: "Provider failed." })),
+      );
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(83))).toBe(false));
+
+      // The turn ended without a word, so both copies would start it anew. One
+      // of them is still being prepared when the other has its answer.
+      whilePrepared = async () => {
+        whilePrepared = async () => {};
+        preparing.resolve();
+        await goOn.promise;
+      };
+      const slower = host.runtime.execute(windowId, start(83));
+      await preparing.promise;
+      await expect(host.runtime.execute(windowId, start(83))).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledTimes(2));
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "text-delta", text: "Done." })),
+      );
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(async () =>
+        expect(await operationEvents(host.runtime, operationId(83))).toContainEqual(
+          expect.objectContaining({ kind: "provider-content" }),
+        ),
+      );
+
+      octantHarness.current = false;
+      goOn.resolve();
+      await expect(slower).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(83))).toBe(false));
+      expect(endpoint.connection.send).toHaveBeenCalledTimes(2);
+    } finally {
+      goOn.resolve();
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("records nothing when Octant Harness goes off while a turn is prepared, so what the turn carries still waits", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const markRead = vi.fn(() => true);
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      helperQuestions: { pending: () => true, markRead },
+    });
+    const wake = {
+      ...start(76),
+      delivery: {
+        kind: "helper-question",
+        requests: [
+          {
+            runId: "77777777-7777-4777-8777-777777777772",
+            requestId: "77777777-7777-4777-8777-777777777773",
+          },
+        ],
+      },
+    } as never;
+    try {
+      await expect(
+        host.runtime.execute(ROUTINE_HOST_SCOPE_ID, wake, {
+          prepareTurnInput: async () => {
+            octantHarness.current = false;
+            return () => true;
+          },
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(markRead).not.toHaveBeenCalled();
+      expect(host.conversation().turns).toEqual([]);
+
+      // The same operation delivers it once the harness is on.
+      octantHarness.current = true;
+      await expect(host.runtime.execute(ROUTINE_HOST_SCOPE_ID, wake)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+        delivery: { kind: "helper-question" },
+      });
+      expect(markRead).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("runs a recorded turn to its end when Octant Harness goes off before its session opens", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const drain = new HostDrain({ now: Date.now });
+    const host = runtimeFixture({
+      // The switch on the driver itself, asked as the host asks it.
+      provider: withOctantHarnessSwitch(providerDriver(endpoint.connection), (opening) =>
+        octantHarness.current || drain.runsSession(opening)
+          ? undefined
+          : OCTANT_HARNESS_OFF_MESSAGE,
+      ),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        // Read after the start is recorded and before the session opens.
+        resolve: async () => {
+          octantHarness.current = false;
+          return "credential-value";
+        },
+      },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(77))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(statuses(host)).toEqual([[String(operationId(77)), "completed"]]),
+      );
+
+      await expect(host.runtime.execute(windowId, start(78))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
   it("starts a turn the host begins on an Antigravity instance signed in with a Gemini API key", async () => {
     const antigravity = provider();
     const host = runtimeFixture({
@@ -30140,3 +30870,231 @@ function recordRestorePoint(
     }),
   });
 }
+
+describe("the silence limit while a Code turn waits for the person", () => {
+  const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000);
+  const approval = (requestId: string, extra: Record<string, unknown> = {}) =>
+    providerEvent({
+      kind: "approval-request",
+      requestId,
+      action: "write",
+      description: `Modify ${requestId}`,
+      ...extra,
+    });
+  const question = (requestId: string) =>
+    providerEvent({
+      kind: "user-input-request",
+      requestId,
+      prompt: "Which one?",
+      options: [{ label: "A" }, { label: "B" }],
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A turn under Strict with the default limit of 30 minutes; it is closed when `check` ends. */
+  async function withTurn(
+    check: (turn: {
+      readonly connection: ProviderConnection;
+      readonly offer: (event: ProviderRuntimeEvent) => Promise<void>;
+      readonly events: () => ReturnType<typeof operationEvents>;
+      /** Waits until the turn asked `count` times, and names the approvals among them. */
+      readonly asked: (count: number) => Promise<ReadonlyArray<CodeApprovalId>>;
+      readonly answerApproval: (
+        approvalId: CodeApprovalId | undefined,
+        decision?: "approved" | "denied",
+      ) => Promise<unknown>;
+      readonly answerQuestion: (requestId: string) => Promise<unknown>;
+      readonly cancel: () => Promise<unknown>;
+      readonly state: () => Promise<string | undefined>;
+    }) => Promise<void>,
+  ) {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const turn = operationId(9_000);
+    let nextOperation = 9_001;
+    const events = () => operationEvents(fixture.runtime, turn);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await check({
+        connection,
+        offer: async (event) => {
+          await Effect.runPromise(Queue.offer(queue, event));
+        },
+        events,
+        asked: async (count) => {
+          let approvals: ReadonlyArray<CodeApprovalId> = [];
+          await vi.waitFor(async () => {
+            const current = await events();
+            approvals = current.flatMap((event) =>
+              event.kind === "approval-requested" ? [event.approvalId] : [],
+            );
+            expect(
+              approvals.length + current.filter((event) => event.kind === "input-requested").length,
+            ).toBe(count);
+          });
+          return approvals;
+        },
+        answerApproval: (approvalId, decision = "approved") =>
+          fixture.runtime.execute(
+            windowId,
+            {
+              kind: "answer-provider-approval",
+              operationId: operationId(nextOperation++),
+              threadId,
+              checkoutId,
+              approvalId: approvalId as CodeApprovalId,
+              decision,
+            },
+            { initiator: "user" },
+          ),
+        answerQuestion: (requestId) =>
+          fixture.runtime.execute(windowId, {
+            kind: "answer-provider-input",
+            operationId: operationId(nextOperation++),
+            threadId,
+            checkoutId,
+            requestId,
+            response: fixture.response,
+          }),
+        cancel: () => cancelTurn(fixture.runtime, turn),
+        state: async () =>
+          (await events())
+            .flatMap((event) => (event.kind === "operation-state" ? [event.state] : []))
+            .at(-1),
+      });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  }
+
+  it("keeps a turn whose approval is answered after the limit, and lets it go on", async () => {
+    await withTurn(async ({ connection, offer, asked, answerApproval, state }) => {
+      await offer(approval("ask-1"));
+      const [approvalId] = await asked(1);
+      await minutes(31);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerApproval(approvalId);
+      expect(connection.answerApproval).toHaveBeenCalledOnce();
+      // The whole limit starts again with the answer.
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await offer(providerEvent({ kind: "completed" }));
+      await vi.waitFor(async () => expect(await state()).toBe("completed"));
+    });
+  });
+
+  it("keeps a turn whose question is answered after the limit, and lets it go on", async () => {
+    await withTurn(async ({ connection, offer, asked, answerQuestion, state }) => {
+      await offer(question("question-1"));
+      await asked(1);
+      await minutes(31);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerQuestion("question-1");
+      expect(connection.answerUserInput).toHaveBeenCalledOnce();
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await offer(providerEvent({ kind: "completed" }));
+      await vi.waitFor(async () => expect(await state()).toBe("completed"));
+    });
+  });
+
+  it("waits until the last of several requests is answered, then stops a silent turn", async () => {
+    await withTurn(
+      async ({ connection, offer, asked, answerApproval, answerQuestion, events, state }) => {
+        await offer(approval("ask-1"));
+        await offer(question("question-1"));
+        const [approvalId] = await asked(2);
+        await answerApproval(approvalId, "denied");
+        await minutes(45);
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        await answerQuestion("question-1");
+        await minutes(29);
+        expect(connection.interrupt).not.toHaveBeenCalled();
+        await minutes(2);
+        expect(connection.interrupt).toHaveBeenCalled();
+        await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+        expect(JSON.stringify(await events())).toContain("silent for too long");
+      },
+    );
+  });
+
+  it("still stops a silent turn that asked nothing", async () => {
+    await withTurn(async ({ connection, state }) => {
+      await minutes(29);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await minutes(2);
+      expect(connection.interrupt).toHaveBeenCalled();
+      await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+    });
+  });
+
+  it("waits again when the agent could not take the answer", async () => {
+    await withTurn(async ({ connection, offer, asked, answerApproval }) => {
+      vi.mocked(connection.answerApproval).mockReturnValueOnce(
+        Effect.fail({ category: "unsupported" as const, message: "Only Always allow." }),
+      );
+      await offer(approval("ask-1"));
+      const [approvalId] = await asked(1);
+      await answerApproval(approvalId);
+      await minutes(45);
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      await answerApproval(approvalId, "denied");
+      await minutes(31);
+      expect(connection.interrupt).toHaveBeenCalled();
+    });
+  });
+
+  it.each(["approval", "question"] as const)(
+    "stops a silent turn whose %s answer never reached the agent",
+    async (ask) => {
+      await withTurn(async ({ connection, offer, asked, answerApproval, answerQuestion }) => {
+        const gone = Effect.die(new Error("The session closed."));
+        vi.mocked(connection.answerApproval).mockReturnValueOnce(gone);
+        vi.mocked(connection.answerUserInput).mockReturnValueOnce(gone);
+        await offer(ask === "approval" ? approval("ask-1") : question("ask-1"));
+        const [approvalId] = await asked(1);
+        await (ask === "approval" ? answerApproval(approvalId) : answerQuestion("ask-1"));
+        await minutes(31);
+        expect(connection.interrupt).toHaveBeenCalled();
+      });
+    },
+  );
+
+  it("stops a silent turn whose agent settled the asking call by itself", async () => {
+    await withTurn(async ({ connection, offer, asked }) => {
+      await offer(approval("ask-1", { toolCallId: "call-1" }));
+      await asked(1);
+      // A rule the runtime remembered covers the call: it runs without an answer.
+      await offer(providerEvent({ kind: "tool-success", toolCallId: "call-1", summary: "done" }));
+      await minutes(31);
+      expect(connection.interrupt).toHaveBeenCalled();
+    });
+  });
+
+  it("leaves nothing running when a turn is stopped while it waits", async () => {
+    await withTurn(async ({ connection, offer, asked, cancel, state }) => {
+      await offer(approval("ask-1"));
+      await offer(question("question-1"));
+      await asked(2);
+      await cancel();
+      await vi.waitFor(async () => expect(await state()).toBe("interrupted"));
+      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalled());
+      await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    });
+  });
+});

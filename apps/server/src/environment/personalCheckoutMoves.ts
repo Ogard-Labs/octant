@@ -52,6 +52,7 @@ import { moveCheckpointFiles } from "./moveCheckpoints";
 import { gitHandovers } from "./gitHandovers";
 import { moveAttachments } from "./moveAttachments";
 import { personalMoveHistory } from "./personalMoveHistory";
+import { accountRunsThreads } from "../harness/octantHarnessSwitch";
 
 export function managedMoveCommand(
   move: PersonalMove | Pick<PersonalMove, "checkout" | "model" | "provider">,
@@ -88,7 +89,7 @@ export function managedMoveCommand(
 export function moveProvider(persistence: PersistenceService) {
   const model = persistence.readCheckoutSettings()?.settings.defaultModel;
   const instance = model && persistence.readProviderInstance(model.providerInstanceId);
-  if (!model || !instance?.enabled) return;
+  if (!model || !instance || !accountRunsThreads(persistence, instance)) return;
   return {
     provider: model.providerInstanceId,
     providerName: instance.displayName,

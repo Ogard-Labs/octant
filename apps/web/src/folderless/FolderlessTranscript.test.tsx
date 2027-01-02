@@ -8,6 +8,8 @@ import { decodeFolderlessThreadView } from "@octant/contracts/folderless-threads
 import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import { FolderlessPendingQuestions, FolderlessTranscript } from "./FolderlessTranscript";
 import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
@@ -555,7 +557,7 @@ describe("FolderlessTranscript", () => {
       />,
     );
 
-    const fold = screen.getByRole("button", { name: "1 tool call: 1 web request" });
+    const fold = screen.getByRole("button", { name: "Made 1 web request" });
     expect(screen.getByRole("button", { name: "Read, unfinished" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Fetch page, failed" })).toBeVisible();
     expect(screen.getByText("Web search")).not.toBeVisible();
@@ -708,7 +710,7 @@ describe("FolderlessTranscript", () => {
 
   it("shows no tool group for an attempt that called no tool", () => {
     render(<FolderlessTranscript view={viewFixture()} />);
-    expect(screen.queryByText(/tool call/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Made /)).not.toBeInTheDocument();
   });
 
   it("shows no task list for an attempt whose provider reported none", () => {
@@ -1194,6 +1196,40 @@ describe("FolderlessTranscript", () => {
     expect(record).toHaveTextContent("It resets at");
     // The tail stop's way on is the strip's Resume now, above the composer.
     expect(screen.queryByRole("button", { name: "Retry limited response" })).toBeNull();
+  });
+
+  it("names the account a limit stopped after the picker no longer lists it", () => {
+    const view = viewFixture();
+    const stopped = view.turns[0]!.attempts[0]!;
+    render(
+      <HostProviderAccountsContext
+        value={[
+          {
+            id: stopped.providerInstanceId,
+            driverKind: "openai-compatible",
+            displayName: "OpenRouter",
+          } as never,
+        ]}
+      >
+        <FolderlessTranscript
+          providerGroups={[providerGroup("10000000-0000-4000-8000-000000000002", "native")]}
+          view={viewFixture({
+            turns: [
+              {
+                ...view.turns[0]!,
+                attempts: [
+                  { ...stopped, outcome: "waiting", usageLimit: { kind: "temporary" } } as never,
+                ],
+              },
+            ],
+          })}
+        />
+      </HostProviderAccountsContext>,
+    );
+
+    const record = screen.getByTestId("usage-limit-record");
+    expect(record).toHaveTextContent(/^OpenRouter — .+ reached a temporary rate limit\./);
+    expect(record).not.toHaveTextContent(String(stopped.providerInstanceId));
   });
 
   it("shows an endpoint retry only while the attempt is still running", () => {
@@ -1881,6 +1917,20 @@ describe("FolderlessTranscript", () => {
       prompt: "User turn 1",
       removedTurns: 2,
     });
+  });
+
+  it("offers a sent message as a prompt and its reply as a note, where there is a list", async () => {
+    render(
+      <SavedNotesContext value={savedNotesSource()}>
+        <FolderlessTranscript onRewindTurn={vi.fn()} view={longView(2)} />
+      </SavedNotesContext>,
+    );
+    const first = within(screen.getByText("User turn 0").closest("li")!);
+    await userEvent.click(first.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as prompt" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(first.getByRole("button", { name: "Reply actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as note" })).toBeVisible();
   });
 
   it("rewinds from a reply to the turns after it, and offers that only where a turn follows", async () => {

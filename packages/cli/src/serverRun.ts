@@ -1,18 +1,23 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CONFIGURATION_FAILURE_EXIT_CODE,
+  createWarmOnePasswordHelperBackend,
   deriveHostRuntimeHostId,
   linkedSecretStoresStatePath,
   makeLinkedSecretStores,
+  makeManagedOnePasswordStore,
   makeSecretServiceCredentialStore,
+  managedOnePasswordStatePath,
   nextRestartBackoff,
   resolveHostRuntimePaths,
   startCredentialBroker,
   SUPERVISED_RESTART_EXIT_CODE,
   type CredentialBroker,
   type LinkedSecretStores,
+  type ManagedOnePasswordStore,
 } from "@octant/host-runtime";
 import {
   installedArtifactServerStartCommand,
@@ -176,6 +181,7 @@ export async function defaultCredentialBrokerFactory(
     makeSecretServiceCredentialStore,
     host?.linkedStores,
     host?.installationId,
+    host?.managedOnePassword,
   );
 }
 
@@ -189,11 +195,24 @@ function credentialHost() {
       temporaryDirectory: tmpdir(),
       uid: process.getuid?.() ?? 0,
     });
+    const artifactRoot = resolveInstalledArtifactRoot(import.meta.url);
+    const managedOnePassword = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(paths.dataDirectory),
+      tokenStore: makeSecretServiceCredentialStore({ namespace: "onepassword-service-account" }),
+      ...(artifactRoot === undefined
+        ? {}
+        : {
+            backend: createWarmOnePasswordHelperBackend({
+              entryPoint: join(artifactRoot, "lib", "server", "managedOnePasswordHelper.mjs"),
+            }),
+          }),
+    });
     return {
       installationId: deriveHostRuntimeHostId(paths.dataDirectory),
       linkedStores: makeLinkedSecretStores({
         statePath: linkedSecretStoresStatePath(paths.dataDirectory),
       }),
+      managedOnePassword,
     };
   } catch {
     // A data directory that fails validation stops the server anyway.
@@ -210,6 +229,7 @@ export function startSecretServiceCredentialBroker(
   makeStore: typeof makeSecretServiceCredentialStore = makeSecretServiceCredentialStore,
   linkedSecretStores?: LinkedSecretStores,
   installationId?: string,
+  managedOnePassword?: ManagedOnePasswordStore,
 ): Promise<CredentialBroker> {
   return startCredentialBroker(
     makeStore(),
@@ -231,6 +251,14 @@ export function startSecretServiceCredentialBroker(
     installationId === undefined
       ? undefined
       : { store: makeStore({ namespace: "cloud-document" }), installationId },
+    installationId === undefined
+      ? undefined
+      : {
+          store: makeStore({ namespace: "storage-vault-key" }),
+          accounts: makeStore({ namespace: "storage-account-credential" }),
+          installationId,
+        },
+    managedOnePassword,
   );
 }
 

@@ -82,6 +82,7 @@ import {
   type NativeHarnessShellPort,
   type NativeHarnessShellRun,
   type NativeHarnessSkillPort,
+  type NativeHarnessCommandLimits,
   type NativeHarnessToolPorts,
 } from "./nativeHarnessTools";
 import type { NativeHarnessProviderSearchGrants } from "./nativeHarnessEndpointRegistry";
@@ -160,8 +161,8 @@ export interface NativeHarnessCompositionOptions {
   /**
    * Pushes and pull-request changes a command makes. Every one the shell
    * runs is journaled under the thread. Below Full access recognizable
-   * writes use the structured tools; at Full access a plain force-push the
-   * person did not ask for, a push to another thread's branch, and a merge
+   * writes use the structured tools; at Full access a force-push, with or
+   * without a lease, a push to another thread's branch, and a merge
    * where the person turned the Project's Agents may merge switch off are
    * refused before they run and journaled as refused. `record`
    * answering `unavailable` withholds the output, as an unmarked result is.
@@ -305,6 +306,8 @@ export interface NativeHarnessCompositionOptions {
    * endpoint the request goes to. Absent, the grant sent with the turn stands.
    */
   readonly providerSearchGrants?: Pick<NativeHarnessProviderSearchGrants, "track">;
+  /** A command's time and output limits as Settings has them, read as each command starts. */
+  readonly commandLimits?: (() => NativeHarnessCommandLimits) | undefined;
   /** Questions to the person; absent on a host with no surface to answer them. */
   readonly questions?: Pick<NativeHarnessQuestionStore, "ask">;
   /** Where each lead tool call is noted while its turn runs. */
@@ -689,6 +692,7 @@ export function createNativeHarnessComposition(
         resolveAuthority: () => options.authority.resolve(input.threadId, input.mode),
         ports: input.ports,
         uuid: options.uuid,
+        commandLimits: options.commandLimits,
         ...(options.activity === undefined
           ? {}
           : { observe: (call) => options.activity?.noteToolCall(input.threadId, call) }),
@@ -931,7 +935,10 @@ export function createNativeHarnessComposition(
         }),
     ...(options.activity === undefined
       ? {}
-      : { steering: () => options.activity!.deliverSteering(scope.parentThreadId) }),
+      : {
+          steering: (roomBytes) =>
+            options.activity!.deliverSteering(scope.parentThreadId, roomBytes),
+        }),
   });
   const unavailableShell: NativeHarnessShellPort = {
     run: async () => ({ status: "unavailable", output: "", truncated: false, launched: false }),
@@ -1934,6 +1941,7 @@ export function createNativeHarnessComposition(
           ...(authority.network ? webPorts() : {}),
         },
         uuid: options.uuid,
+        commandLimits: options.commandLimits,
       });
       // A child is never granted the provider's own search. Its network reach
       // is the run's clamped grant, enforced per call and by its shell's

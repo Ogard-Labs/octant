@@ -2,9 +2,12 @@ import { useMemo, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { markedText, type TextMark } from "./markedText";
+import { GroupHeading } from "./GroupHeading";
+import { FileMark } from "./FileMark";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
-import type { MobileIconName } from "./IconButton";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
+import type { DrawnIconName, MobileIconName } from "./symbols";
 import { SIDEBAR_ROW } from "./sidebarRow";
 import { useTextScale } from "./textSizes";
 import { t, tShared } from "../language/translate";
@@ -60,11 +63,17 @@ export interface ListSectionProps {
       }
     | undefined;
   readonly footer?: string | undefined;
+  /** A list that is the page: threads, to-dos, artifacts. Its rows never have a box. */
+  readonly flat?: boolean | undefined;
   readonly children: ReactNode;
   readonly testID?: string;
 }
 
-/** An inset grouped section: a quiet header over one rounded group of rows. */
+/**
+ * A section: a quiet header over its rows, which stand straight on the page as
+ * they do on the desktop. Over a person's own picture the rows have a ground,
+ * so that no word lies on a photo.
+ */
 export function ListSection(props: ListSectionProps) {
   const { backgroundActive: overPicture, colors, surfaceStyle } = useTheme();
   const glass = surfaceStyle === "glass";
@@ -74,7 +83,7 @@ export function ListSection(props: ListSectionProps) {
         section: {
           marginBottom: space.lg,
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         header: {
@@ -86,10 +95,7 @@ export function ListSection(props: ListSectionProps) {
         },
         title: {
           color: colors.textSecondary,
-          fontSize: typography.section.fontSize,
-          fontWeight: typography.section.fontWeight,
-          letterSpacing: typography.section.letterSpacing,
-          textTransform: typography.section.textTransform,
+          ...typography.section,
         },
         action: { color: colors.accent, fontSize: typography.detail.fontSize, fontWeight: "500" },
         group: {
@@ -97,16 +103,14 @@ export function ListSection(props: ListSectionProps) {
           borderRadius: radii.md,
           overflow: "hidden",
           // On glass a grouped list lets the ground through like any panel.
-          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceElevatedSolid,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: glass ? colors.glassStroke : colors.hairline,
+          backgroundColor: glass ? colors.glassFillRegular : colors.surfaceSolid,
         },
         footer: {
           // Over a picture step up one tone so section notes remain crisp and effortless to read.
           color: overPicture ? colors.textSecondary : colors.textTertiary,
           fontSize: typography.meta.fontSize,
           lineHeight: 16,
-          paddingHorizontal: space.md + space.md,
+          paddingHorizontal: overPicture ? space.md + space.md : space.md,
           marginTop: 6,
         },
       }),
@@ -114,7 +118,9 @@ export function ListSection(props: ListSectionProps) {
   );
   return (
     <View style={styles.section} testID={props.testID}>
-      {props.title === undefined && props.action === undefined ? null : (
+      {props.flat && props.title !== undefined && props.action === undefined ? (
+        <GroupHeading label={props.title} />
+      ) : props.title === undefined && props.action === undefined ? null : (
         <View style={styles.header}>
           <Text
             {...(props.title === undefined ? {} : { accessibilityRole: "header" as const })}
@@ -134,7 +140,7 @@ export function ListSection(props: ListSectionProps) {
           )}
         </View>
       )}
-      <View style={styles.group}>{props.children}</View>
+      <View style={overPicture && !props.flat ? styles.group : null}>{props.children}</View>
       {props.footer === undefined ? null : <Text style={styles.footer}>{props.footer}</Text>}
     </View>
   );
@@ -147,13 +153,13 @@ export interface ListRowProps {
   readonly detailMarks?: ReadonlyArray<TextMark> | undefined;
   /** How far the detail may wrap at ordinary text sizes; one line unless told. */
   readonly detailLines?: number | undefined;
-  readonly icon?: MobileIconName;
+  readonly icon?: DrawnIconName;
+  /** The path of the file the row lists, whose type's mark stands for an icon. */
+  readonly file?: string | undefined;
   /** Reserve room for a thumbnail without moving the label when it loads. */
   readonly iconWidth?: number | undefined;
-  /** Colour of a bare status glyph, without changing its size or adding a badge. */
+  /** The ink of an icon that says a state; every other one is in the secondary ink. */
   readonly iconColor?: string | undefined;
-  /** The icon's badge hue; without one the glyph sits bare in the secondary ink. */
-  readonly iconTone?: string | undefined;
   /** Trailing text, such as a status or a count. */
   readonly value?: string | undefined;
   readonly valueTone?: string | undefined;
@@ -185,7 +191,6 @@ const LIST_ROW_WRAPS = 1.35;
 export function ListRow(props: ListRowProps) {
   const { colors } = useTheme();
   const lines = useTextScale() >= LIST_ROW_WRAPS ? 3 : 1;
-  const hasBadge = props.icon !== undefined && props.iconTone !== undefined;
   const inset = props.inset === true;
   const android = Platform.OS === "android";
   const rowMinHeight = props.detail === undefined ? (android ? 48 : 44) : android ? 56 : 52;
@@ -200,14 +205,6 @@ export function ListRow(props: ListRowProps) {
         },
         disabled: { opacity: 0.45 },
         pressed: { backgroundColor: colors.controlHover },
-        badge: {
-          width: 30,
-          height: 30,
-          borderRadius: radii.sm,
-          alignItems: "center",
-          justifyContent: "center",
-          marginRight: 12,
-        },
         bareIcon: {
           width: inset ? SIDEBAR_ROW.mark : 26,
           marginRight: inset ? SIDEBAR_ROW.gap : 12,
@@ -223,7 +220,7 @@ export function ListRow(props: ListRowProps) {
         },
         separator: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         text: { flex: 1, paddingVertical: 6, gap: 1 },
         label: {
@@ -249,15 +246,15 @@ export function ListRow(props: ListRowProps) {
 
   const body = (
     <>
-      {props.icon === undefined ? null : hasBadge ? (
-        <View style={[styles.badge, { backgroundColor: props.iconTone }]}>
-          <Icon color={colors.statusForeground} name={props.icon} size={17} />
-        </View>
-      ) : (
+      {props.icon === undefined && props.file === undefined ? null : (
         <View
           style={[styles.bareIcon, props.iconWidth !== undefined && { width: props.iconWidth }]}
         >
-          <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
+          {props.icon === undefined ? (
+            <FileMark path={props.file ?? ""} size={20} />
+          ) : (
+            <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
+          )}
         </View>
       )}
       <View style={[styles.main, props.last === true ? null : styles.separator]}>
@@ -319,7 +316,7 @@ export function ListRow(props: ListRowProps) {
     ...(props.accessory === "check" ? { checked: true } : {}),
   };
 
-  if (props.onPress === undefined || props.disabled === true) {
+  if (props.onPress === undefined) {
     return (
       <View
         accessibilityLabel={props.accessibilityLabel}
@@ -337,7 +334,7 @@ export function ListRow(props: ListRowProps) {
       accessibilityRole="button"
       accessibilityState={accessibilityState}
       {...(android ? { android_ripple: { color: colors.controlPressed } } : {})}
-      {...(props.onLongPress === undefined
+      {...(props.onLongPress === undefined || props.disabled === true
         ? {}
         : {
             onLongPress: props.onLongPress,
@@ -348,8 +345,13 @@ export function ListRow(props: ListRowProps) {
               if (event.nativeEvent.actionName === "longpress") props.onLongPress?.();
             },
           })}
+      disabled={props.disabled === true}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [
+        styles.row,
+        pressed ? styles.pressed : null,
+        props.disabled === true ? styles.disabled : null,
+      ]}
       testID={props.testID}
     >
       {body}
@@ -363,7 +365,7 @@ export function ListNote(props: {
   readonly tone?: string | undefined;
   /**
    * A mark ahead of the words, in the strong ink: a caution that asks nothing
-   * of the person is neutral, and its glyph, not amber, sets it apart.
+   * of the person is neutral, and its glyph, not ember, sets it apart.
    */
   readonly icon?: MobileIconName;
   readonly last?: boolean;
@@ -377,7 +379,7 @@ export function ListNote(props: {
         props.icon === undefined ? null : noteStyles.marked,
         props.last === true
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={props.testID}
     >

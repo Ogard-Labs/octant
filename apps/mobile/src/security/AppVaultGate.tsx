@@ -20,6 +20,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
+import { SceneryBehind } from "../appearance/OpeningScenery";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { showsColumns } from "../navigation/columns";
 import { AppLockDelayContext, useAppLockDelay } from "./appLockDelay";
@@ -44,8 +45,9 @@ export function AppVaultGate(props: {
   readonly authenticator: DeviceAuthenticator;
   readonly children: ReactNode;
 }) {
-  const { colors } = useTheme();
-  const wide = showsColumns(useWindowDimensions().width);
+  const { colors } = useTheme("sheet");
+  const screen = useWindowDimensions();
+  const wide = showsColumns(screen.width);
   const insets = useContext(SafeAreaInsetsContext) ?? ZERO_INSETS;
   const [state, setState] = useState<"locked" | "unlocking" | "unlocked" | "away">("locked");
   const [message, setMessage] = useState(UNLOCK_MESSAGE);
@@ -153,6 +155,10 @@ export function AppVaultGate(props: {
     };
   }, [unlock, unlockGuard, completeUnlock]);
 
+  const above = wide ? Math.max(space.xl, insets.top + space.md) : insets.top + space.xxl * 2;
+  const below = Math.max(space.xl, insets.bottom + space.md);
+  const [words, setWords] = useState<number>();
+  const [actions, setActions] = useState<number>();
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -164,18 +170,17 @@ export function AppVaultGate(props: {
         shell: {
           flexGrow: 1,
           justifyContent: wide ? "center" : "space-between",
-          gap: wide ? space.xl : 0,
+          gap: wide ? BETWEEN : 0,
           paddingLeft: Math.max(space.lg, insets.left + space.md),
           paddingRight: Math.max(space.lg, insets.right + space.md),
-          paddingTop: wide ? Math.max(space.xl, insets.top + space.md) : insets.top + space.xxl * 2,
-          paddingBottom: Math.max(space.xl, insets.bottom + space.md),
-          backgroundColor: colors.canvas,
+          paddingTop: above,
+          paddingBottom: below,
         },
         intro: {
           alignItems: "center",
           gap: space.md,
           width: "100%",
-          maxWidth: 420,
+          maxWidth: COLUMN,
           alignSelf: "center",
         },
         emblem: {
@@ -186,7 +191,7 @@ export function AppVaultGate(props: {
           justifyContent: "center",
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         title: {
           color: colors.textStrong,
@@ -201,7 +206,7 @@ export function AppVaultGate(props: {
           lineHeight: 24,
           textAlign: "center",
         },
-        actions: { gap: space.sm, width: "100%", maxWidth: 420, alignSelf: "center" },
+        actions: { gap: space.sm, width: "100%", maxWidth: COLUMN, alignSelf: "center" },
         // A minimum height, so the label can wrap at the largest text sizes.
         button: {
           alignItems: "center",
@@ -220,7 +225,7 @@ export function AppVaultGate(props: {
           textAlign: "center",
         },
       }),
-    [colors, insets.bottom, insets.left, insets.right, insets.top, wide],
+    [above, below, colors, insets.left, insets.right, wide],
   );
 
   if (state === "unlocked") {
@@ -228,40 +233,78 @@ export function AppVaultGate(props: {
   }
   if (state === "away") return <View style={styles.cover} />;
 
+  // The landscape stands behind it all, quiet where the words are, unless they
+  // leave it no room and scroll.
+  const quiet = lockWords({ above, actions, below, height: screen.height, wide, words });
   return (
-    <ScrollView contentContainerStyle={styles.shell} testID="mobile-vault-locked">
-      <View style={styles.intro}>
-        <View style={styles.emblem}>
-          <Icon color={colors.accent} name="lock-closed" size={34} />
+    <View style={styles.cover}>
+      {quiet === undefined ? null : (
+        <SceneryBehind
+          height={screen.height}
+          width={screen.width}
+          words={{ ...quiet, width: Math.min(COLUMN, screen.width - space.lg * 2) }}
+        />
+      )}
+      <ScrollView contentContainerStyle={styles.shell} testID="mobile-vault-locked">
+        <View onLayout={(event) => setWords(event.nativeEvent.layout.height)} style={styles.intro}>
+          <View style={styles.emblem}>
+            <Icon color={colors.accent} name="lock-closed" size={34} />
+          </View>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
+            {t("Unlock Octant")}
+          </Text>
+          <Text selectable style={styles.body}>
+            {tShared(message)}
+          </Text>
         </View>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.6} style={styles.title}>
-          {t("Unlock Octant")}
-        </Text>
-        <Text selectable style={styles.body}>
-          {tShared(message)}
-        </Text>
-      </View>
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityLabel={t("Unlock Octant")}
-          accessibilityRole="button"
-          accessibilityState={{ busy: state === "unlocking", disabled: state === "unlocking" }}
-          disabled={state === "unlocking"}
-          onPress={() => void unlock()}
-          style={({ pressed }) => [
-            styles.button,
-            pressed && state !== "unlocking" ? styles.buttonPressed : null,
-          ]}
-          testID="mobile-vault-unlock"
+        <View
+          onLayout={(event) => setActions(event.nativeEvent.layout.height)}
+          style={styles.actions}
         >
-          {state === "unlocking" ? (
-            <ActivityIndicator color={colors.sendLabel} />
-          ) : (
-            <Text style={styles.buttonLabel}>{t("Unlock")}</Text>
-          )}
-        </Pressable>
-        <WelcomeReturnLink testID="mobile-vault-welcome-return" />
-      </View>
-    </ScrollView>
+          <Pressable
+            accessibilityLabel={t("Unlock Octant")}
+            accessibilityRole="button"
+            accessibilityState={{ busy: state === "unlocking", disabled: state === "unlocking" }}
+            disabled={state === "unlocking"}
+            onPress={() => void unlock()}
+            style={({ pressed }) => [
+              styles.button,
+              pressed && state !== "unlocking" ? styles.buttonPressed : null,
+            ]}
+            testID="mobile-vault-unlock"
+          >
+            {state === "unlocking" ? (
+              <ActivityIndicator color={colors.sendLabel} />
+            ) : (
+              <Text style={styles.buttonLabel}>{t("Unlock")}</Text>
+            )}
+          </Pressable>
+          <WelcomeReturnLink filled={quiet !== undefined} testID="mobile-vault-welcome-return" />
+        </View>
+      </ScrollView>
+    </View>
   );
+}
+
+/** How wide the lock's words and its button are at most, and what parts them where they stand together. */
+const COLUMN = 420;
+const BETWEEN = space.xl;
+
+/** Where the lock's words are on a screen this tall, if the landscape has room around them. */
+function lockWords(lock: {
+  readonly above: number;
+  readonly below: number;
+  readonly height: number;
+  readonly words: number | undefined;
+  readonly actions: number | undefined;
+  readonly wide: boolean;
+}): { readonly middle: number; readonly height: number } | undefined {
+  const { above, actions, below, height, wide, words } = lock;
+  if (words === undefined || actions === undefined) return undefined;
+  const taken = words + BETWEEN + actions;
+  const room = height - above - below;
+  if (taken > room) return undefined;
+  return wide
+    ? { middle: above + room / 2, height: taken }
+    : { middle: above + words / 2, height: words };
 }

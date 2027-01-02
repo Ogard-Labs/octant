@@ -32,7 +32,7 @@ const PROVIDER_NAMES: Readonly<Record<TerminalSessionSummary["provider"], string
  * text handoff from that session.
  */
 export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [loading, setLoading] = useState(false);
   const [sessions, setSessions] = useState<ReadonlyArray<TerminalSessionSummary>>([]);
   const [error, setError] = useState<string>();
@@ -71,7 +71,7 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
         },
         list: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           overflow: "hidden",
@@ -86,7 +86,7 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
         },
         rowDivided: {
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
+          borderTopColor: colors.edge,
         },
         rowSelected: {
           backgroundColor: colors.selection,

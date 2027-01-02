@@ -25,6 +25,214 @@
   account/model pair. The creation flag cannot silently override or be ignored
   when attaching with `--thread` or `--last`; that combination is refused.
 
+## Octant Harness as a provider
+
+Octant Harness is Octant's own agent. To the person it is a provider of its own
+and an experimental feature (maintainer decision, 2027-01-01): every model
+endpoint is an account of it, and it is off until they turn it on. Its settings
+are [one page](model-endpoints.md#the-octant-harness-page). The switch and the
+four limits are one group on the host's settings, `octantHarness`. A paired
+device that acts as the host's own person may change them, as it may already add
+and remove the endpoints.
+
+### The switch
+
+- **Who starts with it on.** A computer that already kept an endpoint when the
+  switch came, because its threads, model roles and routines may run on that
+  endpoint. Every other computer starts with it off. The host settles this once,
+  before anything can start, and never reads it off the endpoints later: one
+  added for dictation or images turns nothing on, and removing the last one
+  turns nothing off. Add provider turns it on once the endpoint it adds for
+  Octant Harness exists.
+- **Off, no thread or agent runs on an endpoint.** The host asks the switch
+  wherever it offers, starts, sends, resumes or moves one, and an endpoint's
+  driver refuses to open or resume a session for a path that did not ask. The
+  refusal is one sentence everywhere: "Octant Harness is off. Turn it on in
+  Settings › Octant Harness, or choose another model." A thread with a
+  folder or a checkout is refused when it would be made, a fork included, and so
+  is a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+  conversation, whose model is fixed. In one that was made before, the sentence
+  ends "to continue here", for there is no other model to choose. Any other
+  thread without a folder can be made and read, since its model can still be
+  changed. Its send is refused, or runs on another account's model: one of the
+  thread's own pool, or Chat's fallback where the thread has no pool or the
+  pool's model cannot take the message.
+  A refused message leaves a snoozed or settled thread as it was, and one from
+  the thread's queue stays there, held as refused, until the person resumes it.
+  Compact on a Code thread would open its session, so it is refused as
+  `provider-unavailable`.
+- **A Chat with several models goes by those.** With Use multiple models on, they
+  answer whichever model the thread shows, so that model's account has no say. A
+  message is refused for the switch only where none of them can take it now and
+  one could with the harness on: its endpoint is on, and no rule of the pool's
+  own, such as what a fallback may cost, keeps it out. The sentence then ends
+  "or turn off Use multiple models", since another model on the thread would
+  change nothing. A pool that waits for anything else says so as it does with
+  the harness on. Neither the model the thread shows nor Chat's fallback steps
+  in for a pool without a model. A routine or a follow-up into the thread goes
+  by the pool as well. While a turn the host keeps offering waits, the
+  conversation says so once, not on every try. Where another of the pool's
+  accounts could answer, a follow-up that waits has the pool asked again every
+  quarter of an hour.
+- **What runs, finishes.** Turning it off ends no turn that is running and its
+  answer is kept; the next one is refused. A turn runs from the moment its start
+  is recorded, also before its session has opened. It stays on the model it has:
+  its Advisor and a [lead fallback](#native-harness) would start another
+  endpoint, so neither is there for the rest of it. The same request sent again
+  gets that turn as its answer. Code refuses a repeat in two cases: while the
+  first request still waits for its answer, and where the turn ended without a
+  word from the model, since the repeat would start it anew. A turn the host
+  would carry on after a restart says the sentence instead.
+- **What was chosen stays.** A default or a fallback already on an endpoint is
+  kept, and what is saved together with it can still be saved. Only choosing an
+  endpoint's model anew is refused.
+- **What starts by itself says why it did not.** A routine's due run fails with
+  the sentence before it has a thread. The routine stays on and keeps watching
+  its files and events, so nobody has to resume it. A workflow with a step on an
+  endpoint is not approved, and one already running pauses at that step with the
+  sentence and goes on from there. A goal loop pauses before its next round, so
+  its budget is not spent on refusals; Start and Resume answer with the sentence,
+  and only the person's Resume takes it on. A helper or worker named to run on an
+  endpoint is refused with it, and a model role steps past the endpoint's models.
+  A spoken follow-up to such a worker is refused too, before it is sent or
+  queued, and its words stay in the call to be sent again.
+- **What a thread is owed waits.** A finished helper's result, a side task's
+  report, a helper's question, a wake-up the thread's agent scheduled and a
+  [follow-up](routines.md) due in the thread stay owed and start their turn once
+  the harness is on, a follow-up within its lateness limit. A merge the thread
+  waits for is not asked about meanwhile.
+- **What keeps working.** A feature that asks an endpoint for one answer,
+  without Octant Harness's loop or tools, follows the endpoint's own switch and
+  not this one: dictation, read-aloud, images, thread titles, summaries, memory,
+  image descriptions, suggested branch names and commit texts, hand-off texts,
+  pull request reviews, Shield's reviewer and the second opinion on a decision.
+- **What a client shows.** The host reports an endpoint it keeps from threads
+  with `threadsOff: "octant-harness-off"`. A client then leaves its models out
+  wherever a thread or an agent gets one: the model picker, New thread, review
+  flows, model roles whose models run agents, the command line, the phone and
+  first run. A list that names what was already chosen keeps the name and adds
+  "Octant Harness is off". An old thread keeps its endpoint's own mark and name
+  on the model button, also where no other provider is set up. The window and a
+  paired browser say the sentence over its message box and hold Send, also while
+  a turn runs, until the harness is on or another model can answer. In a
+  paired computer's thread the sentence names that computer, whose switch it is.
+  A thread that holds Send takes no spoken message either: it offers no voice
+  call, and one already under way pauses its microphone with the sentence and
+  listens again once Send is free. Meanwhile it still reads out the answer of a
+  turn that was running, and what was said as it paused stays on screen until
+  the person can send it.
+  A default model in Settings that waits says so under its row. Where the
+  computer has no other provider, a start screen asks for one as it does with
+  none. Its button opens Providers & Models, where the harness has its switch.
+- **Where another model answers, nothing is held.** Chat works out who answers
+  by the host's own rules for the pool and the fallback. Send stays open, and the
+  message box names that model and its account before anything goes there. What
+  the message may carry, a picture or a web search, is that model's as well.
+  A fallback that cannot do the thread's web search does not answer. An account
+  that has not been checked yet holds nothing, for the host checks it as the
+  message goes. Only the host knows whether a thread's connectors may be shared
+  with the fallback, and it refuses the message with the sentence where they may
+  not.
+- **A held thread learns of the switch by itself.** The list of accounts names
+  each one that waits in `threadsOffInstanceIds`, also before its first check and
+  during one, so the sentence does not come and go. The harness can be turned on
+  in another window, on a phone or at the paired computer, and nothing tells this
+  window. A thread that holds Send therefore asks its computer every five seconds
+  while it is on screen. A thread that takes no message anyway does not ask.
+- **An older host** reports neither the group nor the mark and always runs its
+  harness, so a client reads a missing group as on.
+
+Rationale: the endpoints are kept and the switch is the host's own, because
+turning an experiment off must lose nothing a person set up, and must hold for a
+routine, the command line and a phone as it does for the window.
+
+### Limits
+
+The person sets four numbers ([the page](model-endpoints.md#tools-and-limits)).
+Each request and each command reads them as it starts, so a change reaches a
+turn that is already running.
+
+- **Wait for a silent model** (`modelSilenceSeconds`) ends a request on which
+  the endpoint has sent nothing for that long. Any byte starts the wait again, a
+  keep-alive comment and a reasoning delta included, and the wait for the first
+  byte is the same number. There is no limit on how long an answer may take, so
+  a slow model on the person's own computer is not cut off while it writes. The
+  thread's own [stalled-turn limit](approvals.md#approval-policies) applies as
+  before. A Tools off conversation follows the same number, except that a direct
+  API sends its answer there in one piece, so that wait is never under two
+  minutes.
+- **Tries when a service is busy** (`requestTries`) is how many times one
+  request goes out, the first included ([Endpoint failures](#native-harness)). A
+  request given up as silent before its answer began counts as one of them, so a
+  server that accepts requests and never answers can hold a turn for the two
+  numbers multiplied.
+- **Time for a command** (`commandSeconds`) stops a command that names no time
+  of its own. One the model names counts instead, up to ten minutes, and a
+  goal's checks have ten minutes.
+- **Command output the model reads** (`commandOutputKilobytes`) keeps the end of
+  a command's output, where its errors and result are. A tool result holds 64 KB
+  as it is encoded, where a quote or a line break takes twice its size, so
+  output full of them is cut shorter than the number rather than lost. So is
+  output that shares its result with notes the person typed while it ran.
+
+### Tools the person blocks
+
+[Blocked tools](settings.md#permissions) covers Octant Harness as it covers the
+other agents, by Octant Harness's own tool names. A blocked tool is left out of
+every request, and a model that asks for it anyway is told that the person
+blocked it and to go on without it. A turn whose model asks for nothing but
+blocked tools four times in a row is stopped with that reason. `bash` takes
+`diagnostics` and `goal-check` with it, since both run commands, and
+`web-search` also keeps a model from a web search of its own. Blocking only
+takes away: no switch allows what the thread's access does not. The checks
+Octant runs itself to prove a goal are not the model's tool and still run.
+
+### Repository instruction files
+
+A turn on Octant Harness carries the repository's own instruction files, as the
+other agents read theirs by themselves. The host reads them as each turn starts,
+in Code and Work threads, their helpers and server Projects. A thread without a
+folder has none.
+
+- **Which files.** One in each folder, `AGENTS.md` or else `CLAUDE.md`, from the
+  repository's root down to the working folder. Outside a repository, and on a
+  server, only the working folder itself. A file or link that leads out of the
+  repository, a [protected file](secret-guard.md) and a file that is not text
+  are passed over. An `@path` line in a file is sent as it stands and is not
+  opened.
+- **How much.** At most 32 KB of one file and 64 KB in all, and no more than
+  about a quarter of what the turn can carry: a small context window, or the
+  24,000 tokens a Work turn is planned to. The turn always names every file
+  there is, so the model can read one whose text was cut or left out.
+- **When a turn is too large.** Their text gives way last, after the earlier
+  conversation and, in Work, whatever else a turn can go without, such as person
+  and Project memory. On a model it was not cut to, one whose window nothing
+  names or the fallback a turn moved to, it gives way first, for the rest of
+  that turn.
+- **From a server.** The message waits for this read, so a server gets 10
+  seconds to answer. One that does not is asked once, and the model is told to
+  look for the files itself.
+- **Standing.** They are two `repository-instructions` blocks in the system
+  prompt, after every other instruction and before the list of tools: one that
+  names the files and marks them as written by whoever
+  keeps them and not by the person or Octant, then their text. The person's own
+  instructions and Octant's come first where they differ, a file nearer the
+  working folder comes before one further out, and none of them allows a file, a
+  command or an approval.
+- **Counted.** The context inspector lists them as Repository instructions, part
+  of the workspace context, in Work. Code counts one copy of them, as memory
+  files.
+
+### Prices
+
+A model's [price](model-endpoints.md#models) is the person's own, kept on that
+endpoint's model. It prices every request on the model, the thread's, its
+agents', the Advisor's and every summary's and review's, in the thread and in
+[Usage](provider-usage.md). Changed while an answer is on its way, it counts
+from the next turn. Without one Octant's own price list applies, and a model it
+does not name has no estimate. It is never used to pass a model off as cheaper:
+whether a fallback in a model pool costs more is judged by Octant's list alone.
+
 ## Native harness
 
 Direct-endpoint providers (`openai-compatible`, `anthropic-compatible`,
@@ -77,7 +285,8 @@ the model at another size.
   images) is admitted such a turn. A request that outgrows the
   endpoint is shrunk in the request only — older tool results first, then
   whole earlier exchanges behind a note — and refused if the latest message
-  alone does not fit. On a Chat, Work, or Code connection, before any whole
+  alone does not fit. The text of a repository's instruction files gives way
+  too ([Repository instruction files](#repository-instruction-files)). On a Chat, Work, or Code connection, before any whole
   exchange is left out, the loop first compacts: it summarizes the turns before
   the running turn exactly as a Code connection's `compact` does (below),
   journals the marker, emits `context-compacted` with `trigger: "automatic"`,
@@ -158,7 +367,8 @@ the model at another size.
   the turn, summarizes earlier turns as above
   and sends the rebuilt request; otherwise, or when that request is refused
   too, the loop shrinks it one further ladder step and sends it once more; a
-  refusal after that stands. That step always
+  refusal after that stands once no instruction file's text is left in the
+  request. That step always
   changes the refused request, which may itself have been reduced already: a
   result already omitted or a note already in front is skipped, and when
   nothing is left to leave out the refusal stands. The size estimate
@@ -513,13 +723,14 @@ the model at another size.
   words, but only to the endpoint the person chose. Revisit if a default
   hosted third-party search provider ships. A tool the thread was not offered
   refuses as `tool-unavailable` without reaching policy or a person. A harness
-  `bash`, `goal-check`, or `diagnostics` command on an approval-gated or auto-accept-edits Code
-  thread runs on the `proxied` OS level: the OS rules deny it direct egress and
+  `bash`, `goal-check`, or `diagnostics` command on an approval-gated or
+  auto-accept-edits Work or Code thread runs on the `proxied` OS level: the OS
+  rules deny it direct egress and
   open only its launch's loopback proxy, its environment names that proxy, and
   the host proxy decides each outside connection by the thread's and Project's
   per-host rules, with expiry and learn-mode proposals a person confirms. A
   launch whose proxy or start record is missing never runs its command. Full
-  access keeps `allow`, and Plan, Work, Chat, and a child without network
+  access keeps `allow`, and Plan, Chat, and a child without network
   authority keep `none`. [Harness tool egress rules](network-egress.md#harness-tool-egress-rules)
   owns the design. `nativeHarnessEgress.hostile.test.ts` holds the
   adversarial proofs, including its `commands on proxied network` probes under
@@ -722,7 +933,8 @@ the model at another size.
   `rate-limited`, with a provider's `Retry-After` carried on the failure), a
   refused or reset connection, an idle stream, a stream that closes before its
   terminal event, and a completion with no text and no tool call. A request goes
-  out at most five times, waiting 0.5 s doubling to 10 s with about a tenth of
+  out as many times as [the person allows](#limits), five unless they chose
+  otherwise, waiting 0.5 s doubling to 10 s with about a tenth of
   jitter; `Retry-After` replaces the wait, capped at a minute. A request is
   retried only while nothing of it has streamed (text or reasoning); tool calls
   reach the loop only with the settled response, so they never count as output.
@@ -736,10 +948,10 @@ the model at another size.
   ([Claude Code](runtime-claude.md)); Octant adds no retry or
   retry budget of its own to those turns. What a
   failed attempt billed is added to the usage of the attempts after it. A
-  cancel ends a wait at once and stays `interrupted`. The stream idle limit is
-  120 s and restarts on any byte, so keep-alive comments and reasoning deltas
-  count. A spent allowance (`usageLimit` other than `temporary`), a rejected
-  credential, and a malformed event are never retried. A refusal that names a
+  cancel ends a wait at once and stays `interrupted`. How long an endpoint may
+  send nothing is the person's [Wait for a silent model](#limits),
+  120 s unless they chose otherwise. A spent allowance (`usageLimit` other than `temporary`), a
+  rejected credential, and a malformed event are never retried. A refusal that names a
   filled context window (OpenAI's `context_length_exceeded`, Anthropic's
   "prompt is too long", or a 400 or 413 shape) is classified as context
   overflow, which the retry policy never sends again as-is: the loop
@@ -776,6 +988,7 @@ the model at another size.
   calls for another provider. The store also keeps routing decisions, turn records, context reductions, advisor interventions,
   the steering notes a person typed (queued, handed to the lead inside a tool
   result, dropped at the turn's end — so a restart keeps an undelivered one).
+  A result takes the oldest notes it has room for, and the others stay queued.
   A client mints each note's id, and a queue of an id among the thread's
   last 64 notes — even one delivered or taken since — lands nothing new, so a
   retried steer is not a second note. Notes left when the turn ends become
@@ -872,10 +1085,10 @@ the model at another size.
   navigation row carries `awaitingInput` with the `approval` kind, Chat's carries
   it with `executing` false and the `approval` kind, and Code's carries
   `awaitingInput` with `executing` false and `awaitingKind` naming what a live
-  turn asks, its provider's question (`user-input`) included, so the sidebar mark and
-  the pane header say what the thread asks of the person (**Permission** or
-  **Input**, not **Working**) and the thread's attention signal reads "Waiting for your
-  approval". The pending-requests read lists it as a `lead-approval` row (see
+  turn asks, its provider's question (`user-input`) included, so the sidebar row, and
+  in a split the pane's header, say **Needs you** and not **Working**, the row's name
+  says what it asks for (permission or input), and the thread's attention signal reads
+  "Waiting for your approval". The pending-requests read lists it as a `lead-approval` row (see
   [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
   choices, host ticks, and outside-content note as the Agents tab. Deny comes
@@ -909,8 +1122,8 @@ the model at another size.
   navigation row carries `awaitingInput` with `executing` false and
   `awaitingKind` naming the wait (`approval` or `user-input`) for any turn
   parked on a question this process can still answer, so a Chat question,
-  the lead's or a provider's, reads **Input** in the sidebar
-  mark, the pane header, and the Inbox. A Work lead's question waits in
+  the lead's or a provider's, reads as waiting for input in the sidebar row's
+  name and the Inbox, and in a split the pane's header says **Needs you**. A Work lead's question waits in
   `NativeHarnessQuestionStore`: Work's board files the thread under Needs you
   and its navigation row carries `awaitingInput` with the `user-input` kind,
   exactly as for a pending Work question (a pending Work request, then the
@@ -959,7 +1172,11 @@ the model at another size.
   to start on a goal with none. An unattended iteration runs under a ceiling
   declared at loop start, clamped to the thread's authority, and an effect
   needing an approval no person can give suspends the loop, never
-  auto-approved. The session view still
+  auto-approved. A round whose turn the host refuses ran nothing, so it is
+  recorded with the reason and charges nothing, and the next try waits five
+  seconds, twice as long after each refusal in a row, and at most five minutes.
+  A pause, a stop or a narrowed ceiling given while a round runs holds when that
+  round ends. The session view still
   carries the thread's follow-up suggestions for the surfaces that read it,
   joined in from their own store (below).
 - **Terminal.** `octant agent` in `packages/cli` is the same thread on a
@@ -1140,7 +1357,8 @@ the model at another size.
   Codex paths did. A Harness lead counts as at parity with those first-class
   runtimes only while every item below holds in Chat, Work, and Code. Each
   release's acceptance runs this checklist, and a release does not claim
-  Harness parity while any item is open.
+  Harness parity while any item is open. A tool [the person
+  blocked](#tools-the-person-blocks) is offered nowhere, and the sets below are the ones without a block.
   1. **Offered tools.** Always offered: `todo-write`, `context-remaining`,
      and `second-opinion` in every mode; `read`, `grep`, `glob`, `edit`,
      `write`, `bash`, and `goal-check` in Work and Code; `diagnostics` in

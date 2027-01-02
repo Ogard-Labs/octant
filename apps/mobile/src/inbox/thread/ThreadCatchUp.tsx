@@ -64,7 +64,10 @@ export function ThreadCatchUp(props: {
   const jump = (id: string, label: string, row: MarkedRow | undefined) =>
     row === undefined ? null : action(id, label, () => onJump(row.key));
   return (
-    <View style={[styles.bar, { borderColor: colors.hairline }]} testID="mobile-thread-catch-up">
+    <View
+      style={[styles.bar, { backgroundColor: colors.control, borderColor: colors.edge }]}
+      testID="mobile-thread-catch-up"
+    >
       <ScrollView
         horizontal
         keyboardShouldPersistTaps="handled"

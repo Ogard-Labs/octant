@@ -10,6 +10,8 @@ import { Icon } from "../ui/Icon";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
+import { STAGE_BAR_HEIGHT } from "./columns";
+import { EmptyStage } from "./pageScenery";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { BAR_TEXT_SCALE } from "./stageBar";
 import { useCoversStageTop } from "./stageTop";
@@ -30,8 +32,10 @@ export interface StageBarControls {
   readonly sidebarOpen: boolean;
   readonly onToggleSidebar: () => void;
   readonly onExitConversation?: (() => void) | undefined;
-  /** Safe-area top inset above the bar (0 when the demo banner already cleared it). */
+  /** Where the columns' head line starts on the stage (0 when the demo's label already cleared it). */
   readonly topInset?: number | undefined;
+  /** The same line from the window's top edge, for the inspector beside the stage. */
+  readonly inspectorInset?: number | undefined;
   /**
    * Hands the open page's actions to More at the workbench's trailing edge,
    * so the stage's own bar holds only the sidebar button and the title.
@@ -44,9 +48,6 @@ export interface StageBarControls {
    */
   readonly onCloseBeside?: (() => void) | undefined;
 }
-
-/** Height of the stage bar below the top safe area. */
-export const STAGE_BAR_HEIGHT = 64;
 
 /** The round Liquid Glass sidebar button at the stage's leading top corner. */
 export function StageSidebarToggle(props: { readonly controls: StageBarControls }) {
@@ -125,7 +126,6 @@ export function StageHeaderBar(props: {
   readonly controls: StageBarControls;
   readonly title: string;
   readonly subtitle?: string | undefined;
-  readonly titleTone?: string | undefined;
   readonly onTitlePress?: (() => void) | undefined;
   readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
@@ -170,6 +170,8 @@ export function StageHeaderBar(props: {
           gap: space.sm + 4,
         },
         floating: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
+        // Above its page, which would else cut the sidebar button's shadow.
+        standing: { zIndex: 1 },
         // A floating bar hides the lines that run under it, in the tone the
         // background has there. The others stand above their page, and the
         // stage's background shows through them.
@@ -184,7 +186,10 @@ export function StageHeaderBar(props: {
     [backgroundActive, colors, floating, reading, topInset, topTone],
   );
   return (
-    <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>
+    <View
+      pointerEvents="box-none"
+      style={[barStyles.solid, floating ? barStyles.floating : barStyles.standing]}
+    >
       {floating ? <UnderBarFade top="100%" /> : null}
       <View pointerEvents="box-none" style={barStyles.bar}>
         <StageSidebarToggle controls={props.controls} />
@@ -206,10 +211,7 @@ export function StageHeaderBar(props: {
             accessibilityRole="header"
             maxFontSizeMultiplier={BAR_TEXT_SCALE}
             numberOfLines={1}
-            style={[
-              barStyles.title,
-              props.titleTone === undefined ? null : { color: props.titleTone },
-            ]}
+            style={[barStyles.title]}
           >
             {props.title}
           </Text>
@@ -246,7 +248,7 @@ const styles = StyleSheet.create({
 export function StageEmptyState(props: {
   readonly icon: MobileIconName;
   readonly title: string;
-  readonly body: string;
+  readonly body?: string | undefined;
   readonly actionLabel?: string | undefined;
   readonly onAction?: (() => void) | undefined;
   readonly actionDisabled?: boolean | undefined;
@@ -257,13 +259,7 @@ export function StageEmptyState(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        empty: {
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          paddingHorizontal: space.xl,
-          gap: space.sm,
-        },
+        words: { alignItems: "center", gap: space.sm },
         iconWrap: {
           marginBottom: space.xs,
           opacity: 0.85,
@@ -304,14 +300,14 @@ export function StageEmptyState(props: {
     [colors],
   );
   return (
-    <View style={styles.empty} testID={props.testID ?? "mobile-place-columns-empty"}>
+    <EmptyStage style={styles.words} testID={props.testID ?? "mobile-place-columns-empty"}>
       <View style={styles.iconWrap}>
         <Icon color={colors.textTertiary} name={props.icon} size={30} />
       </View>
       <Text accessibilityRole="header" style={styles.title}>
         {props.title}
       </Text>
-      <Text style={styles.body}>{props.body}</Text>
+      {props.body === undefined ? null : <Text style={styles.body}>{props.body}</Text>}
       {props.actionLabel !== undefined && props.onAction !== undefined ? (
         <View style={styles.ctaWrap}>
           <LiquidGlassSurface interactive radius={radii.pill} tintColor={colors.proceedFill}>
@@ -332,6 +328,6 @@ export function StageEmptyState(props: {
           </LiquidGlassSurface>
         </View>
       ) : null}
-    </View>
+    </EmptyStage>
   );
 }

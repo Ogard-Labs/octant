@@ -583,9 +583,9 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         leaseChip: {
           minHeight: 32,
           paddingHorizontal: mobileSpacing.sm,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           backgroundColor: colors.control,
           justifyContent: "center",
         },
@@ -605,7 +605,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
           aspectRatio: frameSize.width / Math.max(1, frameSize.height),
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           backgroundColor: colors.instrumentWell,
           overflow: "hidden",
           alignItems: "center",
@@ -633,7 +633,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
           borderRadius: radii.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
+          borderColor: colors.edge,
           alignItems: "center",
           justifyContent: "center",
         },
@@ -663,8 +663,8 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
           paddingHorizontal: mobileSpacing.sm,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.instrumentWell,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           ...mobileTypography.detail,
         },
@@ -690,17 +690,15 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               ? t("Disposable desktop")
               : leaseLabel(selectedLease, providers)}
           </Text>
-          <Text style={styles.subtitle}>
-            {selectedLease === undefined
-              ? overview?.start.status === "refused"
-                ? refusalCopy(overview.start.reason)
-                : t("No desktop running for this thread.")
-              : `${leaseStateLabel(selectedLease.state)}${
-                  selectedLease.state === "ready"
-                    ? ` · ${formatRemainingTtl(selectedLease.expiresAt)}`
-                    : ""
-                }${!interactive ? t(" · Watching only") : ""}`}
-          </Text>
+          {selectedLease === undefined ? null : (
+            <Text style={styles.subtitle}>
+              {`${leaseStateLabel(selectedLease.state)}${
+                selectedLease.state === "ready"
+                  ? ` · ${formatRemainingTtl(selectedLease.expiresAt)}`
+                  : ""
+              }${!interactive ? t(" · Watching only") : ""}`}
+            </Text>
+          )}
         </View>
         {loading || busyAction !== undefined ? (
           <ActivityIndicator color={colors.accent} size="small" />
@@ -775,11 +773,9 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               {loading
                 ? t("Checking disposable desktops…")
                 : selectedLease === undefined
-                  ? canStart
-                    ? t("Start a disposable desktop to watch and interact here.")
-                    : overview?.start.status === "refused"
-                      ? refusalCopy(overview.start.reason)
-                      : t("No disposable desktop is active for this thread.")
+                  ? overview?.start.status === "refused"
+                    ? refusalCopy(overview.start.reason)
+                    : t("No desktop running for this thread.")
                   : selectedLease.state === "ready"
                     ? t("Waiting for the first desktop frame…")
                     : t`Desktop is ${leaseStateLabel(selectedLease.state).toLowerCase()}.`}

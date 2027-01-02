@@ -13,6 +13,7 @@ import {
 } from "@octant/provider-sdk/subscription-oauth";
 import { readDirectoryOAuthCredential } from "@octant/provider-sdk/directory-oauth";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
+import { configuredHuggingFaceClientId } from "./oauth/providerOAuthRoutes";
 
 /**
  * Capabilities a direct endpoint may report before an authenticated probe.
@@ -49,6 +50,7 @@ export type DirectEndpointCredentialGate =
        * their subscription; requests that would bill it must be refused.
        */
       readonly subscriptionUsageGranted?: boolean;
+      readonly grantedScopes?: ReadonlyArray<string>;
     }
   | {
       readonly kind: "report";
@@ -112,6 +114,7 @@ export async function inspectDirectEndpointCredential(input: {
     ...(resolution.subscriptionUsageGranted === undefined
       ? {}
       : { subscriptionUsageGranted: resolution.subscriptionUsageGranted }),
+    ...(resolution.grantedScopes === undefined ? {} : { grantedScopes: resolution.grantedScopes }),
   };
 }
 
@@ -175,9 +178,9 @@ function endpointBinding(
   pointer: SubscriptionOAuthCredential,
 ): { readonly baseUrl: string; readonly allowedEndpoint: string } | undefined {
   if (baseUrl === undefined) return undefined;
-  const offer = subscriptionOAuthOffers().find(
-    (candidate) => candidate.descriptor.descriptorId === pointer.descriptorId,
-  );
+  const offer = subscriptionOAuthOffers({
+    huggingFaceClientId: configuredHuggingFaceClientId(),
+  }).find((candidate) => candidate.descriptor.descriptorId === pointer.descriptorId);
   if (offer === undefined) return undefined;
   return { baseUrl, allowedEndpoint: offer.allowedEndpoint };
 }

@@ -1,11 +1,10 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import { IMAGE_LIBRARY_SCOPE_ID, type ImageGenerationProfileView } from "@octant/contracts";
-import { Images } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { GeneratedImageList } from "./GeneratedImageList";
-import { ImageGenerationAction } from "./ImageGenerationAction";
+import { GeneratedImageJobs, useGeneratedImageJobs } from "./GeneratedImageList";
+import { ImageGenerationContent } from "./ImageGenerationAction";
 
 export interface ImageLibraryViewProps {
   readonly client: ImageGenerationClient;
@@ -29,21 +28,6 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
       measure="wide"
       header={
         <SurfaceHeader
-          {...(props.profiles.length === 0
-            ? {}
-            : {
-                actions: (
-                  <ImageGenerationAction
-                    client={props.client}
-                    {...(props.onOpenSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenSettings })}
-                    profiles={props.profiles}
-                    scopeId={IMAGE_LIBRARY_SCOPE_ID}
-                    threadKind="image-library"
-                  />
-                ),
-              })}
           title="Image generator"
           backLabel="Back to Artifacts"
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
@@ -65,32 +49,44 @@ export function ImageLibraryView(props: ImageLibraryViewProps) {
                       onClick={props.onOpenSettings}
                       size="sm"
                       type="button"
-                      variant="outline"
+                      variant="secondary"
                     >
                       Add an image profile
                     </OctantButton>
                   ),
                 })}
-            // The button opens the place itself, so the sentence names the
-            // Settings page only where there is no button.
-            detail={
-              props.onOpenSettings === undefined
-                ? "Add an image model in Settings › Voice, images & video to make images from a prompt."
-                : "Add an image model to make images from a prompt."
-            }
-            icon={<Images size={24} />}
+            {...(props.onOpenSettings === undefined
+              ? { detail: "Add an image model in Settings › Voice, images & video." }
+              : {})}
             layout="line"
             title="No image profile yet"
           />
         </div>
       ) : (
-        <GeneratedImageList
-          client={props.client}
-          profiles={props.profiles}
-          scopeId={IMAGE_LIBRARY_SCOPE_ID}
-          threadKind="image-library"
-        />
+        <ImageMaker {...props} />
       )}
     </Surface>
+  );
+}
+
+/** What to make, first on the page, and what was made under it, newest as the host lists it. */
+function ImageMaker(props: ImageLibraryViewProps) {
+  const { jobs, refresh } = useGeneratedImageJobs({
+    client: props.client,
+    threadKind: "image-library",
+    scopeId: IMAGE_LIBRARY_SCOPE_ID,
+  });
+  const library = {
+    client: props.client,
+    profiles: props.profiles,
+    scopeId: IMAGE_LIBRARY_SCOPE_ID,
+    threadKind: "image-library" as const,
+    onEnqueued: refresh,
+  };
+  return (
+    <>
+      <ImageGenerationContent {...library} onPage />
+      <GeneratedImageJobs {...library} jobs={jobs} />
+    </>
   );
 }

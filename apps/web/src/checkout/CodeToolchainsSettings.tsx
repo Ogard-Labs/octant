@@ -540,7 +540,16 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 settingId={`code-toolchains-language-servers-${entry.id}`}
                 problem={rowProblem?.row === entry.id ? rowProblem.text : undefined}
               >
-                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <div className="row">
+                  {entry.source === "custom" ? (
+                    <OctantButton
+                      disabled={saving}
+                      onClick={() => removeCustomLsp(entry.id, entry.id)}
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
                   <OctantSwitch
                     checked={checked}
                     disabled={saving}
@@ -553,15 +562,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                       }
                     }}
                   />
-                  {entry.source === "custom" ? (
-                    <OctantButton
-                      disabled={saving}
-                      onClick={() => removeCustomLsp(entry.id, entry.id)}
-                      variant="ghost"
-                    >
-                      Remove
-                    </OctantButton>
-                  ) : null}
                 </div>
               </SettingRow>
             );
@@ -581,7 +581,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           )}
           {lookFailed("languageServers", "Couldn't look for language servers on this computer.")}
           <SettingRow
-            description="Adds a language server of your own, by the full path of its program."
             focused={props.focusedSetting === "code-toolchains-language-servers"}
             label="Custom language server"
             scope="host"
@@ -616,7 +615,16 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 settingId={`code-toolchains-debug-adapters-${entry.id}`}
                 problem={rowProblem?.row === entry.id ? rowProblem.text : undefined}
               >
-                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <div className="row">
+                  {entry.source === "custom" ? (
+                    <OctantButton
+                      disabled={saving}
+                      onClick={() => removeCustomDap(entry.id, entry.id)}
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
                   <OctantSwitch
                     checked={checked}
                     disabled={saving}
@@ -629,15 +637,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                       }
                     }}
                   />
-                  {entry.source === "custom" ? (
-                    <OctantButton
-                      disabled={saving}
-                      onClick={() => removeCustomDap(entry.id, entry.id)}
-                      variant="ghost"
-                    >
-                      Remove
-                    </OctantButton>
-                  ) : null}
                 </div>
               </SettingRow>
             );
@@ -657,7 +656,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           )}
           {lookFailed("debugAdapters", "Couldn't look for debug adapters on this computer.")}
           <SettingRow
-            description="Adds a debug adapter of your own, by the full path of its program."
             focused={props.focusedSetting === "code-toolchains-debug-adapters"}
             label="Custom debug adapter"
             scope="host"
@@ -676,7 +674,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       </SettingsSection>
 
       <SettingsFormDialog
-        description="A language server already installed on this computer."
         onClose={closeLanguageServerForm}
         onSubmit={() => void addCustomLanguageServer()}
         open={showAddLsp}
@@ -701,11 +698,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             />
           )}
         </FormField>
-        <FormField
-          hint="The full path of the program."
-          label="Executable path"
-          problem={lspProblems.path}
-        >
+        <FormField label="Executable path" problem={lspProblems.path}>
           {(field) => (
             <OctantInput
               {...field}
@@ -767,7 +760,6 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       </SettingsFormDialog>
 
       <SettingsFormDialog
-        description="A debug adapter already installed on this computer."
         onClose={closeDebugAdapterForm}
         onSubmit={() => void addCustomDebugAdapter()}
         open={showAddDap}
@@ -792,11 +784,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             />
           )}
         </FormField>
-        <FormField
-          hint="The full path of the program."
-          label="Executable path"
-          problem={dapProblems.path}
-        >
+        <FormField label="Executable path" problem={dapProblems.path}>
           {(field) => (
             <OctantInput
               {...field}

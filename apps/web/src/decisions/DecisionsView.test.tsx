@@ -142,7 +142,6 @@ describe("Decisions", () => {
     expect(within(summary).getByText("Review can start today.")).toBeInTheDocument();
     expect(choice).toHaveAccessibleDescription("Review can start today.");
     expect(summary).toHaveTextContent("If chosenReview can start today.");
-    expect(summary).toHaveTextContent("Next stepPick an option, then press Reply.");
     expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
     expect(within(other).getByText("Keep the change local for now.")).toBeInTheDocument();
     await user.click(other);
@@ -174,18 +173,20 @@ describe("Decisions", () => {
   });
 
   it("starts the question, its choices' numbers and the foot on one edge, 8px apart", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/decisions/decisions.css"), "utf8")
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/pendingRequests/pendingRequestRow.css"),
+      "utf8",
+    )
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
-    const kinds =
-      '.decisions-view__card .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]';
+    const asks = ".pending-request[data-confirm-choice]";
     const rule = (selector: string) => {
       const at = styles.indexOf(`${selector} {`);
       return at < 0 ? "" : styles.slice(at, styles.indexOf("}", at));
     };
-    expect(rule(kinds)).toContain("gap: var(--oct-space-2);");
+    expect(rule(`${asks}[data-confirm-choice]`)).toContain("gap: var(--oct-space-2);");
     // A choice's own padding and edge are what it reaches out by, on both sides.
-    const choice = rule(`${kinds} .pending-request__choice`);
+    const choice = rule(`${asks} .pending-request__choice.pending-request__choice`);
     expect(choice).toContain("--decision-choice-reach: calc(var(--oct-space-1) + 1px);");
     expect(choice).toContain("padding: var(--oct-space-1);");
     expect(choice).toContain("margin-inline: calc(-1 * var(--decision-choice-reach));");
@@ -193,11 +194,11 @@ describe("Decisions", () => {
     // A small button keeps 8px and its edge before its word.
     expect(
       rule(
-        ".decisions-view__card :is(.pending-request__rule, .decision-reply) + :is(button, .pending-request__defer)",
+        `${asks} :is(.pending-request__rule, .decision-reply) + :is(button, .pending-request__defer)`,
       ),
     ).toContain("margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));");
     // The list of choices keeps 2px between its rows, which counts towards the 8px.
-    expect(rule(".decisions-view__card :is(.pending-request__rule, .decision-reply)")).toContain(
+    expect(rule(`${asks} :is(.pending-request__rule, .decision-reply)`)).toContain(
       "margin-block: calc(var(--oct-space-2) - 2px);",
     );
   });
@@ -215,10 +216,8 @@ describe("Decisions", () => {
     await user.click(screen.getByRole("button", { name: "Summary" }));
     const summary = screen.getByLabelText("Decision summary");
     await user.type(screen.getByRole("textbox"), "Ask Alex first.");
-    expect(summary).toHaveTextContent("Choose Reply to send your own answer.");
     expect(summary).not.toHaveTextContent("Review can start today.");
     await user.click(screen.getByRole("button", { name: "Wait" }));
-    expect(summary).toHaveTextContent("Choose Reply to send your selection.");
     expect(summary).not.toHaveTextContent("Review can start today.");
     expect(execute).not.toHaveBeenCalled();
   });

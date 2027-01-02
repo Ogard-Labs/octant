@@ -1,13 +1,16 @@
 # Contributing to Octant
 
-Thanks for your interest. Octant is a small, opinionated project; the notes
-below explain how to get a change from idea to merged with the least friction.
+Thanks for your interest. You are welcome to fix bugs, send improvements and
+ask for features. Octant is an opinionated agent development environment, so
+the maintainers reserve the right to decline and close any issue or pull
+request without giving a reason. The notes below explain how to get a change
+from idea to merged with the least friction.
 
 ## Set up
 
-Requirements: an Apple Silicon Mac, Bun (the exact version is pinned by
-`packageManager` in `package.json`), and Node 26 only if you want to run the
-Node SQLite portability smoke.
+Requirements: an Apple Silicon Mac or a Linux x64 or ARM64 computer, Bun (the
+exact version is pinned by `packageManager` in `package.json`), and Node 26 only
+if you want to run the Node SQLite portability smoke.
 
 ```sh
 git clone https://github.com/Ogard-Labs/octant.git
@@ -134,11 +137,37 @@ bun scripts/benchmark-workspace-evidence.ts --out "$output" --size small --runs 
 bun scripts/benchmark-workspace-evidence.ts --out "$output" --size both --runs 5 --primed
 ```
 
-Keep machine-specific benchmark outputs out of Git. `threadLists.benchmark.test.ts`
-reports local and simulated paired switches both at rest and while other agents
-stream scripted replies, keeping host reads separate from renderer switch
-readiness (`OCTANT_PERF_TRACE=1` records `thread-switch-ready` only once the
-latest requested thread's transcript and usable composer are visible).
+The comparison builds the web app and server. Use a machine with Playwright's
+Chromium installed or set `OCTANT_BROWSER_EXECUTABLE` to Chromium's absolute
+path. Use `--skip-browser` to omit the rendered series. To regenerate a report,
+pass `--report-only` with the exact capture directory as `--out`. Keep
+machine-specific outputs and disposable databases out of Git.
+
+The scale test reports local and simulated paired host reads separately. For
+the rendered series it serves the built app and the live machine-change stream
+from the same in-process host over a local loopback listener, pins the two Code
+targets used by the host reads, skips setup and clicks those rows alternately
+in Chromium. It discards one warmup pair per phase and records nine pairs in
+each store's `scale-benchmark.json`. Timing starts at `thread-open-requested`
+and ends at `thread-switch-ready` after paint, when the requested pane has both
+a visible transcript and a usable composer. The idle series sends no new
+replies. The streaming series triggers a scripted burst on every open and
+confirms that live change notices reach Chromium and trigger navigation
+refreshes. The report rejects a streaming sample unless the host started the
+burst between the request and the usable pane, and flags missing live-feed
+delivery. To include these series in the standalone scale command above, build
+`apps/web` first and set `OCTANT_SCALE_RENDERER=1`.
+
+The paired simulation runs one and three clients through the shared refresh
+scheduler and navigation readers. Each profile excludes the initial load and
+records 31 seconds each of visible, covered (visible but unfocused), hidden
+and streaming activity, plus restore, six switches and a same-session
+reconnect. The sidebar and To-dos keep their 15 and 30 second intervals; each
+To-dos refresh shares Code navigation with the sidebar and also reads
+`/api/projects/bootstrap`, counted separately as Projects reads. Request counts
+and response body bytes are per client. CPU and sampled RSS cover the whole
+loopback process, including its HTTP fixture. These results exclude network
+latency, signed desktop startup and sleep or wake.
 
 Readiness runs from process launch to storage reporting ready. On the last
 cached empty start or the last seeded start, `--idle` allows five seconds
@@ -254,8 +283,9 @@ A fault that is fixed leaves a test or a commit message. It does not leave a rul
 A test holds an outcome, measured on the drawn screen or the computed style. No
 test reads a stylesheet as text, or pins a pixel, a class or a full sentence. The
 exception is a sentence that is a promise: what an agent may do, what is deleted,
-what is sent. What [always stays](DESIGN.md#what-binds) may have a test of the
-wish itself. What is only [decided](DESIGN.md#decided) needs none, and where one
+what is sent. A test may read a stylesheet for [what it costs](DESIGN.md#enforcement),
+never for how it looks. What [always stays](DESIGN.md#what-binds) may have a test of
+the wish itself. What is only [decided](DESIGN.md#decided) needs none, and where one
 exists the design round that replaces the wish changes it with the screen.
 
 ### Design rounds
@@ -278,8 +308,10 @@ before they are built.
 6. The first round also settles the look itself: type, icons, tones, spacing and
    motion, drawn on the main window. The values in
    [Foundations](DESIGN.md#foundations) are free in that round. The chosen version
-   is kept as a picture in the repository, and a later screen is finished when it
-   can stand beside it.
+   is kept as a picture in the repository, the main window in
+   [dark](docs/design/pictures/main-window-dark.webp) and
+   [light](docs/design/pictures/main-window-light.webp), and a later screen is
+   finished when it can stand beside it.
 7. While the chosen version is built, tests of the old form are changed or removed
    in the round's own PR. A larger size budget needs the maintainer's yes before
    the work starts. The tests of what always stays, of the floors, and of
@@ -350,7 +382,6 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
 | `packages/client-runtime` | Authenticated transport, reconnect/replay, and query synchronization                                          |
 | `packages/host-runtime`   | Host identity, paths, ownership, service and artifact lifecycle                                               |
 | `packages/plugin-host`    | Manifests, normalized components, trust types, and pure effective-activation policy                           |
-| `packages/plugin-api`     | Manifest and component schemas and capability-scoped ports for bundled features                               |
 | `packages/theme`          | Semantic theme schema, built-ins, importer, and editor/terminal projections                                   |
 | `packages/cli`            | `octant` server and browser launcher                                                                          |
 | `scripts`                 | Dev loop, packaging, smokes, and repository checks                                                            |
@@ -371,17 +402,19 @@ checks visible.
 ## Releases
 
 GitHub Actions builds three rings. Apple Silicon (`darwin-arm64`) builds use
-Developer ID signing and notarization. Linux x64 ships an unsigned AppImage.
+Developer ID signing and notarization. Linux x64 and ARM64 ship an AppImage that
+is not code-signed, and Preview and Stable also ship a `.deb`. Windows x64 ships
+a signed per-user installer. Every ring also publishes the headless builds.
 In-app updates require a signed feed and a writable, supported installation.
 See [release engineering](docs/design/release-engineering.md) for the platform
 matrix and the feed names accepted by earlier versions.
 
 - **Nightly** — `.github/workflows/release-nightly.yml` (`Release (nightly)`)
   builds `main` on a schedule. The signed feeds under `<base>/preview/` are
-  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json` and
-  `win32-x64.octant-nightly.json`. Older bare filenames stay reserved for
-  earlier installations. After publication the scheduled job checks which
-  older Nightlies can expire. Pin a long-lived download by naming its tag
+  `darwin-arm64.octant-nightly.json`, `linux-x64.octant-nightly.json`,
+  `linux-arm64.octant-nightly.json` and `win32-x64.octant-nightly.json`. Older
+  bare filenames stay reserved for earlier installations. After publication the
+  scheduled job checks which older Nightlies can expire. Pin a long-lived download by naming its tag
   in release notes. Run `bun scripts/retain-nightlies.ts` to inspect the plan.
   After a failed night, build `main` as it is with
   `gh workflow run 'Release (nightly)'`. Roll a bad Nightly forward with

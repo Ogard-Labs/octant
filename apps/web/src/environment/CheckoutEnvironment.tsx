@@ -16,11 +16,14 @@ import type {
   CheckoutThreadCommand,
   CheckoutThreadCommandResult,
   CheckoutEnvironmentObservation,
+  CodeCheckoutId,
   CodeOperationId,
   CodeProjectPullRequestRow,
+  EnvironmentChangedFile,
   ThreadId,
   CodeWorktreeRef,
   LocalServerOpenTarget,
+  ProjectId,
   ProjectSummary,
   ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestSummaries,
@@ -34,6 +37,7 @@ import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { deriveCheckoutEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowLeftRight,
   CloudOff,
   Copy,
   Eye,
@@ -55,8 +59,14 @@ import {
   type CheckoutAttachmentReader,
 } from "../checkout/CheckoutAttachmentGallery";
 import type { CheckoutAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
-import { projectFreshnessFor } from "../checkout/CodeProjectPullRequests";
+import { projectFreshnessFor } from "../checkout/pullRequestListAge";
 import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
+import {
+  besideItsRow,
+  branchLabel,
+  EnvironmentBranchRow,
+  type GitMenuItem,
+} from "./EnvironmentBranchRow";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
 import { EnvironmentGroup, EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
 import type { EnvironmentAddItem } from "./EnvironmentAddMenu";
@@ -68,7 +78,10 @@ import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { EnvironmentThreadIssues } from "./EnvironmentThreadIssues";
 import { countGroupedLocalServerListenersByScope } from "./localServerGroups";
 import { LocalServersGroup } from "./LocalServersGroup";
-import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
+import {
+  ThreadEnvironmentPanel,
+  type ThreadEnvironmentSummaryFacts,
+} from "./ThreadEnvironmentPanel";
 import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
 import { ThreadMovePromptScope } from "./threadMove/ThreadMovePromptScope";
 import { useRoutineAdds } from "./useRoutineAdds";
@@ -76,6 +89,7 @@ import { useCheckoutEnvironmentController } from "./useCheckoutEnvironmentContro
 import { useLocalServersController } from "./useLocalServersController";
 import { ChangeWorkingFolder, workingFolderLabel } from "./WorkingDirectoryControl";
 import { useOpenIn } from "./OpenInMenu";
+import { onServer, useServerCheckoutPlace } from "./serverPlace";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { EnvironmentGoal } from "./EnvironmentGoal";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
@@ -84,9 +98,9 @@ import { ThreadPullRequestReviewerSection } from "../checkout/PullRequestReviewe
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
-import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { SwitchBranchDialog } from "./SwitchBranchDialog";
+import type { PullRequestLinking } from "./LinkedPullRequestsDialog";
 import type { MoveToWorktreeAnswer } from "./MoveToWorktreeDialog";
 import type { RepositoryControls } from "./ThreadRepositoriesDialog";
 
@@ -99,6 +113,12 @@ const MoveToWorktreeDialog = lazy(() =>
 // So is linking an issue by hand; the row is all the first frame carries.
 const LinkedIssuesDialog = lazy(() =>
   import("./LinkedIssuesDialog").then((module) => ({ default: module.LinkedIssuesDialog })),
+);
+// And a pull request.
+const LinkedPullRequestsDialog = lazy(() =>
+  import("./LinkedPullRequestsDialog").then((module) => ({
+    default: module.LinkedPullRequestsDialog,
+  })),
 );
 // Configuring user-owned delivery destinations loads only when opened.
 const ShipPanel = lazy(() =>
@@ -136,6 +156,13 @@ export interface CheckoutEnvironmentProps {
    * the host is still the one that would refuse.
    */
   readonly checkoutKind?: CodeCheckoutIdentity["kind"] | undefined;
+  /**
+   * Set for a thread whose checkout is on a server. This computer reads nothing
+   * of it, so the panel names the server and its folder and offers Git there.
+   */
+  readonly serverThread?:
+    | { readonly projectId: ProjectId; readonly checkoutId: CodeCheckoutId }
+    | undefined;
   readonly repositoryControls?: RepositoryControls;
   readonly project?: ProjectSummary | undefined;
   /**
@@ -158,6 +185,8 @@ export interface CheckoutEnvironmentProps {
   readonly children: ReactNode;
   /** Opens Review beside this thread. Absent hides the control. */
   readonly onOpenChanges?: () => void;
+  /** Opens Review at one of the checkout's uncommitted files, by its path there. */
+  readonly onOpenChange?: (path: string) => void;
   /**
    * Starts a fresh thread in this Project. Offered only when the checkout is
    * unusable: a thread created against an older binding revision can never
@@ -244,6 +273,8 @@ export interface CheckoutEnvironmentProps {
   readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
   readonly onLinkIssue?: (reference: string) => Promise<string | undefined>;
   readonly onUnlinkIssue?: (issue: LinkedIssueRef) => Promise<string | undefined>;
+  /** Links and unlinks the thread's pull requests by hand. Absent where this window or its host cannot. */
+  readonly pullRequestLinking?: PullRequestLinking;
   /** Opens a page outside Octant: a touched issue, or a pull request's checks or conflicts. */
   readonly onOpenThreadPage?: (url: string) => void;
   /** Opens one of this thread's pull requests in the app. Absent leaves its rows inert. */
@@ -281,6 +312,7 @@ export interface CheckoutEnvironmentProps {
 }
 
 const NO_OPEN_IN_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
+const NO_CHANGED_FILES: ReadonlyArray<EnvironmentChangedFile> = [];
 
 /**
  * A checkout thread's Environment: the computer, the checkout with its branch and
@@ -301,7 +333,10 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   });
   const projectName = props.project?.name ?? props.tab.title;
-  const developerControls = useProjectDeveloperControls(props.project?.id);
+  const server = useServerCheckoutPlace(props.serverThread);
+  const developerControls = useProjectDeveloperControls(
+    props.serverThread?.projectId ?? props.project?.id,
+  );
   const observed = controller.observation;
   const readyObservation = observed?.status === "ready" ? observed : undefined;
   const projection = deriveCheckoutEnvironmentProjection({
@@ -310,7 +345,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
     controllerStatus: controller.status,
   });
   const plainFolder = props.checkoutKind === "plain-folder" || projection.verifiedPlainFolder;
-  const showGit = developerControls && !plainFolder;
+  const showGit = developerControls && !plainFolder && server === undefined;
   // With no recorded kind, wait for a Git reading before requesting pull requests.
   const showPullRequests =
     showGit && (props.checkoutKind !== undefined || readyObservation !== undefined);
@@ -326,15 +361,15 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
     !checkoutUnusable || project === undefined || onNewThreadInProject === undefined
       ? undefined
       : { label: "New thread in this Project", onClick: () => onNewThreadInProject(project.id) };
-  // The section holds the working tree's state and the branch, not how far the
-  // branch is ahead of its remote or whether a pull request exists, so it
-  // cannot rule out a push on a named branch. It hides the rows only where
-  // they could do nothing: an unreadable checkout (the status row says why)
-  // and a detached HEAD with a clean tree.
+  // Left out only where it could do nothing: an unreadable checkout (the status
+  // row says why), a detached HEAD with a clean tree, and a clean branch the
+  // host has counted no commits to push on. A branch it could not count, as one
+  // with no remote yet, still offers Push.
   const offersCommitOrPush =
     props.onOpenGit !== undefined &&
     readyObservation !== undefined &&
-    (readyObservation.changes === "dirty" || readyObservation.branch.kind === "named");
+    (readyObservation.changes === "dirty" ||
+      (readyObservation.branch.kind === "named" && readyObservation.commitsAhead !== 0));
   const commitsAhead =
     readyObservation?.commitsAhead !== undefined && readyObservation.commitsAhead > 0
       ? readyObservation.commitsAhead
@@ -443,6 +478,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   const latestMoveToWorktree = useRef(props.onMoveToWorktree);
   latestMoveToWorktree.current = props.onMoveToWorktree;
   const [linkedIssuesOpen, setLinkedIssuesOpen] = useState(false);
+  const [linkedPullRequestsOpen, setLinkedPullRequestsOpen] = useState(false);
   const [repositoryThread, setRepositoryThread] = useState<ThreadId>();
   const [deliveryOpen, setDeliveryOpen] = useState(false);
   const onExecute = props.onExecute;
@@ -503,17 +539,27 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
         ? { disabled: true, description: "Available when the current turn finishes." }
         : {};
   const showsProjectPullRequests = projectConnectedToGithub && pullRequestClient !== undefined;
-  // Everything Git that a person does now and then, behind one menu at the end
-  // of the branch's row: what moves this checkout's work, what starts work
-  // beside it, and the Project's pull requests.
+  // Everything Git that a person does now and then, behind the branch's name:
+  // what moves this checkout's work, what starts work beside it, and the
+  // Project's pull requests.
   const gitMenu: ReadonlyArray<GitMenuItem> = grouped([
     [
+      ...(props.onOpenGit === undefined || readyObservation === undefined
+        ? []
+        : [
+            {
+              value: "open-git",
+              label: "Open Git",
+              icon: <GitBranch aria-hidden="true" size={16} />,
+              run: props.onOpenGit,
+            },
+          ]),
       ...(switchBranchOffered
         ? [
             {
               value: "switch-branch",
               label: "Switch branch…",
-              icon: <GitBranch aria-hidden="true" size={16} />,
+              icon: <ArrowLeftRight aria-hidden="true" size={16} />,
               ...checkoutHeld,
               run: () => setSwitchBranchOpen(true),
             },
@@ -712,16 +758,24 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             run: () => setLinkedIssuesOpen(true),
           },
         ]),
+    ...(props.pullRequestLinking === undefined
+      ? []
+      : [
+          {
+            value: "link-pull-request",
+            label: "Link a pull request…",
+            icon: <GitPullRequest aria-hidden="true" size={16} />,
+            run: () => setLinkedPullRequestsOpen(true),
+          },
+        ]),
   ];
 
+  // A checkout with no reading has no branch to name, so its row ends in "…".
   const gitMenuButton =
     gitMenu.length === 0 ? null : (
-      // Opens beside the row, level with it: under the row, or beside the
-      // button that ends it, it covered the changes and pull requests that a
-      // switch or a move changes.
       <OctantMenu
         align="start"
-        beside={(trigger) => trigger.closest(".environment-item")}
+        beside={besideItsRow}
         side="left"
         items={gitMenu}
         onValueChange={(value) => gitMenu.find((entry) => entry.value === value)?.run()}
@@ -808,7 +862,42 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
       />
     ),
   ].filter((row) => row !== null);
+  // Why there is no reading of the repository comes before everything else it
+  // would have said. While it is read, and once it is, the row is Changes.
+  const gitUnread =
+    props.checkoutAvailability === "waiting" ||
+    (readyObservation === undefined && controller.status !== "loading");
+  const changesRow = (
+    <EnvironmentGitGroup
+      action={freshThreadAction}
+      connecting={props.checkoutAvailability === "waiting"}
+      errorMessage={controller.errorMessage}
+      failureRef={failure}
+      menu={gitMenuButton}
+      observation={controller.observation}
+      onOpenChanges={props.onOpenChanges}
+      status={controller.status}
+    />
+  );
   const sourceCount = props.sources?.length ?? 0;
+  const summary: ThreadEnvironmentSummaryFacts = {
+    // The Git rows say what is being read or cannot be; a folder row that
+    // said it too, in other words, contradicted them.
+    identity:
+      project !== undefined && showGit === (readyObservation === undefined)
+        ? { ...projection.identity, detail: projection.identity.label }
+        : projection.identity,
+    ...(folderPath === undefined ? {} : { path: folderPath }),
+    ...(!showGit || readyObservation === undefined
+      ? {}
+      : {
+          branch: branchLabel(readyObservation.branch),
+          changes: readyObservation.changes,
+          checkout: checkoutKind,
+        }),
+    ...(folderNote === undefined ? {} : { workingLocation: folderNote }),
+    ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
+  };
 
   return (
     <div className="checkout-environment">
@@ -819,24 +908,43 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
         {...(folderRows.length === 0 ? {} : { folder: folderRows })}
         git={
           <>
+            {server === undefined || !developerControls ? null : (
+              <>
+                {props.onOpenGit === undefined ? null : (
+                  <EnvironmentRow
+                    icon={GitBranch}
+                    label="Git on the server"
+                    onClick={props.onOpenGit}
+                  />
+                )}
+                {props.onCreatePullRequest === undefined ? null : (
+                  <EnvironmentRow
+                    icon={GitPullRequest}
+                    label="Create pull request"
+                    onClick={props.onCreatePullRequest}
+                  />
+                )}
+              </>
+            )}
             {!showGit ? null : (
               <>
+                {gitUnread ? changesRow : null}
                 {readyObservation === undefined ? null : (
-                  <BranchRow
+                  <EnvironmentBranchRow
                     branch={readyObservation.branch}
                     commitsAhead={commitsAhead}
+                    files={readyObservation.changedFiles ?? NO_CHANGED_FILES}
                     filesToCommit={
-                      // An older host's Changes row already counts them.
-                      readyObservation.branchChanges === undefined ||
                       readyObservation.changes === "clean"
                         ? undefined
                         : readyObservation.changedFileCount
                     }
-                    menu={gitMenuButton}
+                    menu={gitMenu}
                     uncommitted={readyObservation.changes === "dirty"}
                     onCommitOrPush={
                       offersCommitOrPush || commitsAhead !== undefined ? props.onOpenGit : undefined
                     }
+                    onOpenFile={props.onOpenChange}
                   />
                 )}
                 {commitsBehind !== undefined ? (
@@ -851,9 +959,9 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
                           className="window-no-drag"
                           disabled={pulling || props.threadPolicy === "plan"}
                           onClick={() => void pull()}
-                          size="xs"
+                          size="sm"
                           type="button"
-                          variant="outline"
+                          variant="secondary"
                         >
                           Pull
                         </OctantButton>
@@ -891,40 +999,32 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
                     }
                   />
                 ) : null}
-                <EnvironmentGitGroup
-                  action={freshThreadAction}
-                  connecting={props.checkoutAvailability === "waiting"}
-                  errorMessage={controller.errorMessage}
-                  failureRef={failure}
-                  menu={gitMenuButton}
-                  observation={controller.observation}
-                  onOpenChanges={props.onOpenChanges}
-                  status={controller.status}
-                />
-                {!showPullRequests ? null : (
-                  <EnvironmentThreadPullRequests
-                    onOpen={props.onOpenThreadPullRequest}
-                    onOpenExternal={props.onOpenThreadPage}
-                    onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
-                    repositoryHost={
-                      project === undefined
-                        ? undefined
-                        : projectRepositoryHost([project], String(project.id))
-                    }
-                    summaries={props.threadPullRequests}
-                    threadId={props.tab.threadId}
-                  />
-                )}
-                {!offersPullRequest ? null : (
-                  <EnvironmentRow
-                    icon={GitPullRequest}
-                    label="Create pull request"
-                    {...(props.onCreatePullRequest === undefined
-                      ? {}
-                      : { onClick: props.onCreatePullRequest })}
-                  />
-                )}
               </>
+            )}
+            {/* The pull requests come with the thread, so they stand also where
+                this computer reads no Git: a checkout on a server, a plain folder. */}
+            {!developerControls ? null : (
+              <EnvironmentThreadPullRequests
+                onOpen={props.onOpenThreadPullRequest}
+                onOpenExternal={props.onOpenThreadPage}
+                onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
+                repositoryHost={
+                  project === undefined
+                    ? undefined
+                    : projectRepositoryHost([project], String(project.id))
+                }
+                summaries={props.threadPullRequests}
+                threadId={props.tab.threadId}
+              />
+            )}
+            {!offersPullRequest ? null : (
+              <EnvironmentRow
+                icon={GitPullRequest}
+                label="Create pull request"
+                {...(props.onCreatePullRequest === undefined
+                  ? {}
+                  : { onClick: props.onCreatePullRequest })}
+              />
             )}
             <EnvironmentThreadIssues
               issues={props.threadIssues}
@@ -934,6 +1034,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
               }
               onOpen={props.onOpenThreadPage}
             />
+            {!showGit || gitUnread ? null : changesRow}
             {sourceCount === 0 ? null : (
               <EnvironmentGroup icon={Paperclip} summary={String(sourceCount)} title="Sources">
                 <CheckoutAttachmentGallery
@@ -996,24 +1097,7 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
             )}
           </>
         }
-        summary={{
-          // The Git rows say what is being read or cannot be; a folder row that
-          // said it too, in other words, contradicted them.
-          identity:
-            project !== undefined && showGit === (readyObservation === undefined)
-              ? { ...projection.identity, detail: projection.identity.label }
-              : projection.identity,
-          ...(folderPath === undefined ? {} : { path: folderPath }),
-          ...(!showGit || readyObservation === undefined
-            ? {}
-            : {
-                branch: branchLabel(readyObservation.branch),
-                changes: readyObservation.changes,
-                checkout: checkoutKind,
-              }),
-          ...(folderNote === undefined ? {} : { workingLocation: folderNote }),
-          ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
-        }}
+        summary={server === undefined ? summary : onServer(server, summary)}
         threadId={String(props.tab.threadId)}
         threadMove={props.threadMove}
         threadTitle={props.tab.title}
@@ -1072,6 +1156,15 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
           />
         </Suspense>
       ) : null}
+      {linkedPullRequestsOpen && props.pullRequestLinking !== undefined ? (
+        <Suspense fallback={null}>
+          <LinkedPullRequestsDialog
+            linking={props.pullRequestLinking}
+            listed={props.threadPullRequests?.items ?? []}
+            onClose={() => setLinkedPullRequestsOpen(false)}
+          />
+        </Suspense>
+      ) : null}
       {showGit && moveToWorktree !== undefined ? (
         <Suspense fallback={null}>
           <MoveToWorktreeDialog
@@ -1127,8 +1220,6 @@ export function CheckoutEnvironment(props: CheckoutEnvironmentProps) {
   );
 }
 
-type GitMenuItem = OctantMenuItem & { readonly run: () => void };
-
 /** One list of the groups that have something in them, each after the first led by a line. */
 function grouped(groups: ReadonlyArray<ReadonlyArray<GitMenuItem>>): ReadonlyArray<GitMenuItem> {
   return groups
@@ -1138,68 +1229,6 @@ function grouped(groups: ReadonlyArray<ReadonlyArray<GitMenuItem>>): ReadonlyArr
         index > 0 && place === 0 ? { ...item, startsGroup: true } : item,
       ),
     );
-}
-
-type CheckoutBranch = CodeCheckoutFacts["branch"];
-
-function branchLabel(branch: CheckoutBranch): string {
-  return branch.kind === "named" ? branch.name : `Detached ${branch.oid.slice(0, 7)}`;
-}
-
-/**
- * The branch, with what a person does most at its end: opening Git to commit
- * or push. A checkout on no branch names its commit instead, whole in the
- * tooltip.
- */
-function BranchRow(props: {
-  readonly branch: CheckoutBranch;
-  readonly commitsAhead: number | undefined;
-  /** Files not committed yet: they come before any push, so the row says them first. */
-  readonly filesToCommit: number | undefined;
-  /** True with changes to commit, also where their count stands in the Changes row. */
-  readonly uncommitted: boolean;
-  readonly menu: ReactNode;
-  readonly onCommitOrPush: (() => void) | undefined;
-}) {
-  const { branch, commitsAhead, filesToCommit } = props;
-  const label = branchLabel(branch);
-  const next = [
-    ...(filesToCommit === undefined || filesToCommit === 0
-      ? []
-      : [`${filesToCommit.toLocaleString("en")} to commit`]),
-    ...(commitsAhead === undefined ? [] : [`${String(commitsAhead)} to push`]),
-  ];
-  const name = branch.kind === "named" ? `Branch ${label}` : `Detached HEAD at ${branch.oid}`;
-  return (
-    <EnvironmentItem group="branch">
-      <EnvironmentRow
-        icon={GitBranch}
-        label={label}
-        title={[branch.kind === "named" ? label : name, ...next].join(", ")}
-        {...(branch.kind === "named" ? {} : { spoken: `, ${name}` })}
-        {...(next[0] === undefined ? {} : { detail: next[0] })}
-      />
-      {props.onCommitOrPush === undefined && props.menu === null ? null : (
-        <div className="environment-item__actions">
-          {props.onCommitOrPush === undefined ? null : (
-            <OctantTooltip align="end" label="Commit or push">
-              <OctantButton
-                aria-label="Commit or push"
-                className="window-no-drag"
-                onClick={props.onCommitOrPush}
-                size="xs"
-                type="button"
-                variant="outline"
-              >
-                {props.uncommitted ? "Commit" : "Push"}
-              </OctantButton>
-            </OctantTooltip>
-          )}
-          {props.menu}
-        </div>
-      )}
-    </EnvironmentItem>
-  );
 }
 
 function codeWorkingFolderLabel(

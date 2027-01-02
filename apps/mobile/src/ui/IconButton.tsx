@@ -26,7 +26,8 @@ export interface IconButtonProps {
   readonly size?: number;
   readonly iconSize?: number;
   readonly color?: string;
-  readonly variant?: "solid" | "ghost" | "send";
+  /** `tile` stands on a quiet fill: Stop, where nothing is written to send. */
+  readonly variant?: "solid" | "ghost" | "send" | "tile";
   readonly disabled?: boolean;
   readonly style?: StyleProp<ViewStyle>;
 }
@@ -51,8 +52,8 @@ export function IconButton(props: IconButtonProps) {
         send: {
           backgroundColor: colors.send,
         },
-        sendDisabled: {
-          backgroundColor: withAlpha(colors.textStrong, 0.08),
+        tile: {
+          backgroundColor: withAlpha(colors.washInk, 0.08),
         },
         disabled: {
           opacity: 0.4,
@@ -134,8 +135,9 @@ export function IconButton(props: IconButtonProps) {
         styles.base,
         variant === "ghost" ? styles.ghost : null,
         variant === "send" ? styles.send : null,
+        variant === "tile" ? styles.tile : null,
         pressed && !disabled ? { opacity: 0.72 } : null,
-        disabled && variant === "send" ? styles.sendDisabled : null,
+        disabled && variant === "send" ? styles.tile : null,
         disabled && variant !== "send" ? styles.disabled : null,
         { width: size, height: size, borderRadius: size / 2 },
         props.style,

@@ -17,7 +17,7 @@ import {
   bundledProviderDriverCatalog,
   type ProviderDriverCatalogListing,
 } from "@octant/plugin-host/provider-drivers";
-import { ArrowLeft, Check, ChevronRight } from "../../ui/icons";
+import { Check, ChevronRight } from "../../ui/icons";
 import {
   useEffect,
   useId,
@@ -28,11 +28,12 @@ import {
   type ReactNode,
 } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
+import { EndpointState } from "../../settings/harness/ModelEndpointRow";
 import { SettingsSection } from "../../settings/primitives";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { SettingsSubPageHead } from "../../settings/SettingsPageBar";
 import { ProviderGlyph } from "../ProviderGlyph";
-import { PROVIDER_LOGOS } from "../providerLogoPaths";
 import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
 import { installableDriverKind, providerCliInstallSentence } from "../providerCliInstallCopy";
 import {
@@ -41,7 +42,6 @@ import {
   providerCatalogFacts,
   providerCatalogStatus,
   providerCatalogSteps,
-  type ProviderCatalogStatus,
 } from "./providerCatalogPresentation";
 import "../../styles/provider-catalog.css";
 
@@ -211,10 +211,10 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
         </ul>
       </SettingsSection>
       <SettingsSection
-        description="Models Octant calls directly, with an API key or a local address. Add them under Providers & Models › Model endpoints."
-        title="Model endpoints"
+        description="Services whose models Octant runs itself, with an API key or a local address. Add them under Models › Octant Harness."
+        title="Octant Harness"
       >
-        <ul aria-label="Model endpoints" className="endpoint-list">
+        <ul aria-label="Octant Harness" className="endpoint-list">
           {endpoints.map(renderRow)}
         </ul>
       </SettingsSection>
@@ -223,26 +223,15 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
 }
 
 function CatalogMark(props: { readonly driverKind: ProviderDriverKind; readonly name: string }) {
-  // A monogram's letters scale with its box, so it takes the larger step.
-  const size = PROVIDER_LOGOS[props.driverKind] === undefined ? 24 : 16;
   return (
     <span aria-hidden="true" className="endpoint-mark">
-      <ProviderGlyph displayName={props.name} driverKind={props.driverKind} size={size} />
-    </span>
-  );
-}
-
-function CatalogState(props: { readonly status: ProviderCatalogStatus }) {
-  return (
-    <span className="endpoint-state" data-tone={props.status.tone}>
-      <span aria-hidden="true" className="endpoint-state__dot" />
-      {props.status.label}
+      <ProviderGlyph displayName={props.name} driverKind={props.driverKind} size={20} />
     </span>
   );
 }
 
 function kindLabel(state: ProviderCatalogState): string {
-  return state.setup === "endpoint" ? "Model endpoint" : "Agent runtime";
+  return state.setup === "endpoint" ? "Octant Harness endpoint" : "Agent runtime";
 }
 
 function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () => void }) {
@@ -266,13 +255,13 @@ function CatalogRow(props: { readonly entry: CatalogEntry; readonly onOpen: () =
         <CatalogMark driverKind={driverKind} name={entry.name} />
         <span className="endpoint-row__text">
           <span className="endpoint-row__name">{entry.name}</span>
-          <span className="endpoint-row__sub">
-            {kindLabel(entry.state)} · Bundled
-            {configured}
+          <span className="endpoint-row__facts">
+            <EndpointState status={status} />
+            <span className="endpoint-row__sub">
+              {kindLabel(entry.state)} · Bundled
+              {configured}
+            </span>
           </span>
-        </span>
-        <span className="endpoint-row__state">
-          <CatalogState status={status} />
         </span>
         <ChevronRight aria-hidden="true" className="endpoint-row__chevron" size={16} />
       </a>
@@ -286,6 +275,7 @@ function ProviderCatalogDetail(
   const { entry } = props;
   const { state } = entry;
   const root = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   useEffect(() => {
@@ -294,7 +284,9 @@ function ProviderCatalogDetail(
   }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
+    const { target } = event;
+    if (!(target instanceof Node)) return;
+    if (!root.current?.contains(target) && !head.current?.contains(target)) return;
     event.preventDefault();
     event.stopPropagation();
     props.onBack();
@@ -314,27 +306,20 @@ function ProviderCatalogDetail(
       ref={root}
       role="region"
     >
-      {/* Back sits on the title's row, as the shared page header's does, so
-          the title stands where every Settings page's does. */}
-      <header className="settings-view__header endpoint-detail__head">
-        <OctantIconButton
-          className="endpoint-detail__back"
-          label="Back to Provider catalog"
-          onClick={props.onBack}
-          type="button"
-        >
-          <ArrowLeft aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <div className="settings-view__header-text">
-          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
-            {entry.name}
-          </h1>
-          <p className="settings-view__description endpoint-detail__state">
-            <CatalogState status={status} />
+      <SettingsSubPageHead
+        backLabel="Back to Provider catalog"
+        headingId={headingId}
+        headingRef={heading}
+        name={entry.name}
+        onBack={props.onBack}
+        ref={head}
+        state={
+          <>
+            <EndpointState status={status} />
             <span>· {kindLabel(state)}</span>
-          </p>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       <SettingsSection title="Set up">
         <SetupSteps {...props} />
@@ -344,8 +329,8 @@ function ProviderCatalogDetail(
       {state.setup === "endpoint" && state.instance !== undefined ? (
         <SettingsSection title="Its endpoint">
           <p className="settings-section-line">
-            {state.instance.displayName} is configured under Providers & Models › Model endpoints,
-            where its address, key, and models are.
+            {state.instance.displayName} is configured under Models › Octant Harness, where its
+            address, key, and models are.
           </p>
           <div className="provider-catalog__actions">
             <OctantButton
@@ -354,7 +339,7 @@ function ProviderCatalogDetail(
               type="button"
               variant="secondary"
             >
-              Open Model endpoints
+              Open Octant Harness
             </OctantButton>
           </div>
         </SettingsSection>
@@ -366,7 +351,7 @@ function ProviderCatalogDetail(
             <div className="provider-catalog__fact" key={fact.id}>
               <dt>{fact.name}</dt>
               <dd>
-                <CatalogState status={fact} />
+                <EndpointState status={fact} />
               </dd>
             </div>
           ))}
@@ -411,8 +396,7 @@ function BundledPackageFacts(props: {
   return (
     <SettingsSection title="Package">
       <p className="settings-section-line">
-        Bundled with Octant, so it is already installed and trusted. There is nothing to download or
-        approve here, and the catalog cannot change what it is allowed to do.
+        The catalog cannot change what a package is allowed to do.
       </p>
       <dl className="provider-catalog__facts">
         <div className="provider-catalog__fact">
@@ -546,7 +530,7 @@ function CurrentStep(
   );
   const openEndpoints = (
     <OctantButton onClick={props.onOpenModelEndpoints} size="sm" type="button" variant="secondary">
-      Open Model endpoints
+      Open Octant Harness
     </OctantButton>
   );
   const scan = (label: string) =>
@@ -620,11 +604,11 @@ function CurrentStep(
     }
     case "add-endpoint":
       if (signsInFromHostTerminal) {
-        sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give your organization's access portal, account, role, and models. It takes no key; you sign in from a terminal on this computer.`;
+        sentence = `Add it under Models › Octant Harness: choose ${name} in Add endpoint and give your organization's access portal, account, role, and models. It takes no key; you sign in from a terminal on this computer.`;
         action = openEndpoints;
         break;
       }
-      sentence = `Add it under Providers & Models › Model endpoints: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
+      sentence = `Add it under Models › Octant Harness: choose ${name} in Add endpoint and give its address. A key you enter is stored in ${keyStore}.`;
       action = openEndpoints;
       break;
     case "turn-on":
@@ -657,7 +641,7 @@ function CurrentStep(
       }
       sentence =
         state.setup === "endpoint"
-          ? `Its last check says it needs a sign-in or a key. Add it on its Model endpoints page; a key is stored in ${keyStore}, never in the catalog.`
+          ? `Its last check says it needs a sign-in or a key. Add it on its page under Octant Harness; a key is stored in ${keyStore}, never in the catalog.`
           : `Its last check says it needs a sign-in. Sign in from its card below, then check again. A key you enter there is stored in ${keyStore}, never in the catalog.`;
       action =
         state.setup === "endpoint" ? (
@@ -688,7 +672,7 @@ function CurrentStep(
           : next.readiness === "degraded"
             ? "It answered but reported a problem. Its card has what it said; check again once it is fixed."
             : state.setup === "endpoint"
-              ? "Octant could not reach it. Its Model endpoints page has what this computer answered."
+              ? "Octant could not reach it. Its page under Octant Harness has what this computer answered."
               : "Octant could not start it at its configured path. If it moved, use Locate binary… on its card below, then check again.";
       action = (
         <CheckButton

@@ -28,6 +28,7 @@ export class IntegrationCredentialOperations {
           (value) => typeof value !== "string" || value.length === 0 || value.length > 512,
         ) ||
         (operation.response !== undefined && operation.response !== "status-only") ||
+        (operation.readOnly !== undefined && typeof operation.readOnly !== "boolean") ||
         typeof operation.accepted !== "function"
       )
         return { kind: "refused" };
@@ -39,6 +40,7 @@ export class IntegrationCredentialOperations {
         actionLabel: operation.actionLabel,
         request: Object.freeze({ ...operation.request }),
         ...(operation.response === undefined ? {} : { response: operation.response }),
+        readOnly: operation.readOnly === true,
         accepted: operation.accepted,
       });
       this.#operations.set(captured.id, captured);

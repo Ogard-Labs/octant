@@ -5,7 +5,7 @@ import {
   type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import type { WorkspaceTab } from "@octant/contracts/shell";
+import type { WorkspaceLayoutNode, WorkspaceTab } from "@octant/contracts/shell";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import {
   enforceSidebarBackgroundAccessibility,
@@ -15,6 +15,7 @@ import {
 import type { ReactNode } from "react";
 import { AgentsCenter } from "../agents/AgentsCenter";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { holdThreadEnvironmentCardHost } from "../shell/environmentCardHost";
 import { FloatingEnvironment } from "../shell/FloatingEnvironment";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
@@ -22,6 +23,7 @@ import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { usePrefersReducedMotion } from "../shell/useShellPresentation";
 import { WindowControls } from "../shell/WindowControls";
 import { AppBackdrop } from "../theme/AppBackdrop";
+import { StageScenery } from "../theme/Scenery";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import {
   agentRunClient,
@@ -62,6 +64,12 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
  */
 const THREAD_PANE_KIND = "thread" satisfies WorkspaceTab["kind"];
 const START_PANE_KIND = "draft-thread" satisfies WorkspaceTab["kind"];
+const START_LAYOUT: WorkspaceLayoutNode = {
+  kind: "pane",
+  nodeId: "ground-start" as never,
+  paneId: "ground-start" as never,
+  surface: { id: "ground-start", kind: START_PANE_KIND } as never,
+};
 
 /** The photo a person uploaded, read from a picture that ships in the repo. */
 const PHOTO_ID = "00000000-0000-4000-8000-000000000901";
@@ -101,6 +109,8 @@ interface Ground {
   readonly environment?: boolean;
   /** The thread's composer also carries the model picker, for a scene that opens it. */
   readonly modelPicker?: boolean;
+  /** Something waits for the person, so a lamp in the picture is lit. */
+  readonly waits?: boolean;
   readonly reducedTransparency?: boolean;
   readonly increasedContrast?: boolean;
 }
@@ -136,12 +146,6 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "subtle",
     column: "start",
   },
-  {
-    id: "ground-builtin-ascii",
-    background: { kind: "builtin", presetId: "lofoten-night", effect: "ascii", ...everywhere },
-    glass: "off",
-    column: "page",
-  },
   // A person's photo.
   {
     id: "ground-photo",
@@ -168,40 +172,8 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "strong",
     column: "start",
   },
-  {
-    id: "ground-photo-ascii-strong-tint",
-    background: { kind: "photo", backgroundId: PHOTO_ID, effect: "ascii", ...welcome },
-    glass: "strong",
-    tint: 82,
-    column: "start",
-  },
-  // The ASCII field of characters.
-  {
-    id: "ground-characters",
-    background: { kind: "characters", ...welcome },
-    glass: "off",
-    column: "start",
-  },
-  {
-    id: "ground-characters-everywhere",
-    background: { kind: "characters", ...everywhere },
-    glass: "off",
-    column: "start",
-  },
-  {
-    id: "ground-characters-subtle",
-    background: { kind: "characters", ...welcome },
-    glass: "subtle",
-    column: "start",
-  },
-  {
-    id: "ground-characters-everywhere-strong-tint",
-    background: { kind: "characters", ...everywhere },
-    glass: "strong",
-    tint: 64,
-    column: "start",
-  },
-  // The pixel ground, each scene, in its two prints.
+  // The drawn grounds: a moving scene, then each landscape, where it is a start
+  // screen's own picture and where it stands behind everything.
   {
     id: "ground-pixels",
     background: { kind: "pixels", scene: "drift", ...welcome },
@@ -210,15 +182,109 @@ const GROUNDS: ReadonlyArray<Ground> = [
   },
   {
     id: "ground-pixels-start",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    background: { kind: "pixels", scene: "ridges", ...welcome },
     glass: "off",
     column: "start",
   },
   {
-    id: "ground-pixels-ridges-pixelate-everywhere",
-    background: { kind: "pixels", scene: "ridges", effect: "pixelate", ...everywhere },
+    id: "ground-pixels-aurora",
+    background: { kind: "pixels", scene: "aurora", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-dunes",
+    background: { kind: "pixels", scene: "dunes", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-fjord",
+    background: { kind: "pixels", scene: "fjord", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  // Two of those with a lamp in them: resting, and lit while something waits.
+  {
+    id: "ground-pixels-lighthouse",
+    background: { kind: "pixels", scene: "lighthouse", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-lighthouse-waits",
+    background: { kind: "pixels", scene: "lighthouse", ...welcome },
+    glass: "off",
+    column: "start",
+    waits: true,
+  },
+  {
+    id: "ground-pixels-undersea",
+    background: { kind: "pixels", scene: "undersea", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-undersea-waits",
+    background: { kind: "pixels", scene: "undersea", ...welcome },
+    glass: "off",
+    column: "start",
+    waits: true,
+  },
+  {
+    id: "ground-pixels-pines",
+    background: { kind: "pixels", scene: "pines", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-snowfall",
+    background: { kind: "pixels", scene: "snowfall", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-skyline",
+    background: { kind: "pixels", scene: "skyline", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-clouds",
+    background: { kind: "pixels", scene: "clouds", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-orbit",
+    background: { kind: "pixels", scene: "orbit", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  // The one whose ink changes across the picture.
+  {
+    id: "ground-pixels-signal",
+    background: { kind: "pixels", scene: "signal", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-signal-everywhere",
+    background: { kind: "pixels", scene: "signal", ...everywhere },
     glass: "off",
     column: "page",
+  },
+  {
+    id: "ground-pixels-dunes-everywhere",
+    background: { kind: "pixels", scene: "dunes", effectCell: 5, ...everywhere },
+    glass: "off",
+    column: "page",
+  },
+  {
+    id: "ground-pixels-fjord-everywhere",
+    background: { kind: "pixels", scene: "fjord", ...everywhere },
+    glass: "off",
+    column: "start",
   },
   {
     id: "ground-pixels-burst-strong",
@@ -272,20 +338,18 @@ const GROUNDS: ReadonlyArray<Ground> = [
     tint: 20,
     column: "start",
   },
-  // A thread over the pixel ground, shown behind everything: the plate behind
-  // its text column and the ground whole beside it with Glass off; then at
-  // Glass's default level with Environment open, where the ground shows faintly
-  // through the sidebar and the Environment section (the window is too narrow
-  // there for the gutters beside the column to show much).
+  // A thread over a landscape behind everything: the sheet down its middle and
+  // the picture sharp beside it with Glass off; then at Glass's default level
+  // with Environment open over it.
   {
     id: "thread-ground-everywhere",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "off",
     column: "thread",
   },
   {
     id: "thread-ground-everywhere-subtle",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "subtle",
     column: "thread",
     environment: true,
@@ -305,18 +369,19 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
   },
   {
-    id: "float-ground-characters-glass-model-picker",
-    background: { kind: "characters", ...everywhere },
+    id: "float-ground-pixels-glass-model-picker",
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "strong",
     column: "thread",
     modelPicker: true,
   },
   // Home with nothing to list: the ground stands free under and beside the
-  // plan's limits, over a dark photo behind everything and under Glass too,
-  // and no crest of Ridges runs through the sentence of an empty one.
+  // plan's limits, over a dark photo behind everything and under Glass too. A
+  // landscape stands under the last words, also where they are the sentence of
+  // an empty one.
   {
-    id: "ground-characters-quiet-home",
-    background: { kind: "characters", ...welcome },
+    id: "ground-pixels-quiet-home",
+    background: { kind: "pixels", scene: "ridges", ...welcome },
     glass: "off",
     column: "quiet-home",
   },
@@ -334,16 +399,16 @@ const GROUNDS: ReadonlyArray<Ground> = [
   },
   {
     id: "ground-pixels-empty-home",
-    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    background: { kind: "pixels", scene: "ridges", ...welcome },
     glass: "off",
     column: "empty-home",
   },
   // Home with work on it under Glass: rows and hairlines, flat on the page's
-  // veil, over the field of characters, over a photo at the thinnest coat, and
+  // sheet, over a landscape, over a photo at the thinnest coat, and
   // with no ground. A ground shows here only where it is behind everything.
   {
-    id: "cards-ground-characters-strong",
-    background: { kind: "characters", ...everywhere },
+    id: "cards-ground-pixels-strong",
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "strong",
     column: "home",
   },
@@ -363,7 +428,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
   // The fallbacks a person or the system can ask for.
   {
     id: "ground-reduced-transparency",
-    background: { kind: "characters", ...everywhere },
+    background: { kind: "pixels", scene: "ridges", ...everywhere },
     glass: "strong",
     column: "start",
     reducedTransparency: true,
@@ -397,6 +462,15 @@ async function drawn(selector: string): Promise<void> {
   }
 }
 
+/** A ground behind everything is read through its frost, which comes after the picture. */
+async function frosted(): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  while (document.documentElement.style.getPropertyValue("--octant-frost") === "") {
+    if (performance.now() > deadline) throw new Error("The ground made no frost in time.");
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
 async function decoded(url: string): Promise<void> {
   const image = new Image();
   image.src = new URL(url, document.baseURI).href;
@@ -422,13 +496,16 @@ async function groundSettled(ground: Ground, resolved: ResolvedAppBackground): P
     if (url !== null) await decoded(url);
   } else if (resolved.kind === "builtin" || resolved.kind === "photo") {
     await drawn(".app-backdrop__photo[data-photo-ready='true']");
-  } else if (resolved.kind === "characters") {
-    await drawn(".app-backdrop__characters[data-ready='true']");
+  } else if (resolved.landscape !== undefined && resolved.scope === "welcome") {
+    await drawn(".scenery > canvas[data-ready='true']");
   } else if (resolved.kind === "pixels") {
     await drawn(".app-backdrop__pixels[data-ready='true']");
   } else if (resolved.kind === "flowing") {
     await drawn(".app-backdrop__flowing[data-engine]");
   }
+  const drawnInInk =
+    resolved.kind === "flowing" || (resolved.kind === "pixels" && resolved.landscape === undefined);
+  if (resolved.kind !== "none" && resolved.scope === "everywhere" && !drawnInInk) await frosted();
 }
 
 /**
@@ -527,32 +604,38 @@ function Column(props: {
   readonly environment: ReactNode;
 }) {
   if (props.ground.column === "thread") {
-    // The dock is the workspace layer's second column, beside the panes.
+    // Environment stands inside the thread's pane, so both share the thread's veil.
     return (
-      <>
-        <div className="primary-workspace-layer">
-          <main className="workspace">
-            <div className="workspace-root">
-              <section
-                aria-label="Workspace pane: Fix composer focus after send"
-                className="workspace-pane"
-                data-active="true"
-                data-focused="false"
-                data-header="false"
-                data-surface-kind={THREAD_PANE_KIND}
-              >
-                <div className="workspace-pane__panel">{props.thread}</div>
-              </section>
-            </div>
-          </main>
-        </div>
-        {props.ground.environment === true ? (
-          <FloatingEnvironment onClose={noop}>{props.environment}</FloatingEnvironment>
-        ) : null}
-      </>
+      <div className="primary-workspace-layer">
+        <main className="workspace">
+          <div className="workspace-root">
+            <section
+              aria-label="Workspace pane: Fix composer focus after send"
+              className="workspace-pane"
+              data-active="true"
+              data-focused="false"
+              data-header="false"
+              data-surface-kind={THREAD_PANE_KIND}
+            >
+              <div className="workspace-pane__panel">{props.thread}</div>
+              {props.ground.environment === true ? (
+                <>
+                  <div
+                    className="workspace-pane__environment"
+                    ref={holdThreadEnvironmentCardHost}
+                  />
+                  <FloatingEnvironment onClose={noop}>{props.environment}</FloatingEnvironment>
+                </>
+              ) : null}
+            </section>
+          </div>
+        </main>
+      </div>
     );
   }
-  const onStage = props.resolved.kind !== "none" && props.resolved.scope === "welcome";
+  const starts = props.resolved.kind !== "none" && props.resolved.scope === "welcome";
+  const landscape = starts && props.resolved.landscape !== undefined;
+  const onStage = starts && !landscape;
   const { column } = props.ground;
   return (
     <div className="primary-workspace-layer">
@@ -568,7 +651,9 @@ function Column(props: {
         className="workspace"
         hidden={column !== "start"}
         {...(onStage ? { "data-octant-start-only": "true" } : {})}
+        {...(landscape ? { "data-octant-scenery": "true" } : {})}
       >
+        <StageScenery layout={START_LAYOUT} />
         <div className="workspace-root">
           <section
             aria-label="Workspace pane: New thread"
@@ -606,17 +691,30 @@ function GroundScene(props: {
   const glass = hostGlass(props.ground);
   const shown = resolved.kind !== "none";
   const behindEverything = shown && resolved.scope === "everywhere";
+  const { landscape } = resolved;
   const backdrop = (placement: "welcome" | "shell") => (
     <AppBackdrop fetcher={photoFetcher} placement={placement} resolved={resolved} />
   );
   return (
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <ShellFrame
-        {...(behindEverything
-          ? { backdrop: backdrop("shell"), backdropCoversSidebar: resolved.coversSidebar }
-          : {})}
-        {...(shown && !behindEverything ? { welcomeGround: backdrop("welcome") } : {})}
+        {...(behindEverything ? { backdrop: backdrop("shell") } : {})}
+        {...(!shown || behindEverything
+          ? {}
+          : landscape === undefined
+            ? { welcomeGround: backdrop("welcome") }
+            : {
+                scenery: {
+                  landscape,
+                  effect: resolved.effect,
+                  moves: resolved.backgroundAnimated,
+                },
+              })}
         chrome={<header className="window-chrome" />}
+        {...(props.ground.column === "start" || props.ground.column === "thread"
+          ? {}
+          : { stage: "page" as const })}
+        somethingWaits={props.ground.waits === true}
         contextSidebarWidth={360}
         material={glass ? "translucent" : "opaque"}
         onCommitSidebarWidth={noop}

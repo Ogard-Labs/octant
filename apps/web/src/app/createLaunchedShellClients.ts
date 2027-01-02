@@ -58,6 +58,8 @@ import {
   type TodoClient,
   type TodoListHostClient,
 } from "@octant/client-runtime/todo-client";
+import type { SavedNoteClient } from "@octant/client-runtime/saved-note-client";
+import { createLazySavedNoteClient } from "../todos/lazySavedNoteClient";
 import type {
   OctantInstructionsClient,
   OctantInstructionsClientOptions,
@@ -247,6 +249,7 @@ export interface CreateLaunchedShellClientsOptions {
   readonly shipClient: ShipClient | undefined;
   readonly todoClient?: TodoClient | undefined;
   readonly todoListHostClient?: TodoListHostClient | undefined;
+  readonly savedNoteClient?: SavedNoteClient | undefined;
   readonly folderThreadClient: FolderThreadClient | undefined;
   readonly threadSearchClient?: ThreadSearchClient | undefined;
   readonly folderTurnClient: FolderTurnClient | undefined;
@@ -349,6 +352,7 @@ export interface LaunchedShellClients {
   readonly personMemoryClient: PersonMemoryClient;
   readonly todoClient: TodoClient;
   readonly todoListHostClient: TodoListHostClient;
+  readonly savedNoteClient: SavedNoteClient;
   readonly octantInstructionsClient: OctantInstructionsClient;
   readonly workMutationClient: ReturnType<typeof createWorkMutationClient>;
   readonly workOverviewClient: ReturnType<typeof createWorkOverviewClient>;
@@ -544,6 +548,7 @@ export function createLaunchedShellClients(
     personMemoryClient: createLazyPersonMemoryClient(port),
     todoClient: options.todoClient ?? localTodos,
     todoListHostClient: options.todoListHostClient ?? localTodos,
+    savedNoteClient: options.savedNoteClient ?? createLazySavedNoteClient(port),
     octantInstructionsClient: createLazyOctantInstructionsClient(port),
     localUsageHistoryClient:
       providerUsageLimitsClient === undefined ? undefined : createLazyLocalUsageHistoryClient(port),
@@ -726,6 +731,7 @@ function createLazyOctantInstructionsClient(
   );
   return {
     read: (signal) => load().then((client) => client.read(signal)),
+    readHarness: (signal) => load().then((client) => client.readHarness(signal)),
     readProject: (projectId, signal) =>
       load().then((client) => client.readProject(projectId, signal)),
     change: (command, signal) => load().then((client) => client.change(command, signal)),

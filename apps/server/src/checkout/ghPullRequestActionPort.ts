@@ -13,6 +13,7 @@ import {
   ghHostnameArguments,
   ghRepositoryArguments,
   GhPullRequestPort,
+  ghSignedOut,
   sanitizeGhEnvironment,
   validRepository,
   type GhCommandPort,
@@ -358,8 +359,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     for (const result of [view, labels, threads]) {
       if (result === undefined) return { status: "unavailable", reason: "disconnected" };
       if (result.exitCode !== 0) {
-        const diagnostic = `${result.stderr ?? ""}\n${result.stdout}`;
-        return /HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)
+        return ghSignedOut(result)
           ? { status: "unavailable", reason: "unauthenticated" }
           : { status: "unavailable", reason: "unavailable" };
       }
@@ -1109,9 +1109,7 @@ export class GhPullRequestActionPort implements ForgePullRequestActionPort {
     if (result.timedOut === true) return { status: "unavailable", reason: "disconnected" };
     if (result.exitCode === 0) return { status: "done" };
     const diagnostic = `${result.stderr ?? ""}\n${result.stdout}`;
-    if (/HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)) {
-      return { status: "unavailable", reason: "unauthenticated" };
-    }
+    if (ghSignedOut(result)) return { status: "unavailable", reason: "unauthenticated" };
     if (
       /Could not resolve host|no such host|connection refused|network is unreachable|TLS handshake|connection reset/i.test(
         diagnostic,

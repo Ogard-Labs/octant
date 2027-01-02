@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -768,7 +766,7 @@ describe("message queue controls", () => {
     expect(screen.getByRole("button", { name: "Send queued message 1 now" })).toBeVisible();
   });
 
-  it("folds in the card that asks behind one 28px disclosure whose list keeps a height of its own", async () => {
+  it("stays a pill above the composer while a card asks, with every message's Send now on the keyboard", async () => {
     const user = userEvent.setup();
     const host = queueTestHost();
     for (const [index, prompt] of ["First", "Second"].entries())
@@ -782,14 +780,13 @@ describe("message queue controls", () => {
           payload: { mode: "chat", prompt },
         }),
       );
-    const slots = { note: document.createElement("div"), queue: document.createElement("div") };
-    document.body.append(slots.queue);
-    onTestFinished(() => slots.queue.remove());
+    const cardFoot = document.createElement("div");
+    document.body.append(cardFoot);
+    onTestFinished(() => cardFoot.remove());
     function Harness() {
       return (
-        <CardFootProvider value={slots}>
+        <CardFootProvider value={cardFoot}>
           <ThreadMessageQueue
-            foldUnderCard
             queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
           />
         </CardFootProvider>
@@ -797,51 +794,19 @@ describe("message queue controls", () => {
     }
     render(<Harness />);
     const show = await screen.findByRole("button", { name: "Show queued messages" });
-    expect(show).toHaveAttribute("aria-expanded", "false");
-    expect(show).toHaveTextContent("Show");
-    // The answers' height, not the 24px of a caption, with the chevron that turns.
-    expect(show.className).toContain("h-(--octant-button-h,round(2rem,2px))");
-    expect(show.querySelector("svg")?.getAttribute("class")).toContain(
-      "[[aria-expanded=true]>&]:rotate-90",
-    );
-    expect(screen.getByText("First")).not.toBeVisible();
-    expect(screen.getByText("2 messages in queue")).toBeVisible();
-    // Pause queue shares the line, so it shares the height.
-    expect(screen.getByRole("button", { name: "Pause queue" }).className).toContain(
-      "h-(--octant-button-h,round(2rem,2px))",
-    );
+    expect(show.closest(".thread-pill")).toHaveTextContent("2 queued");
+    expect(cardFoot).toBeEmptyDOMElement();
 
     await user.click(show);
-    const hide = screen.getByRole("button", { name: "Hide queued messages" });
-    expect(hide).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("First")).toBeVisible();
-    // Every waiting message's Send now is reached from the keyboard.
-    hide.focus();
+    expect(await screen.findByText("First")).toBeVisible();
     const reached: string[] = [];
     for (let step = 0; step < 12; step += 1) {
-      await user.tab();
       const name = document.activeElement?.getAttribute("aria-label");
       if (name != null) reached.push(name);
+      await user.tab();
     }
     expect(reached).toEqual(
       expect.arrayContaining(["Send queued message 1 now", "Send queued message 2 now"]),
-    );
-
-    // In the card the open list scrolls inside a few messages' height and
-    // fades at the edge it scrolls past, instead of growing the card.
-    const css = readFileSync(
-      resolve(process.cwd(), "src/messageQueue/thread-message-queue.css"),
-      "utf8",
-    );
-    const rule = /\.ask-card__tail \.thread-message-queue ol \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toContain("max-height: max(5rem, min(17rem, 60vh - 23rem));");
-    expect(rule).toContain("mask-image: linear-gradient(");
-    expect(rule).toContain("animation-timeline: scroll(self block), scroll(self block);");
-    // Without scroll timelines the 0s fade would rest on its end frame and
-    // mask the top at rest, so there the list scrolls with no fade.
-    const guard = css.split("@supports not (animation-timeline: scroll())")[1] ?? "";
-    expect(guard).toMatch(
-      /^\s*\{\s*\.ask-card__tail \.thread-message-queue ol \{\s*mask-image: none;/,
     );
   });
 

@@ -4,6 +4,7 @@ import {
   act,
   createElement,
   forwardRef,
+  Fragment,
   useImperativeHandle,
   useMemo,
   useState,
@@ -21,7 +22,8 @@ import {
 } from "./thread/readingPositions";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 import { ThreadSheetProvider } from "./thread/ThreadSheetProvider";
-import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
+import { STAGE_BAR_HEIGHT } from "../navigation/columns";
+import type { StageBarControls } from "../navigation/StageHeaderBar";
 import { CATCH_UP_HEIGHT } from "./thread/ThreadCatchUp";
 import type { TranscriptListProps, TranscriptListRef } from "./thread/transcriptListShape";
 
@@ -1417,6 +1419,48 @@ describe("iPad column search-hit invariants across Chat, Work, and Code", () => 
     harness.subagentsUnanswered = "failed";
     await act(async () => harness.latestComposerOnChange?.("ab"));
     expect(nonNullPublishes).toBe(2);
+  });
+
+  it("heads the inspector column on the thread's own line", async () => {
+    let inspector: ReactNode = null;
+    const inspectorHost: ThreadInspectorHost = {
+      open: true,
+      setOpen: () => undefined,
+      setContent: (next) => {
+        inspector = next ?? inspector;
+      },
+    };
+    const stageBar: StageBarControls = {
+      sidebarOpen: true,
+      topInset: 24,
+      inspectorInset: 24,
+      onToggleSidebar: () => undefined,
+      showPageActions: () => undefined,
+    };
+    const thread = { selected: ROWS.code, onOpenThread: () => undefined, stageBar, inspectorHost };
+    const draw = async (beside: ReactNode) =>
+      act(async () =>
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: [
+              createElement(ThreadScreen, { key: "thread", ...thread }),
+              createElement(Fragment, { key: "inspector" }, beside),
+            ],
+          }),
+        ),
+      );
+    await draw(null);
+    await draw(inspector);
+    // Each control is centred in the row that heads its column.
+    const line = (testId: string) => {
+      let row = container.querySelector(`[data-testid="${testId}"]`)?.parentElement;
+      while (row && getComputedStyle(row).paddingTop !== "24px") row = row.parentElement;
+      if (!row) throw new Error(`${testId} is not at the head of a column`);
+      const { height, minHeight } = getComputedStyle(row);
+      return 24 + (Math.max(parseFloat(height) || 0, parseFloat(minHeight) || 0) - 24) / 2;
+    };
+    expect(line("mobile-thread-inspector-close")).toBe(line("mobile-sidebar-toggle"));
   });
 
   it("propagates picked @file mentions to Work and Code follow-ups and omits removed mentions", async () => {

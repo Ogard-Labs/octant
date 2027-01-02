@@ -5,10 +5,5 @@ import type { CanvasVideoPlayer as NativePlayer } from "./CanvasVideoPlayer.nati
 
 export const canPlayCanvasVideo = false;
 export function CanvasVideoPlayer(_props: ComponentProps<typeof NativePlayer>) {
-  return (
-    <EmptyPlace
-      icon="videocam-outline"
-      text={t("Open this video in the mobile app or on your computer.")}
-    />
-  );
+  return <EmptyPlace text={t("Open this video in the mobile app or on your computer.")} />;
 }

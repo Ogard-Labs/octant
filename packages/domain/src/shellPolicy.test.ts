@@ -53,6 +53,7 @@ import {
   validateWorkspace,
   workspaceWelcomeTitle,
 } from "./shellPolicy";
+import { defaultOctantHarnessSettings } from "./octantHarnessPolicy";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-000000000001"),
@@ -419,6 +420,22 @@ describe("shell settings policy", () => {
     expect(
       replaceShellSettings(kept, { ...older, mobileThreadViews: reset }).mobileThreadViews,
     ).toEqual(reset);
+  });
+
+  it("keeps Octant Harness as it is when an older client saves settings without it", () => {
+    const octantHarness = { ...defaultOctantHarnessSettings(true), requestTries: 8 };
+    const current = { ...defaultShellSettings(), octantHarness };
+    const older = { ...defaultShellSettings(), showThreadStats: false };
+
+    expect(replaceShellSettings(current, older)).toMatchObject({
+      octantHarness,
+      showThreadStats: false,
+    });
+    const off = defaultOctantHarnessSettings(false);
+    expect(replaceShellSettings(current, { ...older, octantHarness: off }).octantHarness).toEqual(
+      off,
+    );
+    expect(defaultShellSettings().octantHarness).toBeUndefined();
   });
 
   it("remembers a Browser upload or download for its site, folder and profile, and for no other profile", () => {
@@ -809,6 +826,79 @@ describe("workspace surface identity", () => {
     expect(sameWorkspaceSurface(terminal(ids.tabA, shellA), terminal(ids.tabB, shellB))).toBe(
       false,
     );
+  });
+});
+
+describe("the room panes in a row or column share", () => {
+  const id = (kind: number, n: number) =>
+    `b${kind}000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const pane = (n: number) => decodePaneId(id(2, n));
+  const base = defaultWindowWorkspace(ids.window);
+  const start = codePane(base).paneId;
+  const beside = (
+    workspace: WindowWorkspace,
+    n: number,
+    targetPaneId: PaneId,
+    more: { readonly orientation?: "vertical"; readonly ratio?: number } = {},
+  ) =>
+    applyWorkspaceOperation(
+      workspace,
+      decodeWorkspaceOperation({
+        kind: "split-pane",
+        mode: "code",
+        targetPaneId,
+        surface: welcomeSurface(decodeWorkspaceTabId(id(3, n))),
+        splitNodeId: id(4, n),
+        newPaneNodeId: id(1, n),
+        newPaneId: pane(n),
+        orientation: "horizontal",
+        placement: "after",
+        ...more,
+      }),
+    );
+  /** Each pane's part of the window in percent, in reading order. */
+  const shares = (workspace: WindowWorkspace) => {
+    const walk = (node: WorkspaceLayoutNode, whole: number): ReadonlyArray<number> =>
+      node.kind === "pane"
+        ? [Math.round(whole)]
+        : [...walk(node.first, whole * node.ratio), ...walk(node.second, whole * (1 - node.ratio))];
+    return walk(workspace.layouts.code, 100);
+  };
+
+  it("is equal as panes are opened one after another, wherever they are opened", () => {
+    const two = beside(base, 1, start);
+    const three = beside(two, 2, pane(1));
+    expect([two, three, beside(three, 3, start)].map(shares)).toEqual([
+      [50, 50],
+      [33, 33, 33],
+      [25, 25, 25, 25],
+    ]);
+  });
+
+  it("stays as somebody dragged it, and as an operation that names a share asks", () => {
+    const dragged = applyWorkspaceOperation(beside(base, 1, start), {
+      kind: "resize-split",
+      mode: "code",
+      splitNodeId: decodeLayoutNodeId(id(4, 1)),
+      ratio: 0.7,
+    });
+    expect(shares(beside(dragged, 2, pane(1)))).toEqual([70, 15, 15]);
+    expect(shares(beside(beside(base, 1, start), 2, pane(1), { ratio: 0.5 }))).toEqual([
+      50, 25, 25,
+    ]);
+  });
+
+  it("goes to all the others when one closes or moves away", () => {
+    const three = beside(beside(base, 1, start), 2, pane(1));
+    expect(
+      shares(applyWorkspaceOperation(three, { kind: "close-pane", mode: "code", paneId: pane(1) })),
+    ).toEqual([50, 50]);
+  });
+
+  it("counts panes that stand over each other as one", () => {
+    const stacked = beside(beside(base, 1, start), 2, pane(1), { orientation: "vertical" });
+    expect(shares(stacked)).toEqual([50, 25, 25]);
+    expect(shares(beside(stacked, 3, start))).toEqual([33, 33, 17, 17]);
   });
 });
 
@@ -3113,6 +3203,42 @@ describe("home card activity preservation", () => {
     expect(saved({ board })).toEqual(sections);
     expect(saved({ sections: null })).toBeNull();
     expect(saved({ sections: [] })).toEqual([]);
+  });
+
+  it("keeps a section's width when a client from before widths saves the order, and takes a full line as written", () => {
+    const stored = (
+      sections: NonNullable<ShellSettings["homeCards"]["sections"]> | null,
+    ): ShellSettings => ({
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], sections },
+    });
+    const saved = (sections: NonNullable<ShellSettings["homeCards"]["sections"]>) =>
+      replaceShellSettings(
+        stored([
+          { id: "needs-you", column: "main", width: "half" },
+          { id: "working-now", column: "main", width: "quarter" },
+          { id: "usage", column: "side" },
+        ]),
+        stored(sections),
+      ).homeCards.sections;
+    // The older client moved Working up, Needs you to the side, and hid Plan limits.
+    expect(
+      saved([
+        { id: "working-now", column: "main" },
+        { id: "finished", column: "main" },
+        { id: "needs-you", column: "side" },
+      ]),
+    ).toEqual([
+      { id: "working-now", column: "main", width: "quarter" },
+      { id: "finished", column: "main" },
+      { id: "needs-you", column: "side" },
+    ]);
+    expect(saved([{ id: "working-now", column: "main", width: "full" }])).toEqual([
+      { id: "working-now", column: "main", width: "full" },
+    ]);
+    // After a Reset there is no width to keep.
+    const order = [{ id: "needs-you", column: "main" as const }];
+    expect(replaceShellSettings(stored(null), stored(order)).homeCards.sections).toEqual(order);
   });
 
   it("keeps saved personal widgets when an older client replaces settings without customWidgets, and clears when empty array is written", () => {

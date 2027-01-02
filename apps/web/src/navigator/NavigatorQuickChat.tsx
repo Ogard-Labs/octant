@@ -75,7 +75,7 @@ export function NavigatorQuickChat(props: {
               <OctantButton
                 size="sm"
                 onClick={props.onOpenSettings}
-                variant="outline"
+                variant="secondary"
                 type="button"
               >
                 Open Navigator settings
@@ -180,7 +180,7 @@ export function NavigatorQuickConversation(props: {
           </OctantAlert>
         ) : null}
         {waiting ? (
-          <OctantButton onClick={chat.onExpand} size="sm" type="button" variant="outline">
+          <OctantButton onClick={chat.onExpand} size="sm" type="button" variant="secondary">
             {asks || !attempt?.usageLimit ? "Answer in Octant" : "View usage limit in Octant"}
           </OctantButton>
         ) : !ready && !error ? (
@@ -189,8 +189,6 @@ export function NavigatorQuickConversation(props: {
               ? "Navigator is disconnected."
               : "Opening Navigator…"}
           </p>
-        ) : !prompt && !reply && !running && !error ? (
-          <p className="navigator-quick-chat__empty">Ask about a thread or check what’s running.</p>
         ) : null}
       </div>
       <div className="composer navigator-quick-chat__composer">

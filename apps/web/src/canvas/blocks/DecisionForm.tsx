@@ -11,7 +11,6 @@ import {
 } from "@octant/domain";
 import { useEffect, useId, useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantBadge } from "../../ui/base/OctantBadge";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
@@ -325,7 +324,7 @@ export function DecisionForm(props: DecisionFormProps) {
             {eligible.length > 0 ? (
               <OctantButton
                 type="button"
-                variant="outline"
+                variant="secondary"
                 size="sm"
                 onClick={() => void acceptRecommendations()}
               >
@@ -474,7 +473,7 @@ function DecisionQuestion(props: {
                     {option.recommended === true ? (
                       <>
                         {" "}
-                        <OctantBadge variant="outline">Recommended</OctantBadge>
+                        <span className="oct-meta">Recommended</span>
                       </>
                     ) : null}
                   </span>
@@ -535,7 +534,7 @@ function DecisionQuestion(props: {
                   {option.recommended === true ? (
                     <>
                       {" "}
-                      <OctantBadge variant="outline">Recommended</OctantBadge>
+                      <span className="oct-meta">Recommended</span>
                     </>
                   ) : null}
                 </span>

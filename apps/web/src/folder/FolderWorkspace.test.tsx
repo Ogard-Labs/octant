@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeHostId, decodeMentionableThreadId } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
@@ -30,12 +30,15 @@ import userEvent from "@testing-library/user-event";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import {
   WorkflowRunsContext,
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
@@ -43,6 +46,7 @@ import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fix
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
+import { callableThread } from "../voice/callableThread.test-support";
 import { CompactingThread } from "../context/compactionTestSupport";
 import {
   ComposerContextMeterGate,
@@ -199,6 +203,72 @@ describe("Work host queue", () => {
     unmount();
     expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();
+  });
+
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "work", threadId: decodeMentionableThreadId(threadId) } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope,
+        version: 1,
+        paused: false,
+        items: [
+          {
+            messageId: earlier,
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "work", prompt: "Later" },
+          },
+        ],
+      }),
+    );
+    const { threadClient, turnClient } = queuedFolderThreadClients();
+    const ended = folderTurn();
+    const running = folderTurn({
+      requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+      turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
+      status: "running",
+    });
+    vi.mocked(turnClient.transcriptWindow).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [ended, running],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+    const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+    render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={host}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient}
+      />,
+      { wrapper: call.Window },
+    );
+    await screen.findByRole("button", { name: "Stop turn" });
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      {
+        messageIds: [ended.requestId],
+        ended: { key: ended.turnId, reply: "Here is the confined summary." },
+      },
+      { messageIds: [running.requestId] },
+    ]);
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check it twice.");
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
   });
 
   it("⌘↩ steers when the default is Queue, and the send button says it queues", async () => {
@@ -700,6 +770,128 @@ describe("FolderWorkspace", () => {
     expect(threadClient.bootstrap).not.toHaveBeenCalled();
   });
 
+  describe("a thread whose endpoint waits for Octant Harness", () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const renderThread = (
+      input: {
+        readonly thread?: Record<string, unknown>;
+        readonly computer?: string;
+        readonly savesArtifacts?: true;
+      } = {},
+      options: Parameters<typeof render>[1] = {},
+    ) => {
+      const startFirstTurn = vi.fn(async () => ({ kind: "accepted", turn: folderTurn() }));
+      const view = render(
+        <OctantHarnessOffContext
+          value={{ accounts: new Set([providerId]), computer: input.computer }}
+        >
+          <FolderWorkspace
+            changeRevision={0}
+            hostId={"local" as never}
+            initialThread={folderThread(input.thread)}
+            providerGroups={[alternateProviderGroup()]}
+            threadClient={{ execute: vi.fn() } as unknown as FolderThreadClient}
+            threadId={threadId}
+            title="Draft brief"
+            {...(input.savesArtifacts === true
+              ? { mutationClient: { mutate: vi.fn() } as never }
+              : {
+                  turnClient: {
+                    transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+                    subscribe: vi.fn(async function* () {}),
+                    startFirstTurn,
+                  } as never,
+                })}
+          />
+        </OctantHarnessOffContext>,
+        options,
+      );
+      return { ...view, startFirstTurn };
+    };
+
+    it("says so over the message box and holds Send until it has another model", async () => {
+      const user = userEvent.setup();
+      const held = renderThread();
+      await user.type(await screen.findByLabelText("Message"), "Quick turn");
+      expect(noticePill()).toHaveTextContent(off);
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(held.startFirstTurn).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Message")).toHaveValue("Quick turn");
+      held.unmount();
+
+      const moved = renderThread({
+        thread: { providerInstanceId: alternateProviderId, modelId: alternateModelId },
+      });
+      const message = await screen.findByLabelText("Message");
+      await user.clear(message);
+      await user.type(message, "Quick turn");
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(moved.startFirstTurn).toHaveBeenCalledOnce());
+    });
+
+    it("names the paired computer whose switch it is", async () => {
+      renderThread({ computer: "Studio" });
+      await screen.findByLabelText("Message");
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      );
+    });
+
+    it("says nothing of it where no model is asked: an archived thread, one marked Done, one that only saves artifacts", async () => {
+      for (const input of [
+        { thread: { lifecycle: "archived" } },
+        { thread: { completionConfirmed: true } },
+        { savesArtifacts: true },
+      ] as const) {
+        const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+        const { unmount } = renderThread(input, { wrapper: call.Window });
+        await screen.findByRole("textbox", { name: "Message" });
+        expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+        expect(call.target().heldReason).toBeUndefined();
+        unmount();
+      }
+    });
+
+    it("takes no spoken message either, and tells a call why, until it has another model", async () => {
+      const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+      const held = renderThread({}, { wrapper: call.Window });
+      await screen.findByLabelText("Message");
+      expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+      expect(await call.target().submitUtterance("spoken-1", "Quick turn")).toEqual({
+        ok: false,
+        message: off,
+      });
+      expect(held.startFirstTurn).not.toHaveBeenCalled();
+      held.unmount();
+
+      const moved = renderThread(
+        { thread: { providerInstanceId: alternateProviderId, modelId: alternateModelId } },
+        { wrapper: call.Window },
+      );
+      await screen.findByLabelText("Message");
+      await waitFor(() => expect(call.target().canSubmit).toBe(true));
+      const sent = await act(() => call.target().submitUtterance("spoken-2", "Quick turn"));
+      expect(moved.startFirstTurn).toHaveBeenCalledOnce();
+      // Under the id its turn names, so the call knows which answer is its own.
+      expect(sent).toEqual({ ok: true, messageId: folderTurn().requestId });
+    });
+
+    it("still takes a request to move the thread, which goes to no model", async () => {
+      const move = movePromptFixture(threadId);
+      const user = userEvent.setup();
+      const { startFirstTurn } = renderThread({}, { wrapper: move.Scope });
+      await user.click(await screen.findByLabelText("Message"));
+      await user.paste('Please move this thread to @"Office Mac" and continue');
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(move.open).toHaveBeenCalledOnce();
+      expect(startFirstTurn).not.toHaveBeenCalled();
+    });
+  });
+
   it("holds an archived task's sending under a pill whose Restore names the task and its Done mark", async () => {
     const user = userEvent.setup();
     const { threadClient, turnClient } = queuedFolderThreadClients("completed");
@@ -840,25 +1032,33 @@ describe("FolderWorkspace", () => {
     expect(level).toBeVisible();
   });
 
-  it("names a local thread's folder in the strip and leaves its Project to the header and Environment", async () => {
-    const thread = folderThread();
-    const project = decodeProjectSummary({
-      id: thread.projectId,
-      type: "work",
-      name: "Research",
-      lifecycle: "active",
-      pinned: false,
-      rank: "0/1",
-      version: 1,
-      createdAt: thread.createdAt,
-      updatedAt: thread.updatedAt,
-      binding: { canonicalRoot: "/Users/example/Research" },
-      bindingRevisionId: thread.bindingRevisionId,
-    });
-    render(
+  it("leaves a local thread's folder to its header and Environment, and says so in the pill when it is gone", async () => {
+    const reports = { id: `folder_${"a".repeat(64)}`, label: "Reports", kind: "extra" };
+    const research = {
+      id: `folder_${"b".repeat(64)}`,
+      label: "Research",
+      kind: "main",
+    };
+    const thread = folderThread({ workingFolderId: reports.id, workingDirectory: "." });
+    const project = (kept: boolean) =>
+      decodeProjectSummary({
+        id: thread.projectId,
+        type: "work",
+        name: "Research",
+        lifecycle: "active",
+        pinned: false,
+        rank: "0/1",
+        version: 1,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+        binding: { canonicalRoot: "/Users/example/Research" },
+        bindingRevisionId: thread.bindingRevisionId,
+        workingFolders: kept ? [research, reports] : [research],
+      });
+    const pane = (kept: boolean) => (
       <FolderWorkspace
         initialThread={thread}
-        projects={[project]}
+        projects={[project(kept)]}
         threadClient={{
           searchTranscript: vi.fn(),
           bootstrap: vi.fn(),
@@ -868,20 +1068,22 @@ describe("FolderWorkspace", () => {
         }}
         threadId={thread.id}
         title={thread.title}
-      />,
+      />
     );
+    const { rerender } = render(pane(true));
     await screen.findByRole("button", { name: "Provider and model" });
-    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
-    expect(within(strip).getByRole("img", { name: "Folder research/brief" })).toHaveAttribute(
-      "title",
-      "/Users/example/Research/research/brief",
-    );
-    expect(within(strip).queryByText("Research")).toBeNull();
+    const row = screen.getByRole("group", { name: "How the thread runs" });
+    expect(row).not.toHaveTextContent(/Research|Reports/);
+    expect(screen.queryByText(/working folder is unavailable/)).toBeNull();
+
+    rerender(pane(false));
+    const said = await screen.findByText(/working folder is unavailable/);
+    expect(said.closest(".thread-pill")).toHaveAttribute("data-tone", "warning");
   });
 
-  it("names the server and folder a thread on a server works in", async () => {
+  it("names the server and folder a thread works in on a paired device, which has no Environment", async () => {
     const thread = folderThread({ workingDirectory: "." });
-    render(
+    const workspace = (device: { readonly pairedDevice?: true }) => (
       <ServerCodeProjectsContext.Provider
         value={{
           projects: [],
@@ -897,6 +1099,7 @@ describe("FolderWorkspace", () => {
         }}
       >
         <FolderWorkspace
+          {...device}
           initialThread={thread}
           providerGroups={[providerGroup()]}
           threadClient={{
@@ -909,15 +1112,18 @@ describe("FolderWorkspace", () => {
           threadId={thread.id}
           title={thread.title}
         />
-      </ServerCodeProjectsContext.Provider>,
+      </ServerCodeProjectsContext.Provider>
     );
-    // A thread on a server has no Environment row for its place, so the strip
-    // says it as plain text.
-    const strip = await screen.findByRole("group", { name: "Where and how the thread runs" });
+    const { rerender } = render(workspace({ pairedDevice: true }));
+    const strip = await screen.findByRole("group", { name: "How the thread runs" });
     expect(
       within(strip).getByRole("img", { name: "On a server: devbox:/home/build/notes" }),
     ).toHaveTextContent("devbox:/home/build/notes");
     expect(within(strip).queryByRole("button", { name: /Folder|devbox/ })).toBeNull();
+
+    // Beside Environment, which names both, the box says neither.
+    rerender(workspace({}));
+    expect(screen.queryByRole("img", { name: /^On a server/ })).toBeNull();
   });
 
   it("keeps a Browser approval visible and explains a failed decision", async () => {
@@ -1948,22 +2154,25 @@ describe("FolderWorkspace", () => {
     } as unknown as FolderThreadClient;
     const onOpenFolderThread = vi.fn();
     render(
-      <FolderWorkspace
-        onOpenFolderThread={onOpenFolderThread}
-        providerGroups={[providerGroup()]}
-        threadClient={threadClient}
-        threadId={threadId}
-        title="Draft brief"
-        turnClient={
-          {
-            transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
-          } as never
-        }
-      />,
+      <SavedNotesContext value={savedNotesSource()}>
+        <FolderWorkspace
+          onOpenFolderThread={onOpenFolderThread}
+          providerGroups={[providerGroup()]}
+          threadClient={threadClient}
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={
+            {
+              transcript: vi.fn(async () => ({ threadId, turns: [folderTurn()], liveCursor: 0 })),
+            } as never
+          }
+        />
+      </SavedNotesContext>,
     );
 
     const reply = (await screen.findByText("Here is the confined summary.")).closest("article")!;
     await user.click(within(reply).getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Save as note" })).toBeVisible();
     await user.click(await screen.findByRole("menuitem", { name: "Fork from here" }));
 
     await waitFor(() =>
@@ -2369,7 +2578,19 @@ describe("FolderWorkspace", () => {
           {
             transcript: vi.fn(async () => ({
               threadId,
-              turns: [folderTurn({ status: "running" })],
+              turns: [
+                folderTurn({
+                  status: "running",
+                  toolSteps: [
+                    {
+                      stepId: "55555555-5555-4555-8555-555555555501",
+                      sequence: 1,
+                      toolName: "Write",
+                      state: "running",
+                    },
+                  ],
+                }),
+              ],
               liveCursor: 0,
             })),
             cancelFirstTurn: vi.fn(),
@@ -2378,9 +2599,10 @@ describe("FolderWorkspace", () => {
       />,
     );
     const transcript = within(await screen.findByRole("log"));
-    // The shield of a permission, not the question mark of the one behind it.
-    const status = (await transcript.findByText("Needs you")).closest('[role="status"]');
-    expect(status?.querySelector("svg.octant-icon-shield")).not.toBeNull();
+    // The permission on the card, not the question behind it.
+    expect(
+      await transcript.findByRole("button", { name: "Write, needs you: permission" }),
+    ).toBeInTheDocument();
   });
 
   it("disables Stop turn for a running turn from another thread", async () => {
@@ -2824,7 +3046,7 @@ describe("FolderWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByRole("button", { name: /1 tool call: 1 read$/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Read 1 file" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Search, unfinished" })).toBeInTheDocument();
     expect(screen.getByText("Done.")).toBeVisible();
   });
@@ -3385,6 +3607,13 @@ describe("FolderWorkspace", () => {
       call: "git push",
     },
     {
+      action: "file change",
+      asks: "File change · notes.md",
+      heading: "Deny this request",
+      question: "Change this file?",
+      call: "notes.md",
+    },
+    {
       action: "Edit",
       asks: "Edit · notes.md",
       heading: "Deny this request",
@@ -3505,6 +3734,8 @@ describe("FolderWorkspace", () => {
         const user = userEvent.setup();
         const { requestClient, host } = mount();
         await send(user, "Later.", "Queue for the next turn");
+        // The queue stays a pill while a card asks: its messages are a click away.
+        await user.click(await screen.findByRole("button", { name: "Show queued messages" }));
         const button = await screen.findByRole("button", { name: "Send queued message 1 now" });
         expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
         const queued = host.snapshot({
@@ -3517,7 +3748,11 @@ describe("FolderWorkspace", () => {
           reason: "not-editable",
         }));
         await user.click(button);
-        await screen.findByText(/refused this queue change/);
+        await waitFor(() =>
+          expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+            /refused this queue change/,
+          ),
+        );
         expect(requestClient.execute).not.toHaveBeenCalled();
         expect(host.execute).toHaveBeenCalledTimes(2);
         expect(host.execute.mock.calls[1]?.[0]).toMatchObject({
@@ -4157,7 +4392,7 @@ describe("FolderWorkspace", () => {
         }),
       );
     });
-    expect(await screen.findByText(/Describe what to make/)).toBeVisible();
+    expect(await screen.findByText("Files stay in this thread’s folder.")).toBeVisible();
   });
 
   it("starts transcript and pending-request reads together from the navigation thread", async () => {
@@ -5137,7 +5372,7 @@ describe("FolderWorkspace", () => {
       expect(runs.openRun).toHaveBeenCalledOnce();
     });
 
-    it("a cut-off workflow turn of Octant's own agent offers open run and no Resume", async () => {
+    it("a cut-off workflow turn of Octant Harness offers open run and no Resume", async () => {
       const client = {
         session: vi.fn(async () => ({
           session: {
@@ -6350,7 +6585,7 @@ function providerGroup(): PickerGroup {
     sections: [
       {
         label: "Models",
-        models: [{ model: { id: modelId, displayName: "Model One" } }],
+        models: [{ model: { id: modelId, displayName: "Model One", options: [] } }],
       },
     ],
   } as never;
@@ -6384,7 +6619,7 @@ function alternateProviderGroup(): PickerGroup {
     sections: [
       {
         label: "Models",
-        models: [{ model: { id: alternateModelId, displayName: "Model Two" } }],
+        models: [{ model: { id: alternateModelId, displayName: "Model Two", options: [] } }],
       },
     ],
   } as never;

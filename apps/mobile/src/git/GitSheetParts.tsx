@@ -37,10 +37,7 @@ export function GitNoticeCard(props: { readonly notice: GitNotice; readonly test
   return (
     <View
       accessibilityRole="alert"
-      style={[
-        styles.notice,
-        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.hairlineStrong },
-      ]}
+      style={[styles.notice, { backgroundColor: colors.surfaceSolid, borderColor: colors.edge }]}
       testID={props.testID}
     >
       <Icon
@@ -76,7 +73,7 @@ export function SheetButton(props: {
         styles.button,
         proceed
           ? { backgroundColor: colors.proceedFill }
-          : { borderColor: colors.hairlineStrong, borderWidth: StyleSheet.hairlineWidth },
+          : { borderColor: colors.edge, borderWidth: StyleSheet.hairlineWidth },
         props.disabled === true && props.busy !== true ? { opacity: 0.5 } : null,
         pressed ? { opacity: 0.7 } : null,
       ]}

@@ -485,17 +485,17 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           ...mobileTypography.caption,
           flex: 1,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
           color: colors.textPrimary,
-          backgroundColor: colors.surface,
+          backgroundColor: colors.field,
         },
         stage: {
           borderRadius: radii.md,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           overflow: "hidden",
           backgroundColor: colors.instrumentWell,
           minHeight: 180,
@@ -658,7 +658,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                 paddingVertical: mobileSpacing.xs,
                 borderRadius: radii.pill,
                 borderWidth: StyleSheet.hairlineWidth,
-                borderColor: page.active ? colors.accent : colors.hairlineStrong,
+                borderColor: colors.edge,
                 backgroundColor: page.active ? colors.selection : colors.control,
               }}
               testID={`mobile-browser-surface-page-${page.contextId}`}
@@ -667,7 +667,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                 numberOfLines={1}
                 style={[
                   mobileTypography.caption,
-                  { color: page.active ? colors.accent : colors.textPrimary, maxWidth: 160 },
+                  { color: page.active ? colors.textStrong : colors.textPrimary, maxWidth: 160 },
                 ]}
               >
                 {page.title ?? page.url ?? t`Page ${String(index + 1)}`}
@@ -861,7 +861,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                     paddingVertical: mobileSpacing.xs,
                     borderRadius: radii.sm,
                     borderWidth: StyleSheet.hairlineWidth,
-                    borderColor: colors.hairlineStrong,
+                    borderColor: colors.edge,
                     backgroundColor: colors.surface,
                   }}
                   testID={`mobile-browser-capture-${id}`}

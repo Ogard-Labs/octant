@@ -12,8 +12,10 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasDefinition, CanvasId } from "./canvas";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
+import { decodeHostAnswer } from "./hostAnswer";
 import { ThreadRoute } from "./threadRoute";
 import {
+  HarnessInstructionsText,
   OrchestrationInstructionsText,
   PersonInstructionsText,
   ProjectInstructionsText,
@@ -116,6 +118,7 @@ export const HostExportOmissionSubject = Schema.Literals([
   "attachment-bytes",
   "raw-provider-payloads",
   "composer-drafts",
+  "personal-lists",
   "paired-device-keys",
   "window-capabilities",
   "unrepresentable-record",
@@ -136,6 +139,8 @@ export const HostExportInstructions = Schema.Struct({
   yours: PersonInstructionsText,
   /** The orchestration text for coordinator threads. Absent in older cuts. */
   orchestration: Schema.optional(OrchestrationInstructionsText),
+  /** The text for Octant Harness alone. Absent in older cuts and while it is empty. */
+  harness: Schema.optional(HarnessInstructionsText),
 });
 export type HostExportInstructions = typeof HostExportInstructions.Type;
 
@@ -263,6 +268,8 @@ export const decodeHostExportBundle = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeHostExportPage = Schema.decodeUnknownSync(HostExportPage, STRICT_DECODE_OPTIONS);
+/** A page as a window reads it: a newer host's extra field is dropped, a new kind of page is not. */
+export const decodeHostExportPageAnswer = decodeHostAnswer(HostExportPage);
 export const decodeHostExportSettingsSummary = Schema.decodeUnknownSync(
   HostExportSettingsSummary,
   STRICT_DECODE_OPTIONS,

@@ -10,6 +10,7 @@ import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts
 import { space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "../ui/BottomSheet";
 import { EmptyPlace } from "../ui/EmptyPlace";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
@@ -48,7 +49,7 @@ export interface SwitchBranchSheetProps {
  * checkout that moved since is read and shown again, never stashed unseen.
  */
 export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { thread, transport, visible } = props;
   const [choices, setChoices] = useState<MobileBranchChoices | undefined>();
   const [unread, setUnread] = useState<string | undefined>();
@@ -146,11 +147,13 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
         page: { flex: 1 },
         content: { paddingTop: space.sm, paddingBottom: space.lg },
         search: {
+          ...fieldPaint(colors),
           minHeight: TOUCH_TARGET,
           flexDirection: "row",
           alignItems: "center",
           gap: space.sm,
-          paddingHorizontal: space.md,
+          marginHorizontal: space.md,
+          paddingHorizontal: 12,
         },
         input: {
           flex: 1,
@@ -166,7 +169,7 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
           paddingHorizontal: space.md,
           paddingVertical: space.sm,
         },
-        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.hairline },
+        divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.edge },
         words: { flex: 1, gap: 1 },
         name: {
           color: colors.textPrimary,
@@ -212,7 +215,6 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
           actions={[
             { label: COPY.readAgain, onPress: () => void read(), testID: "mobile-switch-reread" },
           ]}
-          icon="alert-circle-outline"
           text={unread}
         />
       );

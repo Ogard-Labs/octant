@@ -329,6 +329,22 @@ describe("Code file watch route", () => {
     expect(await response?.json()).toMatchObject({ category: "unavailable" });
   });
 
+  it("says a watch is waiting while the thread's checkout is being read, so the window asks again", async () => {
+    const { handler } = createRoute({
+      watchFiles: () =>
+        Promise.reject(
+          new CheckoutThreadServiceError({
+            category: "waiting",
+            message: "The thread's checkout is being read.",
+          }),
+        ),
+    });
+    const response = await handler(get(watchUrl));
+
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toMatchObject({ category: "waiting" });
+  });
+
   it("rejects an unknown query parameter and a mutating method", async () => {
     const watchFiles = vi.fn();
     const { handler } = createRoute({ watchFiles });

@@ -11,7 +11,7 @@ import {
   goalBudgetReading,
   type GoalBudgetDraft,
 } from "@octant/domain";
-import { TriangleAlert, ChevronRight, CloudOff, LoaderCircle, Shield, Target } from "../ui/icons";
+import { TriangleAlert, ChevronRight, CloudOff, StateWorking, Shield, Target } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -172,14 +172,12 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
             });
           }}
         >
-          <p className="thread-goal__empty" role="note">
-            <Target aria-hidden="true" size={16} />
-            <span>
-              {goal === null
-                ? "No Goal is set for this thread."
-                : "This Goal is complete. Set the next one when you are ready."}
-            </span>
-          </p>
+          {goal === null ? (
+            <p className="thread-goal__empty" role="note">
+              <Target aria-hidden="true" size={16} />
+              <span>No Goal is set for this thread.</span>
+            </p>
+          ) : null}
           <OctantInput
             aria-label="Goal objective"
             onChange={(event) => setObjective(event.target.value)}
@@ -281,7 +279,7 @@ const STATUS_COPY: Record<Exclude<GoalStatus, "ready">, string> = {
 function StatusNote(props: { readonly status: Exclude<GoalStatus, "ready"> }) {
   const Icon =
     props.status === "loading"
-      ? LoaderCircle
+      ? StateWorking
       : props.status === "unauthorized"
         ? Shield
         : props.status === "unavailable"

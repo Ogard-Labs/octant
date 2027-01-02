@@ -1,17 +1,30 @@
 /* Kept with the row, not with the Settings page: a Project's page draws such rows
    without loading that page's styles. */
 /* What a row says beyond its one sentence waits behind the details mark, one
-   quiet glyph at the end of the sentence's last line. The note holds both in
-   the sentence's cell; the control spans the row's first two lines only, so
-   opening it adds height below the sentence and leaves the control where it was. */
+   quiet glyph at the end of the sentence's last line—or beside the row's label
+   when the label needs no sentence of its own. The wrapper holds both in one
+   grid cell; the control spans the row's tracks, so opening it adds height
+   below the label or sentence and leaves the control where it was. */
+.setrow-head {
+  grid-column: 1;
+  min-width: 0;
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-label);
+  text-wrap: pretty;
+}
+
+.setrow-head > .setrow-label {
+  display: inline;
+}
+
 .setrow-note {
   grid-column: 1;
   min-width: 0;
-  margin-top: 2px;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-detail);
+  line-height: var(--oct-line-meta);
 }
 
 .setrow-note > .setrow-hint {
@@ -22,21 +35,29 @@
   display: inline;
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* A pointer target of 24px, 44px on touch, without growing the line: the
-   summary's own padding makes the height and the margin gives it back. 24px is
-   the least it takes: some carry words, which a fixed width broke over three
-   lines on top of the sentence beside them. */
+   margin gives back what stands over and under the sentence's own line, so the
+   glyph is centred on it, on whole pixels. 24px is the least it takes: some
+   carry words, which a fixed width broke over three lines on top of the
+   sentence beside them. */
 .setrow-more__summary {
+  --setrow-more-target: 24px;
+  --setrow-more-line: var(--oct-line-meta);
   display: inline-flex;
   min-width: 24px;
-  min-height: 24px;
+  min-height: var(--setrow-more-target);
   justify-content: center;
-  margin-block: -5px;
+  margin-block: round(calc((var(--setrow-more-line) - var(--setrow-more-target)) / 2), 1px);
   margin-inline: -4px 0;
   border-radius: var(--oct-radius-sm);
-  vertical-align: middle;
+  vertical-align: top;
+}
+
+.setrow-head > .setrow-more > .setrow-more__summary {
+  --setrow-more-line: var(--oct-line-label);
 }
 
 .setrow-more__summary:hover,
@@ -61,7 +82,6 @@
 /* Touch keeps the 16px dot but widens the hit area to the 44px target. */
 @media (pointer: coarse) {
   .setrow-more__summary {
-    min-height: 44px;
-    margin-block: -14px;
+    --setrow-more-target: 44px;
   }
 }

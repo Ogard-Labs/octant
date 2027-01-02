@@ -1,8 +1,11 @@
 import { lazy, Suspense, useContext, useEffect, useId, useState, type RefObject } from "react";
-import { providerModelLabel } from "../providers/providerModelLabel";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { handoffEndpointLabel } from "../transcript/TranscriptHandoff";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { Monitor } from "../ui/icons";
 import type { ContinueElsewhereProps } from "./ContinueElsewhere";
 import { ContinuityScreenContext } from "./continuityScreen";
 import { continuationLink } from "./continuationLink";
@@ -22,6 +25,7 @@ export default function ContinueElsewhereDialog(
 ) {
   const { open } = props;
   const screen = useContext(ContinuityScreenContext);
+  const accounts = useHostProviderAccounts();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string>();
   const [screens, setScreens] = useState<ReadonlyArray<string>>([]);
@@ -103,7 +107,7 @@ export default function ContinueElsewhereDialog(
         <dt>Source provider</dt>
         <dd>{props.source}</dd>
         <dt>Destination provider</dt>
-        <dd>{providerModelLabel(props.groups, props.selected)}</dd>
+        <dd>{handoffEndpointLabel(props.groups, accounts, props.selected)}</dd>
       </dl>
       <p>
         The same thread keeps its conversation, thread state, checkout and pending feedback on this
@@ -115,31 +119,35 @@ export default function ContinueElsewhereDialog(
         unsupported native continuity starts a disclosed handoff. Hidden reasoning and native writer
         identity do not move to another provider.
       </p>
-      <div
-        role="group"
+      <OctantRadioGroup<ContinueElsewhereProps["policy"]>
         aria-label="Original inputs for next continuation"
-        className="continuation-dialog__input-choice"
+        className="octant-options"
+        onValueChange={props.onPolicyChange}
+        value={props.policy}
       >
-        <OctantButton
-          variant={props.policy === "preserve" ? "secondary" : "ghost"}
-          aria-pressed={props.policy === "preserve"}
-          onClick={() => props.onPolicyChange("preserve")}
+        <OctantRadioGroupItem<ContinueElsewhereProps["policy"]>
+          className="octant-option"
+          value="preserve"
         >
-          Preserve original files and images
-        </OctantButton>
-        <OctantButton
-          variant={props.policy === "text-only" ? "secondary" : "ghost"}
-          aria-pressed={props.policy === "text-only"}
-          onClick={() => props.onPolicyChange("text-only")}
+          <span className="octant-option__text">
+            Preserve original files and images
+            <span className="octant-option__detail">
+              A missing or unsupported input refuses the turn before sending.
+            </span>
+          </span>
+        </OctantRadioGroupItem>
+        <OctantRadioGroupItem<ContinueElsewhereProps["policy"]>
+          className="octant-option"
+          value="text-only"
         >
-          Text only: omit files and images
-        </OctantButton>
-      </div>
-      <p>
-        {props.policy === "text-only"
-          ? "Omitted on the next continuation: original files and images, by your explicit text-only choice."
-          : "Original files and images are preserved. A missing or unsupported input refuses the turn before sending."}
-      </p>
+          <span className="octant-option__text">
+            Text only: omit files and images
+            <span className="octant-option__detail">
+              Only the next continuation leaves them out, by your explicit choice.
+            </span>
+          </span>
+        </OctantRadioGroupItem>
+      </OctantRadioGroup>
       {open ? (
         <Suspense fallback={null}>
           <LazyModelPicker
@@ -177,17 +185,20 @@ export default function ContinueElsewhereDialog(
       {screens.length === 0 ? (
         <p>No paired screens are listed here.</p>
       ) : (
-        <ul>
+        <ul className="continuation-dialog__screens">
           {screens.map((label, index) => (
-            <li key={`${label}:${index}`}>
-              {label} · paired{" "}
+            <li className="continuation-dialog__screen" key={`${label}:${index}`}>
+              <Monitor aria-hidden="true" size={16} />
+              {label}
+              <span className="continuation-dialog__screen-state">paired</span>
               <OctantButton
-                variant="ghost"
+                aria-label={`Copy thread link for ${label}`}
+                variant="secondary"
                 size="sm"
                 disabled={link === undefined}
                 onClick={() => void copyTaskLink(label)}
               >
-                Copy thread link for {label}
+                Copy thread link
               </OctantButton>
             </li>
           ))}
@@ -199,10 +210,7 @@ export default function ContinueElsewhereDialog(
           select this thread: {props.threadId}.
         </p>
       ) : (
-        <>
-          <a className="continuation-dialog__link" href={link} target="_blank" rel="noreferrer">
-            Open thread link
-          </a>
+        <div className="continuation-dialog__links">
           <OctantButton
             variant="secondary"
             size="sm"
@@ -210,11 +218,14 @@ export default function ContinueElsewhereDialog(
           >
             Copy thread link
           </OctantButton>
-        </>
+          <a href={link} target="_blank" rel="noreferrer">
+            Open thread link
+          </a>
+        </div>
       )}
       {notice === undefined ? null : <p role="status">{notice}</p>}
       <OctantDialogFooter>
-        <OctantButton variant="outline" onClick={props.onClose}>
+        <OctantButton variant="secondary" onClick={props.onClose}>
           Close
         </OctantButton>
       </OctantDialogFooter>

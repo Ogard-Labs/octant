@@ -155,7 +155,7 @@ export function Gallery() {
                     </OctantToggleGroupItem>
                   ))}
                 </OctantToggleGroup>
-                <OctantButton onClick={onStepFocus} size="sm" type="button" variant="outline">
+                <OctantButton onClick={onStepFocus} size="sm" type="button" variant="secondary">
                   Step keyboard focus
                 </OctantButton>
               </div>

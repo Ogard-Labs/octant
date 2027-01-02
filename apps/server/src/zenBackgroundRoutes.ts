@@ -1,16 +1,19 @@
-import { decodeZenSpaceId } from "@octant/contracts";
+import { decodeZenSpaceId, ZenError } from "@octant/contracts";
 import { authenticateRouteWindowId } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { ZenService } from "./zen/zenService";
-import type { WindowId, ZenSpaceId } from "@octant/contracts";
+import type { WindowId, ZenSpace, ZenSpaceId } from "@octant/contracts";
 import {
   MAX_ZEN_BACKGROUND_BYTES,
+  ZEN_BACKGROUND_TOO_LARGE,
   ZenBackgroundStore,
   ZenBackgroundStoreError,
 } from "./zen/zenBackgroundStore";
 
 export { MAX_ZEN_BACKGROUND_BYTES } from "./zen/zenBackgroundStore";
+
+const CHANGED_ELSEWHERE = "Zen background changed elsewhere.";
 
 export class ZenBackgroundRequestError extends Error {
   constructor(readonly reason: "too-large" | "interrupted") {
@@ -105,7 +108,7 @@ export function createZenBackgroundRouteHandler(dependencies: ZenBackgroundRoute
         return failure(
           error.reason,
           error.reason === "too-large"
-            ? "Zen background is too large."
+            ? ZEN_BACKGROUND_TOO_LARGE
             : "Zen background upload was interrupted.",
           error.reason === "too-large" ? 413 : 499,
           origin,
@@ -114,9 +117,9 @@ export function createZenBackgroundRouteHandler(dependencies: ZenBackgroundRoute
       if (error instanceof ZenBackgroundStoreError) {
         return failure(
           error.reason,
-          error.reason === "too-large"
-            ? "Zen background is too large."
-            : "Zen background is unavailable.",
+          // What is wrong with a file is for the person who added it. Why a stored one
+          // cannot be had is not told, since it may be another window's.
+          error.reason === "unavailable" ? "Zen background is unavailable." : error.message,
           error.reason === "too-large" ? 413 : error.reason === "invalid" ? 400 : 404,
           origin,
         );
@@ -134,7 +137,7 @@ async function upload(
 ): Promise<Response> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_ZEN_BACKGROUND_BYTES)
-    return failure("too-large", "Zen background is too large.", 413, origin);
+    return failure("too-large", ZEN_BACKGROUND_TOO_LARGE, 413, origin);
   const spaceId = decodeZenSpaceId(request.headers.get("x-octant-zen-space-id") ?? "");
   const expectedVersion = Number(request.headers.get("x-octant-zen-expected-version"));
   if (!Number.isInteger(expectedVersion) || expectedVersion < 0)
@@ -147,7 +150,7 @@ async function upload(
   const bytes = await readRequestBodyWithinLimit(request, MAX_ZEN_BACKGROUND_BYTES);
   const current = dependencies.zenService.bootstrap(windowId).space;
   if (current === null || current.spaceId !== spaceId || current.version !== expectedVersion)
-    return failure("conflict", "Zen background changed elsewhere.", 409, origin);
+    return failure("conflict", CHANGED_ELSEWHERE, 409, origin);
   const metadata = await dependencies.store.stage({
     bytes,
     mediaType,
@@ -155,6 +158,7 @@ async function upload(
     ownerWindowId: windowId,
     spaceId,
   });
+  let space: ZenSpace;
   try {
     const result = dependencies.zenService.handleCommand(
       {
@@ -184,21 +188,25 @@ async function upload(
     );
     if (!("result" in result && result.result === "mutation"))
       throw new Error("Zen background update failed.");
-    await dependencies.store.reconcile(dependencies.liveAssets(), {
-      ownerWindowId: windowId,
-      spaceId,
-    });
-    return Response.json(
-      { background: metadata, space: result.space },
-      { status: 200, headers: cors(origin) },
-    );
+    space = result.space;
   } catch (error) {
-    await dependencies.store.reconcile(dependencies.liveAssets(), {
-      ownerWindowId: windowId,
-      spaceId,
-    });
+    // Only what was added goes. The space can still go back to the picture it had before.
+    const live = dependencies.liveAssets();
+    for (const assetId of [metadata.assetId, metadata.stillAssetId]) {
+      if (assetId === undefined || live.has(assetId)) continue;
+      // The refusal is what to tell. A file that stays is cleared up when the host starts.
+      await dependencies.store.delete(assetId, windowId).catch(() => undefined);
+    }
+    // The space moved on while the file was being written, as it does when another opens.
+    if (error instanceof ZenError && error.reason === "stale-version")
+      return failure("conflict", CHANGED_ELSEWHERE, 409, origin);
     throw error;
   }
+  await dependencies.store.reconcile(dependencies.liveAssets(), {
+    ownerWindowId: windowId,
+    spaceId,
+  });
+  return Response.json({ background: metadata, space }, { status: 200, headers: cors(origin) });
 }
 
 export async function readRequestBodyWithinLimit(

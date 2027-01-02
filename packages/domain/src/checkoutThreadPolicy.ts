@@ -1,4 +1,8 @@
-import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/checkout-threads";
+import type {
+  CheckoutRuntimeRemoteStep,
+  CodeCheckoutId,
+  CodeRepositoryId,
+} from "@octant/contracts/checkout-threads";
 import type {
   PermissionPersistence,
   ProviderDriverKind,
@@ -248,7 +252,7 @@ export function decidesCodeEffectsByApproval(posture: ProviderExecutionPolicy): 
  *
  * A session-only grant of Full access lives in the window's memory; the
  * journaled thread stays approval-gated. Provider runtimes receive the
- * window's grant with each turn, but Octant's own agent decides every tool
+ * window's grant with each turn, but Octant Harness decides every tool
  * call from the journaled thread, so under a session-only grant it still
  * asks before it writes or runs a command. A remembered grant is journaled
  * as Full access and is honoured. Surfaces that print the posture read this
@@ -332,6 +336,20 @@ export function turnBlocksInPlaceRestore(
     turn.checkoutRoot === requester.checkoutRoot &&
     (turn.state === "running" || turn.state === "waiting") &&
     mayWriteToRepository(turn.posture)
+  );
+}
+
+/**
+ * Whether nothing could ever say how this step ended, once its answer is lost.
+ * A lost comment is looked for by its pull request and the count taken before
+ * it was sent, and nobody is asked about one. Without both, holding the thread
+ * for it would hold the thread for good.
+ */
+export function lostStepCannotBeSettled(step: CheckoutRuntimeRemoteStep | undefined): boolean {
+  return (
+    step?.kind === "pull-request" &&
+    step.action === "comment" &&
+    (step.pullRequest === undefined || step.priorMatches === undefined)
   );
 }
 

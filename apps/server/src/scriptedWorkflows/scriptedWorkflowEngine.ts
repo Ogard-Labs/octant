@@ -90,6 +90,7 @@ import {
   scriptedWorkflowWorkerBuilt,
   scriptedWorkflowWorkerEntryPoint,
 } from "./scriptedWorkflowWorkerRuntime";
+import { accountRunsThreads } from "../harness/octantHarnessSwitch";
 
 /*
  * The workflow engine as the host runs it: one instance per host, built from
@@ -327,11 +328,18 @@ export function createScriptedWorkflowEngine(
   });
   const settings = (): ScriptedWorkflowSettings => readScriptedWorkflowSettings(deps.readSettings);
 
+  const readAccount = (providerInstanceId: string) =>
+    persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId));
   const sources: ScriptedWorkflowAuthorityFactSources = {
     hostId: () => String(LOCAL_HOST_ID),
     readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
-    readProviderInstance: (providerInstanceId) =>
-      persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
+    // Every step is a thread, so no run is approved on an account that runs none now.
+    readProviderInstance: (providerInstanceId) => {
+      const instance = readAccount(providerInstanceId);
+      return instance === undefined
+        ? undefined
+        : { enabled: accountRunsThreads(persistence, instance) };
+    },
     offeredModelIds: (providerInstanceId) =>
       persistence
         .readProviderCatalog?.(decodeProviderInstanceId(providerInstanceId))
@@ -380,9 +388,7 @@ export function createScriptedWorkflowEngine(
           );
         });
   const providerRefusesUnattended = (providerInstanceId: string): boolean =>
-    personalSignInRefusals(
-      persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)),
-    )?.refusesUnattendedRuns !== undefined;
+    personalSignInRefusals(readAccount(providerInstanceId))?.refusesUnattendedRuns !== undefined;
 
   const outsideContent = createScriptedWorkflowOutsideContent({
     connection,
@@ -391,7 +397,13 @@ export function createScriptedWorkflowEngine(
   });
   const policy = createScriptedWorkflowPolicy({
     settings,
-    facts: createScriptedWorkflowLiveFacts({ ...sources, store }),
+    // Turning Octant Harness off changes nothing a run was approved for: its
+    // next turn is refused in the harness's own words, and the run waits there.
+    facts: createScriptedWorkflowLiveFacts({
+      ...sources,
+      readProviderInstance: readAccount,
+      store,
+    }),
     store,
     platformSupported,
     providerRefusesUnattended,

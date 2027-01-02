@@ -1,3 +1,4 @@
+import "../styles/artifact-parts.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_BRAND_SCHEMES,
@@ -234,7 +235,11 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
       </OctantButton>
     );
   return (
-    <section aria-label="Artifact look" className="canvas-design-system-panel">
+    <section
+      aria-label="Artifact look"
+      className="canvas-design-system-panel"
+      data-dialog-body="true"
+    >
       <OctantDialogHeader
         description={wearing}
         descriptionId={CANVAS_LOOK_DESCRIPTION_ID}
@@ -269,7 +274,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
         </ul>
         {savedLooks.length === 0 ? null : (
           <div className="canvas-design-system-panel__part">
-            <h3 className="oct-section-label">Your looks</h3>
+            <h3 className="artifact-part__title">Your looks</h3>
             <ul aria-label="Your looks" className="canvas-look-rows">
               {savedLooks.map((saved) => {
                 const name = saved.designSystem.name;
@@ -308,7 +313,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
                     )
                   }
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   Save this look
                 </OctantButton>
@@ -355,7 +360,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
         )}
         {hasProject ? (
           <div className="canvas-design-system-panel__part">
-            <h3 className="oct-section-label">Design systems</h3>
+            <h3 className="artifact-part__title">Design systems</h3>
             {listed.status === "loading" ? (
               <p className="canvas-design-system-panel__note">
                 Reading the Project's design systems…
@@ -420,7 +425,7 @@ export function CanvasDesignSystemPanel(props: CanvasDesignSystemPanelProps) {
       {reset === undefined && props.onClose === undefined ? null : (
         <OctantDialogFooter {...(reset === undefined ? {} : { leading: reset })}>
           {props.onClose === undefined ? null : (
-            <OctantButton onClick={props.onClose} type="button" variant="solid">
+            <OctantButton onClick={props.onClose} type="button">
               Done
             </OctantButton>
           )}

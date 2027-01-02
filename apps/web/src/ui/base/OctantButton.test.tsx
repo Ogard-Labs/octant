@@ -49,7 +49,7 @@ describe("OctantButton", () => {
   });
 
   it("draws a button held within the keyboard's reach as held, whatever its rank", () => {
-    for (const variant of ["default", "outline", "secondary", "ghost", "danger"] as const) {
+    for (const variant of ["default", "secondary", "ghost", "danger"] as const) {
       const { unmount } = render(
         <OctantButton disabled focusableWhenDisabled type="button" variant={variant}>
           Attach

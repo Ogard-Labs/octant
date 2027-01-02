@@ -227,7 +227,8 @@ describe("TerminalProcessPort", () => {
     try {
       await handle.receiptReady;
       handle.write(`printf '%s\\n' "$((1729+1))"\r`);
-      await vi.waitFor(() => expect(output).toContain("1730"), { timeout: 3_000 });
+      // The shell reads the person's own start-up files first, which takes seconds under load.
+      await vi.waitFor(() => expect(output).toContain("1730"), { timeout: 15_000 });
       handle.write(`printf '%s\\n' "$TERM"\r`);
       await vi.waitFor(() => expect(output).toContain("xterm-256color"), { timeout: 3_000 });
     } finally {

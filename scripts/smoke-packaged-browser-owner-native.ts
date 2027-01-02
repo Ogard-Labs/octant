@@ -52,11 +52,18 @@ const singleReadyButton = (snapshot: string, button: string): boolean => {
 };
 export const endpointContinueReady = (snapshot: string): boolean =>
   singleReadyButton(snapshot, "Continue");
-// Add endpoint opens Add provider on its endpoint choices, where Next stays
-// off until a card is chosen. A press on it while off is refused, not retried.
+// Add provider's card for Octant Harness. Its name is its whole text: the
+// name, its badge and what it is. The helper reveals it only by this name.
+export const HARNESS_CARD_NAME =
+  "Octant Harness Experimental Octant's own agent, on models you connect: OpenAI, OpenRouter, Azure, Bedrock, Ollama or any compatible address.";
+// Add provider's first step offers the providers, and its second where Octant
+// Harness's models come from. Next stays off on both until a card is chosen.
+// A press on it while off is refused, not retried.
 export const endpointNextReady = (snapshot: string): boolean => singleReadyButton(snapshot, "Next");
-// Settings stands beside the threads, so New thread is there while it is open
-// and leaves it.
+// While Settings is open the sidebar is its own list of pages. Back closes it
+// and brings back the thread list, with New thread.
+export const settingsBackReady = (snapshot: string): boolean =>
+  namedControlRows(snapshot, "AXButton", (name) => name === "Back").length === 1;
 export const newThreadEntryReady = (snapshot: string): boolean =>
   namedControlRows(snapshot, "AXButton", (name) => name === "New thread").length === 1;
 // The rail's foot is the person's face. It opens a menu, so it reads as a
@@ -1076,31 +1083,31 @@ end run`;
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();
-          // Model endpoints are on Models, whose first tab is Providers &
-          // Models. Octant Harness holds the roles and, with no endpoint yet,
-          // only a way there; the route waited on that page for a button it no
-          // longer has.
+          // Octant Harness is off on a new computer. Add provider on Models
+          // offers it beside the other providers, adds its first endpoint and
+          // turns it on. The button opens a dialog, so it reads as a pop-up button.
           await wait("settings-providers", (s) => hasNamedControl(s, "AXButton", "Models"));
           await native("reveal", "Models");
           await native("click", "Models");
-          // The page folds its less common ways in under Advanced, and the
-          // fold is closed until a person opens it.
           await wait(
-            "providers-advanced",
-            (s) => hasNamedControl(s, "AXButton", "Advanced"),
+            "add-provider",
+            (s) => hasNamedControl(s, "AXPopUpButton", "Add provider"),
             12_000,
             500,
           );
-          await native("reveal", "Advanced");
-          await native("click", "Advanced");
-          await wait(
-            "add-endpoint",
-            (s) => hasNamedControl(s, "AXButton", "Add endpoint"),
-            12_000,
-            500,
-          );
-          await native("reveal", "Add endpoint");
-          await native("click", "Add endpoint");
+          await native("reveal", "Add provider");
+          await native("click", "Add provider");
+          const providers = await wait("provider-choices", (s) => s.includes("Octant Harness"));
+          const harness = providers
+            .split("\n")
+            .flatMap((row) => row.split(" | ").slice(1, 3))
+            .find((label) => label === HARNESS_CARD_NAME || label === "Octant Harness");
+          if (harness === undefined)
+            throw Error("Observed provider choices have no exact Octant Harness label.");
+          await native("reveal", harness);
+          await native("click", harness);
+          await wait("provider-chosen", endpointNextReady);
+          await native("click", "Next");
           const kindLabel =
             "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.";
           const kinds = await wait("endpoint-kinds", (s) => s.includes("OpenAI-compatible"));
@@ -1111,8 +1118,8 @@ end run`;
           if (kind === undefined) throw Error("Observed endpoint kind has no exact source label.");
           await native("reveal", kind);
           await native("click", kind);
-          // The kind is a card on Add provider's first step; Next starts
-          // its steps once a card is chosen.
+          // The kind is a card on where the harness's models come from; Next
+          // starts its steps once a card is chosen.
           await wait("endpoint-kind-chosen", endpointNextReady);
           await native("click", "Next");
           await wait(
@@ -1175,6 +1182,8 @@ end run`;
             (s) => !s.includes("Check and add") && !hasNamedControl(s, "AXButton", "Continue"),
           );
           if (projectPickerDiscovery) {
+            await wait("settings-back", settingsBackReady);
+            await native("click", "Back");
             await wait("new-thread-entry", newThreadEntryReady);
             await native("reveal", "New thread");
             await native("click", "New thread");

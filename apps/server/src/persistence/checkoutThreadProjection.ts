@@ -32,11 +32,13 @@ import {
   decodeCodePlannerWorkProposal,
   decodeCheckoutThreadActivity,
   decodeProjectId,
+  type AggregateVersion,
   type CodePlannerDesignation,
   type CodePlannerProposalId,
   type CodePlannerWorkProposal,
   type CheckoutThreadActivity,
   type CheckoutThreadFollowUp,
+  type CheckoutThreadFollowUpView,
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileId,
@@ -52,6 +54,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { lostStepCannotBeSettled } from "@octant/domain/checkout-thread-policy";
 import { codeOperationEventIsTurnActivity } from "@octant/domain/checkout-thread-activity-policy";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
 import { Schema } from "effect";
@@ -592,6 +595,42 @@ export function readOpenCodeFollowUpThreadIds(
     }
   }
   return waiting;
+}
+
+/**
+ * Read every currently open checkout follow-up in one indexed query
+ * (`checkout_follow_up_open_idx`) together with its authoritative aggregate
+ * version. Callers filter to visible non-archived threads before answering.
+ */
+export function readOpenCheckoutThreadFollowUpViews(
+  connection: SqliteConnection,
+): ReadonlyArray<CheckoutThreadFollowUpView> {
+  const rows = connection
+    .prepare(
+      `SELECT
+         p.schema_version,
+         p.follow_up_json,
+         COALESCE(h.aggregate_version, p.aggregate_version) AS aggregate_version
+       FROM checkout_follow_up_projection p
+       LEFT JOIN aggregate_heads h
+         ON h.stream = ? AND h.aggregate_id = p.thread_id
+       WHERE p.state = 'open'
+       ORDER BY p.thread_id ASC`,
+    )
+    .all(CODE_FOLLOW_UP_AGGREGATE_TYPE) as ReadonlyArray<{
+    readonly schema_version: number;
+    readonly follow_up_json: string;
+    readonly aggregate_version: number;
+  }>;
+  return rows.map((row) => {
+    assertCheckoutThreadProjectionSchema(row.schema_version);
+    const followUp = decodeCheckoutThreadFollowUp(JSON.parse(row.follow_up_json));
+    return {
+      threadId: followUp.threadId,
+      followUpVersion: row.aggregate_version as AggregateVersion,
+      followUp,
+    };
+  });
 }
 
 export function readCodeFollowUpAggregateVersion(
@@ -1498,12 +1537,14 @@ export function reconcileCheckoutThreadRestart(input: {
     // push nobody can account for. File, terminal, test, review, and local Git
     // work has no process left to wait for and its result is in the checkout,
     // so it is `interrupted`; calling a dead shell "waiting" would leave the
-    // thread blocked forever. Delivery work recorded before `remoteStep`
+    // thread blocked forever, and so would a lost comment that no look at the
+    // pull request can find. Delivery work recorded before `remoteStep`
     // existed is still a GitHub call, so its kind alone decides.
     const state =
       work.kind === "provider-turn"
         ? "waiting"
-        : work.remoteStep !== undefined || work.kind === "delivery"
+        : (work.remoteStep !== undefined || work.kind === "delivery") &&
+            !lostStepCannotBeSettled(work.remoteStep)
           ? "ambiguous"
           : "interrupted";
     // `updatedAt` keeps the moment this work last actually moved. Stamping the

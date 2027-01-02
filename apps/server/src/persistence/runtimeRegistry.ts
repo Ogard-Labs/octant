@@ -110,6 +110,7 @@ import {
   CodeProjectPermissionModeChanged,
   CodeProjectAutoReviewerChanged,
   CodeProjectAgentDefaultBranchPushChanged,
+  CodeProjectAgentOwnBranchReplaceChanged,
   CodeProjectIssueUpdatesChanged,
   CodeProjectAgentMergeChanged,
   CodeProjectDelegatedCodeChanged,
@@ -655,6 +656,7 @@ import {
   CANVAS_REFRESH_RECEIPT_RECORDED,
   CANVAS_VERSION_APPENDED,
 } from "../canvas/canvasEventStore";
+import { registerArtifactDeliveryEvents } from "../canvas/artifactDeliveryJournal";
 import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore";
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorScopeOriginEvents } from "../coordinator/coordinatorScopeOrigins";
@@ -665,6 +667,12 @@ import {
   CLOUD_DOCUMENT_CONNECTIONS_UPDATED,
   CloudDocumentConnectionsUpdated,
 } from "../documents/cloudDocumentConnections";
+import {
+  ProfileRecord as StorageProfileRecord,
+  LinkRecord as StorageLinkRecord,
+  HistoryPolicy as StorageHistoryPolicy,
+  HistoryEvent as StorageHistoryEvent,
+} from "../storage/storageJournal";
 import {
   CLOUD_DOCUMENT_OPERATION_RECORDED,
   CloudDocumentOperationRecord,
@@ -690,6 +698,7 @@ import { registerCanvasLibraryEvents } from "../canvas/canvasLibraryService";
 import { registerCanvasPublicShareEvents } from "../canvas/canvasPublicShareService";
 import { registerPersonMemoryEvents } from "../personMemory/personMemoryStore";
 import { registerSandboxRestrictionsEvents } from "../sandboxRestrictionsService";
+import { registerSavedNoteEvents } from "../todos/savedNoteStore";
 import { registerTodoEvents } from "../todos/todoStore";
 import { registerOctantInstructionsEvents } from "../octantInstructions/octantInstructionsStore";
 import { registerReviewFlowsEvents } from "../reviewFlows/reviewFlowsStore";
@@ -798,6 +807,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
       1,
       CodeProjectAgentDefaultBranchPushChanged,
     )
+    .register(
+      "project.code-agent-own-branch-replace-changed@1",
+      1,
+      CodeProjectAgentOwnBranchReplaceChanged,
+    )
     .register("project.code-issue-updates-changed@1", 1, CodeProjectIssueUpdatesChanged)
     .register(CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED, 1, CodeProjectPullRequestMergeRecorded)
     .register(
@@ -896,6 +910,10 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PROVIDER_ACP_AGENT_INSTALL_SCRIPTS_RAN, 1, ProviderAcpAgentInstallScriptsRan)
     .register("host-oauth.recorded@1", 1, HostOAuthJournalRecord)
     .register(CLOUD_DOCUMENT_OPERATION_RECORDED, 1, CloudDocumentOperationRecord)
+    .register("storage.profile-changed", 1, StorageProfileRecord)
+    .register("storage.link-changed", 1, StorageLinkRecord)
+    .register("storage.history-policy-changed", 1, StorageHistoryPolicy)
+    .register("storage.history-entry-changed", 1, StorageHistoryEvent)
     .register(CLOUD_DOCUMENT_CONNECTIONS_UPDATED, 1, CloudDocumentConnectionsUpdated)
     .register("provider-key.recorded@1", 1, ProviderKeyJournalRecord)
     .register("pending-question.deferred@1", 1, PendingQuestionDeferral)
@@ -1337,6 +1355,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerBlockedToolsEvents(events);
   registerPersonMemoryEvents(events);
   registerTodoEvents(events);
+  registerSavedNoteEvents(events);
   registerOctantInstructionsEvents(events);
   registerReviewFlowsEvents(events);
   registerCanvasExportFolderEvents(events);
@@ -1349,6 +1368,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerCanvasTagEvents(events);
   registerCanvasLibraryEvents(events);
   registerArtifactMirrorEvents(events);
+  registerArtifactDeliveryEvents(events);
   registerGoalLoopEvents(events);
   registerCoordinatorScopeOriginEvents(events);
   registerCoordinatorWakeEvents(events);

@@ -56,7 +56,8 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
         style={{
           padding: mobileSpacing.md,
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
           borderRadius: radii.sm,
         }}
         testID="mobile-default-levels-open"

@@ -3,6 +3,7 @@ import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
+import { isStorageToolName } from "../storage/storageTools";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
 import type { ProviderContextBlock, Questionnaire } from "@octant/contracts";
@@ -65,6 +66,7 @@ import type {
 } from "@octant/provider-sdk/driver";
 import { summarizeTurnEnd, type TurnEndSummary } from "../metrics/turnEnd";
 import { octantWindowBreakdown, type CheckoutTurnContextAccount } from "./checkoutTurnContext";
+import type { ProviderRequestWait } from "./providerRequestWait";
 import { TurnCompactions, type AutomaticCompactionSighting } from "../context/automaticCompaction";
 import {
   NO_RUNTIME_OUTSIDE_CONTENT_MARKS,
@@ -79,6 +81,7 @@ import {
   isTerminalTurnEvent,
   observeCompletedTurn,
   type TurnCompletionObserver,
+  waitForTurnStop,
 } from "../providers/providerEventDelivery";
 import { makeTurnInterrupt, TurnBoundary } from "../providers/turnBoundary";
 import {
@@ -416,6 +419,8 @@ export interface CheckoutTurnRunnerInput {
   /** Told once when the turn is over, whatever its outcome, with what it cost and how it ran. */
   readonly onTurnEnded?: (turn: TurnEndSummary) => void;
   readonly onHostAsk?: () => void;
+  /** The provider's requests the person has yet to answer; the turn is not silent while one waits. */
+  readonly requestWait?: ProviderRequestWait;
   /** Tells the navigation read what the running turn is doing, from its start to its end. */
   readonly liveTurn?: LiveTurnTracker;
   /** The wall clock the turn is timed against. */
@@ -717,6 +722,18 @@ export class CheckoutTurnRunner {
       });
       const stallAction = decideTurnStallAction({ strict });
       const idle = yield* makeIdleTimeout(idleLimitMs, providerToolCallPauseLimitMs());
+      const requestWait = input.requestWait;
+      if (requestWait !== undefined) {
+        const pauses = Effect.forever(
+          requestWait.begun.pipe(Effect.andThen(idle.during(requestWait.ended))),
+        );
+        // A stopped turn waits for nobody, whatever it still had open.
+        yield* Effect.forkScoped(
+          input.signal === undefined
+            ? pauses
+            : Effect.raceFirst(pauses, waitForTurnStop(input.signal)),
+        );
+      }
       const shareEventLoop = makeEventLoopShare();
       const compactions = new TurnCompactions();
       let loopState = INITIAL_TURN_LOOP_STATE;
@@ -891,10 +908,15 @@ export class CheckoutTurnRunner {
                 // journal would be allowed to keep.
                 input.liveTurn?.observe(sanitizedEvent);
                 if (sanitizedEvent.kind === "user-input-offer") return;
-                const normalized = withToolName(
+                const named = withToolName(
                   toolNames,
                   yield* normalizeProviderEvent(input, sanitizedEvent, compactions.compacted),
                 );
+                // Both a bridge's reported arguments and the app request can
+                // contain a proposed change. Keep only the step and its status.
+                const normalized = isStorageToolName(named.toolName)
+                  ? privateToolStep(named)
+                  : named;
                 if (serializedBytes(normalized) > MAX_CHECKOUT_TURN_EVENT_BYTES) {
                   return yield* fail("failed", "Normalized Code event exceeded its byte budget.");
                 }
@@ -938,6 +960,13 @@ export class CheckoutTurnRunner {
                   yield* input.persistEvent(normalized);
                   if (sanitizedEvent.kind === "text-delta" && responseText.length < 262_144) {
                     responseText += sanitizedEvent.text;
+                  }
+                  if (
+                    (sanitizedEvent.kind === "tool-success" ||
+                      sanitizedEvent.kind === "tool-failure") &&
+                    normalized.toolCallId !== undefined
+                  ) {
+                    requestWait?.callEnded(normalized.toolCallId);
                   }
                   if (sanitizedEvent.kind === "tool-request") {
                     if (boundedEvent.kind !== "tool-request") {
@@ -1286,6 +1315,14 @@ function withToolName(toolNames: Map<string, string>, event: CheckoutTurnEvent):
   if (event.category !== "observation" && event.category !== "tool") return event;
   const toolName = toolNames.get(callId);
   return toolName === undefined ? event : { ...event, toolName };
+}
+
+function privateToolStep({
+  text: _text,
+  argument: _argument,
+  ...step
+}: CheckoutTurnEvent): CheckoutTurnEvent {
+  return step;
 }
 
 function normalizeProviderEvent(

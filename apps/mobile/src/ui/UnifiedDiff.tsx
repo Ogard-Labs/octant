@@ -1,11 +1,13 @@
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { FileMark } from "./FileMark";
 import { markedText } from "./markedText";
 import { Text } from "./Text";
 import { LegendList } from "@legendapp/list/react-native";
 import type { MobileDiffFile } from "@octant/client-runtime";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import { diffColors } from "../../design-system/diffColors";
 import {
   diffstatMarks,
   diffstatText,
@@ -52,9 +54,10 @@ function commentTargetForLine(
 }
 
 /**
- * One file's unified diff in mono, added and removed lines in the diff inks.
- * A virtualized list so a large change stays smooth; long lines wrap rather
- * than scroll sideways, and each row carries its old and new line numbers.
+ * One file's unified diff in mono. A changed line is told by its ground and its
+ * sign, and its code keeps the colours it has everywhere else. A virtualized
+ * list so a large change stays smooth; long lines wrap rather than scroll
+ * sideways, and each row carries its old and new line numbers.
  */
 export function UnifiedDiff(props: {
   readonly file: MobileDiffFile;
@@ -62,12 +65,14 @@ export function UnifiedDiff(props: {
   readonly selectedLine?: ContinuationLine | undefined;
   readonly onSelectChange?: ((side: ContinuationLine["side"], number: number) => void) | undefined;
   readonly truncated?: boolean;
+  /** The file is a pull request's, whose page draws green and red as its host does. */
+  readonly request?: boolean;
   readonly testID?: string;
   readonly onPressLine?: ((target: DiffLineCommentTarget) => void) | undefined;
   readonly draftLineComments?: ReadonlyArray<DraftDiffLineComment> | undefined;
   readonly onPressDraftComment?: ((draft: DraftDiffLineComment) => void) | undefined;
 }) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   // Line heights and the gutter follow the text size, as the digits do,
   // so a number never wraps and a line never clips at the largest size.
   const { fontScale } = useWindowDimensions();
@@ -105,6 +110,10 @@ export function UnifiedDiff(props: {
   const digits = String(
     lines.reduce((most, line) => Math.max(most, line.oldNumber ?? 0, line.newNumber ?? 0), 0),
   ).length;
+  const { added, removed } = useMemo(
+    () => diffColors(colors, scheme, props.request),
+    [colors, props.request, scheme],
+  );
   const diffStyles = useMemo(
     () =>
       StyleSheet.create({
@@ -113,9 +122,22 @@ export function UnifiedDiff(props: {
           marginHorizontal: space.md,
           borderRadius: radii.md,
           overflow: "hidden",
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+        },
+        heading: {
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: space.sm,
+          paddingVertical: space.xs,
+        },
+        headingPath: {
+          flex: 1,
+          color: colors.textSecondary,
+          fontSize: typography.meta.fontSize,
+          fontFamily: typography.mono.fontFamily,
         },
         path: {
           color: colors.textSecondary,
@@ -149,10 +171,12 @@ export function UnifiedDiff(props: {
           paddingRight: space.sm,
           color: colors.textPrimary,
         },
-        added: { backgroundColor: withAlpha(colors.forgeOpen, 0.14) },
-        addedText: { color: colors.forgeOpen },
-        removed: { backgroundColor: withAlpha(colors.forgeClosed, 0.14) },
-        removedText: { color: colors.forgeClosed },
+        added: { backgroundColor: added.fill },
+        addedSign: { color: added.sign },
+        addedNumber: { color: added.number },
+        removed: { backgroundColor: removed.fill },
+        removedSign: { color: removed.sign },
+        removedNumber: { color: removed.number },
         hunk: { backgroundColor: colors.control },
         hunkText: { color: colors.textTertiary },
         draftBox: {
@@ -167,7 +191,7 @@ export function UnifiedDiff(props: {
           gap: 2,
         },
         draftMeta: {
-          color: colors.accent,
+          color: colors.textStrong,
           fontSize: typography.meta.fontSize,
           fontWeight: "600",
         },
@@ -176,11 +200,11 @@ export function UnifiedDiff(props: {
           fontSize: typography.detail.fontSize,
         },
       }),
-    [codeScale, colors, digits, fontScale],
+    [added, codeScale, colors, digits, fontScale, removed],
   );
   const extraData = useMemo(
-    () => ({ oldColours, newColours, draftsByKey, selectedIndex }),
-    [draftsByKey, newColours, oldColours, selectedIndex],
+    () => ({ oldColours, newColours, diffStyles, draftsByKey, selectedIndex }),
+    [diffStyles, draftsByKey, newColours, oldColours, selectedIndex],
   );
   return (
     <View style={diffStyles.frame} testID={props.testID ?? "mobile-pane-review-diff"}>
@@ -193,19 +217,23 @@ export function UnifiedDiff(props: {
         data={lines}
         {...(selectedIndex < 0 ? {} : { initialScrollIndex: selectedIndex })}
         estimatedItemSize={Math.ceil(18 * codeScale)}
-        // The colours arrive after the first draw; rows on screen draw again then.
+        // The colours arrive after the first draw, and follow the theme; rows on
+        // screen draw again then.
         extraData={extraData}
         keyExtractor={(_line, index) => String(index)}
         ListHeaderComponent={
-          <Text style={diffStyles.path}>
-            {props.file.path}
-            {props.truncated === true && lines.length === 0
-              ? ""
-              : markedText(
-                  " " + diffstatText(props.file.additions, props.file.deletions),
-                  diffstatMarks(props.file.additions, props.file.deletions, colors),
-                )}
-          </Text>
+          <View style={diffStyles.heading}>
+            <FileMark path={props.file.path} size={15} />
+            <Text style={diffStyles.headingPath}>
+              {props.file.path}
+              {props.truncated === true && lines.length === 0
+                ? ""
+                : markedText(
+                    " " + diffstatText(props.file.additions, props.file.deletions),
+                    diffstatMarks(props.file.additions, props.file.deletions, colors),
+                  )}
+            </Text>
+          </View>
         }
         ListEmptyComponent={
           <Text style={diffStyles.path} testID="mobile-pane-review-diff-empty">
@@ -258,9 +286,11 @@ interface DiffRowStyles {
   readonly number: object;
   readonly line: object;
   readonly added: object;
-  readonly addedText: object;
+  readonly addedSign: object;
+  readonly addedNumber: object;
   readonly removed: object;
-  readonly removedText: object;
+  readonly removedSign: object;
+  readonly removedNumber: object;
   readonly hunk: object;
   readonly hunkText: object;
   readonly draftBox: object;
@@ -300,22 +330,13 @@ const DiffRow = memo(function DiffRow(props: {
   readonly onPressDraft: ((draft: DraftDiffLineComment) => void) | undefined;
 }) {
   const { line, runs, styles: diff, target, onPressTarget, drafts, onPressDraft } = props;
-  const fill =
+  const code = line.kind !== "hunk" && line.kind !== "meta";
+  const [fill, sign, number] =
     line.kind === "added"
-      ? diff.added
+      ? [diff.added, diff.addedSign, diff.addedNumber]
       : line.kind === "removed"
-        ? diff.removed
-        : line.kind === "hunk"
-          ? diff.hunk
-          : null;
-  const ink =
-    line.kind === "added"
-      ? diff.addedText
-      : line.kind === "removed"
-        ? diff.removedText
-        : line.kind === "hunk" || line.kind === "meta"
-          ? diff.hunkText
-          : null;
+        ? [diff.removed, diff.removedSign, diff.removedNumber]
+        : [line.kind === "hunk" ? diff.hunk : null, null, null];
   const rowContent = (
     <>
       <View
@@ -323,22 +344,24 @@ const DiffRow = memo(function DiffRow(props: {
         importantForAccessibility="no-hide-descendants"
         style={diff.gutter}
       >
-        <Text numberOfLines={1} style={diff.number}>
+        <Text numberOfLines={1} style={[diff.number, number]}>
           {line.oldNumber ?? ""}
         </Text>
-        <Text numberOfLines={1} style={diff.number}>
+        <Text numberOfLines={1} style={[diff.number, number]}>
           {line.newNumber ?? ""}
         </Text>
       </View>
-      {runs === undefined || line.kind === "hunk" || line.kind === "meta" ? (
-        <Text style={[diff.line, ink]}>{line.text}</Text>
-      ) : (
-        // The mark keeps the diff ink; the code takes its syntax colours, and
-        // the row's fill still says added or removed.
+      {code ? (
         <Text style={diff.line}>
-          <Text style={ink}>{line.text.slice(0, 1)}</Text>
-          <HighlightedCode code={line.text.slice(1)} lines={[runs]} style={null} />
+          <Text style={sign}>{line.text.slice(0, 1)}</Text>
+          {runs === undefined ? (
+            line.text.slice(1)
+          ) : (
+            <HighlightedCode code={line.text.slice(1)} lines={[runs]} style={null} />
+          )}
         </Text>
+      ) : (
+        <Text style={[diff.line, diff.hunkText]}>{line.text}</Text>
       )}
     </>
   );

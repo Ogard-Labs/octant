@@ -530,7 +530,7 @@ describe("Add endpoint, step by step", () => {
       within(screen.getByRole("list", { name: "Steps" }))
         .getAllByRole("listitem")
         .map((step) => step.textContent),
-    ).toEqual(["1Provider", "2Connect", "3Set up", "4Verify", "5Finish"]);
+    ).toEqual(["Provider", "Connect", "Set up", "Verify", "Finish"]);
     expect(within(form).queryByLabelText("API key")).not.toBeInTheDocument();
     expect(within(form).queryByRole("textbox", { name: /address/i })).not.toBeInTheDocument();
     await user.clear(within(form).getByLabelText("Name"));
@@ -1135,8 +1135,7 @@ describe("voice models on a new endpoint", () => {
     await user.click(screen.getByRole("button", { name: "Skip for now" }));
 
     const tip = await screen.findByTestId("voice-tip");
-    expect(tip).toHaveTextContent("This endpoint has voice models.");
-    expect(tip).toHaveTextContent("whisper-1 can turn your speech into text.");
+    expect(tip).toHaveTextContent("whisper-1 · speech to text");
     await user.click(within(tip).getByRole("button", { name: "Use for dictation" }));
     expect(onUseForTranscription).toHaveBeenCalledWith(id, "whisper-1");
   });
@@ -1157,6 +1156,98 @@ describe("voice models on a new endpoint", () => {
     unmount();
     tip({ transcription, transcriptionEngine: "apple-speech" });
     expect(screen.getByRole("button", { name: "Use for dictation" })).toBeVisible();
+  });
+
+  it("shows OpenAI gpt-transcribe pricing only on OpenAI API endpoints and compares only against prior OpenAI models", () => {
+    const privateId = "00000000-0000-4000-8000-000000000101" as never;
+    const openAiId = "00000000-0000-4000-8000-000000000102" as never;
+    const privateInstance = {
+      ...endpoint("openai-compatible"),
+      id: privateId,
+      displayName: "My private server",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://private.example/v1",
+        authentication: "bearer",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+    } as never;
+    const openAiInstance = {
+      ...endpoint("openai-compatible"),
+      id: openAiId,
+      displayName: "OpenAI",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://api.openai.com/v1",
+        authentication: "bearer",
+        protocol: "auto",
+        manualModelIds: [],
+      },
+    } as never;
+
+    // 1. Private server listing gpt-transcribe shows no OpenAI pricing disclosure.
+    const first = render(
+      <VoiceTip
+        instanceId={privateId}
+        instanceName="My private server"
+        isOpenAiApi={false}
+        links={{
+          settings: undefined,
+          instances: [privateInstance, openAiInstance],
+          onUseForTranscription: vi.fn(),
+          onOpenVoice: vi.fn(),
+        }}
+        voiceModels={{ transcription: "gpt-transcribe" }}
+      />,
+    );
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent("gpt-transcribe · speech to text");
+    expect(screen.getByTestId("voice-tip")).not.toHaveTextContent("$0.0045/min");
+    first.unmount();
+
+    // 2. Switching from a private whisper-1 to OpenAI gpt-transcribe shows $0.0045/min without comparing against OpenAI's $0.006/min rate.
+    const second = render(
+      <VoiceTip
+        instanceId={openAiId}
+        instanceName="OpenAI"
+        isOpenAiApi
+        links={{
+          settings: {
+            transcription: { providerInstanceId: privateId, modelId: "whisper-1" as never },
+          },
+          instances: [privateInstance, openAiInstance],
+          onUseForTranscription: vi.fn(),
+          onOpenVoice: vi.fn(),
+        }}
+        voiceModels={{ transcription: "gpt-transcribe" }}
+      />,
+    );
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      "Dictation will bill OpenAI using gpt-transcribe at $0.0045/min.",
+    );
+    expect(screen.getByTestId("voice-tip")).not.toHaveTextContent("25% less");
+    second.unmount();
+
+    // 3. Switching from OpenAI whisper-1 to OpenAI gpt-transcribe includes the OpenAI price comparison.
+    render(
+      <VoiceTip
+        instanceId={openAiId}
+        instanceName="OpenAI"
+        isOpenAiApi
+        links={{
+          settings: {
+            transcription: { providerInstanceId: openAiId, modelId: "whisper-1" as never },
+          },
+          instances: [privateInstance, openAiInstance],
+          onUseForTranscription: vi.fn(),
+          onOpenVoice: vi.fn(),
+        }}
+        voiceModels={{ transcription: "gpt-transcribe" }}
+      />,
+    );
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      "25% less than whisper-1 at $0.006/min",
+    );
   });
 
   it("sends a person to the page where a voice is given, by the name the page has", async () => {
@@ -1212,5 +1303,18 @@ describe("voice models on a new endpoint", () => {
     await user.click(await screen.findByRole("button", { name: "Continue" }));
     await user.click(screen.getByRole("button", { name: "Skip for now" }));
     expect(screen.queryByTestId("voice-tip")).not.toBeInTheDocument();
+  });
+
+  it("offers an xAI API preset targeting https://api.x.ai/v1 with chat-completions", () => {
+    const preset = endpointPreset("xai-api");
+    expect(preset).toMatchObject({
+      id: "xai-api",
+      kind: "openai-compatible",
+      displayName: "xAI API",
+      glyph: "grok",
+      baseUrl: "https://api.x.ai/v1",
+      protocol: "chat-completions",
+      keyPage: { label: "the xAI Console", url: "https://console.x.ai" },
+    });
   });
 });

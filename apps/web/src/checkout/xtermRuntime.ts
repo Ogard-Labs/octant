@@ -11,7 +11,7 @@ import {
 } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { parseHexColor, relativeLuminance } from "@octant/theme/color";
-import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
+import { SEARCH_HIT } from "@octant/theme/editor-colors";
 import {
   DEFAULT_TERMINAL_COLORS,
   type TerminalColorProjection,
@@ -21,6 +21,7 @@ import { followTerminalKeyBlocks, type TerminalDisplayMask } from "./terminalDis
 import { maskTerminalView, type MaskedTerminalView } from "./xtermDisplayMask";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { followTerminalClipboard } from "./terminalClipboard";
+import { keepLetterWeight } from "./terminalClearGround";
 import { followReadableDimText } from "./terminalDimText";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
 import { isApplePlatform } from "../platform";
@@ -589,6 +590,7 @@ function attachGpuRenderer(
       webgl.dispose();
     });
     terminal.loadAddon(webgl);
+    if (terminal.options.allowTransparency === true) keepLetterWeight(terminal.element);
     return webgl;
   } catch (error) {
     // Logged once per mount so a slow terminal can be traced to the fallback.
@@ -608,13 +610,14 @@ function attachGpuRenderer(
  * read here each time the colours arrive.
  */
 function terminalTheme(element: HTMLElement, colors: TerminalColorProjection): ITheme {
-  const ground = wellGround(element) ?? colors.palette.background;
+  const clear = wellIsClear(element);
+  const ground = (clear ? paneTone(element) : wellGround(element)) ?? colors.palette.background;
   const groundHex = asHex(ground);
   return {
     ...colors.palette,
-    // Clear, the ground keeps the page colour's red, green and blue: the engine
-    // measures its minimum contrast against them.
-    background: wellIsClear(element) && groundHex !== undefined ? `${groundHex}00` : ground,
+    // Clear, the ground keeps the red, green and blue of the pane behind it: the
+    // engine measures its minimum contrast against them.
+    background: clear && groundHex !== undefined ? `${groundHex}00` : ground,
     cursorAccent: ground,
     // The engine draws its own scrollbar, out of reach of the one scrollbar
     // rule in styles.css. Its stock thumb is the text colour at a fifth; a
@@ -849,8 +852,8 @@ export function findOptions(colors: TerminalColorProjection, incremental: boolea
   const ink = asHex(colors.palette.foreground) ?? DEFAULT_TERMINAL_COLORS.palette.foreground;
   const light =
     relativeLuminance(parseHexColor(background)) > relativeLuminance(parseHexColor(ink));
-  const match = light ? LIGHT_SEARCH_HIT.match : (mixHex(background, yellow, 0.3) ?? yellow);
-  const active = light ? LIGHT_SEARCH_HIT.current : (mixHex(background, yellow, 0.6) ?? yellow);
+  const match = light ? SEARCH_HIT.match : (mixHex(background, yellow, 0.3) ?? yellow);
+  const active = light ? SEARCH_HIT.current : (mixHex(background, yellow, 0.6) ?? yellow);
   return {
     incremental,
     decorations: {
@@ -898,9 +901,23 @@ function wellIsClear(element: HTMLElement): boolean {
 }
 
 function wellColour(element: HTMLElement): string | undefined {
+  return styledColour(element, "--octant-terminal-well");
+}
+
+/**
+ * The tone of the pane a clear well lets through: a tool's is the sidebar's, or
+ * the spot of a picture behind it where text is hardest to read.
+ */
+function paneTone(element: HTMLElement): string | undefined {
+  const tone =
+    styledColour(element, "--octant-pane-tone") ?? styledColour(element, "--octant-panel-opaque");
+  return tone === undefined ? undefined : asHex(tone);
+}
+
+function styledColour(element: HTMLElement, name: string): string | undefined {
   if (typeof getComputedStyle !== "function") return undefined;
-  const well = getComputedStyle(element).getPropertyValue("--octant-terminal-well").trim();
-  return well === "" ? undefined : well;
+  const colour = getComputedStyle(element).getPropertyValue(name).trim();
+  return colour === "" ? undefined : colour;
 }
 
 function mixHex(base: string, tint: string, amount: number): string | undefined {

@@ -1,6 +1,7 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { followSelectionWithin } from "./selectionOwner";
+import { useHeldWhileTyping } from "./useHeldWhileTyping";
 import type { ProjectId } from "@octant/contracts/projects";
 import { MessageSquarePlus } from "../ui/icons";
 import {
@@ -57,10 +58,24 @@ export function SelectionThreadScope(props: {
   readonly children: ReactNode;
 }) {
   const start = useContext(SelectionThreadStarterContext);
-  const { mode, projectId, onAddToThread } = props;
+  const { mode, projectId } = props;
+  const messages = useHeldWhileTyping(props.children);
+  // The thread hands over a new function each time it draws. The replies keep
+  // one that calls the newest, or each of them would be drawn again with it.
+  const addToThread = useRef(props.onAddToThread);
+  addToThread.current = props.onAddToThread;
+  const addsToThread = props.onAddToThread !== undefined;
   const quote = useMemo(
     () => [
-      ...(onAddToThread === undefined ? [] : [{ label: "Add to thread", run: onAddToThread }]),
+      ...(addsToThread
+        ? [
+            {
+              label: "Add to thread",
+              run: (text: string, source?: ResultQuoteSource) =>
+                addToThread.current?.(text, source),
+            },
+          ]
+        : []),
       ...(start === undefined || projectId === undefined
         ? []
         : [
@@ -71,11 +86,9 @@ export function SelectionThreadScope(props: {
             },
           ]),
     ],
-    [mode, projectId, start, onAddToThread],
+    [mode, projectId, start, addsToThread],
   );
-  return (
-    <QuoteSelectionContext.Provider value={quote}>{props.children}</QuoteSelectionContext.Provider>
-  );
+  return <QuoteSelectionContext.Provider value={quote}>{messages}</QuoteSelectionContext.Provider>;
 }
 
 function selectionWithin(container: HTMLElement | null): string {

@@ -12,6 +12,7 @@ import { radii, space, typography, useTheme } from "../../../design-system";
 import { t } from "../../language/translate";
 import { MOBILE_COPY } from "../../copy";
 import { WAITING_FILES_COPY } from "../../outbox/waitingFilesCopy";
+import { FileMark } from "../../ui/FileMark";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
@@ -61,7 +62,7 @@ export function ComposerAttachments(props: {
       paddingRight: space.xs,
       borderRadius: radii.pill,
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderColor: colors.edge,
       backgroundColor: colors.surfaceSolid,
     },
     name: { ...typography.meta, color: colors.textPrimary, flexShrink: 1 },
@@ -70,7 +71,7 @@ export function ComposerAttachments(props: {
       height: 44,
       borderRadius: radii.sm,
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderColor: colors.edge,
       backgroundColor: colors.surfaceSolid,
     },
     pressed: { opacity: 0.7 },
@@ -136,15 +137,7 @@ export function ComposerAttachments(props: {
               ]}
               testID={`mobile-thread-pending-file-${attachment.id}`}
             >
-              <Icon
-                color={colors.textSecondary}
-                name={
-                  attachment.mediaType?.startsWith("image/") === true
-                    ? "image-outline"
-                    : "document-outline"
-                }
-                size={16}
-              />
+              <FileMark mediaType={attachment.mediaType} path={attachment.displayName} size={16} />
               <Text accessibilityLabel={spoken(attachment)} numberOfLines={1} style={styles.name}>
                 {attachment.displayName}
               </Text>

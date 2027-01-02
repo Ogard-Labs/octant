@@ -6,6 +6,10 @@
   [Architecture](docs/architecture.md) for system boundaries and principles,
   [DESIGN.md](DESIGN.md) for presentation and the [design index](docs/design/README.md)
   for the owning topic specification. Then consult acceptance criteria and tests.
+- Settle a product choice with [What binds](docs/architecture.md#what-binds) and the
+  [settled patterns](docs/architecture.md#settled-patterns). Ask the maintainer only
+  [when those say so](docs/architecture.md#when-to-ask-the-maintainer), once, with a
+  recommendation.
 - A clear maintainer request to change behavior or design authorizes updating
   the owning specification, and the visual tests that pin the old look, alongside
   the implementation. Tests that hold an outcome (contrast, focus, nothing cut,
@@ -44,18 +48,20 @@
 
 ## Building Within The Product Rules
 
-- Enforce modes, Project binding, thread authority and Done on the server before
-  side effects. Preserve thread kind and authority. The journal is authoritative.
-  Projections must be rebuildable and idempotent.
+- Enforce Project, folder and checkout bindings, access, thread authority,
+  settling and old Done marks on the server before side effects. Preserve a
+  thread’s binding and authority. The journal is authoritative. Projections must
+  be rebuildable and idempotent.
 - Respect the [current release boundary](docs/architecture.md#current-release-boundary).
   Require explicit scope and a documented boundary for telemetry, external calls,
   credentials or cloud dependencies. Fail closed on unsupported capabilities.
-- Use `@octant/provider-sdk`, `@octant/plugin-api` and `@octant/plugin-host`.
-  Never extend a separable feature’s reach into host internals. Keep discovery,
-  installation, trust and enablement distinct. Discovery grants no authority.
-- For a new restriction with Strict off, document the hard line it protects
-  in the owning specification. Otherwise put it behind Strict or a setting
-  the person can lift.
+- Use `@octant/provider-sdk`, `@octant/plugin-host/ports` and
+  `@octant/plugin-host`. Never extend a separable feature’s reach into host
+  internals. Keep discovery, installation, trust and enablement distinct.
+  Discovery grants no authority.
+- For a new restriction with Strict off, document the hard line or the stored
+  data it protects, or the settled pattern that calls for it, in the owning
+  specification. Otherwise put it behind Strict or a setting the person can lift.
 - No look is locked. The [cards above the composer](DESIGN.md#cards-above-the-composer)
   change as one family, in a design round. What a card must say, its reading order
   and its focus are behavior and stay.

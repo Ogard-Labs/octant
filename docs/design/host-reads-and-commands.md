@@ -705,8 +705,8 @@ Hand off is `POST /api/threads/hand-off`. The behavior rule is in
 
 ## Browser captures
 
-A thread's kept Browser screenshots use three routes (local-window only today; a
-paired device too once built):
+A thread's kept Browser screenshots use three routes, for a local window or a
+device the host's own person paired:
 `POST /api/browser/captures` (the retained list, newest first),
 `POST /api/browser/captures/image` (one picture as an image data URL), and
 `POST /api/browser/captures/take` (the Screenshot control). The behavior rule is
@@ -859,6 +859,19 @@ routine or the host's own actor is refused. Links are journaled on the
 `{ forge: "linear", identifier, issueId }`; at most ten per thread. Creating a
 Code thread from an issue links it with `source: "created-from"` right after
 the thread's own events. Navigation rows carry `linkedIssues`.
+
+## Linked pull requests
+
+Code commands `link-code-thread-pull-request` and `unlink-code-thread-pull-request`
+`{ threadId, expectedVersion, owner, repository, number }` answer `thread-updated`. Only a person
+may send them, at a window on this computer or on a device they paired at Full. Both are kept on
+the thread's own record, as `linkedPullRequests` (`linkedAt`) and `unlinkedPullRequests`
+(`unlinkedAt`), at most 50 of each, and each takes the pull request off the other list. A link of a
+pull request outside the Project's repository, or of a GitLab merge request, is refused. The
+bootstrap and navigation answers carry `pullRequestLinkSupported` once, only to a window that may
+link.
+
+## Tracker writes
 
 Tracker writes go only through the integration seams:
 

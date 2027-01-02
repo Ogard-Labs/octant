@@ -129,4 +129,12 @@ describe("choosing a model with --model", () => {
       pickAgentModel([...models, { endpoint: "backup", modelId: "frontier" }], "backup/frontier"),
     ).toBeUndefined();
   });
+
+  it("prefers a model that can start over one Octant Harness keeps back, which its full name still finds", () => {
+    const off = { endpoint: "Gateway", modelId: "frontier", threadsOff: true as const };
+    const backup = { endpoint: "Backup", modelId: "frontier" };
+    expect(pickAgentModel([off, backup], "frontier")).toBe(backup);
+    expect(pickAgentModel([off, backup], "gateway/frontier")).toBe(off);
+    expect(pickAgentModel([off], "frontier")).toBe(off);
+  });
 });

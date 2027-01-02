@@ -127,6 +127,19 @@ it("keeps the current model separate from the access button and preserves the fi
   expect(options.onPressModel).toHaveBeenCalledOnce();
 });
 
+it("draws Stop as a quiet tile in Send's place, the same size and with its own action", async () => {
+  const onStop = vi.fn();
+  await draw({ busy: true, onChangeText: vi.fn(), onStop, onSubmit: vi.fn(), value: "" });
+  const stop = host.querySelector<HTMLElement>('[data-testid="mobile-composer-stop"]');
+  expect(host.querySelector('[data-testid="mobile-composer-send"]')).toBeNull();
+  const look = getComputedStyle(stop!);
+  expect([look.width, look.height]).toEqual(["34px", "34px"]);
+  // A fill seen through, not the solid one Send wears.
+  expect(look.backgroundColor).toMatch(/^rgba\(.*,\s*0\.08\d*\)$/u);
+  act(() => stop!.click());
+  expect(onStop).toHaveBeenCalledOnce();
+});
+
 it("leaves room above the keys for a long draft, keeps Queue and Stop separate and restores the draft height", async () => {
   const options = {
     value: "A long message\n".repeat(12),
@@ -186,6 +199,19 @@ it("explains why a model is unavailable until the picker can open", async () => 
   expect(host.textContent).toContain("Wait for this turn to finish.");
   await draw({ threadModel, onPressThreadModel: vi.fn() });
   expect(host.textContent).not.toContain("Wait for this turn to finish.");
+});
+
+it("says each note on a fill of its own, since a picture may lie behind the box", async () => {
+  const note = "This connection only reads. Reply on the computer.";
+  await draw({ footerHint: note, testID: "box" });
+  const box = all("box")[0];
+  let under = [...host.querySelectorAll("*")].findLast((part) => part.textContent === note);
+  const fills = new Set<string>();
+  for (; under && under !== box; under = under.parentElement ?? undefined)
+    fills.add(getComputedStyle(under).backgroundColor);
+  expect(
+    [...fills].filter((fill) => !["", "rgba(0, 0, 0, 0)", "transparent"].includes(fill)),
+  ).toHaveLength(1);
 });
 
 it("keeps the last command reachable above the keyboard and inserts it without sending", async () => {

@@ -668,16 +668,18 @@ waits 30 seconds, the time a person has to Undo the Archive and for that
 command to arrive (maintainer request, 2026-12-19), and only if the thread is
 still archived asks `ManagedWorktreeService.cleanup` to remove the thread's managed worktree
 with `onArchive`, which stands in for a person's confirmation only when the
-worktree has no uncommitted or untracked changes and its commit is delivered:
-contained in a remote-tracking branch (pushed) or in a local branch other than
-its own (merged), as `git for-each-ref --contains HEAD` reports. Anything else
+worktree has no uncommitted or untracked changes, holds no ignored files unless
+the person set **Ignored files on automatic cleanup** to Remove, and its commit
+is delivered: contained in a remote-tracking branch (pushed) or in a local
+branch other than its own (merged), as `git for-each-ref --contains HEAD`
+reports, or its branch's pull request is merged with no local commit newer than
+the merge, which covers a squash or rebase merge. Anything else
 is refused before anything is touched and the worktree stays. Archiving does
 not stop a turn that is starting, running, or waiting on the person, and its
 commands still use the folder, so while the runtime reports one
 (`turnInProgress`) the host skips the removal and the worktree stays listed.
 Removal keeps the
-branch, so committed work is never lost; a squash or rebase merge leaves the
-original commit uncontained, and that worktree stays for a person to remove.
+branch, so committed work is never lost.
 The removal reads the thread again when the wait ends, and its idle check,
 asked again once it holds the receipt's lock, also reads the lifecycle, so a
 Restore that lands before then leaves the worktree as it was. A second Archive

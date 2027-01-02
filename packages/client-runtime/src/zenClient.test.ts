@@ -121,6 +121,35 @@ describe("ZenClient thread catalog", () => {
     );
   });
 
+  it("sends a picture whatever its file is called, and says why the host refused it", async () => {
+    const refusal = "That file is really a JPEG. Give it a name ending in .jpg and add it again.";
+    const sent: Array<string | null> = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+      // As in a browser, this fails on a header that cannot be carried.
+      const { headers } = new Request(url, init);
+      sent.push(headers.get("x-octant-zen-background-display-name"));
+      return Response.json({ category: "invalid", message: refusal }, { status: 400 });
+    });
+    const client = createZenClient({
+      baseUrl: "http://127.0.0.1:4242",
+      fetch,
+      windowCapability: `${"A".repeat(42)}A`,
+    });
+    // macOS puts a narrow space before PM in a screenshot's name.
+    for (const displayName of ["Screenshot at 4.12.09\u202fPM.png", "写真.png", "a".repeat(300)]) {
+      await expect(
+        client.uploadBackground({
+          spaceId: space.spaceId,
+          expectedVersion: space.version,
+          bytes: new Uint8Array([1]),
+          mediaType: "image/png",
+          displayName,
+        }),
+      ).rejects.toMatchObject({ status: 400, message: refusal });
+    }
+    expect(sent).toEqual(["Screenshot at 4.12.09_PM.png", "_.png", "a".repeat(200)]);
+  });
+
   it("sends timer requests without adding renderer clock state", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()

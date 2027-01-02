@@ -30,6 +30,7 @@ import {
   PullRequestHandBackSwitch,
   ThreadPullRequestReviewerSection,
   reviewerRouteOptions,
+  usePullRequestHandBack,
 } from "./PullRequestReviewerSettings";
 
 const NOW = "2026-11-20T12:00:00.000Z";
@@ -201,6 +202,12 @@ function makeClient(overrides?: {
   };
 }
 
+function HandBack(props: { readonly client: PullRequestReviewClient }) {
+  return (
+    <PullRequestHandBackSwitch handBack={usePullRequestHandBack(props.client, TARGET, THREAD_ID)} />
+  );
+}
+
 describe("second-model pull request reviewer UI", () => {
   it("renders agent findings with provenance, stale anchors, unavailable banners, and lets the person select findings to prepare a correction request via keyboard", async () => {
     const finding = makeAgentFinding();
@@ -248,12 +255,12 @@ describe("second-model pull request reviewer UI", () => {
     expect(screen.getByText("Reviewer unavailable")).toBeVisible();
     expect(screen.getByText("Thread spend ceiling reached")).toBeVisible();
     expect(screen.getByText(/no fallback model was called/i)).toBeVisible();
-    expect(screen.getByText("Agent review")).toBeVisible();
     expect(screen.getByText("Blocking")).toBeVisible();
     expect(screen.getByText("Code changed since")).toBeVisible();
-    expect(
-      screen.getByText(/Second-model reviewer · gpt-5.3-codex \(high effort\) · head aaaaaaa/),
-    ).toBeVisible();
+    // Who wrote it is in words; the commit it read is in the tooltip.
+    const author = screen.getByText("Second-model reviewer · gpt-5.3-codex (high effort)");
+    expect(author).toBeVisible();
+    expect(author).toHaveAttribute("title", expect.stringContaining("Read commit aaaaaaa"));
 
     // Keyboard-accessible selection -> Prepare correction draft.
     const checkbox = screen.getByRole("checkbox", {
@@ -446,7 +453,7 @@ describe("second-model pull request reviewer UI", () => {
           threadId={THREAD_ID}
           workerProviderInstanceId={WORKER_PROVIDER}
         />
-        <PullRequestHandBackSwitch client={client} target={TARGET} threadId={THREAD_ID} />
+        <HandBack client={client} />
       </>,
     );
 

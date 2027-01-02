@@ -56,6 +56,9 @@ function showSection(visibleId: string): void {
     const node = el(id);
     if (node !== undefined) node.hidden = id !== visibleId;
   }
+  // The answer to the PIN stands on the dialog's bar, outside its form.
+  const submit = buttonEl("pin-submit");
+  if (submit !== undefined) submit.hidden = visibleId !== "section-pin";
 }
 
 function render(state: FidoPromptState): void {
@@ -110,10 +113,13 @@ function render(state: FidoPromptState): void {
     }
     const copy = el("touch-copy");
     if (copy !== undefined) {
-      copy.textContent =
-        state.reason === "fingerprint"
-          ? "Place your finger on your security key to continue."
-          : "Tap the metal contact or button on your security key to confirm.";
+      if (state.reason === "fingerprint") {
+        copy.textContent = "Touch the fingerprint sensor on your security key.";
+        copy.hidden = false;
+      } else {
+        copy.textContent = "";
+        copy.hidden = true;
+      }
     }
     cancelButton?.focus();
     return;

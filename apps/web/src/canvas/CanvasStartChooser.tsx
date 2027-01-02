@@ -1,3 +1,4 @@
+import "../styles/artifact-parts.css";
 import "../styles/canvas-forms.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
@@ -222,7 +223,7 @@ export function CanvasStartChooser(props: {
           })}
         </div>
       </OctantTabs>
-      <p aria-hidden="true" className="canvas-start-from__note">
+      <p aria-hidden="true" className="artifact-panel__note">
         {chosen?.description}
       </p>
     </div>

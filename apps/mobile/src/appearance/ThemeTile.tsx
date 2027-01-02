@@ -37,7 +37,12 @@ export function ThemeTile(props: {
     >
       <View style={styles.app}>
         {plain ? null : (
-          <BackgroundSwatch colors={swatch} picture={background} scheme={props.scheme} />
+          <BackgroundSwatch
+            colors={swatch}
+            picture={background}
+            scheme={props.scheme}
+            width={props.width}
+          />
         )}
         <View
           style={[
@@ -55,7 +60,7 @@ export function ThemeTile(props: {
           <View
             style={[
               styles.card,
-              { backgroundColor: swatch.surfaceElevatedSolid, borderColor: swatch.hairline },
+              { backgroundColor: swatch.surfaceSolid, borderColor: swatch.hairline },
             ]}
           >
             <View style={[styles.line, { width: "70%", backgroundColor: swatch.textPrimary }]} />

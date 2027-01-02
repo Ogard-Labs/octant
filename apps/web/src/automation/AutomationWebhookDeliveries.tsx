@@ -201,13 +201,10 @@ export function AutomationWebhookDeliveries(props: {
                   >
                     {when}
                   </time>
-                  {entry.deliveryId === undefined ? null : (
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="automation-delivery__open"
-                      size={16}
-                    />
-                  )}
+                  {/* One that opens nothing keeps the mark's room, so the times stand in one column. */}
+                  <span aria-hidden="true" className="automation-delivery__open">
+                    {entry.deliveryId === undefined ? null : <ChevronRight size={16} />}
+                  </span>
                 </div>
               </li>
             );
@@ -280,7 +277,7 @@ export function AutomationWebhookDeliveries(props: {
             )}
             {opened.promptCut === true ? <p>The prompt is cut at 64 KiB.</p> : null}
             <OctantDialogFooter>
-              <OctantButton type="button" variant="outline" onClick={() => setOpened(undefined)}>
+              <OctantButton type="button" variant="secondary" onClick={() => setOpened(undefined)}>
                 Close
               </OctantButton>
             </OctantDialogFooter>

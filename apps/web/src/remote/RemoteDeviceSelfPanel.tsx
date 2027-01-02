@@ -12,6 +12,12 @@ import {
   type DeviceAccessLevel,
 } from "@octant/contracts/remote-access";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  SettingRow,
+  SettingsFactList,
+  SettingsPageScope,
+  SettingsSection,
+} from "../settings/primitives";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -41,7 +47,7 @@ function formatTimestamp(
   if (value === undefined) return "Unavailable";
   const parsed = Date.parse(value);
   if (Number.isNaN(parsed)) return "Unavailable";
-  return formatDateTime(parsed, undefined, timestampFormat);
+  return formatDateTime(parsed, { dateStyle: "medium", timeStyle: "short" }, timestampFormat);
 }
 
 const ROTATE_LABEL = "Rotate this device's key";
@@ -139,95 +145,126 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
   };
 
   return (
-    <section aria-label="This browser device" className="remote-shell__device-panel" role="region">
-      <h2 className="remote-shell__section-title">This browser device</h2>
-      <p className="remote-shell__device-copy">
-        These actions affect only this browser. Other devices stay paired.
-      </p>
-      {metadata === undefined ? (
-        <p className="remote-shell__device-muted">
-          {ready
-            ? "Loading device metadata…"
-            : "Device metadata refreshes when the session is ready."}
-        </p>
-      ) : (
-        <dl className="remote-shell__device-facts">
-          <div className="remote-shell__device-fact">
-            <dt>Label</dt>
-            <dd>{metadata.deviceLabel}</dd>
-          </div>
-          <div className="remote-shell__device-fact">
-            <dt>Last seen</dt>
-            <dd>{formatTimestamp(metadata.lastSeenAt, timestampFormat)}</dd>
-          </div>
-          <div className="remote-shell__device-fact">
-            <dt>Device expires</dt>
-            <dd>{formatTimestamp(metadata.expiresAt, timestampFormat)}</dd>
-          </div>
-          <div className="remote-shell__device-fact">
-            <dt>Session idle</dt>
-            <dd>{formatTimestamp(metadata.sessionIdleExpiresAt, timestampFormat)}</dd>
-          </div>
-          {accessLevel === undefined ? null : (
-            <div className="remote-shell__device-fact">
-              <dt>Access</dt>
-              <dd>{confirmed ? DEVICE_ACCESS_LEVEL_LABELS[accessLevel] : "Not confirmed"}</dd>
-            </div>
-          )}
-        </dl>
-      )}
-      {!confirmed || accessLevel === undefined || accessLevel === "full" ? null : (
-        <p className="remote-shell__local-only">{NARROWED_LEVEL_COPY[accessLevel]}</p>
-      )}
-      <div className="remote-shell__device-actions">
-        <OctantButton
-          disabled={!ready}
-          onClick={() =>
-            void runAction(
-              "Sign out",
-              () => remoteSignOut({ bridge: props.bridge }),
-              props.onSignedOut,
-            )
-          }
-          ref={focusReturnRef}
-          type="button"
-          variant="secondary"
-        >
-          Sign out
-        </OctantButton>
-        <OctantButton
-          aria-expanded={confirmingRotate}
-          aria-haspopup="dialog"
-          disabled={!ready}
-          onClick={() => setConfirmingRotate(true)}
-          ref={rotateButtonRef}
-          type="button"
-          variant="secondary"
-        >
-          {ROTATE_LABEL}…
-        </OctantButton>
-        <OctantButton
-          disabled={!ready}
-          onClick={() => setConfirmingRevoke(true)}
-          ref={revokeButtonRef}
-          type="button"
-          variant="destructive"
-        >
-          Revoke this device…
-        </OctantButton>
-        {rotatedAwaitingReconnect && state.kind === "idle" && reconnectOrigin !== undefined ? (
-          <OctantButton
-            onClick={() => {
-              setRotatedAwaitingReconnect(false);
-              props.bridge.resume(reconnectOrigin);
-            }}
-            type="button"
-            variant="default"
+    <div className="remote-shell__device-panel">
+      <SettingsPageScope.Provider value="remote">
+        <div className="settings-section-stack">
+          <SettingsSection
+            description="These actions affect only this browser. Other devices stay paired."
+            title="This browser device"
           >
-            Reconnect with new key
-          </OctantButton>
-        ) : null}
-      </div>
+            {metadata === undefined ? (
+              <p className="settings-section-note">
+                {ready
+                  ? "Loading device metadata…"
+                  : "Device metadata refreshes when the session is ready."}
+              </p>
+            ) : (
+              <SettingsFactList
+                facts={[
+                  { label: "Label", value: metadata.deviceLabel },
+                  {
+                    label: "Last seen",
+                    value: formatTimestamp(metadata.lastSeenAt, timestampFormat),
+                  },
+                  {
+                    label: "Device expires",
+                    value: formatTimestamp(metadata.expiresAt, timestampFormat),
+                  },
+                  {
+                    label: "Session idle",
+                    value: formatTimestamp(metadata.sessionIdleExpiresAt, timestampFormat),
+                  },
+                  ...(accessLevel === undefined
+                    ? []
+                    : [
+                        {
+                          label: "Access",
+                          value: confirmed
+                            ? DEVICE_ACCESS_LEVEL_LABELS[accessLevel]
+                            : "Not confirmed",
+                        },
+                      ]),
+                ]}
+              />
+            )}
+            {!confirmed || accessLevel === undefined || accessLevel === "full" ? null : (
+              <p className="settings-section-note">{NARROWED_LEVEL_COPY[accessLevel]}</p>
+            )}
+            <div className="setgroup remote-shell__device-actions">
+              <SettingRow
+                description="Ends this session; the browser stays paired."
+                label="Session"
+                scope="host"
+                settingId="remote-device-session"
+              >
+                <OctantButton
+                  disabled={!ready}
+                  onClick={() =>
+                    void runAction(
+                      "Sign out",
+                      () => remoteSignOut({ bridge: props.bridge }),
+                      props.onSignedOut,
+                    )
+                  }
+                  ref={focusReturnRef}
+                  type="button"
+                  variant="secondary"
+                >
+                  Sign out
+                </OctantButton>
+              </SettingRow>
+              <SettingRow
+                description="Use this if the key may be compromised; the browser stays paired and must reconnect."
+                label="Device key"
+                scope="host"
+                settingId="remote-device-key"
+              >
+                <OctantButton
+                  aria-expanded={confirmingRotate}
+                  aria-haspopup="dialog"
+                  disabled={!ready}
+                  onClick={() => setConfirmingRotate(true)}
+                  ref={rotateButtonRef}
+                  type="button"
+                  variant="secondary"
+                >
+                  {ROTATE_LABEL}…
+                </OctantButton>
+                {rotatedAwaitingReconnect &&
+                state.kind === "idle" &&
+                reconnectOrigin !== undefined ? (
+                  <OctantButton
+                    onClick={() => {
+                      setRotatedAwaitingReconnect(false);
+                      props.bridge.resume(reconnectOrigin);
+                    }}
+                    type="button"
+                    variant="default"
+                  >
+                    Reconnect with new key
+                  </OctantButton>
+                ) : null}
+              </SettingRow>
+              <SettingRow
+                description="This browser loses access at once and needs a new pairing link."
+                label="Pairing"
+                scope="host"
+                settingId="remote-device-pairing"
+              >
+                <OctantButton
+                  disabled={!ready}
+                  onClick={() => setConfirmingRevoke(true)}
+                  ref={revokeButtonRef}
+                  type="button"
+                  variant="destructive"
+                >
+                  Revoke this device…
+                </OctantButton>
+              </SettingRow>
+            </div>
+          </SettingsSection>
+        </div>
+      </SettingsPageScope.Provider>
       <OctantDialogPresence>
         {confirmingRotate && ready ? (
           <OctantConfirmDialog
@@ -283,7 +320,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
       {status === "" ? null : (
         <OctantAlert tone={statusAssertive ? "warning" : "success"}>{status}</OctantAlert>
       )}
-    </section>
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { TURN_ENDED_FOR_LEVEL } from "@octant/domain/turn-outcome-words";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
@@ -33,6 +33,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { StrictMode, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { savedNotesSource } from "../todos/savedNotes.test-support";
 import { writeComposerSendKey } from "../composer/composerSendKey";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
@@ -53,6 +55,7 @@ import {
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { callableThread } from "../voice/callableThread.test-support";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import {
   fakeSpeechClient,
@@ -66,6 +69,7 @@ import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
 import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 const anotherThreadId = "10000000-0000-4000-8000-000000000002" as never;
@@ -1299,7 +1303,11 @@ describe("Code host queue", () => {
       }));
       await user.click(composer);
       await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
-      await screen.findByText(/does not offer Send now yet/);
+      await waitFor(() =>
+        expect(document.querySelector(".thread-message-queue__pill")).toHaveTextContent(
+          "does not offer Send now yet",
+        ),
+      );
       expect(host.snapshot({ mode: "code", threadId }).items).toHaveLength(1);
       expect(declineProviderApproval).not.toHaveBeenCalled();
       expect(answerProviderRequest).not.toHaveBeenCalled();
@@ -1519,7 +1527,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByText("Reviewer")).toBeNull();
   });
 
-  it("reads the model, then the approval control, then the context ring under the box", () => {
+  it("reads the model, then the approval control, then the context ring in the box's one row", () => {
     render(
       <CheckoutWorkspace
         controller={controller()}
@@ -1527,8 +1535,8 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    // Under the pill the row reads the model's name, then the approval control,
-    // then the context ring: attach, the prompt, the microphone and send above.
+    // One row under the prompt: add, the model's name, the approval control and
+    // the context ring when it shows.
     const attach = screen.getByRole("button", { name: /^Add attachment/ });
     const access = screen.getByRole("button", { name: /^Access:/ });
     const model = screen.getByRole("button", { name: "Provider and model" });
@@ -1577,7 +1585,7 @@ describe("CheckoutWorkspace", () => {
       />,
     );
 
-    expect(screen.getByRole("log")).toHaveTextContent("Send a prompt to begin");
+    expect(screen.getByRole("log")).toHaveTextContent("find bugs in this repo");
     expect(screen.getByRole("button", { name: "Provider and model" })).toBeVisible();
     // Opening a surface is the tab launcher's job, so no row of openers is
     // rendered above the conversation.
@@ -1638,6 +1646,253 @@ describe("CheckoutWorkspace", () => {
     } finally {
       place.remove();
     }
+  });
+
+  it("counts a spoken message as sent once the host takes it, however its turn ends", async () => {
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    const sendFollowUp = vi
+      .fn<CheckoutThreadController["sendFollowUp"]>()
+      .mockImplementationOnce(async (...sent) => {
+        sent[13]?.onAccepted("turn");
+        return false;
+      })
+      .mockImplementationOnce(async (...sent) => {
+        sent[13]?.onRefused?.("The provider is signed out.");
+        return false;
+      });
+    render(<CheckoutWorkspace controller={controller({ sendFollowUp })} threadId={threadId} />, {
+      wrapper: call.Window,
+    });
+    expect(call.target().canSubmit).toBe(true);
+    // Offered again, a message that ran would run twice.
+    expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
+      ok: true,
+      messageId: "turn",
+    });
+    expect(await call.target().submitUtterance("spoken-2", "Tidy up.")).toEqual({
+      ok: false,
+      message: "The provider is signed out.",
+    });
+  });
+
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "code", threadId } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope,
+        version: 1,
+        paused: false,
+        items: [
+          {
+            messageId: earlier,
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "code", prompt: "Tidy up." },
+          },
+        ],
+      }),
+    );
+    const conversation = [
+      { id: "turn:user", role: "user", text: "Time the search", operationId: "turn" },
+      {
+        id: "turn:assistant",
+        role: "assistant",
+        text: "The first run took",
+        status: "failed",
+        operationId: "turn",
+      },
+    ] as never;
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    render(
+      <CheckoutWorkspace
+        controller={controller({ conversation })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+      { wrapper: call.Window },
+    );
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      { messageIds: ["turn"], ended: { key: "turn", failed: true } },
+    ]);
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check tests too."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check tests too.");
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
+  });
+
+  it("tells a call that a turn has failed once its saved session is refused", async () => {
+    const conversation = [
+      { id: "turn:user", role: "user", text: "Tidy up.", operationId: "turn" },
+      {
+        id: "turn:assistant",
+        role: "assistant",
+        text: "Opening the thread.",
+        status: "waiting",
+        operationId: "turn",
+      },
+    ] as never;
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    const workspace = (refused: Partial<CheckoutThreadController> = {}) => (
+      <CheckoutWorkspace
+        controller={controller({ conversation, turnStatus: "waiting", ...refused })}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(workspace(), { wrapper: call.Window });
+    expect(call.target().thread?.turns).toEqual([{ messageIds: ["turn"] }]);
+    rerender(workspace({ turnErrorCategory: "stale" }));
+    await waitFor(() =>
+      expect(call.target().thread?.turns).toEqual([
+        { messageIds: ["turn"], ended: { key: "turn", failed: true } },
+      ]),
+    );
+  });
+
+  describe("a thread whose endpoint waits for Octant Harness", () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const waiting = (workspace: ReactElement, computer?: string) => (
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), computer }}>
+        {workspace}
+      </OctantHarnessOffContext>
+    );
+
+    it("says so over the message box and holds Send, also while a turn runs, until it has another model", async () => {
+      const user = userEvent.setup();
+      const sendFollowUp = vi.fn(async () => true);
+      const queue = queueTestHost();
+      const base = controller({ sendFollowUp });
+      const thread = base.activeView!.thread;
+      const workspace = (overrides: Partial<CheckoutThreadController> = {}) =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{ ...base, ...overrides }}
+            messageQueueClient={queue}
+            providerGroups={[alternateProviderGroup()]}
+            threadId={threadId}
+          />,
+        );
+      const { rerender } = render(workspace());
+      expect(noticePill()).toHaveTextContent(off);
+      await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      // The turn that runs goes on and can be stopped. The next message waits.
+      rerender(workspace({ turnStatus: "running" }));
+      expect(noticePill()).toHaveTextContent(off);
+      expect(screen.getByRole("button", { name: "Stop turn" })).toBeEnabled();
+      await user.keyboard("{Enter}");
+      expect(queue.execute).not.toHaveBeenCalled();
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      rerender(
+        workspace({
+          activeView: {
+            ...base.activeView!,
+            thread: {
+              ...thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+        }),
+      );
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(sendFollowUp).toHaveBeenCalledOnce());
+    });
+
+    it("names the paired computer whose switch it is, and leaves an archived thread to its own notice", () => {
+      const base = controller();
+      const workspace = (lifecycle: "active" | "archived") =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{
+              ...base,
+              activeView: {
+                ...base.activeView!,
+                thread: { ...base.activeView!.thread, lifecycle },
+              },
+            }}
+            providerGroups={[alternateProviderGroup()]}
+            threadId={threadId}
+          />,
+          "Studio",
+        );
+      const { rerender } = render(workspace("active"));
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      );
+
+      rerender(workspace("archived"));
+      expect(noticePill()).toHaveTextContent("This thread is archived.");
+      expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+    });
+
+    it("takes no spoken message either, and tells a call why, except on an archived thread", async () => {
+      const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+      const sendFollowUp = vi.fn(async () => true);
+      const base = controller({ sendFollowUp });
+      const view = base.activeView!;
+      const workspace = (thread: Partial<typeof view.thread> = {}) =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{ ...base, activeView: { ...view, thread: { ...view.thread, ...thread } } }}
+            threadId={threadId}
+          />,
+        );
+      const { rerender } = render(workspace(), { wrapper: call.Window });
+      expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+      expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
+        ok: false,
+        message: off,
+      });
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      rerender(workspace({ providerInstanceId: alternateProviderId, modelId: alternateModelId }));
+      await waitFor(() => expect(call.target().canSubmit).toBe(true));
+      await act(async () => {
+        await call.target().submitUtterance("spoken-2", "Check tests too.");
+      });
+      expect(sendFollowUp).toHaveBeenCalledOnce();
+      const sent = sendFollowUp.mock.calls[0] as ReadonlyArray<unknown> | undefined;
+      expect(sent?.[0]).toBe("Check tests too.");
+      // Sent from outside the composer, so the person's draft is left alone.
+      expect(sent?.[13]).toMatchObject({ onAccepted: expect.any(Function) });
+
+      rerender(workspace({ lifecycle: "archived" }));
+      await waitFor(() => expect(call.target().canSubmit).toBe(false));
+      expect(call.target().heldReason).toBeUndefined();
+    });
+
+    it("still takes a request to move the thread, which goes to no model", async () => {
+      const move = movePromptFixture(threadId);
+      const user = userEvent.setup();
+      render(
+        waiting(
+          <CheckoutWorkspace
+            controller={controller()}
+            messageQueueClient={queueTestHost()}
+            threadId={threadId}
+          />,
+        ),
+        { wrapper: move.Scope },
+      );
+      expect(noticePill()).toHaveTextContent(off);
+      await user.click(screen.getByLabelText("Follow-up message"));
+      await user.paste('Please move this thread to @"Office Mac" and continue');
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(move.open).toHaveBeenCalledOnce();
+    });
   });
 
   describe("a thread whose worktree was cleaned up", () => {
@@ -2605,7 +2860,7 @@ describe("CheckoutWorkspace", () => {
     // The mark says warning without reading the colour: an icon stands before
     // the sentence, which keeps the ordinary ink.
     expect(noticePill()).toContainElement(alert);
-    expect(noticePill().firstElementChild).toHaveClass("octant-icon-triangle-alert");
+    expect(noticePill().firstElementChild).toHaveClass("octant-icon-state-failed");
     expect(alert.closest(".callout")).toBeNull();
   });
 
@@ -3280,20 +3535,29 @@ describe("CheckoutWorkspace", () => {
           conversation: [
             {
               id: "reply",
+              operationId: "turn-1" as never,
               role: "assistant",
               text: "Checking the tests.",
               status: "incomplete",
               startedAt: "2026-07-22T10:00:00.000Z",
             },
           ],
+          turnActivity: new Map([
+            [
+              "turn-1",
+              {
+                reasoning: "",
+                rows: [{ kind: "tool", id: "call-7", toolName: "Bash", state: "running" }],
+              },
+            ],
+          ]),
         })}
         threadId={threadId}
       />,
     );
     expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
-    const reply = within(screen.getByRole("article", { name: "Assistant message" }));
-    // The shield of a permission, not the question mark of the one behind it.
-    expect(reply.getByRole("status").querySelector("svg.octant-icon-shield")).not.toBeNull();
+    // The permission on the card, not the question behind it.
+    expect(screen.getByRole("button", { name: "Bash, needs you: permission" })).toBeInTheDocument();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
@@ -3982,7 +4246,7 @@ describe("CheckoutWorkspace", () => {
       <CheckoutWorkspace controller={controller({ conversation } as never)} threadId={threadId} />,
     );
 
-    const expected = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    const expected = at.toLocaleTimeString(undefined, { timeStyle: "short" });
     const stamps = await screen.findAllByText(expected);
     expect(stamps.length).toBeGreaterThan(0);
     expect(stamps[0]).toHaveAttribute("datetime", at.toISOString());
@@ -4105,6 +4369,45 @@ describe("CheckoutWorkspace", () => {
     // nothing: the strip says nothing rather than "$0.00" or a sentence about it.
     expect(screen.queryByText(/\$0/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Enter to send/)).not.toBeInTheDocument();
+  });
+
+  it("offers the person's own words as a prompt and a finished reply as a note", async () => {
+    const user = userEvent.setup();
+    const sent = { id: "1", role: "user" as const, text: "my own words" };
+    render(
+      <SavedNotesContext value={savedNotesSource()}>
+        <CheckoutWorkspace
+          controller={controller({
+            conversation: [
+              sent,
+              { id: "2", role: "assistant" as const, text: "all done", status: "completed" },
+              {
+                ...sent,
+                id: "3",
+                text: "from another",
+                sender: { kind: "outside-agent", name: "Release bot" },
+              },
+              { id: "4", role: "assistant" as const, text: "still going", status: "incomplete" },
+            ],
+          } as never)}
+          threadId={threadId}
+        />
+      </SavedNotesContext>,
+    );
+    const saves = async (text: string) => {
+      await user.click(within(turnArticle(text)).getByRole("button", { name: "More actions" }));
+      await screen.findByRole("menuitem", { name: "Copy message" });
+      const names = screen
+        .getAllByRole("menuitem")
+        .map((row) => row.textContent)
+        .filter((name) => name.startsWith("Save as"));
+      await user.keyboard("{Escape}");
+      return names;
+    };
+    expect(await saves("my own words")).toEqual(["Save as prompt"]);
+    expect(await saves("all done")).toEqual(["Save as note"]);
+    expect(await saves("from another")).toEqual([]);
+    expect(await saves("still going")).toEqual([]);
   });
 
   it("keeps the restore control off a thread that cannot change the checkout", async () => {
@@ -4749,7 +5052,7 @@ describe("CheckoutWorkspace", () => {
           ...firstSection,
           models: [
             ...firstSection.models,
-            { model: { id: "model-three", displayName: "Model Three" } },
+            { model: { id: "model-three", displayName: "Model Three", options: [] } },
           ],
         },
       ],
@@ -6410,12 +6713,12 @@ describe("CheckoutWorkspace", () => {
     );
 
     // Settled turns fold the toolchain behind one quiet line.
-    expect(screen.getByRole("button", { name: "1 tool call: 1 command" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ran 1 command" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Bash, done" })).not.toBeVisible();
     expect(screen.queryByText("bun run verify")).not.toBeVisible();
     expect(screen.queryByText("Check the failing suite first.")).not.toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "1 tool call: 1 command" }));
+    await user.click(screen.getByRole("button", { name: "Ran 1 command" }));
     expect(screen.getByRole("button", { name: "Bash, done" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Bash, done" }));
     expect(screen.getByText("bun run verify")).toBeVisible();
@@ -6671,7 +6974,7 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Complete follow-up" })).not.toBeInTheDocument();
   });
 
-  it("ends the last reply with what a pull request came to, on the tool calls' own ground", () => {
+  it("ends the last reply with what a pull request came to, on the card of an offer in a reply", () => {
     const base = controller({
       conversation: [
         { id: "turn:user", role: "user", text: "Open the pull request." },
@@ -6729,14 +7032,12 @@ describe("CheckoutWorkspace", () => {
       screen.getByText("It is open.").compareDocumentPosition(offers) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);
-    const styles = readFileSync(
-      resolve(process.cwd(), "src/styles/checkout-workspace.css"),
-      "utf8",
-    );
+    expect(offers).toHaveClass("reply-card");
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
     expect(styles).toMatch(
-      /\n\.pull-request-offers \{[^}]*background: var\(--octant-card,[^}]*border-radius: var\(--oct-radius-md\);/,
+      /\n\.reply-card \{[^}]*background: var\(--octant-card\);[^}]*border-radius: var\(--oct-radius-lg\);/,
     );
-    expect(styles).not.toMatch(/\.pull-request-offers \{[^}]*border:/);
+    expect(styles).not.toMatch(/\n\.reply-card \{[^}]*border:/);
   });
 
   it("folds the workers one turn started into one line under that turn, and leaves a lone one its card", async () => {
@@ -7244,6 +7545,7 @@ function providerGroup(): PickerGroup {
             model: {
               id: modelId,
               displayName: "Model One",
+              options: [],
             },
           },
         ],
@@ -7270,6 +7572,7 @@ function alternateProviderGroup(): PickerGroup {
             model: {
               id: alternateModelId,
               displayName: "Model Two",
+              options: [],
             },
           },
         ],

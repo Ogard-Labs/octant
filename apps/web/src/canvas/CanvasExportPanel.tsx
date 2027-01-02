@@ -1,3 +1,4 @@
+import { ArtifactField, ArtifactLine } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import { CanvasClientFailure, type CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
@@ -31,15 +32,16 @@ import {
 } from "@octant/contracts/canvas-export";
 import type { FolderCandidateId } from "@octant/contracts/folder-browse";
 import { canvasExportLinkExpiryChoices } from "@octant/domain/canvas-export-link-policy";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useId, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
-import { AskAnswer, AskCardHead } from "../ui/base/OctantApprovalCard";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { publicLinkEnds } from "./publicLinkEnds";
+import { PublicLinksOff } from "./PublicLinksOff";
 import type { CanvasExportFolderState } from "./useCanvasExportFolder";
 import "../styles/canvas.css";
 
@@ -72,6 +74,8 @@ export interface CanvasExportPanelProps {
   readonly startTarget?: string;
   /** Whether this host can publish links at all, so a missing Public link means it is off. */
   readonly publicLinks?: boolean;
+  /** Opens Settings where public links are turned on. */
+  readonly onOpenPublicLinkSettings?: (() => void) | undefined;
   /** An Update from Share may replace only this public link. */
   readonly updateLink?: string;
   /** Closes the dialog without exporting; absent, the form offers no Cancel. */
@@ -222,6 +226,7 @@ function ExportForm(props: CanvasExportPanelProps) {
   const [savedPath, setSavedPath] = useState<string>();
   const [publishedLink, setPublishedLink] = useState<PublishedLink>();
   const [busy, setBusy] = useState(false);
+  const formId = useId();
   const [pickingFolder, setPickingFolder] = useState(false);
   // The audience the person chose for a remote export. Reset to the
   // destination's own default each time a card is prepared, so a previous
@@ -570,9 +575,9 @@ function ExportForm(props: CanvasExportPanelProps) {
 
   if (props.folderOnly && savedPath !== undefined) {
     return (
-      <div className="canvas-export" data-testid="canvas-export-panel">
+      <div className="artifact-panel" data-dialog-body="true" data-testid="canvas-export-panel">
         <OctantDialogHeader title="Save a copy" titleId="canvas-export-title" />
-        <p className="canvas-export__note" id="canvas-export-description" role="status">
+        <p className="artifact-panel__status" id="canvas-export-description" role="status">
           {message}
         </p>
         <OctantDialogFooter>
@@ -591,9 +596,8 @@ function ExportForm(props: CanvasExportPanelProps) {
     <OctantButton
       disabled={busy || loading || pickerClient === undefined}
       onClick={() => setPickingFolder(true)}
-      size="sm"
       type="button"
-      variant="ghost"
+      variant="secondary"
     >
       Choose folder…
     </OctantButton>
@@ -609,41 +613,55 @@ function ExportForm(props: CanvasExportPanelProps) {
     folderView === undefined ||
     folderHeld ||
     (targetId !== FOLDER_TARGET && targetId !== "") ? null : (
-      <div className="canvas-export__folder">
-        <span className="canvas-export__folder-label">Folder</span>
-        <span className="canvas-export__folder-path" data-testid="canvas-export-folder">
-          {folderView.folder ?? "No folder chosen yet"}
-        </span>
-        {chooseFolderButton}
-      </div>
+      <ArtifactField label="Folder">
+        <div className="canvas-export__folder">
+          <span className="canvas-export__folder-path" data-testid="canvas-export-folder">
+            {folderView.folder ?? "No folder chosen yet"}
+          </span>
+          {chooseFolderButton}
+        </div>
+      </ArtifactField>
     );
 
   return (
-    <div className="canvas-export" data-testid="canvas-export-panel">
+    <div className="artifact-panel" data-dialog-body="true" data-testid="canvas-export-panel">
       <OctantDialogHeader
-        title={props.folderOnly ? "Save a copy" : "Export"}
+        description={
+          card === undefined
+            ? props.folderOnly
+              ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
+              : props.updateLink !== undefined
+                ? `Review version ${props.offers.sequence} before updating this public link.`
+                : "You review the file and destination before sending."
+            : card.targetId === FOLDER_TARGET
+              ? `Version ${card.sequence} · ${reviewedFormat(card)} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
+              : `Version ${card.sequence} · ${reviewedFormat(card)}`
+        }
+        descriptionId="canvas-export-description"
+        title={
+          card === undefined
+            ? props.folderOnly
+              ? "Save a copy"
+              : "Export"
+            : card.targetId === FOLDER_TARGET
+              ? `Save a copy of ${card.title}?`
+              : `Export to ${card.destinationLabel}`
+        }
         titleId="canvas-export-title"
       />
-      <p className="canvas-export__description" id="canvas-export-description">
-        {props.folderOnly
-          ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
-          : props.updateLink !== undefined
-            ? `Review version ${props.offers.sequence} before updating this public link.`
-            : "Send a copy to a destination. You see the file and where it goes before it is sent."}
-      </p>
       {props.versionMismatch && !props.refreshing && props.onRetryOffers === undefined ? (
-        <p className="canvas-export__note" role="status">
+        <p className="artifact-panel__note" role="status">
           Export is available for a different version. Choose Save a copy to save the version on
           screen.
         </p>
       ) : null}
       {props.folderOnly && props.refreshing ? (
-        <p className="canvas-export__note" role="status">
+        <p className="artifact-panel__note" role="status">
           Checking the folder…
         </p>
       ) : null}
       {props.onRetryOffers === undefined ? null : (
-        <p className="canvas-export__note" role="status">
+        <p className="artifact-panel__note" role="status">
           Couldn’t refresh export destinations.{" "}
           <OctantButton size="sm" type="button" variant="ghost" onClick={props.onRetryOffers}>
             Try again
@@ -651,13 +669,15 @@ function ExportForm(props: CanvasExportPanelProps) {
         </p>
       )}
       {frames === undefined ? null : (
-        <p className="canvas-export__note" data-testid="canvas-export-frames">
+        <p className="artifact-panel__note" data-testid="canvas-export-frames">
           {formats.length === 0
             ? `Selected frames · ${frames.label}`
             : `Exports only ${frames.label}, as ${formats.length === 2 ? "PNGs or one PDF" : formats[0] === "png" ? "PNGs" : "one PDF"}.`}
         </p>
       )}
-      {props.folderOnly && card === undefined ? folderRow : null}
+      {props.folderOnly && card === undefined && folderRow !== null ? (
+        <div className="artifact-fields">{folderRow}</div>
+      ) : null}
       {!busy && card === undefined && message === undefined && props.loadHistory !== undefined ? (
         <CanvasExportHistoryView
           key={`${historyProps.canvasId}:${historyProps.scope}`}
@@ -687,7 +707,7 @@ function ExportForm(props: CanvasExportPanelProps) {
       ) : null}
       {targets.length === 0 ? (
         props.onRetryOffers !== undefined || props.refreshing ? null : (
-          <p className="canvas-export__note" data-testid="canvas-export-empty">
+          <p className="artifact-panel__note" data-testid="canvas-export-empty">
             {props.updateLink === undefined
               ? "No export destination is installed yet."
               : "Public link updates are unavailable. Reopen Share to check the link."}
@@ -695,7 +715,8 @@ function ExportForm(props: CanvasExportPanelProps) {
         )
       ) : card === undefined ? (
         <form
-          className="canvas-export__form"
+          className="artifact-fields"
+          id={formId}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -704,14 +725,13 @@ function ExportForm(props: CanvasExportPanelProps) {
         >
           {props.folderOnly ? (
             selected?.status === "refused" ? (
-              <p className="canvas-export__note">
+              <p className="artifact-panel__note">
                 {selected.message ?? "Choose the folder again."}
               </p>
             ) : null
           ) : (
             <>
-              <label className="canvas-export__field">
-                <span>Destination</span>
+              <ArtifactField htmlFor="canvas-export-destination" label="Destination">
                 <OctantSelectField
                   aria-label="Destination"
                   disabled={busy || loading}
@@ -734,31 +754,35 @@ function ExportForm(props: CanvasExportPanelProps) {
                   }))}
                   value={targetId}
                 />
-              </label>
+              </ArtifactField>
               {folderRow}
               {props.publicLinks === true &&
               frames === undefined &&
               !targets.some((target) => String(target.targetId) === "public-link") ? (
-                <p className="canvas-export__note" data-testid="canvas-export-no-public-link">
-                  Public links are off. Turn them on in Settings › Computers &amp; devices › Public
-                  links.
+                <p className="artifact-panel__note" data-testid="canvas-export-no-public-link">
+                  <PublicLinksOff mayTurnOn onOpenSettings={props.onOpenPublicLinkSettings} />
                 </p>
               ) : null}
               {/* The menu names every destination; under it stand only the ones
                   that cannot be used yet, each with why, said once. */}
               {held.length === 0 ? null : (
-                <ul className="canvas-export__statuses canvas-export__destinations">
+                <ul className="artifact-lines">
                   {held.map((target) => (
                     <li key={String(target.targetId)}>
-                      <span className="canvas-export__destination-name">{target.label}</span>
-                      <span>
-                        {folderHeld &&
-                        target.targetId === FOLDER_TARGET &&
-                        folderView?.folder === undefined
-                          ? "No folder chosen yet"
-                          : (target.message ?? STATUS_LABEL[target.status])}
-                      </span>
-                      {folderHeld && target.targetId === FOLDER_TARGET ? chooseFolderButton : null}
+                      <ArtifactLine
+                        detail={
+                          folderHeld &&
+                          target.targetId === FOLDER_TARGET &&
+                          folderView?.folder === undefined
+                            ? "No folder chosen yet"
+                            : (target.message ?? STATUS_LABEL[target.status])
+                        }
+                        title={target.label}
+                      >
+                        {folderHeld && target.targetId === FOLDER_TARGET
+                          ? chooseFolderButton
+                          : undefined}
+                      </ArtifactLine>
                     </li>
                   ))}
                 </ul>
@@ -767,7 +791,7 @@ function ExportForm(props: CanvasExportPanelProps) {
           )}
           {targetId === "" && !props.folderOnly && frames === undefined ? null : formats.length ===
             0 ? (
-            <p className="canvas-export__note">
+            <p className="artifact-panel__note">
               {props.folderOnly && (selected === undefined || selected.status === "not-connected")
                 ? "Choose a folder to see available formats."
                 : frames !== undefined
@@ -775,8 +799,7 @@ function ExportForm(props: CanvasExportPanelProps) {
                   : "No format is available for this destination."}
             </p>
           ) : (
-            <label className="canvas-export__field">
-              <span>Format</span>
+            <ArtifactField htmlFor="canvas-export-format" label="Format">
               <OctantSelectField
                 aria-label="Format"
                 disabled={busy || loading}
@@ -798,13 +821,13 @@ function ExportForm(props: CanvasExportPanelProps) {
                 ]}
                 value={option ?? ""}
               />
-            </label>
+            </ArtifactField>
           )}
           {option === "editable-pptx" && decks !== undefined ? (
             <>
-              <label className="canvas-export__field">
-                <span>Deck</span>
+              <ArtifactField htmlFor="canvas-export-deck" label="Deck">
                 <OctantSelectField
+                  id="canvas-export-deck"
                   aria-label="Deck"
                   disabled={busy || loading}
                   value={editableDeck === undefined ? "" : deckOptionId(editableDeck.blockId)}
@@ -821,245 +844,180 @@ function ExportForm(props: CanvasExportPanelProps) {
                     setDeckId(decks.find((deck) => deckOptionId(deck.blockId) === value)?.blockId)
                   }
                 />
-              </label>
-              <p className="canvas-export__note">
+              </ArtifactField>
+              <p className="artifact-panel__note">
                 Editable decks support simple text, big numbers and small tables.
               </p>
             </>
           ) : null}
-          <OctantDialogFooter reason={deckReason} reasonId="canvas-export-deck-unavailable">
-            {props.onClose === undefined ? null : (
-              <OctantButton onClick={props.onClose} type="button" variant="outline">
-                Cancel
-              </OctantButton>
-            )}
-            <OctantButton
-              disabled={
-                busy ||
-                loading ||
-                selected === undefined ||
-                !takes(selected) ||
-                chosenFormat === undefined ||
-                deckReason !== undefined
-              }
-              aria-describedby={
-                deckReason === undefined ? undefined : "canvas-export-deck-unavailable"
-              }
-              type="submit"
-            >
-              {busy ? "Preparing…" : props.folderOnly ? "Review copy" : "Review export"}
-            </OctantButton>
-          </OctantDialogFooter>
         </form>
       ) : (
-        // The export's ask has the family's head, question and answers, but
-        // stands on the dialog's own surface: a floating card inside a
-        // dialog would be a float on a float. A dialog is never in the stack,
-        // so it has no place to say.
-        <section aria-label="Approve export" className="canvas-export__ask" role="group">
-          <AskCardHead
-            kind="permission"
-            place={undefined}
-            question={
-              card.targetId === FOLDER_TARGET
-                ? `Save a copy of ${card.title}?`
-                : `Export to ${card.destinationLabel}`
-            }
-            reason={
-              card.targetId === FOLDER_TARGET
-                ? `Version ${card.sequence} · ${reviewedFormat(card)} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
-                : `Version ${card.sequence} · ${reviewedFormat(card)}`
-            }
-          />
-          <div className="ask-card__body">
-            {card.destinationPath === undefined ? null : (
-              <p className="canvas-export__destination" data-testid="canvas-export-destination">
-                {card.replacesExisting === true
-                  ? `Replaces ${card.destinationPath}`
-                  : `Writes ${card.destinationPath}`}
-                {card.alsoReplaces === undefined || card.alsoReplaces.length === 0
-                  ? null
-                  : ` and replaces ${card.alsoReplaces.join(", ")}`}
-              </p>
-            )}
-            {card.targetId === FOLDER_TARGET ? (
-              <p className="canvas-export__note">
-                People who already have access to this folder may see the copy. Octant does not
-                change access or verify sync.
-              </p>
-            ) : null}
-            {card.writesDesignMarkup === true ? (
-              <p className="canvas-export__note" data-testid="canvas-export-design-markup">
-                This artifact's design markup leaves as written. Octant does not check markup for
-                secrets.
-              </p>
-            ) : null}
-            {card.destinationAccount === undefined ? null : (
-              <p className="canvas-export__account" data-testid="canvas-export-account">
-                {`Posts as ${card.destinationAccount}`}
-              </p>
-            )}
-            {card.destinationVisibility === undefined ? null : (
-              <OctantSelectField
-                aria-label="Who can see this export"
-                id="canvas-export-visibility"
-                onValueChange={(value) => {
-                  if (value === "secret" || value === "public") setVisibility(value);
-                }}
-                options={[
-                  { id: "secret", label: "Secret — anyone with the link" },
-                  { id: "public", label: "Public — visible to anyone" },
-                ]}
-                value={visibility}
-              />
-            )}
-            {card.destinationLinkTerms === undefined ? null : (
-              <div className="canvas-export__link" data-testid="canvas-export-link-terms">
-                <p className="canvas-export__note">The link opens for anyone who has it.</p>
-                {card.destinationLinkTerms.updatesLink === undefined ? null : (
-                  <p className="canvas-export__note" data-testid="canvas-export-updates-link">
-                    {`Updates ${card.destinationLinkTerms.updatesLink}`}
-                  </p>
-                )}
-                <label className="canvas-export__field">
-                  <span>Link expires</span>
-                  <OctantSelectField
-                    aria-label="Link expires"
-                    id="canvas-export-link-expiry"
-                    onValueChange={setLinkExpiry}
-                    options={expiryOptions(
-                      card.destinationLinkTerms.defaultExpiryDays,
-                      mostLinkDays,
-                    )}
-                    value={linkExpiry}
-                  />
-                </label>
-                {card.destinationLinkTerms.allowsPassword ? (
-                  <label className="canvas-export__field">
-                    <span>Password (optional)</span>
-                    <OctantInput
-                      autoComplete="new-password"
-                      data-testid="canvas-export-link-password"
-                      maxLength={CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS}
-                      minLength={CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS}
-                      onChange={(event) => setLinkPassword(event.target.value)}
-                      type="password"
-                      value={linkPassword}
-                    />
-                    <span className="canvas-export__note">
-                      {card.destinationLinkTerms.hasPassword === true
-                        ? "This link has a password. An update keeps it unless you enter a new one."
-                        : `At least ${String(CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS)} characters.`}
-                    </span>
-                  </label>
-                ) : null}
-              </div>
-            )}
-            {card.destinationNote === undefined ? null : (
-              <p className="canvas-export__note" data-testid="canvas-export-note">
-                {card.destinationNote}
-              </p>
-            )}
-            {card.editableDeck !== undefined ? (
-              <>
-                <p className="canvas-export__note">
-                  {card.editableDeck.title} · {card.editableDeck.slideCount} editable slides
+        <section aria-label="Approve export" className="artifact-panel" role="group">
+          {card.destinationPath === undefined ? null : (
+            <p className="canvas-export__destination" data-testid="canvas-export-destination">
+              {card.replacesExisting === true
+                ? `Replaces ${card.destinationPath}`
+                : `Writes ${card.destinationPath}`}
+              {card.alsoReplaces === undefined || card.alsoReplaces.length === 0
+                ? null
+                : ` and replaces ${card.alsoReplaces.join(", ")}`}
+            </p>
+          )}
+          {card.targetId === FOLDER_TARGET ? (
+            <p className="artifact-panel__note">
+              People who already have access to this folder may see the copy. Octant does not change
+              access or verify sync.
+            </p>
+          ) : null}
+          {card.writesDesignMarkup === true ? (
+            <p className="artifact-panel__note" data-testid="canvas-export-design-markup">
+              This artifact's design markup leaves as written. Octant does not check markup for
+              secrets.
+            </p>
+          ) : null}
+          {card.destinationAccount === undefined ? null : (
+            <p className="canvas-export__account" data-testid="canvas-export-account">
+              {`Posts as ${card.destinationAccount}`}
+            </p>
+          )}
+          {card.destinationVisibility === undefined ? null : (
+            <div className="artifact-fields">
+              <ArtifactField htmlFor="canvas-export-visibility" label="Who can see it">
+                <OctantSelectField
+                  aria-label="Who can see this export"
+                  id="canvas-export-visibility"
+                  onValueChange={(value) => {
+                    if (value === "secret" || value === "public") setVisibility(value);
+                  }}
+                  options={[
+                    { id: "secret", label: "Secret — anyone with the link" },
+                    { id: "public", label: "Public — visible to anyone" },
+                  ]}
+                  value={visibility}
+                />
+              </ArtifactField>
+            </div>
+          )}
+          {card.destinationLinkTerms === undefined ? null : (
+            <div className="artifact-fields" data-testid="canvas-export-link-terms">
+              <p className="artifact-panel__note">The link opens for anyone who has it.</p>
+              {card.destinationLinkTerms.updatesLink === undefined ? null : (
+                <p className="artifact-panel__note" data-testid="canvas-export-updates-link">
+                  {`Updates ${card.destinationLinkTerms.updatesLink}`}
                 </p>
-                <pre
-                  className="canvas-export__payload"
-                  aria-label="PowerPoint preview"
-                  role="region"
-                  tabIndex={0}
-                >
-                  {card.editableDeck.preview}
-                </pre>
-              </>
-            ) : card.format === "pptx" ? (
-              <p className="canvas-export__note" data-testid="canvas-export-pptx-pictures">
-                Each slide is a picture of the deck. Its text cannot be edited in PowerPoint.
+              )}
+              <ArtifactField htmlFor="canvas-export-link-expiry" label="Link expires">
+                <OctantSelectField
+                  aria-label="Link expires"
+                  id="canvas-export-link-expiry"
+                  onValueChange={setLinkExpiry}
+                  options={expiryOptions(card.destinationLinkTerms.defaultExpiryDays, mostLinkDays)}
+                  value={linkExpiry}
+                />
+              </ArtifactField>
+              {card.destinationLinkTerms.allowsPassword ? (
+                <ArtifactField htmlFor="canvas-export-link-password" label="Password (optional)">
+                  <OctantInput
+                    id="canvas-export-link-password"
+                    autoComplete="new-password"
+                    data-testid="canvas-export-link-password"
+                    maxLength={CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS}
+                    minLength={CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS}
+                    onChange={(event) => setLinkPassword(event.target.value)}
+                    type="password"
+                    value={linkPassword}
+                  />
+                  <span className="artifact-panel__note">
+                    {card.destinationLinkTerms.hasPassword === true
+                      ? "This link has a password. An update keeps it unless you enter a new one."
+                      : `At least ${String(CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS)} characters.`}
+                  </span>
+                </ArtifactField>
+              ) : null}
+            </div>
+          )}
+          {card.destinationNote === undefined ? null : (
+            <p className="artifact-panel__note" data-testid="canvas-export-note">
+              {card.destinationNote}
+            </p>
+          )}
+          {card.editableDeck !== undefined ? (
+            <>
+              <p className="artifact-panel__note">
+                {card.editableDeck.title} · {card.editableDeck.slideCount} editable slides
               </p>
-            ) : null}
-            {card.drawsDesignFrames === true ? (
-              <p className="canvas-export__note" data-testid="canvas-export-design-frames">
-                Draws this artifact's design frames as written. Octant does not check them for
-                secrets.
-              </p>
-            ) : null}
-            {card.imagesLeftOut === undefined ? null : (
-              <p className="canvas-export__note" data-testid="canvas-export-images-left-out">
-                {card.imagesLeftOut === 1
-                  ? "1 image was left out to keep the pictures within their image budget; its place shows a placeholder."
-                  : `${String(card.imagesLeftOut)} images were left out to keep the pictures within their image budget; their places show a placeholder.`}
-              </p>
-            )}
-            {card.files === undefined ? null : (
-              <ul className="canvas-export__files" data-testid="canvas-export-files">
-                {card.pages === undefined ? null : (
-                  <li>{card.pages === 1 ? "1 page" : `${String(card.pages)} pages`}</li>
-                )}
-                {card.files.map((file) => (
-                  <li key={file.name}>{`${file.name} — ${fileSize(file.byteLength)}`}</li>
+              <pre
+                className="canvas-export__payload"
+                aria-label="PowerPoint preview"
+                role="region"
+                tabIndex={0}
+              >
+                {card.editableDeck.preview}
+              </pre>
+            </>
+          ) : card.format === "pptx" ? (
+            <p className="artifact-panel__note" data-testid="canvas-export-pptx-pictures">
+              Each slide is a picture of the deck. Its text cannot be edited in PowerPoint.
+            </p>
+          ) : null}
+          {card.drawsDesignFrames === true ? (
+            <p className="artifact-panel__note" data-testid="canvas-export-design-frames">
+              Draws this artifact's design frames as written. Octant does not check them for
+              secrets.
+            </p>
+          ) : null}
+          {card.imagesLeftOut === undefined ? null : (
+            <p className="artifact-panel__note" data-testid="canvas-export-images-left-out">
+              {card.imagesLeftOut === 1
+                ? "1 image was left out to keep the pictures within their image budget; its place shows a placeholder."
+                : `${String(card.imagesLeftOut)} images were left out to keep the pictures within their image budget; their places show a placeholder.`}
+            </p>
+          )}
+          {card.files === undefined ? null : (
+            <ul className="canvas-export__files" data-testid="canvas-export-files">
+              {card.pages === undefined ? null : (
+                <li>{card.pages === 1 ? "1 page" : `${String(card.pages)} pages`}</li>
+              )}
+              {card.files.map((file) => (
+                <li key={file.name}>{`${file.name} — ${fileSize(file.byteLength)}`}</li>
+              ))}
+            </ul>
+          )}
+          {card.images === undefined ? null : (
+            <figure className="canvas-export__images" data-testid="canvas-export-images">
+              <figcaption className="artifact-panel__note">
+                {card.images.length === 1
+                  ? "Sends this image with the document:"
+                  : `Sends these ${String(card.images.length)} images with the document:`}
+              </figcaption>
+              <ul className="canvas-export__image-list">
+                {card.images.map((image) => (
+                  <li key={image.imageRef} className="canvas-export__image">
+                    <img
+                      src={`data:${image.mediaType};base64,${image.data}`}
+                      alt={`${image.imageRef}, sent with the document`}
+                    />
+                    <span>{`${image.imageRef} — ${fileSize(image.byteLength)}`}</span>
+                  </li>
                 ))}
               </ul>
-            )}
-            {card.images === undefined ? null : (
-              <figure className="canvas-export__images" data-testid="canvas-export-images">
-                <figcaption className="canvas-export__note">
-                  {card.images.length === 1
-                    ? "Sends this image with the document:"
-                    : `Sends these ${String(card.images.length)} images with the document:`}
-                </figcaption>
-                <ul className="canvas-export__image-list">
-                  {card.images.map((image) => (
-                    <li key={image.imageRef} className="canvas-export__image">
-                      <img
-                        src={`data:${image.mediaType};base64,${image.data}`}
-                        alt={`${image.imageRef}, sent with the document`}
-                      />
-                      <span>{`${image.imageRef} — ${fileSize(image.byteLength)}`}</span>
-                    </li>
-                  ))}
-                </ul>
-              </figure>
-            )}
-            {card.payload === undefined ? null : (
-              <pre className="canvas-export__payload" data-testid="canvas-export-payload">
-                {card.payload}
-              </pre>
-            )}
-          </div>
-          <div className="ask-card__foot">
-            <div className="ask-card__answers">
-              <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
-                {props.folderOnly ? "Cancel" : "Don't export"}
-              </AskAnswer>
-              <AskAnswer
-                disabled={busy || approvalBlocked}
-                onClick={() => void decide("approved")}
-                tone="proceed"
-              >
-                {card.targetId === FOLDER_TARGET &&
-                card.destinationPath !== undefined &&
-                !card.replacesExisting
-                  ? busy
-                    ? "Saving…"
-                    : "Save a copy"
-                  : busy
-                    ? "Exporting…"
-                    : "Approve export"}
-              </AskAnswer>
-            </div>
-          </div>
+            </figure>
+          )}
+          {card.payload === undefined ? null : (
+            <pre className="canvas-export__payload" data-testid="canvas-export-payload">
+              {card.payload}
+            </pre>
+          )}
         </section>
       )}
       {message === undefined ? null : (
-        <p className="canvas-export__note" role="status">
+        <p className="artifact-panel__note" role="status">
           {message}
         </p>
       )}
       {savedPath === undefined ? null : <CopySavedPath path={savedPath} />}
       {folder?.message === undefined ? null : (
-        <p className="canvas-export__note" role="status">
+        <p className="artifact-panel__note" role="status">
           {folder.message}
         </p>
       )}
@@ -1078,6 +1036,72 @@ function ExportForm(props: CanvasExportPanelProps) {
           />
         ) : null}
       </OctantDialogPresence>
+      {/* Each step has answers of its own: carried over, the focus on Review
+          export would stand on Approve export. */}
+      {card !== undefined ? (
+        <OctantDialogFooter key="approve">
+          <OctantButton
+            disabled={busy}
+            onClick={onFirstPress(() => void decide("denied"))}
+            type="button"
+            variant="secondary"
+          >
+            {props.folderOnly ? "Cancel" : "Don't export"}
+          </OctantButton>
+          <OctantButton
+            disabled={busy || approvalBlocked}
+            onClick={onFirstPress(() => void decide("approved"))}
+            type="button"
+          >
+            {card.targetId === FOLDER_TARGET &&
+            card.destinationPath !== undefined &&
+            !card.replacesExisting
+              ? busy
+                ? "Saving…"
+                : "Save a copy"
+              : busy
+                ? "Exporting…"
+                : "Approve export"}
+          </OctantButton>
+        </OctantDialogFooter>
+      ) : targets.length === 0 ? (
+        props.onClose === undefined ? null : (
+          <OctantDialogFooter key="none">
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
+              Close
+            </OctantButton>
+          </OctantDialogFooter>
+        )
+      ) : (
+        <OctantDialogFooter
+          key="choose"
+          reason={deckReason}
+          reasonId="canvas-export-deck-unavailable"
+        >
+          {props.onClose === undefined ? null : (
+            <OctantButton onClick={props.onClose} type="button" variant="secondary">
+              Cancel
+            </OctantButton>
+          )}
+          <OctantButton
+            disabled={
+              busy ||
+              loading ||
+              selected === undefined ||
+              !takes(selected) ||
+              chosenFormat === undefined ||
+              deckReason !== undefined
+            }
+            aria-describedby={
+              deckReason === undefined ? undefined : "canvas-export-deck-unavailable"
+            }
+            form={formId}
+            type="submit"
+          >
+            {busy ? "Preparing…" : props.folderOnly ? "Review copy" : "Review export"}
+          </OctantButton>
+        </OctantDialogFooter>
+      )}
     </div>
   );
 }

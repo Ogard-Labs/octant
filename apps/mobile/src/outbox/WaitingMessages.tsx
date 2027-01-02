@@ -6,6 +6,7 @@ import { MOBILE_COPY } from "../copy";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { waitingBubble } from "../inbox/thread/waitingBubble";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { FileMark } from "../ui/FileMark";
 import { Icon } from "../ui/Icon";
 import { useWhileHere } from "../ui/useWhileHere";
 import type { OutboxApi } from "./OutboxContext";
@@ -145,7 +146,7 @@ export function WaitingMessages(props: {
             {formatScreenshotSafeLabel(message.text, 240)}
           </Text>
         ) : (
-          <View style={[styles.bubble, refused && { borderColor: colors.danger }]}>
+          <View style={styles.bubble}>
             <Text style={styles.text}>{message.text}</Text>
           </View>
         )}
@@ -211,17 +212,13 @@ function WaitingFiles(props: {
             maxWidth: 230,
             minHeight: 28,
             paddingHorizontal: 9,
-            borderRadius: radii.pill,
+            borderRadius: radii.sm,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: colors.hairline,
+            borderColor: colors.edge,
             backgroundColor: colors.control,
           }}
         >
-          <Icon
-            color={colors.textSecondary}
-            name={file.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
-            size={14}
-          />
+          <FileMark mediaType={file.mediaType} path={file.displayName} size={14} />
           <Text
             numberOfLines={1}
             style={{

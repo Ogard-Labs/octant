@@ -11,7 +11,6 @@ import type { InboxFilter } from "./inboxModel";
 /** Keep list position for the return trip, never a copy of a request or its answer. */
 interface InboxPosition {
   readonly filter: InboxFilter;
-  readonly filtersOpen: boolean;
   readonly current: string | undefined;
   readonly scrollTop: number;
 }

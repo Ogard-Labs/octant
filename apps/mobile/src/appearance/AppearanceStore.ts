@@ -6,6 +6,7 @@ import { SIDEBAR_MAX, SIDEBAR_MIN } from "../navigation/columns";
 import {
   clampEffect,
   DEFAULT_EFFECT,
+  GROUND_LANDSCAPES,
   GROUND_PATTERNS,
   type GroundEffect,
   type GroundPicture,
@@ -130,10 +131,9 @@ export interface AppearancePreferences extends GeneralPreferences {
   readonly ownLook?: AppearanceLook;
 }
 
-/** A fresh install starts on the plain page with the effect off. */
+/** A fresh install has the landscape the desktop starts with, and no effect. */
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
-  // The system look: a picture is drawn only once the person chooses one.
-  picture: "plain",
+  picture: "landscape-ridges",
   threadArrangement: "status",
   threadDensity: "comfortable",
   effect: DEFAULT_EFFECT,
@@ -143,9 +143,11 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
 };
 
 const PICTURES: ReadonlyArray<GroundPicture> = [
+  ...GROUND_LANDSCAPES,
   "soft-glow",
   "soft-graphite",
   "soft-sunset",
+  "signal",
   "atmosphere",
   ...GROUND_PATTERNS,
   "custom",
@@ -180,6 +182,16 @@ function parsePicture(parsed: Record<string, unknown>): GroundPicture {
   if (parsed.backgroundMode === "atmosphere") return "atmosphere";
   if (parsed.backgroundMode === "custom") return "custom";
   return "plain";
+}
+
+/**
+ * The plain page was once what every phone started on, and it was written down
+ * with whatever else a person set. So one written before there were landscapes
+ * is no choice, and the phone starts on today's. One written since is theirs.
+ */
+function parseOwnPicture(parsed: Record<string, unknown>, knowsLandscapes: boolean): GroundPicture {
+  const picture = parsePicture(parsed);
+  return picture === "plain" && !knowsLandscapes ? DEFAULT_APPEARANCE.picture : picture;
 }
 
 function parseEffect(value: unknown): GroundEffect {
@@ -238,10 +250,10 @@ function parseCustomThemes(value: unknown): ReadonlyArray<MobileCustomTheme> {
   return result;
 }
 
-function parseLook(value: object): AppearanceLook {
+function parseLook(value: object, knowsLandscapes: boolean): AppearanceLook {
   const record = value as Record<string, unknown>;
   return {
-    picture: parsePicture(record),
+    picture: parseOwnPicture(record, knowsLandscapes),
     effect: parseEffect(record.effect),
     surfaceStyle: parseSurfaceStyle(record.surfaceStyle),
     accentStyle: parseAccentStyle(record.accentStyle),
@@ -251,11 +263,12 @@ function parseLook(value: object): AppearanceLook {
 /** The same preferences with no photo, wherever the photo was the background. */
 function withoutPhoto(prefs: AppearancePreferences): AppearancePreferences {
   const { customImageUri: _gone, ownLook, ...rest } = prefs;
-  const plain = (picture: GroundPicture) => (picture === "custom" ? "plain" : picture);
+  const left = (picture: GroundPicture) =>
+    picture === "custom" ? DEFAULT_APPEARANCE.picture : picture;
   return {
     ...rest,
-    picture: plain(prefs.picture),
-    ...(ownLook === undefined ? {} : { ownLook: { ...ownLook, picture: plain(ownLook.picture) } }),
+    picture: left(prefs.picture),
+    ...(ownLook === undefined ? {} : { ownLook: { ...ownLook, picture: left(ownLook.picture) } }),
   };
 }
 
@@ -400,13 +413,17 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       accentStyle: parseAccentStyle(record.accentStyle),
     };
     const own = record.ownLook;
+    const knowsLandscapes = record.knowsLandscapes === true;
     const prefs: AppearancePreferences = {
       ...base,
-      picture: parsePicture(record),
+      // A theme the person made says itself what it stands on.
+      picture: parseOwnPicture(record, knowsLandscapes || activeCustomThemeId !== undefined),
       ...(typeof record.customImageUri === "string"
         ? { customImageUri: record.customImageUri }
         : {}),
-      ...(typeof own === "object" && own !== null ? { ownLook: parseLook(own) } : {}),
+      ...(typeof own === "object" && own !== null
+        ? { ownLook: parseLook(own, knowsLandscapes) }
+        : {}),
     };
     return prefs.customImageUri === undefined ? withoutPhoto(prefs) : prefs;
   } catch {
@@ -489,6 +506,8 @@ export function createAppearanceStore(
 
   const writeMeta = async (prefs: AppearancePreferences): Promise<void> => {
     const meta = {
+      // A plain page written from here on is one the person chose.
+      knowsLandscapes: true,
       navigation: prefs.navigation,
       threadArrangement: prefs.threadArrangement,
       threadDensity: prefs.threadDensity,

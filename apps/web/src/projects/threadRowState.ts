@@ -51,7 +51,7 @@ export function threadListCount(count: {
 }): string | undefined {
   if (count.threads === 0) return undefined;
   return [
-    `${String(count.threads)} ${count.threads === 1 ? "thread" : "threads"}`,
+    String(count.threads),
     ...(count.needsYou > 0 ? [threadStatusCount("attention", count.needsYou)] : []),
     ...(count.waiting > 0 ? [`${String(count.waiting)} waiting`] : []),
     ...(count.finished > 0 ? [`${String(count.finished)} finished`] : []),
@@ -94,13 +94,28 @@ export function limitResetsInWords(resetsAt: string | undefined, now: number): s
   return age === undefined ? undefined : spokenAge(age);
 }
 
-/** "5m" as "5 minutes", for a name read aloud; anything else is kept as it is. */
+/** "1h 5m" as "1 hour 5 minutes", for a name read aloud; anything else is kept as it is. */
 function spokenAge(age: string): string {
-  const match = /^(\d+)([mhdwy])$/.exec(age);
-  const count = match?.[1];
-  const unit = match?.[2] === undefined ? undefined : AGE_UNITS[match[2]];
-  if (count === undefined || unit === undefined) return age;
-  return `${count} ${unit}${count === "1" ? "" : "s"}`;
+  const parts = age.split(" ").map((part) => {
+    const match = /^(\d+)([mhdwy])$/.exec(part);
+    const count = match?.[1];
+    const unit = match?.[2] === undefined ? undefined : AGE_UNITS[match[2]];
+    return count === undefined || unit === undefined
+      ? undefined
+      : `${count} ${unit}${count === "1" ? "" : "s"}`;
+  });
+  return parts.includes(undefined) ? age : parts.join(" ");
+}
+
+/**
+ * How long a turn has run: hours with their minutes through the first day,
+ * since "1h" says the same of a turn that is about to be two hours old.
+ */
+function runningTime(since: string | undefined, now: number): string | undefined {
+  const age = shortAgeSince(since, now);
+  if (since === undefined || age === undefined || !age.endsWith("h")) return age;
+  const minutes = Math.floor((now - Date.parse(since)) / 60_000) % 60;
+  return minutes === 0 ? age : `${age} ${String(minutes)}m`;
 }
 
 /**
@@ -146,10 +161,7 @@ export function threadRowState(props: {
   readonly now?: number | undefined;
   /** When the thread began waiting between turns; absent when it is not. */
   readonly waitingSince?: string | undefined;
-  /**
-   * What the waiting thread asks of the person, when the host said: a
-   * question wears the question mark, so it is not mistaken for an approval.
-   */
+  /** What the waiting thread asks of the person, when the host said. */
   readonly awaitingKind?: "approval" | "user-input" | undefined;
   /** When the thread last moved, which a Needs-you row counts from. */
   readonly updatedAt?: string | undefined;
@@ -163,14 +175,10 @@ export function threadRowState(props: {
   if (status === undefined) return {};
   const statuses = sidebarThreadStatuses(facts);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
-  // Whatever a thread asks, its state is Needs you. The glyph and the tooltip
-  // say which kind of request it is.
-  const ask = ASK_PRESENTATION[props.awaitingKind ?? "approval"];
-  const { label: word, tone } = THREAD_STATUS_PRESENTATION[status];
-  const glyph = status === "attention" ? ask.glyph : THREAD_STATUS_PRESENTATION[status].glyph;
+  const { glyph, label: word, tone } = THREAD_STATUS_PRESENTATION[status];
   const age =
     status === "working"
-      ? shortAgeSince(props.startedAt, now)
+      ? runningTime(props.startedAt, now)
       : status === "waiting"
         ? shortAgeSince(props.waitingSince, now)
         : status === "attention"
@@ -178,9 +186,10 @@ export function threadRowState(props: {
           : status === "limited"
             ? limitedAge(props.limited?.resetsAt, now)
             : undefined;
-  // The row shows the state's word with the kind's glyph; its tooltip and
-  // accessible name add the kind after the word.
-  const needsYou = `${SIDEBAR_THREAD_STATUS_LABEL.attention}: ${ask.label.toLowerCase()}`;
+  // Whatever a thread asks, its state is Needs you. Its tooltip and accessible
+  // name add the kind of request after the word.
+  const asks = ASK_PRESENTATION[props.awaitingKind ?? "approval"].label.toLowerCase();
+  const needsYou = `${SIDEBAR_THREAD_STATUS_LABEL.attention}: ${asks}`;
   const text =
     status === "attention"
       ? needsYou

@@ -154,6 +154,8 @@ export interface OpenAiCompatibleDriverOptions {
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly fetch?: CompatibleFetch;
   readonly clock?: () => string;
+  /** How long a model may send nothing before its request is given up, read as each request starts. */
+  readonly modelSilenceMs?: (() => number) | undefined;
   /**
    * Driver identity and credential strategy. Defaults to the OpenAI-compatible
    * profile derived from the configuration. Azure AI Foundry reuses this driver
@@ -719,6 +721,7 @@ function endpointFor(
     authStrategy: profile.authStrategy,
     ...(credentialResolver === undefined ? {} : { credentialResolver }),
     ...(requestAuthorization === undefined ? {} : { requestAuthorization }),
+    modelSilenceMs: options.modelSilenceMs,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   });
 }

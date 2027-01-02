@@ -1,9 +1,9 @@
 # Octant instructions
 
 This topic specification owns the instructions a person writes for Octant
-itself: one text for the person, an optional one per Project, and an
-orchestration text for coordinator threads. It owns where they are kept, who
-may change them, how they reach a turn, and how they stand beside a provider's
+itself: one text for the person, an optional one per Project, an
+orchestration text for coordinator threads, and one for Octant Harness alone. It owns where they are
+kept, who may change them, how they reach a turn, and how they stand beside a provider's
 own instruction files. Architecture owns the context a turn is built from
 ([Held standing context](provider-sessions.md#held-standing-context)) and person
 memory ([Person memory](memory.md#person-memory)); Coordinator threads
@@ -14,9 +14,10 @@ Status: built. The contracts and journal events; your instructions as a
 Octant Harness's system prompt; Project instructions as a
 `project-instructions` block and a field beside Project memory; orchestration
 as an `orchestration-instructions` block for coordinator threads and a
-Project's designated planner; the route that changes them, the inspector
+Project's designated planner; Octant Harness's own text as a
+`harness-instructions` block; the route that changes them, the inspector
 labels, Export my data, and the fields in
-Settings › Threads › Instructions.
+Settings › Threads › Instructions and on Octant Harness's page.
 
 ## Why
 
@@ -30,13 +31,14 @@ and the person's rules for work that crosses threads and providers. Person
 memory is learned, not written, and is framed as data rather than instructions,
 so it cannot carry a rule the person wants followed.
 
-## Three texts
+## The texts
 
-| Text                 | Written where                                 | Reaches                                                                                  | Limit       |
-| -------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------- |
-| Your instructions    | Settings › Threads › Instructions             | Every new turn in Chat, Work, and Code, on every provider, in every Project              | 8,000 chars |
-| Project instructions | The Project's settings, beside Project memory | Every turn in that Project's threads, after your instructions                            | 4,000 chars |
-| Orchestration        | Settings › Threads › Instructions             | Coordinator threads only (and a Project's designated planner), after the two texts above | 4,000 chars |
+| Text                 | Written where                                 | Reaches                                                                              | Limit       |
+| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ | ----------- |
+| Your instructions    | Settings › Threads › Instructions             | Every new turn in Chat, Work, and Code, on every provider, in every Project          | 8,000 chars |
+| Octant Harness       | Settings › Models › Octant Harness            | Every new turn that runs on Octant Harness, and no other, after your instructions    | 4,000 chars |
+| Project instructions | The Project's settings, beside Project memory | Every turn in that Project's threads, after your instructions                        | 4,000 chars |
+| Orchestration        | Settings › Threads › Instructions             | Coordinator threads only (and a Project's designated planner), after the texts above | 4,000 chars |
 
 Each text is plain text the person writes. Octant never generates, rewrites,
 or appends to it, and an empty text sends nothing.
@@ -47,6 +49,17 @@ worker should report back, and when to stop and ask. A coordinator still starts
 workers only under its start setting and bounds
 ([Coordinator threads](coordinator-threads.md#the-start-setting)); the text
 guides its choices and grants nothing.
+
+### Octant Harness instructions
+
+The other agents read instruction files the person keeps for them
+(`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`). Octant Harness has no such file,
+so the person writes the same thing in Settings: how they want that agent to
+work and answer. It is not a second copy of your instructions, which still reach
+every thread, and a repository's own files come first on how that repository
+works ([Octant Harness: Repository instruction
+files](native-harness.md#repository-instruction-files)). The person's other
+agents never get it.
 
 ## Beside the provider's own files
 
@@ -72,6 +85,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 ## How a turn receives them
 
 - **Blocks.** Your instructions are one `person-instructions` context block,
+  Octant Harness's own one `harness-instructions` block on a turn it runs,
   Project instructions one `project-instructions` block, and orchestration one
   `orchestration-instructions` block. They are placed after Octant's own
   instructions and before person memory, Project memory, and the conversation,
@@ -89,19 +103,22 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   worker), because they are rules the person wrote for all work in Octant. A
   provider's own subagent sees them only if its provider passes the lead's
   context to it; Octant does not inject them into a subagent.
-- **Who orchestrates.** The Code turn runner asks whether the thread reads as
+- **Who orchestrates.** The Work and Code turn runners ask whether the thread reads as
   a coordinator (its own role, or its Project's designated planner) on every
   turn, so Stop coordinating takes the orchestration block away at the next
   turn, which the held standing context sends as a restatement without it.
-  Work coordinators are not built, so a Work or Chat turn never gets it.
+  A thread with no folder is never a coordinator, so a Chat turn never gets it.
 - **Plan and Chat.** Plan and Chat get them too. They change nothing about
   what Plan or Chat may do: Plan stays read-only and Chat keeps no folder and
   no shell.
 - **Inspector.** The context inspector lists each block by name (Your
-  instructions, Project instructions, Orchestration) with its size in Chat and
-  Work. A Code window, which is counted by part, counts them with Octant's
+  instructions, Project instructions, Orchestration) with its size in
+  Chat and Work. Octant Harness's own text has its own row there, and its size
+  is counted as Your instructions, in Usage too: the person wrote both, and a
+  client refuses a whole answer that names a category it does not know. A Code
+  window, which is counted by part, counts them with Octant's
   instructions, as it counts person memory: the runtime's part list is a
-  closed set, and a part per text would widen it for three small blocks.
+  closed set, and a part per text would widen it for a few small blocks.
 - **Key.** Each block carries a fixed key, so an edit is a revision of the copy
   a session holds rather than a withdrawal. Clearing a text does withdraw it:
   a running session is sent its whole standing context again without the text
@@ -112,7 +129,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   person's [review flows](review-flows.md#how-a-turn-receives-it). It is
   placed after `orchestration-instructions`, so after everything the person
   wrote in words, and before person memory. It follows the same rules as the
-  three texts: standing under one fixed key, added to Octant Harness's system
+  texts above: standing under one fixed key, added to Octant Harness's system
   prompt after them, sent on the turns Octant starts, listed in the inspector
   as Review flows, and counted with Octant's instructions in a Code window.
   No other thread gets it: a worker started without a flow, a helper, and a
@@ -131,8 +148,8 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 - **Journal.** Each text is its own record, and each change is journaled with
   the whole new text under that record's expected version
   (`person-instructions.changed@1`, `project-instructions.changed@1`,
-  `orchestration-instructions.changed@1`); a stale version is refused.
-  Orchestration has its own record so that saving it never makes an open edit
+  `orchestration-instructions.changed@1`, `harness-instructions.changed@1`); a stale version is
+  refused. Orchestration has its own record so that saving it never makes an open edit
   of your instructions stale, and the person record's event keeps the shape
   earlier builds decode. Agents may read the texts only as the context blocks
   above. The route (`/api/octant-instructions`) answers a client that does not
@@ -150,14 +167,16 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 
 - On this host only. They are not synced to another computer and travel with
   no thread, the rule person memory follows.
-- Export my data carries them: an `instructions` page with your instructions
-  and orchestration, and bounded `project-instructions` pages with each
+- Export my data carries them: an `instructions` page with your instructions,
+  orchestration and Octant Harness's own text, and bounded `project-instructions` pages with each
   Project's text that is not empty, since a host can hold more Projects than
   one page carries. After them it carries the person's review flows as one
   `review-flows` page with the whole record (the flows, the other checks, the
   bounds and Use flows in), with anything in a name, a "when" line or a note
   that looks like a secret redacted as it is everywhere in the export. A
   Project's own Review flows choice is a Code setting and is not in the page.
+  Octant Harness's text is named only while there is one: a window older than
+  the field refuses such an export rather than save one without the text.
 - Deleting a Project deletes its Project instructions. A Project is archived
   rather than removed, so this is the Project-scoped purge that already erases
   Project memory: it erases the `project-instructions` aggregate from the
@@ -169,8 +188,9 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
 
 ## Settings
 
-Settings › Threads › Instructions holds your instructions and orchestration,
-and a Project's settings hold its Project instructions. Each says what it is for
+Settings › Threads › Instructions holds your instructions and orchestration, a Project's settings
+hold its Project instructions, and Octant Harness's page holds its own text,
+which a paired computer's page edits for that computer. Each says what it is for
 and that a provider's own instruction files still apply. A window that cannot
 change them shows them read-only. An empty field the person can change shows
 example rules (2026-12-29); they are never counted, saved or sent. The person
@@ -195,7 +215,7 @@ Each slice lands on its own:
 ## Not in this design
 
 - Instructions per provider inside Octant. A provider's own files already do
-  that.
+  that, and Octant Harness, which has none, has its own text.
 - Instructions a thread or an agent writes for later threads. That is memory.
 - Organization-set instructions, which fall outside the
   [Current Release Boundary](../architecture.md#current-release-boundary).
@@ -206,7 +226,8 @@ Each slice lands on its own:
   limits hold.
 - Server: each block reaches a new session in Chat, Work, and Code on a
   provider that keeps its own conversation and on Octant Harness, in the order
-  above; a held session is not sent a block again; an edit reaches a running
+  above, and Octant Harness's own text reaches no other provider; a held session is not sent a block
+  again; an edit reaches a running
   session once as a keyed revision; a routine's turn gets them; a non-coordinator
   thread gets no orchestration block.
 - Authority: a remote client that is not the host's paired person, an agent

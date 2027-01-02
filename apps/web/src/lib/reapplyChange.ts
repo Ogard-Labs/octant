@@ -51,7 +51,10 @@ function mergeValue(before: unknown, wanted: unknown, newest: unknown): unknown 
 }
 
 /** Fields one control sets together, so a change to either takes both. */
-const CHOSEN_TOGETHER = [["transcriptionEngine", "transcription"]] as const;
+const CHOSEN_TOGETHER = [
+  ["transcriptionEngine", "transcription"],
+  ["language", "languages"],
+] as const;
 
 /**
  * Whether a record's fields make one choice: a model on its account, a program

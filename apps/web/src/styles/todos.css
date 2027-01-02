@@ -1,5 +1,5 @@
 /* The To-dos page: the person's own list flat on the page, in the shared
-   parts and rows of a list page (page-list.css). The add field stands first. */
+   parts and rows of a list page (page-list.css). Writing one is its first row. */
 
 .todo-quick-add {
   display: grid;
@@ -21,30 +21,49 @@
   flex: 0 0 auto;
 }
 
-/* On the page the whole line is the field, a card like the ones above the
-   composer: it is the page's one place to write. */
+/* On the page the whole line is the field: a row of the list, its plus in the
+   checks' column, on a field's own fill. */
+.todos-page .todo-quick-add {
+  margin-block: calc(var(--oct-space-2) * -1) var(--oct-space-3);
+  margin-inline: calc(var(--oct-surface-row-out) * -1);
+  padding-inline: calc(var(--oct-surface-row-out) - 1px);
+  border: 1px solid var(--oct-part-line);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
+  container: todo-add / inline-size;
+
+  &:focus-within {
+    border-color: var(--oct-focus-edge);
+  }
+
+  /* Every line has one colour there, so the row says it with a second one. */
+  @media (forced-colors: active) {
+    &:has(.todo-quick-add__input:focus) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}
+
 .todo-quick-add__row[data-on-page="true"] {
-  min-height: 48px;
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   gap: var(--oct-space-3);
-  padding-inline: var(--oct-space-4) var(--oct-space-3);
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-lg);
-  background: var(--oct-surface);
 
   > svg {
     flex: none;
     color: var(--oct-meta);
   }
 
-  &:focus-within {
-    border-color: var(--octant-border-strong);
-  }
-
   .todo-quick-add__input {
-    height: 46px;
+    height: 38px;
     outline: none;
-    font-size: var(--oct-text-sm);
+    font-size: var(--oct-text-detail);
   }
+}
+
+/* What is added with the to-do, or why it was not, stands under the words. */
+.todos-page .todo-quick-add > :not(.todo-quick-add__row) {
+  margin: 0 0 var(--oct-space-2) calc(var(--oct-space-4) + var(--oct-space-3));
 }
 
 .todo-quick-add__hints {
@@ -57,7 +76,7 @@
 
 .todo-unsent__row {
   display: flex;
-  min-height: calc(48px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   align-items: center;
   gap: var(--oct-space-2);
 }
@@ -72,10 +91,6 @@
   margin: 0;
 }
 
-.todos-page .todo-quick-add {
-  margin-block-end: var(--oct-space-6);
-}
-
 .todos-page__problem,
 .todos-page__note {
   margin: 0;
@@ -86,51 +101,38 @@
 }
 
 .todos-page__note {
-  padding-block: var(--oct-space-1);
+  padding-block: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
 }
 
-/* What an empty list offers: a narrow column under the empty line, and flat
-   under the list once one of them is in it. */
-.todo-suggestions {
-  display: grid;
-  gap: var(--oct-space-1);
-  width: min(100%, 32rem);
-  margin-block-start: var(--oct-space-6);
+.todos-page__note + .page-section {
+  margin-block-start: var(--oct-space-3);
 }
 
-.surface-page-empty > .todo-suggestions {
-  margin-inline: auto;
-}
-
-.todo-suggestions__list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* What an empty list offers: a part like the others, its rows with their own Add. */
 .todo-suggestions__row {
   display: flex;
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
   padding-block: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
-.todo-suggestions__row + .todo-suggestions__row {
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.todo-suggestions__copy {
-  display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: 2px;
-}
-
-.todo-suggestions__copy > .oct-row-label {
+.todo-suggestions__title {
   overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.todo-suggestions__reason {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .todo-chips {
@@ -170,12 +172,13 @@
   color: inherit;
 }
 
-.todo-row[data-selected="true"] {
-  background: var(--oct-wash-hover);
+.todo-row:active:not(:has(:is(button, a, [role="button"]):not(.todo-row__open):active)) {
+  background: var(--oct-wash-pressed);
 }
 
-.todo-row:active:not(:has(:is(button, a, [role="button"]):active)) {
-  background: var(--oct-wash-pressed);
+/* Opened, the row holds its fields, so its ground stays as quiet as a hover. */
+.page-list > .todo-row[data-selected="true"] {
+  background: var(--oct-wash-hover);
 }
 
 .todo-row[data-dragging="true"] {
@@ -190,7 +193,7 @@
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: calc(48px + var(--oct-list-row-step, 0px));
+  min-height: calc(var(--oct-row-h) + var(--oct-list-row-step, 0px));
   align-items: center;
   gap: var(--oct-space-3);
 }
@@ -222,19 +225,32 @@
   background: var(--primary);
 }
 
-/* What opens the to-do is as tall as its row, however close the rows stand. */
+/* The whole line opens the to-do: its button reaches the wash's edges, and the
+   check, the thread's state and the row's own buttons stand over it. */
 .todo-row__open {
+  position: static;
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
   align-self: stretch;
   align-items: center;
-  gap: var(--oct-space-4);
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   text-align: start;
+}
+
+.todo-row__open::after {
+  position: absolute;
+  inset: 0 calc(var(--oct-surface-row-out) * -1);
+  border-radius: var(--oct-radius-sm);
+  content: "";
+}
+
+.todo-row__line > :is(.todo-row__check, .todo-row__actions),
+.todo-row__state[data-phase] {
+  z-index: 1;
 }
 
 .todo-row__title {
@@ -254,13 +270,12 @@
   font-weight: var(--oct-weight-regular);
 }
 
-/* Its tags and Projects end the row, so the titles keep one clean column, and
-   the Projects stand in one of their own (152px, a list page's), marks under
-   each other whatever the names' lengths. A row with tags alone keeps that
-   column clear, so tags end on one edge too. */
+/* What places a to-do ends its row: its tags, how far the agent has come, and
+   its Projects in a column of their own (152px, a list page's), so the marks
+   stand under each other whatever the names' lengths. */
 .todo-row__meta {
   display: flex;
-  max-width: 50%;
+  max-width: 60%;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
@@ -278,7 +293,10 @@
   gap: var(--oct-space-1) var(--oct-space-4);
 }
 
-.page-list:has(.todo-row__projects) .todo-row__meta:not(:has(.todo-row__projects)) {
+/* A row of a list with Projects keeps their column clear, and one with a state
+   always does: the row's buttons come there. */
+.page-list:has(.todo-row__projects) .todo-row__meta:not(:has(.todo-row__projects)),
+.todo-row__meta:has(> .todo-row__state):not(:has(.todo-row__projects)) {
   padding-inline-end: calc(152px + var(--oct-space-4));
 }
 
@@ -298,9 +316,9 @@
   white-space: nowrap;
 }
 
-/* How far the agent has come, in a column of its own so the Projects before
-   it line up. The mark and its word are the pair every other list draws. */
+/* How far the agent has come: the mark and word every other list draws. */
 .todo-row__state {
+  position: relative;
   display: inline-flex;
   width: 104px;
   flex: none;
@@ -312,71 +330,126 @@
   font-size: var(--oct-text-xs);
 }
 
+/* Its line is short, so its reach is not. */
+.todo-row__state[data-phase]::after {
+  position: absolute;
+  inset: calc(var(--oct-space-1) * -1);
+  content: "";
+}
+
 .todo-row__state[data-phase]:hover .state-word > :last-child {
   text-decoration: underline;
 }
 
-/* Start and the more menu arrive with the pointer or the keyboard in room the
-   row always keeps for them, as wide in every row of a part, so the Projects
-   before them hold their column. */
+/* Start and the more menu come in the Projects' place, under the pointer and the
+   keyboard alone, so at rest every row ends on what it says. */
 .todo-row__actions {
+  position: relative;
   display: inline-flex;
-  min-width: 104px;
-  flex: 0 0 auto;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-1);
-  opacity: 0;
-  pointer-events: none;
 }
 
-.todo-row:hover .todo-row__actions,
-.todo-row:focus-within .todo-row__actions,
-.todo-row[data-selected="true"] .todo-row__actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-/* Start again and Tick off are wider than Start. */
-.todo-row__state + .todo-row__actions {
-  min-width: 144px;
-}
-
-@media (hover: none) {
+@media (hover: hover) {
   .todo-row__actions {
-    opacity: 1;
-    pointer-events: auto;
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 0;
+    transform: translateY(-50%);
+  }
+
+  .todo-row:not(:hover, :focus-within, [data-selected="true"]) .todo-row__actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .todo-row:is(:hover, :focus-within, [data-selected="true"])
+    .todo-row__line:has(> .todo-row__actions)
+    .todo-row__projects {
+    opacity: 0;
+  }
+
+  /* With no Projects in the list the tags end the row, and give way instead. */
+  .page-list:not(:has(.todo-row__projects))
+    .todo-row:is(:hover, :focus-within, [data-selected="true"])
+    .todo-row__meta:not(:has(.todo-row__state)) {
+    opacity: 0;
   }
 }
 
-/* A column too narrow for one line puts what ends the row under its title. */
+/* A narrow row is two lines: the to-do, then what places it, with its buttons
+   at the end of both. */
 @container page-list (width < 560px) {
-  .todo-row__open {
-    flex-wrap: wrap;
+  .todo-row__line {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-content: center;
-    gap: 0;
+    gap: 2px var(--oct-space-3);
     padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   }
 
+  .todo-row__check {
+    grid-row: 1 / span 2;
+  }
+
+  .todo-row__open {
+    grid-row: 1 / span 2;
+  }
+
+  .todo-row__open:has(+ .todo-row__meta) {
+    grid-row: 1;
+  }
+
   .todo-row__title {
-    flex-basis: 100%;
     padding-block: 0;
   }
 
-  /* With the Projects under the title nothing stands before the buttons. */
-  @media (hover: hover) {
-    .todo-row:not(:hover, :focus-within, [data-selected="true"]) .todo-row__actions {
-      position: absolute;
-      inset-inline-end: 0;
-    }
-  }
-
-  .todo-row__open > .todo-row__meta {
+  .todo-row__line > .todo-row__meta {
     max-width: 100%;
+    grid-column: 2;
+    grid-row: 2;
     justify-content: flex-start;
     padding-inline-end: 0;
   }
 
+  .todo-row__projects {
+    min-width: 0;
+  }
+
+  .todo-row__state {
+    width: auto;
+  }
+
+  .todo-row__actions {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+
+  .todo-suggestions__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--oct-space-3);
+    padding-block: var(--oct-list-row-pad, var(--oct-space-2));
+
+    > .todo-suggestions__title,
+    > .todo-suggestions__reason {
+      grid-column: 1;
+    }
+
+    > .page-row__meta {
+      display: none;
+    }
+
+    > button {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+  }
+}
+
+@container todo-add (width < 560px) {
   .todo-quick-add__hints {
     display: none;
   }
@@ -428,10 +501,11 @@
   gap: var(--oct-space-2);
 }
 
-/* These three are Octant buttons on the bare recipe; the recipe's height,
+/* These are Octant buttons on the bare recipe; the recipe's height,
    centring, weight and nowrap would clip a two-line row or stretch a mark. */
 .todo-row__check,
 .todo-row__open,
+.todo-row__state,
 .todo-chip__remove {
   min-height: 0;
   font-weight: inherit;
@@ -440,6 +514,10 @@
 .todo-row__check,
 .todo-chip__remove {
   font-size: inherit;
+}
+
+.todo-row__state {
+  height: auto;
 }
 
 .todo-row__open {
@@ -456,18 +534,11 @@
   margin-inline-end: -4px;
 }
 
-/* New to-do over any page: its title, then the add line under its label,
-   as New plan labels its fields. */
+/* New to-do over any page: its title, the line to write on, the answers. */
 .todo-quick-add-dialog {
   --octant-dialog-part-margin: 0px;
   display: grid;
   gap: var(--oct-space-3);
-}
-
-/* The add line's own gap and the footer's 12px stand above the answers, so
-   this keeps 16px under the field as New plan's does. */
-.todo-quick-add-dialog .todo-quick-add > .octant-dialog__actions {
-  margin-top: calc(-1 * var(--oct-space-1));
 }
 
 .todo-quick-add__field {
@@ -475,4 +546,320 @@
   gap: var(--oct-space-1);
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
+}
+
+/* Notes and Prompts: the list, and beside it the open one written straight on
+   the page. Each scrolls on its own, from the page's bar to its foot. */
+.notes-page.surface--headed > .surface__body {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+
+  > .surface__inner {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    padding: 0;
+  }
+}
+
+/* The switch ends the tools' line with or without a search before it. */
+.surface-tools > .todos-page-views {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* Where one line cannot hold them all, the switch has the next, under Filter. */
+@container surface-head (width < max(440px, 27.5rem)) {
+  .surface-tools:has(> .todos-page-views) {
+    flex-wrap: wrap;
+  }
+}
+
+.notes-page__reading {
+  margin-inline: var(--oct-surface-gutter);
+}
+
+/* One width for both words, so the switch before it stays put between them. */
+.notes-page__new {
+  min-width: 100px;
+}
+
+.notes-split {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.notes-split:has(> .note-page):not([data-alone="true"]) {
+  grid-template-columns: 300px minmax(0, 1fr);
+
+  > .note-page {
+    border-inline-start: 1px solid var(--oct-part-line);
+  }
+}
+
+.notes-split__list {
+  overflow: auto;
+  min-width: 0;
+  padding: var(--oct-space-3) calc(var(--oct-surface-gutter) - var(--oct-surface-row-out))
+    var(--oct-space-8);
+
+  > .todos-page__note {
+    padding-inline: var(--oct-surface-row-out);
+  }
+}
+
+.note-list {
+  display: grid;
+  min-width: 0;
+}
+
+.note-list__row {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: var(--oct-row-two-h);
+  align-content: center;
+  justify-content: stretch;
+  gap: 2px;
+  padding: var(--oct-space-2) var(--oct-surface-row-out);
+  border-radius: var(--oct-radius-sm);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--oct-wash-hover);
+  }
+
+  &:active {
+    background: var(--oct-wash-pressed);
+  }
+
+  &[aria-selected="true"] {
+    background: var(--oct-wash-selected);
+  }
+}
+
+.note-list__title,
+.note-list__words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-list__title {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-snug);
+}
+
+.note-list__line {
+  display: flex;
+  min-width: 0;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-meta);
+}
+
+.note-list__age {
+  flex: none;
+  color: var(--oct-fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The open one is a reading column in the middle of its pane; the scroll bar
+   of its text stands at the pane's own end. */
+.note-page {
+  --note-inset: max(var(--oct-surface-gutter), calc((100% - var(--oct-thread-prose)) / 2));
+
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  container: note-page / inline-size;
+}
+
+.note-page__head {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-4) var(--note-inset) 0;
+}
+
+/* A little room inside, for the keyboard's edge to stand clear of the words. */
+.note-page__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-inline-start: calc(var(--oct-space-2) * -1);
+  padding: 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xl);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: var(--oct-line-snug);
+  text-overflow: ellipsis;
+}
+
+.note-page__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.note-page__copy {
+  min-width: 68px;
+}
+
+@container note-page (width < 480px) {
+  .note-page__head {
+    flex-wrap: wrap;
+    gap: var(--oct-space-2);
+  }
+
+  .note-page__title {
+    flex-basis: 100%;
+    margin-inline-end: calc(var(--oct-space-2) * -1);
+  }
+}
+
+/* Where it belongs, and at the end when it last changed. */
+.note-page__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-4);
+  padding: var(--oct-space-1) var(--note-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.note-page__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+}
+
+.note-page__again {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+.note-page__notice {
+  margin: var(--oct-space-1) var(--note-inset);
+}
+
+.note-page__writing {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.note-page__text {
+  --composer-hint: var(--oct-field-hint, var(--octant-text-muted));
+  --composer-inset: var(--note-inset);
+
+  width: 100%;
+  padding: var(--oct-space-2) var(--note-inset) var(--oct-space-8);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  color: var(--oct-fg);
+  font-family: inherit;
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-line-reading);
+}
+
+/* A place in the quiet line is words until the pointer or the keyboard is on it. */
+.note-places__set {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--oct-space-6);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-3);
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+button.note-places__set:is(:hover, [data-popup-open]) {
+  color: var(--oct-fg);
+}
+
+.note-places__project,
+.note-places__add {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.note-places__project > span:last-child,
+.note-places__tag {
+  overflow: hidden;
+  max-width: 16rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-tags {
+  display: grid;
+  width: 15rem;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+}
+
+.note-tags__list {
+  overflow: auto;
+  max-height: 15rem;
+}
+
+.note-tags__option {
+  display: flex;
+  min-height: var(--oct-space-8);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+
+  &:is(:hover, [data-active="true"]) {
+    background: var(--oct-wash-hover);
+  }
+
+  &[aria-disabled="true"] {
+    opacity: var(--oct-disabled-opacity);
+  }
+}
+
+.note-tags__check {
+  display: inline-flex;
+  width: 16px;
+  flex: none;
+}
+
+.note-tags__name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

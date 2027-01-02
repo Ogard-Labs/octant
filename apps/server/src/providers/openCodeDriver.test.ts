@@ -3137,6 +3137,216 @@ describe("OpenCode driver", () => {
     expect(fixture.calls).toContain("session.command:review:main:");
   });
 
+  it("refuses a Project-only command that disappeared from the live listing without falling through to prompt submission", async () => {
+    let liveCommands: ReadonlyArray<{ readonly name: string; readonly description?: string }> = [
+      { name: "project-ship", description: "Ship this Project" },
+    ];
+    const fixture = launchDriver({
+      commands: (root) => (root === "/tmp/project" ? liveCommands : []),
+    });
+    const probe = await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
+    fixture.registry.setObservedState(probe);
+    const outcome = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  // The Project-only command disappears before the person sends it.
+                  liveCommands = [];
+                }),
+              ),
+              Effect.flatMap(() =>
+                Effect.exit(
+                  connection.send({
+                    sessionId,
+                    prompt: "/project-ship prod",
+                    attachments: [],
+                    tools: [],
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(String(outcome)).toContain("not one of OpenCode's commands in this Project");
+    expect(fixture.calls).not.toContain("session.command:project-ship:prod:");
+    expect(fixture.calls).not.toContain("session.promptAsync");
+  });
+
+  it("still refuses a removed Project-only command after a new session starts or resumes with an empty command list", async () => {
+    const trustedSetup = {
+      subagents: true,
+      webTools: true,
+      skills: true,
+      toolServers: true,
+      hooks: true,
+      projectCode: true,
+    } as const;
+    let liveCommands: ReadonlyArray<{ readonly name: string; readonly description?: string }> = [
+      { name: "project-ship", description: "Ship this Project" },
+    ];
+    const fixture = launchDriver({
+      commands: (root) => (root === "/tmp/project" ? liveCommands : []),
+    });
+    const probe = await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
+    fixture.registry.setObservedState(probe);
+
+    // First session advertises `/project-ship` for this Project.
+    const started = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection.start({
+              sessionId,
+              modelId,
+              executionPolicy: "approval-gated",
+              nativeSetup: trustedSetup,
+            }),
+          ),
+        ),
+      ),
+    );
+    expect(fixture.registry.observedProjectCommands(instanceId, "/tmp/project")).toEqual([
+      { name: "project-ship", description: "Ship this Project" },
+    ]);
+
+    // The Project-only command disappears before the next session starts or resumes.
+    liveCommands = [];
+
+    // Starting a new session refreshes the Project command cache to `[]`, yet
+    // `/project-ship` is still refused rather than sent as ordinary text.
+    const secondSessionId = decodeProviderSessionId("90000000-0000-4000-8000-000000000102");
+    const afterRestart = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection
+              .start({
+                sessionId: secondSessionId,
+                modelId,
+                executionPolicy: "approval-gated",
+                nativeSetup: trustedSetup,
+              })
+              .pipe(
+                Effect.flatMap(() =>
+                  Effect.exit(
+                    connection.send({
+                      sessionId: secondSessionId,
+                      prompt: "/project-ship prod",
+                      attachments: [],
+                      tools: [],
+                    }),
+                  ),
+                ),
+              ),
+          ),
+        ),
+      ),
+    );
+    expect(fixture.registry.observedProjectCommands(instanceId, "/tmp/project")).toEqual([]);
+    expect(String(afterRestart)).toContain("not one of OpenCode's commands in this Project");
+
+    // Resuming the original session also refreshes commands to `[]` and still refuses `/project-ship`.
+    const resumeCursor = started.resumeCursor;
+    if (resumeCursor === undefined)
+      throw new Error("Expected OpenCode start to return a resumeCursor");
+    const afterResume = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection
+              .resume({
+                sessionId,
+                modelId,
+                resumeCursor,
+                executionPolicy: "approval-gated",
+                nativeSetup: trustedSetup,
+              })
+              .pipe(
+                Effect.flatMap(() =>
+                  Effect.exit(
+                    connection.send({
+                      sessionId,
+                      prompt: "/project-ship staging",
+                      attachments: [],
+                      tools: [],
+                    }),
+                  ),
+                ),
+              ),
+          ),
+        ),
+      ),
+    );
+    expect(String(afterResume)).toContain("not one of OpenCode's commands in this Project");
+    expect(fixture.calls).not.toContain("session.command:project-ship:prod:");
+    expect(fixture.calls).not.toContain("session.command:project-ship:staging:");
+    expect(fixture.calls).not.toContain("session.promptAsync");
+  });
+
+  it("refuses a command first discovered during a turn once it is later removed", async () => {
+    let liveCommands: ReadonlyArray<{ readonly name: string; readonly description?: string }> = [];
+    const fixture = launchDriver({
+      commands: (root) => (root === "/tmp/project" ? liveCommands : []),
+    });
+    const probe = await Effect.runPromise(Effect.scoped(fixture.driver.probe({ instanceId })));
+    fixture.registry.setObservedState(probe);
+
+    const outcomes = await Effect.runPromise(
+      Effect.scoped(
+        fixture.driver.acquire({ instanceId, projectRoot: "/tmp/project", mode: "code" }).pipe(
+          Effect.flatMap((connection) =>
+            connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  // Command added only after startup.
+                  liveCommands = [{ name: "late-ship", description: "Added mid-session" }];
+                }),
+              ),
+              Effect.flatMap(() =>
+                Effect.exit(
+                  connection.send({
+                    sessionId,
+                    prompt: "/late-ship first",
+                    attachments: [],
+                    tools: [],
+                  }),
+                ),
+              ),
+              Effect.flatMap((firstTurn) =>
+                Effect.sync(() => {
+                  // Command removed before the next turn.
+                  liveCommands = [];
+                }).pipe(
+                  Effect.flatMap(() =>
+                    Effect.exit(
+                      connection.send({
+                        sessionId,
+                        prompt: "/late-ship second",
+                        attachments: [],
+                        tools: [],
+                      }),
+                    ),
+                  ),
+                  Effect.map((secondTurn) => ({ firstTurn, secondTurn })),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(Exit.isSuccess(outcomes.firstTurn)).toBe(true);
+    expect(fixture.calls).toContain("session.command:late-ship:first:");
+    expect(String(outcomes.secondTurn)).toContain("not one of OpenCode's commands in this Project");
+    expect(fixture.calls).not.toContain("session.command:late-ship:second:");
+    expect(fixture.calls).not.toContain("session.promptAsync");
+  });
+
   it("never resumes a session holding a turn's context that its failed command left queued", async () => {
     const fixture = launchDriver({
       commands: [{ name: "review" }],

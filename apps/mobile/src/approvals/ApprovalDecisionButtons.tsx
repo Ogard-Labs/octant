@@ -1,12 +1,13 @@
 import { ToolButton } from "../ui/ToolButton";
 import { useState } from "react";
 import { hapticSuccess } from "../ui/haptics";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text, TextInput } from "../ui/Text";
+import { StyleSheet, View } from "react-native";
+import { TextInput } from "../ui/Text";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { t, tShared } from "../language/translate";
+import { AskAnswers } from "../surfaces/AskCard";
 
 export interface ApprovalDecisionButtonsProps {
   readonly busy: boolean;
@@ -33,7 +34,7 @@ export interface ApprovalDecisionButtonsProps {
    * where declining without one means something else ("Keep planning").
    */
   readonly denyReasonLabel?: string | undefined;
-  /** A narrower approval than Allow, shown last as the quiet choice. */
+  /** A narrower approval than Allow, after it. */
   readonly narrower?: { readonly label: string; readonly onPress: () => void } | undefined;
 }
 
@@ -68,8 +69,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
           mobileTypography.detail,
           {
             color: colors.textPrimary,
-            borderColor: colors.hairlineStrong,
-            backgroundColor: colors.instrumentWell,
+            backgroundColor: colors.field,
           },
         ]}
         testID="mobile-approval-deny-reason-input"
@@ -77,10 +77,10 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
       />
       <View style={styles.reasonActions}>
         <ToolButton
+          quiet
           accessibilityLabel={t("Cancel reason")}
           label={t("Cancel")}
           disabled={props.busy}
-          tonal
           onPress={() => {
             setReasonOpen(false);
             setReason("");
@@ -112,38 +112,42 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   }
   return (
     <>
-      <View
-        style={[
-          styles.stack,
-          !props.persistentGrant &&
-          props.onAllowSession === undefined &&
-          props.narrower === undefined
-            ? styles.pair
-            : null,
-        ]}
+      <AskAnswers
         testID="mobile-approval-decisions"
+        wayOut={
+          <ToolButton
+            label={denyAsksReason ? t("Deny…") : (props.denyLabel ?? MOBILE_COPY.approvalDeny)}
+            busy={props.busy}
+            onPress={denyAsksReason ? () => setReasonOpen(true) : felt(props.onDeny)}
+            quiet
+          />
+        }
       >
-        <ToolButton
-          label={denyAsksReason ? t("Deny…") : (props.denyLabel ?? MOBILE_COPY.approvalDeny)}
-          busy={props.busy}
-          onPress={denyAsksReason ? () => setReasonOpen(true) : felt(props.onDeny)}
-        />
+        {props.onDenyWithReason === undefined ||
+        ownReasonLabel === undefined ||
+        reasonOpen ? null : (
+          <ToolButton
+            busy={props.busy}
+            label={ownReasonLabel}
+            onPress={() => setReasonOpen(true)}
+            testID="mobile-approval-deny-reason-toggle"
+          />
+        )}
         {props.onAllowSession === undefined ? null : (
           <ToolButton
             label={props.allowSessionLabel ?? MOBILE_COPY.approvalAllowSession}
             busy={props.busy}
             onPress={felt(props.onAllowSession)}
-            tonal
           />
         )}
         {props.onAllow === undefined ? null : (
           <ToolButton
+            // A longer grant is never the answer the eye is led to.
+            ask={!props.persistentGrant}
             label={props.allowLabel ?? MOBILE_COPY.approvalAllow}
             busy={props.busy}
             disabled={allowDisabled}
             onPress={felt(props.onAllow)}
-            primary={!props.persistentGrant}
-            tonal={props.persistentGrant === true}
           />
         )}
         {props.narrower === undefined ? null : (
@@ -151,56 +155,25 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
             label={props.narrower.label}
             busy={props.busy}
             onPress={felt(props.narrower.onPress)}
-            tonal
           />
         )}
-      </View>
-      {props.onDenyWithReason === undefined || ownReasonLabel === undefined ? null : (
+      </AskAnswers>
+      {reasonOpen && ownReasonLabel !== undefined && props.onDenyWithReason !== undefined ? (
         <View style={styles.reasonWrap} testID="mobile-approval-reason">
-          {reasonOpen ? (
-            reasonField(ownReasonLabel, ownReasonLabel, t("Tell the agent what to do instead…"))
-          ) : (
-            <Pressable
-              accessibilityLabel={ownReasonLabel}
-              accessibilityRole="button"
-              disabled={props.busy}
-              onPress={() => setReasonOpen(true)}
-              style={[styles.reasonToggle, props.busy ? styles.busy : null]}
-              testID="mobile-approval-deny-reason-toggle"
-            >
-              <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-                {ownReasonLabel}
-              </Text>
-            </Pressable>
-          )}
+          {reasonField(ownReasonLabel, ownReasonLabel, t("Tell the agent what to do instead…"))}
         </View>
-      )}
+      ) : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  // Let native text measurement wrap a pair to two rows at larger text sizes.
-  pair: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" },
-  stack: {
-    gap: mobileSpacing.sm,
-    marginTop: mobileSpacing.xs,
-  },
-  busy: {
-    opacity: 0.5,
-  },
   reasonWrap: {
     gap: mobileSpacing.xs,
-  },
-  reasonToggle: {
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
   },
   reasonInput: {
     minHeight: 68,
     maxHeight: 140,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
     paddingHorizontal: mobileSpacing.sm,
     paddingVertical: mobileSpacing.xs,

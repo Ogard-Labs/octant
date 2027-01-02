@@ -1,20 +1,20 @@
 import type { WorkflowQuestionPendingRequest } from "@octant/contracts/pending-requests";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useWorkflowRunsAccess } from "../automation/workflows/workflowRunsAccess";
 import {
   COMMAND_CONFIRMATION_LABEL,
   isWorkflowCommandConfirmation,
   workflowCommandConfirmationAnswer,
 } from "../automation/workflows/workflowRunLabel";
-import { elapsedLabel } from "../lib/relativeTime";
 import { threadIcons } from "./threadIcons";
-import { ProjectMark } from "../projects/ProjectMark";
-import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
+import { AskAnswer, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
-import { ArrowUp, Circle, Issue, Clock, Shield } from "../ui/icons";
+import { ArrowUp, Check, Shield } from "../ui/icons";
 import { PendingRequestSlot, SLOT_CHOICE_LENGTH, type SlotAnswer } from "./PendingRequestSlot";
 import { choiceIndexForKey } from "./choiceKey";
+import { WaitingLine } from "./WaitingLine";
 import {
   workflowQuestionChoices,
   workflowQuestionHeadline,
@@ -30,7 +30,7 @@ export interface WorkflowQuestionRowProps {
    * Drawn as one row of Home, with at most two choices, or as the Inbox's open
    * question, whose choice is previewed until Reply sends it.
    */
-  readonly presentation?: "slot" | "inbox";
+  readonly presentation: "slot" | "inbox";
   /** What a slot draws as the question's mark: its Project's, on Home. */
   readonly slotMark?: ReactNode;
   /** Another question is open in the Inbox: fold to the workflow and its question. */
@@ -61,6 +61,9 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
   const commandIds = useRef(new Map<string, string>());
   const inbox = props.presentation === "inbox";
   const [selected, setSelected] = useState<string>();
+  const headingId = useId();
+  const questionId = useId();
+  const answerId = useId();
   const focusAfterOpening = useRef(false);
   const titleButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -170,34 +173,53 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
     );
   }
 
-  if (props.onShowChoices !== undefined) {
-    return (
-      <OctantButton
-        aria-expanded={false}
-        className="inbox-view__row"
-        onClick={() => {
-          focusAfterOpening.current = true;
-          props.onShowChoices?.();
-        }}
-        type="button"
-        variant="bare"
-      >
-        <span className="oct-meta">
-          {confirmation
-            ? `${COMMAND_CONFIRMATION_LABEL} · ${question.workflow}`
-            : question.workflow}
-        </span>
-        <span className="oct-row-label">{question.title}</span>
-        {notice === undefined ? null : <span role="status">{notice}</span>}
-      </OctantButton>
-    );
-  }
-
+  const folded = props.onShowChoices !== undefined;
+  const answering = confirmChoice && !folded;
+  const line = (
+    <WaitingLine
+      answers={
+        answering || access === undefined ? null : folded ? (
+          <AskAnswer
+            aria-expanded={false}
+            aria-labelledby={`${answerId} ${headingId} ${questionId}`}
+            id={answerId}
+            movesStep
+            onClick={() => {
+              focusAfterOpening.current = true;
+              props.onShowChoices?.();
+            }}
+            tone="quiet"
+          >
+            Answer
+          </AskAnswer>
+        ) : (
+          <AskAnswer movesStep onClick={() => access.openRun(target)} tone="quiet">
+            Open run
+          </AskAnswer>
+        )
+      }
+      headingId={headingId}
+      line={answering ? undefined : question.title}
+      lineId={questionId}
+      prose={!confirmation}
+      now={props.now}
+      {...(access === undefined ? {} : { onOpen: () => access.openRun(target) })}
+      projectId={String(question.projectId)}
+      projectName={props.projectName}
+      since={question.requestedAt}
+      state={confirmation ? ASK_PRESENTATION.approval : ASK_PRESENTATION["user-input"]}
+      tags={
+        confirmation ? <span className="oct-meta">{COMMAND_CONFIRMATION_LABEL}</span> : undefined
+      }
+      title={question.workflow}
+      titleRef={titleButton}
+    />
+  );
   const detail =
     confirmation && question.detail !== undefined ? (
       <pre className="oct-row-detail pending-request__ask-detail">{question.detail}</pre>
     ) : null;
-  if (confirmChoice) {
+  if (answering) {
     return (
       <div
         aria-label={headline}
@@ -208,37 +230,7 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
         onKeyDown={pickByNumber}
         role="group"
       >
-        <div className="pending-request__head">
-          {props.projectName === undefined ? (
-            <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
-          ) : (
-            <>
-              <ProjectMark name={props.projectName} projectId={String(question.projectId)} />
-              <span className="pending-request__origin">{props.projectName}</span>
-              <span aria-hidden="true">·</span>
-            </>
-          )}
-          <OctantButton
-            ref={titleButton}
-            className="oct-row-label pending-request__title window-no-drag"
-            onClick={() => access?.openRun(target)}
-            title={headline}
-            type="button"
-            variant="bare"
-          >
-            {question.workflow}
-          </OctantButton>
-          <span className="oct-meta pending-request__wait">
-            <Clock aria-hidden="true" size={16} />
-            {elapsedLabel(question.requestedAt, props.now)}
-          </span>
-        </div>
-        {confirmation ? (
-          <span className="oct-meta pending-request__wait">
-            <Shield aria-hidden="true" size={16} />
-            {COMMAND_CONFIRMATION_LABEL}
-          </span>
-        ) : null}
+        {line}
         <p className="oct-row-detail pending-request__text" title={question.title}>
           {question.title}
         </p>
@@ -253,7 +245,6 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
             ? null
             : offeredRowChoices.map((choice, index) => {
                 const selectedChoice = selection?.value === choice.value;
-                const ChoiceMark = selectedChoice ? Issue : Circle;
                 return (
                   <OctantButton
                     aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
@@ -267,9 +258,8 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
                     type="button"
                     variant={selectedChoice ? "secondary" : "ghost"}
                   >
-                    <ChoiceMark aria-hidden="true" size={16} />
                     <OctantKbd decorative className="pending-request__number">
-                      {index + 1}
+                      {selectedChoice ? <Check aria-hidden="true" size={16} /> : index + 1}
                     </OctantKbd>
                     <span className="pending-request__choice-body">
                       <span className="pending-request__choice-line">
@@ -313,73 +303,14 @@ export function WorkflowQuestionRow(props: WorkflowQuestionRowProps) {
     );
   }
 
+  // Folded it is a line that offers to open; its choices name the group.
+  const group = folded ? {} : ({ role: "group", "aria-label": headline } as const);
   return (
-    <div
-      aria-label={headline}
-      className="pending-request"
-      data-embedded="false"
-      data-kind="workflow-question"
-      role="group"
-    >
-      <div className="pending-request__head">
-        <ThreadIcon aria-hidden="true" className="pending-request__mark" size={16} />
-        <OctantButton
-          className="oct-row-label pending-request__title window-no-drag"
-          disabled={access === undefined}
-          onClick={() => access?.openRun(target)}
-          title={headline}
-          type="button"
-          variant="bare"
-        >
-          {headline}
-        </OctantButton>
-        <span
-          className="oct-meta pending-request__wait"
-          title={`Waiting ${elapsedLabel(question.requestedAt, props.now)}`}
-        >
-          <Clock aria-hidden="true" size={12} />
-          <span className="sr-only">Waiting </span>
-          {elapsedLabel(question.requestedAt, props.now)}
-        </span>
-      </div>
-      {props.projectName === undefined ? null : (
-        <span className="oct-meta pending-request__project">{props.projectName}</span>
-      )}
-      {detail ??
-        (question.detail === undefined ? null : (
-          <p className="oct-row-detail pending-request__text" title={question.detail}>
-            {question.detail}
-          </p>
-        ))}
-      {access === undefined ? null : (
-        <div className="pending-request__actions">
-          {answered !== undefined
-            ? null
-            : offeredRowChoices.map((choice) => (
-                <OctantButton
-                  disabled={busy}
-                  key={choice.value}
-                  onClick={onFirstPress(() => void answer(choice.value, choice.label))}
-                  onKeyDown={
-                    confirmation && choice.value === "Run" ? preventPermissionEnter : undefined
-                  }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  {choice.label}
-                </OctantButton>
-              ))}
-          <OctantButton
-            onClick={() => access.openRun(target)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Open run
-          </OctantButton>
-        </div>
-      )}
+    <div className="pending-request" data-kind="workflow-question" {...group}>
+      {line}
+      {folded || question.detail === undefined
+        ? null
+        : (detail ?? <p className="oct-meta pending-request__why">{question.detail}</p>)}
       {statusLine === undefined ? null : (
         <p className="oct-meta pending-request__notice" role="status">
           {statusLine}

@@ -2,7 +2,8 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { lazy, Suspense, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { providerModelLabel } from "../providers/providerModelLabel";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { handoffEndpointLabel } from "../transcript/TranscriptHandoff";
 import { OctantButton } from "../ui/base/OctantButton";
 import { PhoneContinuationContext } from "./PhoneContinuation";
 
@@ -21,6 +22,7 @@ export interface ContinueElsewhereProps {
 
 export function ContinueElsewhere(props: ContinueElsewhereProps) {
   const continueOnPhone = useContext(PhoneContinuationContext);
+  const accounts = useHostProviderAccounts();
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<string>();
   const opener = useRef<HTMLButtonElement>(null);
@@ -33,21 +35,17 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
     <>
       <OctantButton
         ref={opener}
-        aria-describedby={`${id}-help`}
         aria-labelledby={`${id}-name ${id}-value`}
         variant="ghost"
         size="sm"
         disabled={props.disabled}
         onClick={() => {
-          setSource(providerModelLabel(props.groups, props.selected));
+          setSource(handoffEndpointLabel(props.groups, accounts, props.selected));
           setOpen(true);
         }}
       >
         <span className="thread-info__words">
           <span id={`${id}-name`}>Continue elsewhere…</span>
-          <span className="oct-menu-detail" id={`${id}-help`}>
-            On another provider or screen.
-          </span>
         </span>
         {props.policy === "text-only" ? (
           <span className="thread-info__value" id={`${id}-value`}>

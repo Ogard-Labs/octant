@@ -32,6 +32,7 @@ import {
 import { Text, TextInput, type TextInputRef } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import { OwnGround } from "../../design-system/theme";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { classifyComposerKeyPress } from "./composerKeyInput";
 import { ComposerSurface } from "./ComposerSurface";
@@ -58,7 +59,7 @@ import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
 import { transcriptTarget } from "./transcriptLayout";
 import { WorkingPill } from "./WorkingPill";
-import type { ProviderSlashCommand } from "@octant/contracts";
+import type { ProviderMention, ProviderSlashCommand } from "@octant/contracts";
 import { useTextScale } from "./textSizes";
 import { t, tShared } from "../language/translate";
 
@@ -66,7 +67,6 @@ import { t, tShared } from "../language/translate";
 // it takes the message's room. The message itself follows the system size.
 const CONTROL_TEXT_SCALE = 1.3;
 const INPUT_LINE_HEIGHT = 22;
-const KEYBOARD_CORNER = 40;
 /** What a button takes of the line, with the space beside it. */
 const BUTTON_ROOM = 36;
 /** The access level's pill, and the least a model's name is given on New thread. */
@@ -141,6 +141,8 @@ export interface FloatingComposerProps {
   /** Takes the keyboard each time this number changes: a Reply tapped on a notification. */
   readonly focusRequest?: number;
   readonly testID?: string;
+  /** Tells how tall the box is, with its pills and notes, which all stand on glass. */
+  readonly onHeight?: (height: number) => void;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
   readonly onPressBusy?: (() => void) | undefined;
@@ -154,7 +156,9 @@ export interface FloatingComposerProps {
   readonly voice?: ComposerVoice | undefined;
   /** The provider's own slash commands for the model, offered while a message begins with `/`. */
   readonly slashCommands?: ReadonlyArray<ProviderSlashCommand> | undefined;
-  /** The provider account's name, shown on each command. */
+  /** The provider's own skills and plugins, offered under `/` and `$`. */
+  readonly slashMentions?: ReadonlyArray<ProviderMention> | undefined;
+  /** The provider account's name, shown on each command or skill. */
   readonly slashProviderLabel?: string | undefined;
   /** Source of an agent reference. The paired host owns its available choices. */
   readonly agentMentionScope?: AgentMentionScope | undefined;
@@ -168,16 +172,18 @@ export interface FloatingComposerProps {
   readonly onChooseFileMention?: (relativePath: string) => void;
   /** Optional scope for read-only `#` PR/issue autocomplete (`POST /api/thread-mentions/trackers`). */
   readonly trackerMentionScope?: TrackerMentionScope | undefined;
-  /**
-   * Over a plain page the transcript passes behind the composer while the
-   * keyboard is up, so the whole foot stands on the page's colour: no letters
-   * beside the field, and none behind the draft. Off over a picture, which
-   * shows through.
-   */
-  readonly solidPage?: boolean | undefined;
 }
 
+/** The message box. It stands on glass of its own, over whatever the page has at its foot. */
 export function FloatingComposer(props: FloatingComposerProps) {
+  return (
+    <OwnGround>
+      <Composer {...props} />
+    </OwnGround>
+  );
+}
+
+function Composer(props: FloatingComposerProps) {
   const { colors } = useTheme();
   // The system scales the line with the text but not a fixed height, so an
   // empty box at the largest accessibility sizes clipped its placeholder.
@@ -206,16 +212,6 @@ export function FloatingComposer(props: FloatingComposerProps) {
           paddingHorizontal: space.md,
           paddingBottom: space.sm,
           paddingTop: space.xs,
-          backgroundColor: props.solidPage ? colors.canvas : "transparent",
-        },
-        // The keyboard's rounded corners show what is under them.
-        skirt: {
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: "100%",
-          height: KEYBOARD_CORNER,
-          backgroundColor: colors.canvas,
         },
         card: { paddingHorizontal: 6, paddingVertical: 5 },
         line: { flexDirection: "row", alignItems: "center", gap: 2 },
@@ -287,24 +283,25 @@ export function FloatingComposer(props: FloatingComposerProps) {
           minHeight: 32,
           paddingHorizontal: 8,
           borderRadius: radii.pill,
-          backgroundColor: withAlpha(colors.textStrong, 0.06),
+          backgroundColor: withAlpha(colors.washInk, 0.06),
         },
-        pillPressed: { backgroundColor: withAlpha(colors.textStrong, 0.11) },
+        pillPressed: { backgroundColor: withAlpha(colors.washInk, 0.11) },
         pillText: {
           ...typography.caption,
           color: colors.textPrimary,
           fontWeight: "500",
           flexShrink: 1,
         },
-        footerHint: {
-          marginTop: space.sm,
+        note: { alignItems: "center", marginTop: space.sm },
+        noteContent: { paddingHorizontal: 12, paddingVertical: 6 },
+        noteText: {
           textAlign: "center",
-          color: colors.textTertiary,
+          color: colors.textSecondary,
           fontSize: typography.meta.fontSize,
           lineHeight: 16,
         },
       }),
-    [colors, lineBox, maxDraftHeight, props.solidPage],
+    [colors, lineBox, maxDraftHeight],
   );
 
   const inputRef = useRef<TextInputRef>(null);
@@ -687,8 +684,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
           onPress={props.onStop}
           size={34}
           testID="mobile-composer-stop"
-          // In Send's place it is the one filled button; beside Send it is quiet.
-          variant={showSend ? "ghost" : "send"}
+          // In Send's place it is a quiet tile, as on the desktop; beside Send it is bare.
+          variant={showSend ? "ghost" : "tile"}
         />
       ) : null}
       {showSend ? (
@@ -716,11 +713,28 @@ export function FloatingComposer(props: FloatingComposerProps) {
       />
     ) : null;
   const typing = focused && keyboard > 0;
+  // What the box says of itself stands on glass too: a picture may lie behind it.
+  const note = (words: string, said?: { readonly testID?: string; readonly live?: boolean }) => (
+    <View style={styles.note}>
+      <ComposerSurface contentStyle={styles.noteContent} interactive={false} radius={14}>
+        <Text
+          accessibilityLiveRegion={said?.live === true ? "polite" : undefined}
+          style={styles.noteText}
+          testID={said?.testID}
+        >
+          {words}
+        </Text>
+      </ComposerSurface>
+    </View>
+  );
   return (
     // Not one glass group: a group draws its glass beneath everything in it, so
     // a ground inside it would cover the pills.
-    <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
-      {props.solidPage ? <View pointerEvents="none" style={styles.skirt} /> : null}
+    <View
+      onLayout={({ nativeEvent: { layout } }) => props.onHeight?.(layout.height)}
+      style={styles.wrap}
+      testID={props.testID ?? "mobile-floating-composer"}
+    >
       {typing && (props.queueSummary || props.agents) ? (
         <ScrollView
           horizontal
@@ -761,9 +775,20 @@ export function FloatingComposer(props: FloatingComposerProps) {
         <>
           <SlashCommandSuggestions
             commands={props.slashCommands}
+            mentions={props.slashMentions}
             maxHeight={suggestionHeight}
             draft={props.value}
-            onChoose={props.onChangeText}
+            selection={selection}
+            onChoose={(nextDraft, caret) => {
+              noteTypedComposerText(props.typedScope, nextDraft);
+              props.onChangeText?.(nextDraft);
+              if (caret !== undefined) {
+                const position = { start: caret, end: caret };
+                setSelection(position);
+                setPlaced({ value: nextDraft, selection: position });
+                inputRef.current?.focus();
+              }
+            }}
             providerLabel={props.slashProviderLabel ?? ""}
           />
           {mention && (
@@ -992,23 +1017,15 @@ export function FloatingComposer(props: FloatingComposerProps) {
           </View>
         ) : null}
       </ComposerSurface>
-      {thread && explainingModel && reason ? (
-        <Text accessibilityLiveRegion="polite" style={styles.footerHint}>
-          {tShared(reason)}
-        </Text>
-      ) : null}
-      {props.voice?.notice !== undefined ? (
-        <Text style={styles.footerHint} testID="mobile-composer-voice-notice">
-          {tShared(props.voice.notice)}
-        </Text>
-      ) : null}
-      {props.footerHint !== undefined ? (
-        <Text style={styles.footerHint}>{tShared(props.footerHint)}</Text>
-      ) : sendChoice !== undefined && canSend ? (
-        <Text style={styles.footerHint} testID="mobile-composer-send-hint">
-          {sendChoice.hint}
-        </Text>
-      ) : null}
+      {thread && explainingModel && reason ? note(tShared(reason), { live: true }) : null}
+      {props.voice?.notice === undefined
+        ? null
+        : note(tShared(props.voice.notice), { testID: "mobile-composer-voice-notice" })}
+      {props.footerHint !== undefined
+        ? note(tShared(props.footerHint))
+        : sendChoice !== undefined && canSend
+          ? note(sendChoice.hint, { testID: "mobile-composer-send-hint" })
+          : null}
       {inserts && (
         <ComposerInsertSheet
           key={insertScope}

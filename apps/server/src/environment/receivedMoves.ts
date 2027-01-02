@@ -1,24 +1,22 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { WindowReach } from "@octant/domain/shell-policy";
 import { threadRoute } from "@octant/domain/thread-policy";
 import type { ReceivedMoves } from "@octant/contracts/thread-move-requests";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { INCOMING_MOVE, moveHead, threadMoveHeld } from "../persistence/threadMoveOwnership";
-import {
-  windowCanAccessCheckoutProject,
-  windowCanAccessFolderProject,
-} from "../windowCodeProjectAccess";
 import { moveMatchesThread, readMoveThread } from "./moveThread";
 
-/** A recent list. The type/sequence index bounds the work even when many moves were cancelled. */
+/**
+ * The threads other computers moved here lately, in every active Project: what
+ * the person's own window lists on Home, which opens the thread as the sidebar
+ * does. The type/sequence index bounds the work even when many moves were cancelled.
+ */
 export function receivedMoves(input: {
   readonly persistence: PersistenceService;
-  readonly workspace: WindowReach | undefined;
   readonly self: string;
   readonly sourceName: (id: string) => string | undefined;
   readonly listsFolderless: (threadId: string) => boolean;
 }): ReceivedMoves {
-  const { persistence, workspace } = input;
+  const { persistence } = input;
   const { connection, journal } = persistence;
   const events = connection
     .prepare(
@@ -65,14 +63,6 @@ export function receivedMoves(input: {
         project.bindingHistory.at(-1)?.revisionId !== destination.bindingRevisionId
       )
         continue;
-      const visible = move.checkout
-        ? windowCanAccessCheckoutProject({
-            workspace,
-            projectId,
-            hasActiveCheckoutProject: (id) => id === project.id,
-          })
-        : windowCanAccessFolderProject({ workspace, projectId });
-      if (!visible) continue;
     } else if (!input.listsFolderless(threadId)) continue;
     rows.push({ mode: threadRoute(thread), threadId, from });
     if (rows.length === 32) break;

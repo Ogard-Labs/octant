@@ -1,0 +1,101 @@
+/* The Image generator: what to make is the page's first field, with what makes
+   it in one row under it, and what was made stands below as pictures. */
+
+.image-maker {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin-block-end: var(--oct-space-6);
+}
+
+.image-maker__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.image-maker__choice {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  white-space: nowrap;
+}
+
+.image-maker__answer {
+  margin-inline-start: auto;
+}
+
+/* A generated picture, and one line under it: what made it, and what can be
+   done with it. */
+.generated-image {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--oct-space-1);
+  margin: 0;
+}
+
+.generated-image__picture {
+  display: flex;
+  min-width: 0;
+}
+
+.generated-image__picture > img {
+  border-radius: var(--oct-radius-md);
+}
+
+.generated-image__line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--oct-space-2);
+}
+
+.generated-image__made {
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  overflow-wrap: anywhere;
+}
+
+/* Words alone, so the first starts and the last ends on the line's edge. */
+.generated-image__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  margin-inline: calc(-1 * var(--oct-space-2));
+}
+
+/* On the page the pictures stand side by side, each whole on one ground, so a
+   tall one and a wide one keep the same lines. */
+.image-library .generated-image-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--oct-space-5) var(--oct-space-4);
+}
+
+.image-library .generated-image-list > div {
+  display: contents;
+}
+
+.image-library .generated-image__picture {
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-surface-inset);
+}
+
+.image-library .generated-image__picture > img {
+  max-height: 100%;
+  border-radius: 0;
+}
+
+.image-library .generated-image-list > div > p {
+  grid-column: 1 / -1;
+}

@@ -7,11 +7,10 @@ import type {
   ProviderObservedState,
 } from "@octant/contracts";
 import {
-  modelCarriesAppManagedTools,
+  isOpenAiApiSpeechEndpoint,
   ollamaAddressReach,
   subscriptionDescriptorIdOf,
 } from "@octant/domain";
-import { ArrowLeft } from "../../ui/icons";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AnthropicConfigurationForm,
@@ -33,16 +32,12 @@ import {
   thisComputerName,
   useHostPlatform,
 } from "../../platform";
-import { VerifyModelTools } from "../../providers/VerifyModelTools";
-import { ModelContextWindowField } from "../../providers/ModelContextWindowField";
 import { readableModelId } from "../../providers/providerModelLabel";
 import { ProviderLinkedKeyEditor } from "../../providers/ProviderLinkedKeyEditor";
 import type { ProviderOAuthSignInState } from "../../providers/ProviderOAuthSignIn";
 import type { ProviderSettingsViewProps } from "../../providers/ProviderSettingsView";
-import { endpointPresetForUrl } from "./addEndpointSteps";
-import { voiceModelsOf } from "./voiceModels";
+import { isSpeechUsable, presetVoiceHintFor, voiceModelsOf } from "./voiceModels";
 import { VoiceTip, type VoiceLinks } from "./VoiceTip";
-import { isSpeechUsable } from "./voiceModels";
 import {
   capabilityLabels,
   driverLabel,
@@ -54,13 +49,13 @@ import type {
   ProviderProbeFailure,
 } from "../../providers/useProviderController";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton, OctantIconButton } from "../../ui/base/OctantButton";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { SettingsSubPageHead } from "../SettingsPageBar";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSwitch } from "../../ui/base/OctantSwitch";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsFactList, SettingsFold, SettingsSection } from "../primitives";
 import {
   endpointHost,
@@ -74,6 +69,7 @@ import {
   type ModelEndpointInstance,
 } from "./endpointStatus";
 import { EndpointState } from "./ModelEndpointRow";
+import { EndpointModels } from "./EndpointModels";
 import { ProviderCloudOptIn } from "./ProviderCloudOptIn";
 
 /** Where the detail page puts focus when a row's fix opened it. */
@@ -98,6 +94,7 @@ export type ModelEndpointDetailProps = Pick<
   | "onDataTagsChange"
   | "onModelDataTagsChange"
   | "onModelContextWindowChange"
+  | "onModelPriceChange"
   | "onRemove"
   | "onProbe"
   | "onHiddenModelsChange"
@@ -136,7 +133,7 @@ const FOCUS_SELECTORS: Readonly<Record<EndpointDetailFocus, string>> = {
 };
 
 /**
- * Settings › Providers & Models › one endpoint. It leads with whether the endpoint
+ * Settings › Octant Harness › one endpoint. It leads with whether the endpoint
  * works and its one fix, then its sign-in or key, its models, where its data
  * goes, its name and address, the precise terms under Diagnostics (folded
  * unless it is failing), and Remove last.
@@ -145,6 +142,7 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
   const { instance } = props;
   const name = instance.displayName;
   const root = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const failing = props.status.tone === "failed";
@@ -169,7 +167,9 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
     // the dialog, not the page. Stopping propagation keeps Settings itself open
     // while stepping back from the endpoint detail page.
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
+    const { target } = event;
+    if (!(target instanceof Node)) return;
+    if (!root.current?.contains(target) && !head.current?.contains(target)) return;
     event.preventDefault();
     event.stopPropagation();
     props.onBack();
@@ -220,42 +220,34 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
       ref={root}
       role="region"
     >
-      {/* The page head every Settings page has: the 22px title on the
-          column's edge, one line of state under it, and one ghost action at
-          the far end. Use is the first row of Models, where it says what it
-          turns off. */}
-      {/* Back sits on the title's row, as the shared page header's does, so
-          the title stands where every Settings page's does. */}
-      <header className="settings-view__header endpoint-detail__head">
-        <OctantIconButton
-          className="endpoint-detail__back"
-          label="Back to Providers & Models"
-          onClick={props.onBack}
-          type="button"
-        >
-          <ArrowLeft aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <div className="settings-view__header-text">
-          <h1 className="oct-page-title" id={headingId} ref={heading} tabIndex={-1}>
-            {name}
-          </h1>
-          <p className="settings-view__description endpoint-detail__state">
+      {/* Use is the first row of Models, where it says what it turns off. */}
+      <SettingsSubPageHead
+        action={
+          <OctantButton
+            aria-label={`Check ${name} now`}
+            className="settings-view__header-action"
+            disabled={disabled || !instance.enabled}
+            onClick={() => void props.onProbe(instance.id, { quiet: true })}
+            type="button"
+            variant="secondary"
+          >
+            {props.checking ? "Checking…" : "Check now"}
+          </OctantButton>
+        }
+        backLabel="Back to Octant Harness"
+        headingId={headingId}
+        headingRef={heading}
+        name={name}
+        onBack={props.onBack}
+        ref={head}
+        state={
+          <>
             <EndpointState status={props.status} />
             {modelCount === undefined ? null : <span>· {modelCount}</span>}
             {checkedAt === undefined ? null : <span>· checked {checkedAgo(checkedAt)}</span>}
-          </p>
-        </div>
-        <OctantButton
-          aria-label={`Check ${name} now`}
-          className="settings-view__header-action"
-          disabled={disabled || !instance.enabled}
-          onClick={() => void props.onProbe(instance.id, { quiet: true })}
-          type="button"
-          variant="ghost"
-        >
-          {props.checking ? "Checking…" : "Check now"}
-        </OctantButton>
-      </header>
+          </>
+        }
+      />
       {/* A sign-in fix with nothing to explain is the Sign-in section itself,
           as is a Bedrock endpoint's first sign-in, whose guidance that section
           already gives. */}
@@ -438,68 +430,13 @@ function AccessSection(
   );
 }
 
-type ModelFilter = "shown" | "hidden" | "all";
-
 function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: boolean }) {
-  const { instance, observed } = props;
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<ModelFilter>("all");
-  const [verifying, setVerifying] = useState<string>();
-  const [verifyResult, setVerifyResult] = useState<{
-    readonly tone: "success" | "neutral" | "warning";
-    readonly text: string;
-  }>();
-  const models = observed?.models ?? [];
-  const hidden = new Set(
-    props.hiddenModels
-      .filter((ref) => String(ref.providerInstanceId) === String(instance.id))
-      .map((ref) => String(ref.modelId)),
-  );
-  const hiddenCount = models.filter((model) => hidden.has(String(model.id))).length;
-  const search = query.trim().toLowerCase();
-  const rows = models.filter((model) => {
-    const isHidden = hidden.has(String(model.id));
-    if (filter === "shown" && isHidden) return false;
-    if (filter === "hidden" && !isHidden) return false;
-    return `${model.displayName} ${model.id}`.toLowerCase().includes(search);
-  });
-  const setShown = (modelId: ProviderModelId, shown: boolean) => {
-    const next = props.hiddenModels.filter(
-      (ref) =>
-        !(
-          String(ref.providerInstanceId) === String(instance.id) &&
-          String(ref.modelId) === String(modelId)
-        ),
-    );
-    if (!shown) next.push({ providerInstanceId: instance.id, modelId });
-    void props.onHiddenModelsChange(next);
-  };
-  const verify = (modelId: ProviderModelId) => {
-    setVerifying(String(modelId));
-    setVerifyResult(undefined);
-    void props
-      .onVerifyModelTools(instance.id, modelId)
-      .then((outcome) => {
-        setVerifyResult(
-          outcome === "supported"
-            ? { tone: "success", text: `${String(modelId)} can use Octant's tools.` }
-            : outcome === "unsupported"
-              ? {
-                  tone: "neutral",
-                  text: `${String(modelId)} answered without calling a tool. Tools stay off.`,
-                }
-              : {
-                  tone: "warning",
-                  text: `Octant couldn't verify ${String(modelId)}. Try again later.`,
-                },
-        );
-      })
-      .finally(() => setVerifying(undefined));
-  };
-  const name = instance.displayName;
+  const { instance } = props;
   return (
     <SettingsSection
-      description="Shown models appear in the model picker and in Model roles."
+      {...(props.observed?.threadsOff === undefined
+        ? {}
+        : { description: "The model picker offers shown models once Octant Harness is on." })}
       title="Models"
     >
       {/* One group: Use this endpoint is its first row and the models follow
@@ -515,7 +452,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
           <OctantSwitch
             checked={instance.enabled}
             disabled={props.disabled}
-            label={`Use ${name}`}
+            label={`Use ${instance.displayName}`}
             onCheckedChange={(enabled) => {
               void props.onSetEnabled(instance.id, enabled).then((updated) => {
                 if (updated && enabled) void props.onProbe(instance.id, { quiet: true });
@@ -523,141 +460,15 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
             }}
           />
         </SettingRow>
-        {models.length === 0 ? (
-          <p className="endpoint-models__none">
-            {observed === undefined
-              ? "Octant lists its models after a check."
-              : instance.driverKind === "amazon-bedrock"
-                ? "Its models are listed once it's signed in. Change them under Connection."
-                : "It lists no models. Add the model IDs you use under Connection."}
-          </p>
-        ) : (
-          <>
-            <div className="endpoint-models__tools">
-              <OctantInput
-                aria-label={`Search ${instance.displayName} models`}
-                className="endpoint-models__search"
-                onChange={(event) => setQuery(event.currentTarget.value)}
-                placeholder={`Search ${models.length} ${models.length === 1 ? "model" : "models"}`}
-                type="search"
-                value={query}
-              />
-              <OctantToggleGroup<ModelFilter>
-                aria-label="Which models to list"
-                className="endpoint-models__filter"
-                onValueChange={(value) => {
-                  const next = value[0];
-                  if (next !== undefined) setFilter(next);
-                }}
-                value={[filter]}
-              >
-                <OctantToggleGroupItem value="shown">
-                  Shown {models.length - hiddenCount}
-                </OctantToggleGroupItem>
-                <OctantToggleGroupItem value="hidden">Hidden {hiddenCount}</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="all">All</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </div>
-            <div aria-live="polite" className="endpoint-models__status">
-              {verifyResult === undefined ? null : (
-                <OctantAlert layout="row" role="status" tone={verifyResult.tone}>
-                  {verifyResult.text}
-                </OctantAlert>
-              )}
-            </div>
-            {rows.length === 0 ? (
-              // The filter can empty the list as the search can, so the way
-              // back clears both and is named for what is set.
-              <p className="endpoint-models__none" role="status">
-                No models match.{" "}
-                <OctantButton
-                  onClick={() => {
-                    setQuery("");
-                    setFilter("all");
-                  }}
-                  type="button"
-                  variant="link"
-                >
-                  {filter === "all" ? "Clear search" : "Clear filters"}
-                </OctantButton>
-              </p>
-            ) : (
-              <ul aria-label={`${instance.displayName} models`} className="endpoint-models__list">
-                {rows.map((model) => {
-                  const isHidden = hidden.has(String(model.id));
-                  const readsImages = model.inputModalities.includes("image");
-                  const withoutTools =
-                    observed !== undefined && !modelCarriesAppManagedTools(observed, model.id);
-                  // The host also runs the check by itself the first time a model
-                  // is used, with nobody at this page; what it found is said here,
-                  // where a check run from this page says its result.
-                  const lastCheck = withoutTools
-                    ? observed.toolChecks?.find(
-                        (check) => String(check.modelId) === String(model.id),
-                      )
-                    : undefined;
-                  return (
-                    <li className="endpoint-model" key={String(model.id)}>
-                      <span className="endpoint-model__id" title={String(model.id)}>
-                        {readableModelId(model.displayName)}
-                      </span>
-                      <span className="endpoint-model__tags">
-                        {readsImages ? <span className="endpoint-tag">Reads images</span> : null}
-                        {withoutTools ? (
-                          <VerifyModelTools
-                            disabled={props.disabled || verifying !== undefined}
-                            onVerify={() => verify(model.id)}
-                            subject={model.displayName}
-                            verifying={verifying === String(model.id)}
-                          />
-                        ) : null}
-                      </span>
-                      {lastCheck === undefined ? null : (
-                        <p className="endpoint-detail__note">
-                          Last tool check: {lastCheck.message}
-                          {lastCheck.outcome === "failed"
-                            ? " Octant tries again the next time this model is used."
-                            : ""}
-                        </p>
-                      )}
-                      {props.onModelContextWindowChange === undefined ? null : (
-                        <ModelContextWindowField
-                          disabled={props.disabled}
-                          model={model}
-                          onChange={(contextWindow) =>
-                            props.onModelContextWindowChange?.(
-                              instance.id,
-                              model.id,
-                              contextWindow,
-                            ) ?? Promise.resolve(false)
-                          }
-                        />
-                      )}
-                      <OctantSwitch
-                        checked={!isHidden}
-                        disabled={props.disabled}
-                        label={`Show ${model.displayName} in the model picker`}
-                        onCheckedChange={(shown) => setShown(model.id, shown)}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {/* The note explains the Verify tools button, so it shows only
-                while a row carries one; with every model able to use tools it
-                pointed at a control the page did not have. */}
-            {!rows.some(
-              (model) => observed !== undefined && !modelCarriesAppManagedTools(observed, model.id),
-            ) ? null : (
-              <p className="endpoint-models__none">
-                {instance.driverKind === "ollama"
-                  ? "Verify tools sends one request, which Ollama runs on this computer."
-                  : "Verify tools sends one request, which the service may bill."}
-              </p>
-            )}
-          </>
-        )}
+        <EndpointModels
+          endpoints={[{ instance, observed: props.observed, disabled: props.checking }]}
+          folded={false}
+          hiddenModels={props.hiddenModels}
+          onHiddenModelsChange={props.onHiddenModelsChange}
+          onModelContextWindowChange={props.onModelContextWindowChange}
+          onModelPriceChange={props.onModelPriceChange}
+          onVerifyModelTools={props.onVerifyModelTools}
+        />
       </div>
     </SettingsSection>
   );
@@ -693,18 +504,18 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
   ) {
     return null;
   }
-  const voiceModels = voiceModelsOf(
-    props.observed?.models,
-    endpointPresetForUrl(props.instance.configuration.baseUrl)?.voice,
-  );
+  const voiceModels = voiceModelsOf(props.observed?.models, presetVoiceHintFor(props.instance), {
+    instance: props.instance,
+  });
   if (voiceModels.transcription === undefined && voiceModels.speech === undefined) return null;
   return (
-    <SettingsSection description="Models here that Voice can use." title="Voice">
+    <SettingsSection title="Voice">
       <div className="settings-panel__body">
         <VoiceTip
           disabled={props.disabled}
           instanceId={props.instance.id}
           instanceName={props.instance.displayName}
+          isOpenAiApi={isOpenAiApiSpeechEndpoint(props.instance)}
           links={props.voice}
           voiceModels={voiceModels}
         />
@@ -880,7 +691,6 @@ function ConnectionSection(
           }}
         >
           <SettingRow
-            description="Shown in the model picker."
             htmlFor={`endpoint-${String(instance.id)}-name`}
             label="Name"
             scope="host"

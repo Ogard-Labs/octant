@@ -30,7 +30,7 @@ export function lifecycleNeedsPerson(status: string): boolean {
 /**
  * What a row says about its thread. A wait on the person (`input`, `asking`)
  * is kept apart from a requested change, a review and a message still to
- * send: all four once shared one kind and its amber.
+ * send: all four once shared one kind and its ember.
  */
 export const THREAD_ROW_KINDS = [
   "input",
@@ -266,16 +266,6 @@ function limitedState(row: MobileInboxRow, now: Date, age: string): ThreadRowSta
     spoken: t`${MOBILE_COPY.rowLimited}, resets in ${spokenSpan(until) ?? tSpan(until)}`,
     age: until,
   };
-}
-
-/** Two letters that stand for a Project beside its threads. */
-export function projectMonogram(name: string): string {
-  const words = name.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0);
-  const [first, second] = words;
-  if (first === undefined) return "";
-  return (
-    second === undefined ? first.slice(0, 2) : `${first.charAt(0)}${second.charAt(0)}`
-  ).toUpperCase();
 }
 
 /**

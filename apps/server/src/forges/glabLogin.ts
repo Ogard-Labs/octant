@@ -113,6 +113,7 @@ export type GlabLoginState =
 
 export type GlabVersion =
   | { readonly status: "ok"; readonly version: string }
+  | { readonly status: "timeout" }
   | { readonly status: "glab-missing"; readonly version?: string };
 
 type RunResult =
@@ -170,12 +171,19 @@ export class GlabLogin {
   /**
    * glab's version, or that no supported glab is installed. The read is not
    * tied to one caller's signal: its answer is shared for 5 minutes, and a
-   * caller that gave up must not leave every later caller with "missing".
+   * caller that gave up must not leave every later caller with "missing". A
+   * glab that timed out is asked again as soon as a host that did is.
    */
   version(): Promise<GlabVersion> {
     const cached = this.#version;
     if (cached !== undefined && this.#now() - cached.atMs < VERSION_CACHE_MS) return cached.value;
-    const value = this.#readVersion();
+    const value = this.#readVersion().then((version) => {
+      if (version.status === "timeout" && this.#version?.value === value) {
+        const atMs = this.#now() - VERSION_CACHE_MS + TIMEOUT_BACKOFF_MS;
+        this.#version = { atMs, value };
+      }
+      return version;
+    });
     this.#version = { atMs: this.#now(), value };
     return value;
   }
@@ -289,9 +297,11 @@ export class GlabLogin {
   }
 
   async #readVersion(): Promise<GlabVersion> {
+    // The run's own deadline ends it, and says that it did.
     const result = await this.#limited(() =>
-      this.#run(["--version"], AbortSignal.timeout(this.#deadlineMs)),
+      this.#run(["--version"], new AbortController().signal),
     );
+    if (result.status === "timeout") return result;
     if (result.status !== "exited" || result.code !== 0) return { status: "glab-missing" };
     const match = /^glab (?:version )?(\d+)\.(\d+)\.(\d+)/m.exec(result.stdout);
     if (match === null) return { status: "glab-missing" };

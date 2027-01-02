@@ -10,7 +10,7 @@ import { forgeLink, reviewRunsUrl } from "../ui/forgeLink";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
-import { STATUS_GLYPH_ICONS, forgeStatusInk } from "../ui/statusPresentation";
+import { STATUS_GLYPH_ICONS, forgeStatusInk, forgeWordInk } from "../ui/statusPresentation";
 import { t } from "../language/translate";
 
 type CheckItem = CodeProjectPullRequestDetailObserved["checks"][number];
@@ -100,7 +100,7 @@ export function FailedChecksButton(props: {
  * confirmation for every check carrying a `detailsUrl`.
  */
 export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const sorted = useMemo(
     () =>
       [...props.checks].sort(
@@ -163,7 +163,7 @@ export function PullRequestChecksSheet(props: PullRequestChecksSheetProps) {
                     }
                     testID={`mobile-pr-check-row-${String(index)}`}
                     value={presentation.label}
-                    valueTone={forgeStatusInk(presentation.tone, colors)}
+                    valueTone={forgeWordInk(presentation.tone, colors)}
                   />
                 );
               })

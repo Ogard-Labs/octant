@@ -929,6 +929,12 @@ export const AgentRunCenterQuery = Schema.Struct({
   cursor: Schema.optional(
     Schema.String.check(Schema.isMaxLength(MAX_AGENT_RUN_CENTER_QUERY_CURSOR_LENGTH)),
   ),
+  /**
+   * `host` lists the runs of every thread this computer's own person has, for a
+   * list that only opens threads. Absent, the runs of the threads the window
+   * shows, which are the ones it may also read and control.
+   */
+  scope: Schema.optional(Schema.Literal("host")),
 });
 export type AgentRunCenterQuery = typeof AgentRunCenterQuery.Type;
 

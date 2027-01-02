@@ -34,6 +34,10 @@ import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
 import { chooseReviewView, reviewViewIsOn } from "./reviewMenuTestHelpers";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("./monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const now = "2026-11-02T12:00:00.000Z";
 const patch =
   "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -4 +4 @@\n-old value\n+new value\n";

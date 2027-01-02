@@ -25,6 +25,7 @@ import {
   type CodeAccessPersistence,
   type NewThreadWorkspace,
   type CodeProjectAgentDefaultBranchPush,
+  type CodeProjectAgentOwnBranchReplace,
   type CodeProjectAgentMerge,
   type CodeProjectOwnToolchain,
   type CodeProjectAgentPullRequestComments,
@@ -587,6 +588,31 @@ export function useProjectController(options: ProjectControllerOptions) {
       agentDefaultBranchPush === "enabled"
         ? "Agents may now push to this Project's default branch."
         : "A push to this Project's default branch needs your approval each time.",
+    );
+  }
+
+  /**
+   * Let agents force-push their own branch in a checkout Project without the
+   * person's approval for each push, or stop that. The server is the authority
+   * and accepts it only from a window on the host.
+   */
+  async function setCodeAgentOwnBranchReplace(
+    projectId: ProjectId,
+    agentOwnBranchReplace: CodeProjectAgentOwnBranchReplace,
+  ): Promise<boolean> {
+    const project = projectById.get(projectId);
+    if (project?.type !== THREAD_ROUTE.checkout) return false;
+    if ((project.agentOwnBranchReplace ?? "disabled") === agentOwnBranchReplace) return true;
+    return execute(
+      {
+        kind: "change-code-project-agent-own-branch-replace",
+        projectId,
+        expectedVersion: project.version,
+        agentOwnBranchReplace,
+      },
+      agentOwnBranchReplace === "enabled"
+        ? "Agents may now replace (force-push) their own branch in this Project."
+        : "A force-push in this Project needs your approval each time.",
     );
   }
 
@@ -1556,6 +1582,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     setCodeOwnToolchain,
     setCodeAgentPullRequestComments,
     setCodeAgentDefaultBranchPush,
+    setCodeAgentOwnBranchReplace,
     setCodeIssueUpdates,
     setProviderPolicy,
     setCrossProjectThreadReads,

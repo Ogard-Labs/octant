@@ -3,10 +3,10 @@ import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contrac
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
   Archive,
+  BookOpen,
   Box,
   Bot,
   CalendarClock,
-  SquareCheck,
   SquareKanban,
   ChartNoAxesColumn,
   Images,
@@ -18,7 +18,7 @@ import {
   Sparkles,
   type IconComponent,
 } from "../ui/icons";
-import { UserAvatar } from "../profile/UserAvatar";
+import { faceProfile, UserAvatar } from "../profile/UserAvatar";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { lazy, Suspense, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -121,7 +121,7 @@ export interface SidebarProfileProps {
 }
 
 export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> = {
-  todos: SquareCheck,
+  todos: BookOpen,
   "thread-board": SquareKanban,
   agents: Bot,
   automations: CalendarClock,
@@ -157,7 +157,7 @@ export function SidebarProfile(props: SidebarProfileProps) {
             className="sidebar-rail__button rail-account window-no-drag"
           >
             <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
-              <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={24} />
+              <UserAvatar profile={faceProfile(props.profile, hideIdentities)} size={24} />
             </span>
           </OctantMenuTrigger>
         </OctantTooltip>
@@ -210,7 +210,7 @@ export function RailAccount(props: RailAccountProps) {
     >
       <span aria-hidden="true" className="sidebar-rail__face rail-account__face">
         {line === undefined ? null : <RailUsage line={line} />}
-        <UserAvatar profile={accountFaceProfile(props.profile, hideIdentities)} size={24} />
+        <UserAvatar profile={faceProfile(props.profile, hideIdentities)} size={24} />
       </span>
     </OctantMenuTrigger>
   );
@@ -309,19 +309,6 @@ function profileLabel(profile: UserProfile): string {
   return name === "" ? "Set your name" : name;
 }
 
-/**
- * Initials are the name, drawn. While identities are hidden the account face
- * uses the person glyph instead, so the letters do not sit on screen next to
- * a masked name. A photo the person imported is left: it is not an email,
- * username or signed-in name. The profile editor still draws initials beside
- * the fields they type.
- */
-function accountFaceProfile(profile: UserProfile, hideIdentities: boolean): UserProfile {
-  if (!hideIdentities) return profile;
-  const { displayName: _hidden, ...rest } = profile;
-  return rest;
-}
-
 function accountMenuSpokenName(label: string, hideIdentities: boolean): string {
   return label === "Set your name" ? label : hideIdentities ? "hidden name" : label;
 }
@@ -361,22 +348,30 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
             />
             <OctantMenuItem
               aria-label="Usage"
-              {...(tightest === undefined ? {} : { "aria-describedby": usageId })}
+              {...(tightest === undefined
+                ? {}
+                : { "aria-describedby": `${usageId}-account ${usageId}-left` })}
               onClick={() => props.onOpenSettings({ section: "usage" })}
             >
               <ChartNoAxesColumn aria-hidden={true} className="icon" size={16} />
-              <span>Usage</span>
-              {tightest === undefined ? null : (
-                <span
-                  className="rail-account__left"
-                  data-level={tightest.lowest.level}
-                  id={usageId}
-                >
-                  <span className="truncate">{tightest.instance.displayName}</span>{" "}
-                  <span>
+              {tightest === undefined ? (
+                <span>Usage</span>
+              ) : (
+                <>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span>Usage</span>
+                    <span className="truncate oct-menu-detail" id={`${usageId}-account`}>
+                      {tightest.instance.displayName}
+                    </span>
+                  </span>
+                  <span
+                    className="rail-account__left"
+                    data-level={tightest.lowest.level}
+                    id={`${usageId}-left`}
+                  >
                     {tightest.lowest.level === "spent" ? "limit reached" : tightest.lowest.standing}
                   </span>
-                </span>
+                </>
               )}
             </OctantMenuItem>
             <ProfileAction

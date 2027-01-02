@@ -10,8 +10,8 @@ import { createContext } from "react";
 export const ReviewToolbarSlotContext = createContext<HTMLElement | null | undefined>(undefined);
 
 /**
- * Whether the working-tree view is the one on screen. The diff stays mounted
- * behind Local commits and History, and its controls must leave the pane's bar
- * while it is hidden.
+ * Whether this one of Review's views is the one on screen. A view stays mounted
+ * behind the others once it was opened, and its controls must leave the pane's
+ * bar while it is hidden.
  */
-export const ReviewDiffShownContext = createContext(true);
+export const ReviewViewShownContext = createContext(true);

@@ -10,6 +10,7 @@ import {
   type ThreadBoardGroup,
 } from "@octant/domain/thread-board-policy";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 
 export type ThreadBoardGrouping = "status" | "project";
 
@@ -51,8 +52,6 @@ export interface GroupThreadBoardCardsOptions {
  */
 const GROUP_NOTES: Readonly<Partial<Record<ThreadBoardGroup, string>>> = {
   finished: "Not settled yet",
-  waiting: "On something else",
-  paused: "Ready for another message",
 };
 
 /** The reason in full, for a thread's own details. */
@@ -244,34 +243,39 @@ function groupByProject<TCard extends ThreadBoardGroupableCard>(
     present.has(String(project.id)),
   );
   const known = new Set(ordered.map((project) => String(project.id)));
-  for (const card of cards) {
-    if (known.has(String(card.projectId))) continue;
-    known.add(String(card.projectId));
-    ordered.push({ id: card.projectId, name: String(card.projectId) });
-  }
-  return ordered.map((project) => ({
-    key: `project:${String(project.id)}`,
-    label: project.name,
+  // A thread started with no Project is filed under an id nobody named, so all
+  // of them stand together under the name their cards give the place.
+  const elsewhere = cards.filter((card) => !known.has(String(card.projectId)));
+  const groups = [
+    ...ordered.map((project) => ({
+      key: `project:${String(project.id)}`,
+      label: project.name,
+      projectId: project.id,
+      cards: cards.filter((card) => String(card.projectId) === String(project.id)),
+    })),
+    ...(elsewhere.length === 0
+      ? []
+      : [{ key: "project:none", label: SCRATCH_PROJECT_GROUP_LABEL, cards: elsewhere }]),
+  ];
+  return groups.map((group) => ({
+    ...group,
     kind: "project" as const,
-    projectId: project.id,
-    cards: cards
-      .filter((card) => String(card.projectId) === String(project.id))
-      .sort((a, b) =>
-        compareThreadBoardProjectOrder(
-          {
-            status: a.status,
-            reason: a.statusReason,
-            waitingForAgents: a.waitingForAgents,
-            lastMeaningfulActivityAtMs: activityMs(at(a)),
-          },
-          {
-            status: b.status,
-            reason: b.statusReason,
-            waitingForAgents: b.waitingForAgents,
-            lastMeaningfulActivityAtMs: activityMs(at(b)),
-          },
-        ),
+    cards: [...group.cards].sort((a, b) =>
+      compareThreadBoardProjectOrder(
+        {
+          status: a.status,
+          reason: a.statusReason,
+          waitingForAgents: a.waitingForAgents,
+          lastMeaningfulActivityAtMs: activityMs(at(a)),
+        },
+        {
+          status: b.status,
+          reason: b.statusReason,
+          waitingForAgents: b.waitingForAgents,
+          lastMeaningfulActivityAtMs: activityMs(at(b)),
+        },
       ),
+    ),
   }));
 }
 

@@ -1,20 +1,78 @@
 import type { SpeechClient } from "@octant/client-runtime/speech-client";
 import type {
   ProviderInstance,
+  SettingsDeepLink,
   SpeechCapabilityStatus,
   SpeechStatusResponse,
   VoiceSettings,
 } from "@octant/contracts";
-import { LOCAL_SPEECH_DOWNLOADING_REASON, speechStatusOf } from "@octant/domain";
+import {
+  LOCAL_SPEECH_DOWNLOADING_REASON,
+  OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  openAiTranscriptionRetirementFor,
+  openAiTtsRetirementFor,
+  speechStatusOf,
+} from "@octant/domain";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { ReadAloudProvider } from "./ReadAloudContext";
+import { VoiceCallProvider } from "./VoiceCallContext";
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+const SPEECH_RETIREMENT_CUTOFFS_MS: ReadonlyArray<number> = [
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
+  OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
+];
+
+/**
+ * Returns a stable discrete policy timestamp that only advances when `Date.now()`
+ * crosses one of OpenAI's speech retirement cutoffs (Jan 6 TTS, Jan 20 snapshot
+ * transcription, Feb 26 legacy transcription), so consumers never re-render from
+ * raw `Date.now()` changes. Chains bounded timers for watched future cutoffs so
+ * long-open windows (> 24.8 days) still flip automatically at each cutoff.
+ */
+export function useSpeechPolicyNow(watchCutoffsMs: ReadonlyArray<number>): number {
+  const [tick, setTick] = useState(0);
+  const now = Date.now();
+  let policyNow = OPENAI_TTS_RETIREMENT_AT_MS - 1;
+  for (const cutoff of SPEECH_RETIREMENT_CUTOFFS_MS) {
+    if (now >= cutoff) policyNow = cutoff;
+  }
+  let nextWatchCutoff: number | undefined;
+  for (const cutoff of watchCutoffsMs) {
+    if (cutoff > now && (nextWatchCutoff === undefined || cutoff < nextWatchCutoff)) {
+      nextWatchCutoff = cutoff;
+    }
+  }
+  useEffect(() => {
+    if (nextWatchCutoff === undefined) return undefined;
+    const remaining = nextWatchCutoff - Date.now();
+    const delay = Math.min(MAX_TIMEOUT_MS, Math.max(1, remaining));
+    const timer = window.setTimeout(() => setTick((count) => count + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextWatchCutoff, tick]);
+  return policyNow;
+}
+
+/**
+ * Tracks whether the OpenAI TTS shutdown cutoff has passed as a stable boolean.
+ */
+export function useOpenAiTtsRetired(watch: boolean): boolean {
+  const policyNow = useSpeechPolicyNow(watch ? [OPENAI_TTS_RETIREMENT_AT_MS] : []);
+  return policyNow >= OPENAI_TTS_RETIREMENT_AT_MS;
+}
 
 export interface SpeechCapability {
   /** Absent when this renderer has no host speech routes to call. */
@@ -28,6 +86,12 @@ export interface SpeechCapability {
   readonly status: SpeechStatusResponse;
   /** Asks the host again, after something that may have made its engine ready. */
   readonly refresh: () => void;
+  /** Opens Settings at the given voice target, where this host supports it. */
+  readonly openSettings?: (target: SettingsDeepLink) => void;
+  /** Saved preferred dictation/voice language tag when configured in Voice settings. */
+  readonly preferredLanguage?: string | undefined;
+  /** True when the active transcription route supports live streaming dictation. */
+  readonly streamingSupported?: boolean | undefined;
 }
 
 const NO_SPEECH: SpeechCapability = {
@@ -36,12 +100,17 @@ const NO_SPEECH: SpeechCapability = {
   refresh: () => undefined,
 };
 
+const LIVE_STT_MODEL_PATTERN =
+  /^(?:gpt-live-transcribe|voxtral-mini-transcribe-realtime-3-0|scribe_v3_live|gemini-transcribe-live-1)(?:-[a-z0-9._-]+)?$/i;
+
 const SpeechCapabilityContext = createContext<SpeechCapability>(NO_SPEECH);
 
 export interface SpeechCapabilityProviderProps {
   readonly client: SpeechClient | undefined;
   readonly settings: VoiceSettings;
   readonly instances: ReadonlyArray<ProviderInstance>;
+  readonly onOpenSettings?: (target: SettingsDeepLink) => void;
+  readonly onInspectThread?: ((mode: string, threadId: string, label?: string) => void) | undefined;
   readonly children: ReactNode;
 }
 
@@ -61,6 +130,13 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   const [hostTranscription, setHostTranscription] = useState<SpeechCapabilityStatus>();
   const [asked, setAsked] = useState(0);
   const refresh = useCallback(() => setAsked((count) => count + 1), []);
+  const hasOpenSettings = props.onOpenSettings !== undefined;
+  const onOpenSettingsRef = useRef(props.onOpenSettings);
+  onOpenSettingsRef.current = props.onOpenSettings;
+  const openSettings = useCallback(
+    (target: SettingsDeepLink) => onOpenSettingsRef.current?.(target),
+    [],
+  );
 
   useEffect(() => {
     if (!local || client === undefined) {
@@ -102,8 +178,40 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     return () => window.clearInterval(timer);
   }, [downloading, refresh]);
 
+  const ttsRetirement = openAiTtsRetirementFor(
+    props.settings.synthesis,
+    props.instances,
+    OPENAI_TTS_RETIREMENT_AT_MS - 1,
+  );
+  const transcriptionRetirement =
+    props.settings.transcriptionEngine === undefined
+      ? openAiTranscriptionRetirementFor(
+          props.settings.transcription,
+          props.instances,
+          OPENAI_TTS_RETIREMENT_AT_MS - 1,
+        )
+      : undefined;
+  const watchCutoffs = useMemo(() => {
+    const list: Array<number> = [];
+    if (ttsRetirement !== undefined) list.push(ttsRetirement.retiresAtMs);
+    if (transcriptionRetirement !== undefined) list.push(transcriptionRetirement.retiresAtMs);
+    return list;
+  }, [ttsRetirement?.retiresAtMs, transcriptionRetirement?.retiresAtMs]);
+  const policyNow = useSpeechPolicyNow(watchCutoffs);
+
   const value = useMemo<SpeechCapability>(() => {
-    const status = speechStatusOf(props.settings, props.instances);
+    const status = speechStatusOf(props.settings, props.instances, undefined, {
+      now: policyNow,
+    });
+    const effectiveStatus =
+      local && hostTranscription !== undefined
+        ? { ...status, transcription: hostTranscription }
+        : status;
+    const streamingSupported =
+      effectiveStatus.transcription.status === "ready" &&
+      ("engine" in effectiveStatus.transcription
+        ? effectiveStatus.transcription.engine === "apple-speech"
+        : LIVE_STT_MODEL_PATTERN.test(String(effectiveStatus.transcription.modelId)));
     return {
       client:
         local && client !== undefined
@@ -115,16 +223,40 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
               },
             }
           : client,
-      status:
-        local && hostTranscription !== undefined
-          ? { ...status, transcription: hostTranscription }
-          : status,
+      status: effectiveStatus,
       refresh,
+      ...(hasOpenSettings ? { openSettings } : {}),
+      ...(props.settings.language === undefined
+        ? {}
+        : { preferredLanguage: props.settings.language }),
+      ...(streamingSupported ? { streamingSupported: true } : {}),
     };
-  }, [client, local, hostTranscription, props.settings, props.instances, refresh]);
+  }, [
+    client,
+    local,
+    hostTranscription,
+    policyNow,
+    props.settings,
+    props.instances,
+    refresh,
+    hasOpenSettings,
+    openSettings,
+  ]);
   return (
     <SpeechCapabilityContext.Provider value={value}>
-      {props.children}
+      <ReadAloudProvider>
+        <VoiceCallProvider
+          instances={props.instances}
+          onInspectThread={props.onInspectThread}
+          preferWavClip={props.settings.transcriptionEngine === "apple-speech"}
+          preferredLanguage={value.preferredLanguage}
+          speechClient={value.client}
+          streamingSupported={value.streamingSupported === true}
+          synthesisReady={value.status.synthesis.status === "ready"}
+        >
+          {props.children}
+        </VoiceCallProvider>
+      </ReadAloudProvider>
     </SpeechCapabilityContext.Provider>
   );
 }

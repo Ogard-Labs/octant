@@ -42,7 +42,6 @@
   gap: var(--oct-space-1);
   padding: var(--oct-space-2) var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
-  border: 1px solid var(--oct-hairline);
   background: var(--octant-card);
 }
 

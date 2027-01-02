@@ -63,7 +63,7 @@ import {
   type RemoteCheckoutThreadStartProps,
   type createPairedThreadDraft,
 } from "./RemoteThreadStart";
-import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
+import { PairedProviderAccounts } from "../providers/PairedProviderAccounts";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupContext";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -594,7 +594,7 @@ function RemoteModeSurface(
   return (
     <ServerCodeProjectsContext.Provider value={serverCheckoutProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
-        <HostProviderAccountsContext value={providerController.instances}>
+        <PairedProviderAccounts accounts={providerController} computer={props.hostName}>
           <RemoteThreadPane
             mode={props.mode}
             readOnly={common.readOnly}
@@ -622,7 +622,7 @@ function RemoteModeSurface(
           >
             {surface}
           </RemoteThreadPane>
-        </HostProviderAccountsContext>
+        </PairedProviderAccounts>
       </ThreadNativeSetupProvider>
       {props.actsAsHostPerson === true && props.mode === THREAD_ROUTE.text ? (
         <RemoteFolderlessGenerationDefaults
@@ -934,7 +934,7 @@ function RemoteFolderThreadWithTools(props: {
             onClick={() => setTool(activeTool === "browser" ? undefined : "browser")}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Browser
           </OctantButton>
@@ -945,7 +945,7 @@ function RemoteFolderThreadWithTools(props: {
             onClick={() => setTool(activeTool === "vitals" ? undefined : "vitals")}
             size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Vitals
           </OctantButton>
@@ -1476,7 +1476,7 @@ function RemoteCheckoutConversation(
                   onClick={() => chooseTool(activeTool === id ? undefined : id)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {label}
                 </OctantButton>
@@ -1491,7 +1491,7 @@ function RemoteCheckoutConversation(
                 onClick={() => setPlaybooksOpen(true)}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 Playbooks
               </OctantButton>
@@ -1586,6 +1586,14 @@ function RemoteCheckoutConversation(
               key={activeThread.id}
               listingClient={listingClient}
               onClose={() => setTool(undefined)}
+              {...(showGit
+                ? {
+                    onReviewFile: (path: string) =>
+                      chooseTool("review", () =>
+                        setReviewRequest({ checkoutId: activeThread.checkoutId, path }),
+                      ),
+                  }
+                : {})}
               {...(citedRequest === undefined ? {} : { requestedFile: citedRequest })}
             />
           ) : null}
@@ -1708,7 +1716,7 @@ function RemoteThreadDesktop(props: {
           setOpen(next);
           if (next) props.onOpen?.();
         }}
-        variant="outline"
+        variant="secondary"
         size="sm"
       >
         Desktop
@@ -1832,11 +1840,7 @@ function RemoteThreadPane(props: RemoteThreadPaneProps) {
         ) : props.status === "loading" ? (
           <OctantEmpty layout="line" title="Reading threads…" />
         ) : props.threads.length === 0 ? (
-          <OctantEmpty
-            layout="line"
-            detail="Threads on that computer show here."
-            title="No threads yet"
-          />
+          <OctantEmpty layout="line" title="No threads yet" />
         ) : (
           <ul className="remote-workspace__thread-list">
             {props.threads.map((thread) => (
@@ -1872,15 +1876,7 @@ function RemoteThreadPane(props: RemoteThreadPaneProps) {
       <div className="remote-workspace__thread-view">
         {props.children}
         {props.children === null || props.children === undefined ? (
-          <OctantEmpty
-            message={
-              props.readOnly
-                ? "Choose a thread to watch it here."
-                : "Choose a thread to read it here and send a turn to that computer."
-            }
-            state="neutral"
-            title="Threads on the paired computer"
-          />
+          <OctantEmpty state="neutral" title="Select a thread" />
         ) : null}
       </div>
     </section>

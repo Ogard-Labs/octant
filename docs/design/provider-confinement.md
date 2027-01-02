@@ -206,7 +206,7 @@
   they change per provider as the next rule says.
 
   **Providers run in their own sandbox** (maintainer decision, 2026-11-15;
-  built for Claude Code, Codex and ACP agents, designed and not built for the others). Octant's sandbox becomes the opt-in and the fallback:
+  built for Claude Code, Codex, ACP agents, OpenCode and Pi). Octant's sandbox becomes the opt-in and the fallback:
   - **Outside Strict the provider holds the level** (maintainer decision,
     2026-11-21). A Work or Code launch outside Strict and outside Plan, with
     no sandbox kept at Full access, no chosen sandbox policy, and not a
@@ -217,9 +217,10 @@
     Strict changes nothing. One shared rule decides it for every driver
     (`providerHoldsLevelWithoutSandbox`). Built for Codex (its own
     workspace-write sandbox and approval policy, below), Claude Code (its own
-    permission modes and Octant's gate, below) and ACP agents (their own
-    modes asking Octant before each side effect; an agent whose shell never
-    asks keeps Octant's sandbox).
+    permission modes and Octant's gate, below), OpenCode (its permission
+    rules), Pi (its approval bridge) and ACP agents (their own modes asking
+    Octant before each side effect; the notes after the table name the ACP
+    agents that keep Octant's sandbox).
   - **The provider's own sandbox by default.** Below Full access, every
     provider that has a sandbox of its own runs in it, as it does on its own.
     Octant configures that sandbox, Claude Code excepted (below), rather
@@ -256,9 +257,10 @@
     an agent grant may turn it on, never off. Built for Codex (the
     provider's own sandbox outside Strict, per runtime, below) and for Claude
     Code (outside Strict Claude's own sandbox runs as the person's settings
-    configure it). Outside Strict OpenCode, Pi and every ACP agent run in
+    configure it). Outside Strict OpenCode, Pi and the ACP agents run in
     Work and Code below Full access with no Octant sandbox, on their own
-    approvals (`providerHoldsLevelWithoutSandbox`); under Strict they run in
+    approvals (`providerHoldsLevelWithoutSandbox`), apart from the ACP
+    agents the notes after the table name; under Strict they run in
     the sandbox the table below shows. Not built yet: Octant configuring the
     native sandbox of a provider other than Codex.
   - **Octant's sandbox stays the default** for providers with no sandbox of
@@ -291,16 +293,14 @@
     publish or a level change) (maintainer decision, 2026-11-21). Chat, Plan
     and a legacy chosen sandbox policy in a launch that reads none of the
     person's settings keep Octant's configuration, and a Full access thread
-    that kept its sandbox keeps Octant's configuration. Gemini CLI and Qwen Code use their
-    native sandboxes. Copilot CLI and Cursor follow once their ACP releases
-    are checked for a sandbox Octant can configure, and Grok Build once it is
-    known why its launch sets `GROK_SANDBOX=off`; until then each keeps
-    Octant's profile. A provider's own sandbox replaces Octant's profile
+    that kept its sandbox keeps Octant's configuration. A provider's own sandbox
+    replaces Octant's profile
     only where it can keep other providers' sign-ins unreadable, since one
     provider never reads another's stored sign-in, Strict or not. Checked, and
-    kept on Octant's profile below Full access for that reason or the ones
+    not switched to their own sandbox for that reason or the ones
     [Provider runtimes](runtime-acp.md#own-sandboxes-checked-and-not-switched)
-    records: Gemini CLI, Qwen Code, Copilot CLI, Cursor and Grok Build.
+    records: Gemini CLI, Qwen Code, Copilot CLI, Cursor and Grok Build. Each
+    runs in Octant's profile wherever a launch below Full access keeps one.
   - **Unchanged.** Server-side approval authority and journaling; Plan's
     read-only enforcement and no shell in Chat; the paired-device and
     routine rules; signing a provider in as the account chosen for it in
@@ -323,13 +323,17 @@
   giving the native sandbox up. The accepted trade-off: below Full access a
   provider's native sandbox may allow reads outside the Project, the
   person's other credentials included, as the provider on its own does; a
-  person who wants those reads closed turns Strict on. Another provider's
-  sign-in is never among them: a native sandbox that cannot refuse those
-  keeps Octant's profile.
+  person who wants those reads closed turns Strict on. Where Octant configures
+  the native sandbox, another provider's sign-in is never among them: a native
+  sandbox that cannot refuse those keeps Octant's profile (not built for Codex
+  before 0.169.0, which keeps its own workspace-write policy without deny
+  rules; [Codex](runtime-codex.md)). A launch with no
+  Octant sandbox, on the provider's own approvals, carries the cost the notes
+  after the table state.
 
   | Runtime (module)                                                          | Plan                                                                        | Approval-gated, auto-accept-edits                                                                                                  | OS egress below Full access                          | Plan's read-only enforced by                                                                                                                                                                                                               |
   | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; Work and Code outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork                                                                                                                                                                                             |
+  | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; Work and Code outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork (except Grok Build 2.0+ on macOS, noted below)                                                                                                                                              |
   | Claude Agent SDK (`claudeProcess.ts`)                                     | Wrapped; Chat children run here                                             | Unwrapped; under Strict the runtime's own sandbox, project root only; outside Strict no Octant-configured sandbox in Work and Code | `allow` on Plan; commands `proxied` on macOS         | Octant sandbox: project and checkout read-only; write only `sessions/` and this session's own transcript and folder; on macOS exec only zsh and listed read-only tools, which get no network and write only the launch temporary directory |
   | Codex app-server (`codexProcess.ts`)                                      | Wrapped                                                                     | Wrapped under Strict; outside Strict unwrapped in Codex's own workspace-write sandbox                                              | `proxied` on macOS; `allow` on Linux                 | Octant sandbox: root read-only; writes only the account home (not its configuration) and a private temporary directory; Codex's own sandbox set to external                                                                                |
   | Oh My Pi (`piProcess.ts`, `ohMyPiLaunch.ts`)                              | Wrapped                                                                     | Wrapped under Strict. Work and Code outside Strict use the thread’s approvals.                                                     | As for Pi                                            | Read-only tools and the Octant sandbox                                                                                                                                                                                                     |
@@ -362,6 +366,30 @@
     safe networks rather than a blanket `allow` (built on macOS, behind the
     Network limits switch, which ships off;
     [provider runtime network](network-egress.md#provider-runtime-network)).
+    - **Grok Build 2.0+ bundled daemon exception (macOS):** Grok Build 2.0's
+      Rust entrypoint spawns its bundled Node service
+      (`<GROK_HOME>/runtime/<sha256>/node/bin/node`) via `/bin/sh` on every
+      session (including probes, folderless threads, Plan, and `grok usage --json`).
+      Before launching, Octant unpacks any missing runtime inside an offline,
+      fork-free, exec-free Seatbelt step (walking the executable's symlink
+      chain so `~/.local/bin/grok` -> `~/.grok/bin/grok` -> `~/.grok/downloads/...`
+      unpacks cleanly into empty isolated homes); the session profile then
+      locks `<GROK_HOME>/runtime`, `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads`
+      read-only (`deny file-write*`), denies renaming `<GROK_HOME>` or
+      `<GROK_HOME>/agent-host` (`deny file-write-unlink`), denies pre-existing
+      peer `agent-host/daemon-*.sock*` and `leader*.sock*` sockets, scopes
+      Unix sockets under proxied network to `<GROK_HOME>/agent-host`, and
+      narrows `process-exec` in probes, folderless threads, and Plan to exact
+      literal rules for `/bin/sh`, `/bin/bash`, `/bin/dash`, and the verified
+      immutable `node` path(s). Accepted trade-off: `/bin/sh` and `node` can
+      run builtins or scripts if Grok's own `ask`/`plan` mode fails, and a
+      sibling Grok daemon started after launch under the same shared `~/.grok`
+      creates a new socket under `agent-host/` that literal pre-existing rules
+      do not name; bound-root writes, secret-guard files, runtime/binary
+      writes, pre-existing peer sockets, and arbitrary host binaries remain
+      Seatbelt-denied. Legacy Grok 1.x keeps fork and exec fully denied. Linux
+      Bubblewrap retains its fork/exec denials; Grok Build 2.0 unified startup
+      under Bubblewrap is not yet live-verified.
   - **ACP agents, OpenCode and Pi outside Strict** (maintainer decision, 2026-11-21;
     built): a Work or Code launch below Full access starts unwrapped, as on
     Windows, and the provider's own approvals hold the thread's level
@@ -462,17 +490,18 @@
   (`allowUnsandboxedCommands` with `dangerouslyDisableSandbox` on `Bash`),
   only after it asks at Guarded and Accept edits or passes the reviewer at
   Reviewed, and never in Plan (maintainer decision, 2026-11-14;
-  [detail](runtime-claude.md#full-built-in-tool-set)). Today Octant
-  sets that sandbox's folders and network and keeps sandboxed commands
-  asking; under [Providers run in their own sandbox](#sandbox-and-confinement-matrix)
-  (designed, not built) it passes Claude's sandbox no settings at all, and
-  keeps today's configuration only under Strict.
-  At Full access a Codex command reaches the whole disk,
-  and the launch environment is the same in every posture. Octant
+  [detail](runtime-claude.md#full-built-in-tool-set)). Octant sets
+  that sandbox's folders and network, and keeps sandboxed commands asking,
+  under Strict, in Plan and Chat, for a Full access thread that kept its
+  sandbox, and for a legacy chosen sandbox policy in a launch that reads none
+  of the person's settings; every other launch passes Claude's sandbox no
+  settings at all (`claudeOctantConfiguresSandbox`).
+  At Full access a Codex command reaches the whole disk. Under Strict Octant
   therefore gives the Codex runtime no reusable cloud credential the person
-  did not configure for that account. The environment
-  Octant launches it with carries no AWS profile, shared-config location, or
-  IAM key (Codex still loads the account home's own `.env`, which is that
+  did not configure for that account. The environment a Strict
+  launch carries has no AWS profile, shared-config location, or
+  IAM key unless the person let its name through (Codex still loads the
+  account home's own `.env`, which is that
   account's configuration), and an Amazon Bedrock sign-in is traced in
   Codex's own order (`auth_source` in codex-rs
   `model-provider/src/amazon_bedrock/auth.rs`, rust-v0.162.1): the provider's
@@ -481,18 +510,18 @@
   the AWS SDK default chain. A credential export, a profile, and the default
   chain are refused: each reads the AWS shared config or hands the runtime
   general-purpose AWS keys, whether or not a profile variable names them.
-  The probe reports `incompatible` with the reason and the recovery (a
-  Bedrock API key), and acquiring a session fails the same way, so a caller
-  that did not probe cannot start a thread on it either. A token command, a
-  sign-in stored in the account's Codex home, and the bearer token are the
-  person's configuration for that account and are admitted. Codex reports
-  the stored sign-in only as `usesCodexManagedCredentials`, and Octant never
-  reads Codex's credential store, so stored access keys count as that
-  account's own sign-in just as a stored Bedrock key does. An AWS profile
-  was the documented Bedrock route until 2026-10-26; nothing kept its files
-  from the commands. The wrapped postures now deny `~/.aws`, but Full access
-  does not, so the refusal stands unless the person opts in with "Use my AWS
-  profile" (maintainer request, 2026-11-12; not built yet).
+  Acquiring a Strict session then fails as `incompatible` with the reason and
+  the recovery (turn Strict off for the thread, or use a Bedrock API key),
+  and the account's probe stays ready for every other thread. A token
+  command, a sign-in stored in the account's Codex home, and the bearer token
+  are the person's configuration for that account and are admitted. Codex
+  reports the stored sign-in only as `usesCodexManagedCredentials`, and Octant
+  never reads Codex's credential store, so stored access keys count as that
+  account's own sign-in just as a stored Bedrock key does. The wrapped
+  postures deny `~/.aws`, but Full access does not, so under Strict the
+  refusal stands at every level. Outside Strict Codex receives the host's AWS
+  variables and signs in to Bedrock as on its own
+  ([Codex sign-ins](approvals.md#approval-policies)).
   `providerProcessConfinement.test.ts` refuses a new module that launches
   without the shared builder unless it is named here. The ACP/OpenCode/Pi row has one
   carve-out from "no exec or fork". On macOS, an OpenCode 2 Chat, Plan or Work

@@ -1,147 +1,217 @@
-import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
-import { readAloudPieces } from "@octant/domain";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { SettingsDeepLink } from "@octant/contracts";
+import {
+  VOICE_SYNTHESIS_TARGET,
+  type ReadAloudMode,
+  type ReadAloudTurnOutcome,
+  type SavedSystemVoice,
+} from "@octant/domain";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import type { ReadAloudPhase, ReadAloudSnapshot, ReadAloudVoice } from "./readAloudController";
+import {
+  createReadAloudHandle,
+  useReadAloudController,
+  type ReadAloudControllerHandle,
+} from "./ReadAloudContext";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 
-export type ReadAloudVoice = "provider" | "system" | "none";
+export type { ReadAloudPhase, ReadAloudSnapshot, ReadAloudVoice } from "./readAloudController";
+
+export interface UseReadAloudOptions {
+  /** Identifies the consumer so only the active source shows Pause/Stop controls. */
+  readonly sourceId?: string | undefined;
+  /** Plain label shown in the playback bar (e.g. thread title or "Navigator"). */
+  readonly originLabel?: string | undefined;
+  /** Optional jump-back action when the person navigates away while listening. */
+  readonly onReturn?: (() => void) | undefined;
+}
+
+export interface ReadAloudSpeakOptions {
+  readonly mode?: ReadAloudMode | undefined;
+  readonly outcome?: ReadAloudTurnOutcome | undefined;
+  readonly originLabel?: string | undefined;
+  readonly canSwitchMode?: boolean | undefined;
+  readonly voiceOverride?: SavedSystemVoice | undefined;
+}
 
 export interface ReadAloud {
   /**
    * Where speech would come from: the configured provider, this computer's
-   * own voices when no provider is set, or nowhere at all.
+   * own voices when no provider is set, `unavailable` when a saved provider
+   * voice cannot play right now (never silently switched to system voices), or
+   * nowhere at all.
    */
   readonly voice: ReadAloudVoice;
+  readonly unavailableReason: string | undefined;
+  readonly settingsTarget: SettingsDeepLink | undefined;
+  readonly openVoiceSettings: (() => void) | undefined;
+  /** True while this consumer owns an active reading (loading, speaking, or paused). */
+  readonly active: boolean;
+  /** True while this consumer's reading is loading or actively playing audio. */
   readonly speaking: boolean;
+  /** True while this consumer's reading is paused. */
+  readonly paused: boolean;
+  /** True while this consumer's first or next provider piece is still fetching. */
+  readonly loading: boolean;
+  readonly phase: ReadAloudPhase;
+  readonly mode: ReadAloudMode;
+  readonly speed: number;
+  readonly notice: string | undefined;
   readonly error: string | undefined;
-  readonly speak: (text: string) => Promise<void>;
+  readonly speak: (text: string, options?: ReadAloudSpeakOptions) => Promise<void>;
+  readonly pause: () => void;
+  readonly resume: () => void;
   readonly stop: () => void;
+  readonly setSpeed: (speed: number) => void;
+  readonly setMode: (mode: ReadAloudMode) => void;
+  readonly returnToOrigin: () => void;
 }
 
 /**
- * Reads text aloud. A configured synthesis endpoint is asked for audio and the
- * bytes are played; without one the operating system's speech synthesizer
- * speaks locally and the host is never called. A provider that fails is
- * reported, not quietly replaced by the system voice — Settings said which
- * voice would speak, and this hook does what Settings said.
+ * Reads text aloud through the window's single foreground playback owner. A
+ * configured synthesis endpoint is asked for audio and the bytes are played;
+ * without one this computer's speech synthesizer speaks locally and the host
+ * is never called. A saved provider voice that is unavailable or fails is
+ * reported, never quietly replaced by the system voice.
  */
-export function useReadAloud(): ReadAloud {
+export function useReadAloud(options: UseReadAloudOptions = {}): ReadAloud {
   const speech = useSpeechCapability();
-  const [speaking, setSpeaking] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
-  const playback = useRef<{ audio: HTMLAudioElement; url: string; settle: () => void } | undefined>(
-    undefined,
+  const sharedController = useReadAloudController();
+  const [localController] = useState<ReadAloudControllerHandle>(
+    () => sharedController ?? createReadAloudHandle(),
   );
-  const requestId = useRef(0);
+  const controller = sharedController ?? localController;
+  const ownsLocalController = sharedController === undefined;
+  const fallbackId = useId();
+  const sourceId = options.sourceId ?? fallbackId;
 
-  const providerReady = speech.status.synthesis.status === "ready" && speech.client !== undefined;
+  const onReturnRef = useRef(options.onReturn);
+  onReturnRef.current = options.onReturn;
+  const hasOnReturn = options.onReturn !== undefined;
+  const onReturn = useCallback(() => onReturnRef.current?.(), []);
+
+  useEffect(() => {
+    if (!ownsLocalController) return undefined;
+    localController.attach();
+    return () => localController.detach();
+  }, [localController, ownsLocalController]);
+
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.snapshot,
+    controller.snapshot,
+  );
+
+  const synthesis = speech.status.synthesis;
+  const providerReady = synthesis.status === "ready" && speech.client !== undefined;
+  const providerUnavailable = synthesis.status === "unavailable";
+  const unavailableReason = providerUnavailable ? synthesis.reason : undefined;
+  const settingsTarget = synthesis.status === "ready" ? undefined : synthesis.settingsTarget;
   const systemAvailable = typeof window !== "undefined" && "speechSynthesis" in window;
-  const voice: ReadAloudVoice = providerReady ? "provider" : systemAvailable ? "system" : "none";
+  const voice: ReadAloudVoice = providerReady
+    ? "provider"
+    : providerUnavailable
+      ? "unavailable"
+      : systemAvailable
+        ? "system"
+        : "none";
+
+  const isOwned = snapshot.sourceId === sourceId && snapshot.phase !== "idle";
+  const phase: ReadAloudPhase = isOwned ? snapshot.phase : "idle";
+  const speaking = phase === "speaking" || phase === "loading";
+  const paused = phase === "paused";
+  const loading = phase === "loading";
+  const error = snapshot.errorSourceId === sourceId ? snapshot.error : undefined;
+  const notice = isOwned ? snapshot.notice : undefined;
+
+  const originLabel = options.originLabel ?? "Reply";
+  const speak = useCallback(
+    (text: string, speakOptions?: ReadAloudSpeakOptions) =>
+      controller.speak({
+        sourceId,
+        originLabel: speakOptions?.originLabel ?? originLabel,
+        text,
+        outcome: speakOptions?.outcome,
+        mode: speakOptions?.mode,
+        canSwitchMode: speakOptions?.canSwitchMode,
+        voiceOverride: speakOptions?.voiceOverride,
+        ...(hasOnReturn ? { onReturn } : {}),
+        capability: {
+          voice,
+          unavailableReason,
+          client: speech.client,
+          preferredLocale: speech.preferredLanguage,
+        },
+      }),
+    [
+      controller,
+      hasOnReturn,
+      onReturn,
+      originLabel,
+      sourceId,
+      speech.client,
+      speech.preferredLanguage,
+      unavailableReason,
+      voice,
+    ],
+  );
+
+  const pause = useCallback(() => {
+    if (controller.snapshot().sourceId === sourceId) controller.pause();
+  }, [controller, sourceId]);
+
+  const resume = useCallback(() => {
+    if (controller.snapshot().sourceId === sourceId) controller.resume();
+  }, [controller, sourceId]);
 
   const stop = useCallback(() => {
-    requestId.current += 1;
-    const current = playback.current;
-    playback.current = undefined;
-    if (current !== undefined) {
-      current.audio.pause();
-      URL.revokeObjectURL(current.url);
-      current.settle();
-    }
-    if (systemAvailable) window.speechSynthesis.cancel();
-    setSpeaking(false);
-  }, [systemAvailable]);
+    controller.stop();
+  }, [controller]);
 
-  /** Resolves when the piece ends or is stopped; rejects when it cannot play. */
-  const playPiece = useCallback(
-    (bytes: Blob) =>
-      new Promise<void>((resolve, reject) => {
-        const url = URL.createObjectURL(bytes);
-        const element = new Audio(url);
-        const entry = { audio: element, url, settle: () => resolve() };
-        playback.current = entry;
-        const release = () => {
-          if (playback.current === entry) playback.current = undefined;
-          URL.revokeObjectURL(url);
-        };
-        element.addEventListener("ended", () => {
-          release();
-          resolve();
-        });
-        element.addEventListener("error", () => {
-          release();
-          reject(new PlaybackFailure());
-        });
-        element.play().catch((failure: unknown) => {
-          release();
-          reject(failure);
-        });
-      }),
-    [],
+  const setSpeed = useCallback((speed: number) => controller.setSpeed(speed), [controller]);
+  const setMode = useCallback((mode: ReadAloudMode) => controller.setMode(mode), [controller]);
+  const returnToOrigin = useCallback(() => controller.returnToOrigin(), [controller]);
+
+  const openSettings = speech.openSettings;
+  const openVoiceSettings = useCallback(
+    () => openSettings?.(settingsTarget ?? VOICE_SYNTHESIS_TARGET),
+    [openSettings, settingsTarget],
   );
 
-  const speak = useCallback(
-    async (text: string) => {
-      const spoken = text.trim();
-      if (spoken.length === 0) return;
-      stop();
-      setError(undefined);
-      const id = ++requestId.current;
-      if (voice === "provider" && speech.client !== undefined) {
-        setSpeaking(true);
-        // One request takes at most 4,096 characters, so a longer reply is read
-        // in pieces. The next piece is asked for while the current one plays,
-        // so the gap between them is the player's, not the provider's.
-        const client = speech.client;
-        const pieces = readAloudPieces(spoken);
-        const fetchPiece = (piece: string) => {
-          const asked = client.synthesize({ text: piece });
-          // A chain stopped mid-way never awaits this; its failure is not news.
-          asked.catch(() => undefined);
-          return asked;
-        };
-        try {
-          let upcoming = fetchPiece(pieces[0] ?? spoken);
-          for (let index = 0; index < pieces.length; index += 1) {
-            const audio = await upcoming;
-            if (id !== requestId.current) return;
-            const next = pieces[index + 1];
-            if (next !== undefined) upcoming = fetchPiece(next);
-            await playPiece(audio.bytes);
-            if (id !== requestId.current) return;
-          }
-          setSpeaking(false);
-        } catch (failure) {
-          if (id !== requestId.current) return;
-          setSpeaking(false);
-          setError(
-            failure instanceof PlaybackFailure
-              ? "The audio could not be played."
-              : failure instanceof SpeechClientFailure
-                ? failure.message
-                : "The reply could not be read aloud.",
-          );
-        }
-        return;
-      }
-      if (voice === "system") {
-        const utterance = new SpeechSynthesisUtterance(spoken);
-        utterance.addEventListener("end", () => {
-          if (id === requestId.current) setSpeaking(false);
-        });
-        utterance.addEventListener("error", () => {
-          if (id !== requestId.current) return;
-          setSpeaking(false);
-          setError("This computer's voice could not read the reply.");
-        });
-        setSpeaking(true);
-        window.speechSynthesis.speak(utterance);
-      }
-    },
-    [playPiece, speech.client, stop, voice],
-  );
-
-  useEffect(() => stop, [stop]);
-
-  return { voice, speaking, error, speak, stop };
+  return {
+    voice,
+    unavailableReason,
+    settingsTarget,
+    openVoiceSettings: openSettings === undefined ? undefined : openVoiceSettings,
+    active: isOwned,
+    speaking,
+    paused,
+    loading,
+    phase,
+    mode: snapshot.mode,
+    speed: snapshot.speed,
+    notice,
+    error,
+    speak,
+    pause,
+    resume,
+    stop,
+    setSpeed,
+    setMode,
+    returnToOrigin,
+  };
 }
 
-class PlaybackFailure extends Error {}
+/** Observes the window's single foreground read-aloud session for the global bar. */
+export function useActiveReadAloud(): {
+  readonly snapshot: ReadAloudSnapshot | undefined;
+  readonly controller: ReadAloudControllerHandle | undefined;
+} {
+  const controller = useReadAloudController();
+  const subscribe = useCallback(
+    (listener: () => void) => controller?.subscribe(listener) ?? (() => undefined),
+    [controller],
+  );
+  const getSnapshot = useCallback(() => controller?.snapshot(), [controller]);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return { snapshot, controller };
+}

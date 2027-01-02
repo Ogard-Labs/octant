@@ -1,14 +1,13 @@
 import "../styles/folder-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { WorkProjectStatus, WorkStatusDatedItem } from "@octant/contracts/work-project-status";
-import { CalendarClock } from "../ui/icons";
 import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   ProjectOverviewInspector,
   ProjectSettingRowSlotContext,
 } from "../projects/ProjectOverviewInspector";
-import { SurfaceSection } from "../surface/SurfaceHeader";
+import { PageSection } from "../surface/PageSection";
 
 export type OverviewSectionStatus =
   | "loading"
@@ -62,7 +61,7 @@ const SECTIONS = [
 
 /**
  * Whether a section has something to say. An empty one is not drawn, and
- * neither is one whose folder cannot be reached: the Folders card says that
+ * neither is one whose folder cannot be reached: the Folders part says that
  * once for all of them.
  */
 function sectionShows(section: WorkOverviewSectionModel): boolean {
@@ -126,29 +125,23 @@ function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
     .sort((left, right) => left.date.localeCompare(right.date))
     .slice(0, 5);
   return (
-    <SurfaceSection
-      actions={
-        <span className="work-status__updated">
-          {!status.hasStatusFile
-            ? "No STATUS.md yet — the first thread creates it"
-            : status.lastUpdatedOn === undefined
-              ? "Undated"
-              : `Last updated ${status.lastUpdatedOn}${status.stale ? " · stale" : ""}`}
-        </span>
-      }
-      className="folder-overview__section work-status"
+    <PageSection
       label="Status"
+      note={
+        !status.hasStatusFile
+          ? "No STATUS.md yet — the first thread creates it"
+          : status.lastUpdatedOn === undefined
+            ? "Undated"
+            : `Last updated ${status.lastUpdatedOn}${status.stale ? " · stale" : ""}`
+      }
     >
       {status.currentStatus === undefined ? null : (
         <p className="work-status__current">{status.currentStatus}</p>
       )}
       {due.length === 0 ? null : (
-        <div className="work-status__due" role="status">
-          <h3>
-            <CalendarClock aria-hidden="true" size={16} />
-            Follow-ups due
-          </h3>
-          <ul className="surface-list folder-overview__items">
+        <div className="work-status__dates" role="status">
+          <h3>Follow-ups due</h3>
+          <ul className="page-list">
             {due.map((item) => (
               <DatedItem item={item} key={`${item.date}:${item.text}`} />
             ))}
@@ -156,25 +149,25 @@ function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
         </div>
       )}
       {upcoming.length === 0 ? null : (
-        <div className="work-status__upcoming">
+        <div className="work-status__dates">
           <h3>Coming up</h3>
-          <ul className="surface-list folder-overview__items">
+          <ul className="page-list">
             {upcoming.map((item) => (
               <DatedItem item={item} key={`${item.date}:${item.text}`} />
             ))}
           </ul>
         </div>
       )}
-    </SurfaceSection>
+    </PageSection>
   );
 }
 
 function DatedItem({ item }: { readonly item: WorkStatusDatedItem }) {
   return (
-    <li className={`surface-row work-status__item work-status__item--${item.state}`}>
-      <div className="surface-row__copy">
-        <span className="oct-row-label">{item.text}</span>
-        <span className="oct-row-detail">
+    <li>
+      <div className="page-row">
+        <span className="page-row__title">{item.text}</span>
+        <span className="page-row__meta work-status__date" data-state={item.state}>
           {item.date}
           {item.state === "overdue" ? " · overdue" : item.state === "due-soon" ? " · due soon" : ""}
         </span>
@@ -188,9 +181,12 @@ function OverviewSection(props: {
   readonly title: string;
 }) {
   return (
-    <SurfaceSection className="folder-overview__section" label={props.title}>
+    <PageSection
+      {...(props.section.status === "ready" ? { count: props.section.items?.length ?? 0 } : {})}
+      label={props.title}
+    >
       <SectionBody section={props.section} />
-    </SurfaceSection>
+    </PageSection>
   );
 }
 
@@ -202,13 +198,13 @@ function SectionBody(props: { readonly section: WorkOverviewSectionModel }): Rea
       return <OctantEmpty layout="line" title={section.message ?? "Nothing to show"} />;
     }
     return (
-      <ul className="surface-list folder-overview__items">
+      <ul className="page-list">
         {items.map((item) => (
-          <li className="surface-row" key={item.id}>
-            <div className="surface-row__copy">
-              <span className="oct-row-label">{item.label}</span>
+          <li key={item.id}>
+            <div className="page-row">
+              <span className="page-row__title">{item.label}</span>
               {item.detail !== undefined ? (
-                <span className="oct-row-detail">{item.detail}</span>
+                <span className="page-row__meta">{item.detail}</span>
               ) : null}
             </div>
           </li>

@@ -510,7 +510,7 @@ describe("CodeTestPane", () => {
     );
 
     expect(screen.getByText("Interrupted")).toBeVisible();
-    expect(screen.getByText(/Run it again to get a verdict/)).toBeVisible();
+    expect(screen.getByText("The test run was interrupted.")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Timed out");
   });
 

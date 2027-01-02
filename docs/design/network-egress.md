@@ -31,10 +31,11 @@ proposal the person sees, never a rule by itself.
 
 **Where it applies.** The harness `bash` tool and the repository test runs a
 harness thread starts, on a thread whose tool egress resolves
-`provider-endpoints-only` (Code approval-gated and auto-accept-edits). Under
+`provider-endpoints-only` (Work and Code at approval-gated and
+auto-accept-edits). Under
 this design that policy materializes as a new third OS level, `proxied`,
 instead of `allow`, so the name finally means what it says for tools: the
-command reaches only what a rule names. `none` (Plan, Work, Chat, a child
+command reaches only what a rule names. `none` (Plan, Chat, a child
 without network authority) is unchanged and runs no proxy. Full access and an
 explicit network approval (`unrestricted`) keep OS `allow`. `web-fetch` and
 `web-search` run in the server process, not in a confined command, and keep
@@ -158,7 +159,7 @@ listener per confined launch:
   id, a scope, an absolute `expiresAt`, the principal who granted it, and the
   approval it came from. At most 64 live rules per thread and per Project.
 - **Scope.** `call` (one launch; ends with it), `thread`, or `project` (every
-  `proxied` launch of every thread in that Code Project). A child with network
+  `proxied` launch of every thread in that Project). A child with network
   authority uses its parent's live rules and holds none of its own, so it is
   never wider than its parent, and a parent's revocation or expiry reaches it
   at once; a child without network authority stays `none`. Taint reaches it
@@ -229,9 +230,9 @@ listener per confined launch:
   startup, any summarized launch whose total is above zero and whose thread
   carries no taint event taints that thread before a turn is admitted. A
   refused request, and a launch that received
-  nothing, do not taint. The taint is the thread-lifetime one and never
-  clears, so a package install or a clone taints the thread and later `bash`
-  calls need the single-use confirmation above; that is the accepted cost of
+  nothing, do not taint. The taint is the thread-lifetime one, which only a
+  person clears, so a package install or a clone taints the thread and later
+  `bash` calls need the single-use confirmation above; that is the accepted cost of
   letting a command read from the network.
 
 **Learn mode.** A per-thread setting, on by default for `proxied` threads.
@@ -432,7 +433,7 @@ where it was or narrows it:
   Node) is unverified until there is a CI job with bubblewrap and a signed
   feed.
 - _The tainted thread's command confirmation._ When a lead's `bash` or
-  `goal-check` on a tainted Code thread will run on `proxied`, its single-use
+  `goal-check` on a tainted Work or Code thread will run on `proxied`, its single-use
   approval lists the hosts the thread's live thread and Project rules name,
   preselected, then the thread's open proposals, unticked, at most 192 entries
   and none of them a `call` rule; an aggregate whose revocations cannot be read

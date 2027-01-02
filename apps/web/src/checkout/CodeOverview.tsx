@@ -2,8 +2,9 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { DiffStat } from "../ui/DiffStat";
 import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
-import { StatusMark } from "../ui/StatusMark";
+import { StateWord } from "../ui/StatusMark";
 import "../styles/checkout-overview.css";
+import "../styles/page-list.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
@@ -21,7 +22,6 @@ import {
   ArrowUpRight,
   GitBranch,
   GitPullRequest,
-  ListChecks,
   Pin,
   PinOff,
   ReviewDiff,
@@ -233,33 +233,6 @@ export function CodeOverview(props: CodeOverviewProps) {
             </div>
           </dl>
         </article>
-
-        <div className="checkout-overview__signals">
-          <article className="checkout-overview__signal">
-            <ReviewDiff aria-hidden="true" size={16} />
-            <div>
-              <span>Changes</span>
-              <strong>Review checkout changes</strong>
-              <p>Local changes open in Review beside this thread.</p>
-            </div>
-          </article>
-          <article className="checkout-overview__signal">
-            <ListChecks aria-hidden="true" size={16} />
-            <div>
-              <span>Tests</span>
-              <strong>Keep verification close</strong>
-              <p>Test summaries load when repository tests run.</p>
-            </div>
-          </article>
-          <article className="checkout-overview__signal">
-            <GitPullRequest aria-hidden="true" size={16} />
-            <div>
-              <span>Approvals</span>
-              <strong>Review requests</strong>
-              <p>Approval requests appear when the provider asks.</p>
-            </div>
-          </article>
-        </div>
       </section>
       {props.onOpenReview === undefined && props.onOpenSurface === undefined ? null : (
         <nav aria-label="Thread tools" className="project-overview__actions">
@@ -559,9 +532,9 @@ function CodeProjectSessions(props: {
   });
   return (
     <section aria-label="Project threads" className="code-project-overview__sessions">
-      <header className="code-project-overview__section-header">
-        <h2>Threads</h2>
-        {count === undefined ? null : <span className="code-project-overview__count">{count}</span>}
+      <header className="page-section__head">
+        <h2 className="page-section__name">Threads</h2>
+        {count === undefined ? null : <span className="oct-meta page-section__count">{count}</span>}
       </header>
       {props.boardState.kind === "loading" ? (
         <p className="code-project-overview__note" role="status">
@@ -663,7 +636,7 @@ function CheckoutProjectThreadRow(props: {
           {tags.length === 0 ? null : (
             <span className="code-project-thread__tags">
               {tags.map((tag) => (
-                <span className="tag" key={tag}>
+                <span className="oct-meta" key={tag}>
                   {tag}
                 </span>
               ))}
@@ -731,8 +704,7 @@ function ThreadStateMark({ row }: { readonly row: ThreadRowModel }) {
   if (state === undefined) return null;
   return (
     <span className="code-project-thread__status">
-      <StatusMark state={state.shown} />
-      {state.shown.label}
+      <StateWord state={state.shown} />
     </span>
   );
 }
@@ -763,7 +735,7 @@ function threadState({ card, thread }: ThreadRowModel): ThreadStateReading | und
   if (thread !== undefined && (group === "needs-you" || group === "waiting")) return undefined;
   switch (card.statusReason) {
     case "decision-pending":
-      return { shown: NEEDS_YOU_PRESENTATION["user-input"], counted: "needs-you" };
+      return { shown: NEEDS_YOU_PRESENTATION, counted: "needs-you" };
     case "awaiting-input":
       return { shown, counted: "needs-you" };
     case "interrupted":

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { homeListMetaLine } from "./homeListModel";
 import { pullRequestListRow } from "./homeListRows";
+import { linearStateMark } from "../linear/linearStateMark";
 import { openLinearListRow } from "./useStartListRows";
 import type { PullRequestCardRow } from "./pullRequests";
 
@@ -70,5 +71,21 @@ describe("a row of Home's lists", () => {
     expect(acme.id).not.toBe(beta.id);
     expect(homeListMetaLine(acme.meta)).toBe("Acme · ENG-42 · In Progress");
     expect(homeListMetaLine(beta.meta)).toBe("Beta · ENG-42 · In Progress");
+  });
+
+  it("draws a Linear issue's state as the Issues page does", () => {
+    const issue = {
+      id: "issue-1" as Parameters<typeof openLinearListRow>[0]["id"],
+      identifier: "ENG-42",
+      title: "Fix queue stall",
+      state: { id: "s1", name: "Todo", type: "unstarted" as const },
+      team: { id: "t1", key: "ENG", name: "Engineering" },
+      priority: 2,
+      url: "https://linear.app/acme/issue/ENG-42",
+    };
+    const row = openLinearListRow(issue, undefined);
+    expect(row.Icon).toBe(linearStateMark("unstarted").Icon);
+    expect(row.label).toBe("Open issue");
+    expect(row.meta).toContainEqual({ reference: "ENG-42", state: "unknown" });
   });
 });

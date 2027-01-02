@@ -140,6 +140,12 @@ export function useRevealedFocus(rowRef: RefObject<HTMLElement | null>, focused:
   }, [focused, rowRef]);
 }
 
+/** Puts the focus on the control of the row `part` is in, for a button that goes away as it is pressed. */
+export function focusRowControl(part: HTMLElement): void {
+  const row = part.closest<HTMLElement>("[data-setting-id]");
+  if (row !== null) (firstControl(row) ?? row).focus();
+}
+
 function firstControl(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>(
     ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled):not([aria-disabled="true"])',
@@ -246,6 +252,8 @@ export interface SettingRowProps {
    */
   readonly accessibleLabel?: string;
   readonly badge?: ReactNode;
+  /** The face or picture of whom or what the row is about, before its words. */
+  readonly lead?: ReactNode;
   readonly htmlFor?: string;
   readonly description?: ReactNode;
   readonly scope: SettingsScope;
@@ -256,10 +264,10 @@ export interface SettingRowProps {
    */
   readonly labelledBySection?: boolean;
   /**
-   * What the row has to say beyond its one sentence: the mechanism, the
-   * exceptions, a safety condition's detail. It waits behind the details mark
-   * at the end of the sentence, so a person scanning the page reads one
-   * sentence per row and the row takes no line for it until it opens.
+   * What the row has to say beyond its label or one sentence: the mechanism,
+   * the exceptions, a safety condition's detail. It waits behind the details
+   * mark at the end of the sentence, or beside the label when the row needs
+   * no description, so the row takes no extra line for it until it opens.
    */
   readonly more?: ReactNode;
   /**
@@ -317,6 +325,7 @@ export function SettingRow({
   label,
   accessibleLabel,
   badge,
+  lead,
   htmlFor,
   description,
   scope,
@@ -339,25 +348,62 @@ export function SettingRow({
   useRevealedFocus(rowRef, focused);
   useStandInFocus(rowRef, settingId);
 
-  // A no-break space ties the details mark to the sentence's last word, so a
-  // full line carries the word down with it instead of leaving the mark alone.
-  // The scope label after it is out of the flow, so it neither breaks the tie
-  // nor needs one of its own.
-  const tie = more === undefined ? " " : "\u00a0";
+  // A no-break space ties the details mark to the sentence's or label's last
+  // word, so a full line carries the word down with it instead of leaving the
+  // mark alone. The scope label after a description is out of the flow, so it
+  // neither breaks the tie nor needs one of its own.
+  const moreOnLabel = more !== undefined && description === undefined && !labelledBySection;
+  const tie = more === undefined || moreOnLabel ? " " : "\u00a0";
+  const scopeKnown =
+    pageScope === scope || (pageScope === "remote" && (scope === "host" || scope === "app"));
   const hint = (
-    <p className="setrow-hint" id={`${settingId}-description`}>
+    <p
+      className="setrow-hint"
+      data-holds={description !== undefined ? "something" : scopeKnown ? "nothing" : "scope"}
+      id={`${settingId}-description`}
+    >
       {description === undefined ? null : (
         <span>
           {description}
           {tie}
         </span>
       )}
-      {pageScope === scope ||
-      (pageScope === "remote" && (scope === "host" || scope === "app")) ? null : (
-        <ScopeIndicator scope={scope} />
-      )}
+      {scopeKnown ? null : <ScopeIndicator scope={scope} />}
     </p>
   );
+  const labelNode =
+    htmlFor === undefined ? (
+      <span
+        className="setrow-label"
+        data-labelled-by-section={labelledBySection ? "true" : "false"}
+      >
+        {label}
+        {badge === undefined ? null : <> {badge}</>}
+        {moreOnLabel ? "\u00a0" : null}
+      </span>
+    ) : (
+      <label
+        className="setrow-label"
+        data-labelled-by-section={labelledBySection ? "true" : "false"}
+        htmlFor={htmlFor}
+      >
+        {label}
+        {badge === undefined ? null : <> {badge}</>}
+        {moreOnLabel ? "\u00a0" : null}
+      </label>
+    );
+  const moreDisclosure =
+    more === undefined ? null : (
+      <OctantCollapsible
+        chevron="none"
+        className="setrow-more"
+        summary={<Info aria-hidden="true" size={16} />}
+        summaryClassName="setrow-more__summary"
+        summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
+      >
+        <div className="setrow-more__body">{more}</div>
+      </OctantCollapsible>
+    );
 
   return (
     <div
@@ -372,38 +418,30 @@ export function SettingRow({
       className="setrow"
       data-dependent={dependent}
       data-focused={focused ? "true" : "false"}
+      data-lead={lead === undefined ? undefined : "true"}
       data-setting-id={settingId}
       data-testid="setting-row"
       ref={rowRef}
       role="group"
       tabIndex={-1}
     >
+      {lead === undefined ? null : <div className="setrow-lead">{lead}</div>}
       {/* The label always exists — Settings search and deep links resolve
           against it, and a screen reader still needs it to say which setting
           the control belongs to. When the section heading is the same phrase,
           only the printing of it is dropped. */}
-      {htmlFor === undefined ? (
-        <span
-          className="setrow-label"
-          data-labelled-by-section={labelledBySection ? "true" : "false"}
-        >
-          {label}
-          {badge === undefined ? null : <> {badge}</>}
-        </span>
+      {moreOnLabel ? (
+        <div className="setrow-head">
+          {labelNode}
+          {moreDisclosure}
+        </div>
       ) : (
-        <label
-          className="setrow-label"
-          data-labelled-by-section={labelledBySection ? "true" : "false"}
-          htmlFor={htmlFor}
-        >
-          {label}
-          {badge === undefined ? null : <> {badge}</>}
-        </label>
+        labelNode
       )}
       {/* The scope rides inside the hint line because .setrow declares exactly
           two rows; a third child in column 1 would land in an implicit track
           the control's `grid-row: 1 / -1` span does not cover. */}
-      {more === undefined ? (
+      {more === undefined || moreOnLabel ? (
         hint
       ) : (
         // The mark is one quiet glyph at the end of the sentence's last line:
@@ -414,15 +452,7 @@ export function SettingRow({
         // reading order also where the control stacks under it.
         <div className="setrow-note">
           {hint}
-          <OctantCollapsible
-            chevron="none"
-            className="setrow-more"
-            summary={<Info aria-hidden="true" size={16} />}
-            summaryClassName="setrow-more__summary"
-            summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
-          >
-            <div className="setrow-more__body">{more}</div>
-          </OctantCollapsible>
+          {moreDisclosure}
         </div>
       )}
       <div className="setrow-control">
@@ -451,8 +481,70 @@ export function SettingRow({
   );
 }
 
+/**
+ * One field of a form that stands on a page, drawn as the setting rows it stands
+ * among: its name, what to write in it, and the field where a row's control is.
+ * The fields of one form are the rows of a `<form className="setgroup">`, which
+ * a {@link SettingsFormFoot} ends. A form of one field is a
+ * {@link SettingsAddField}, and one that opens in a dialog a `SettingsFormDialog`.
+ */
+export function SettingField(props: {
+  readonly label: ReactNode;
+  /** The field the label names. */
+  readonly htmlFor?: string;
+  /** The label's own id, for a choice of several buttons that is named by it. */
+  readonly labelId?: string;
+  readonly hint?: ReactNode;
+  readonly hintId?: string;
+  /** Says the hint aloud when it changes: a refused value, an answer. */
+  readonly hintRole?: "alert" | "status";
+  readonly children: ReactNode;
+}) {
+  const said = props.hint !== undefined && props.hint !== null;
+  return (
+    <div className="setrow" data-field="true">
+      {props.htmlFor === undefined ? (
+        <span className="setrow-label" id={props.labelId}>
+          {props.label}
+        </span>
+      ) : (
+        <label className="setrow-label" htmlFor={props.htmlFor} id={props.labelId}>
+          {props.label}
+        </label>
+      )}
+      {/* ui-boundary-exception: inline-field-error */}
+      <p
+        className="setrow-hint"
+        data-holds={said ? "something" : "nothing"}
+        id={props.hintId}
+        role={said ? props.hintRole : undefined}
+      >
+        {props.hint}
+      </p>
+      <div className="setrow-control">{props.children}</div>
+    </div>
+  );
+}
+
+/** The last row of a form on a page: what is wrong with what was written, and the button that goes on. */
+export function SettingsFormFoot(props: {
+  readonly problem?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="setform-foot">
+      {props.problem === undefined ? null : (
+        <OctantAlert tone="warning">{props.problem}</OctantAlert>
+      )}
+      {props.children}
+    </div>
+  );
+}
+
 export interface SettingGroupProps {
   readonly label: string;
+  /** Drawn before the label, for a group that is one provider's. */
+  readonly mark?: ReactNode;
   readonly description?: ReactNode;
   readonly children: ReactNode;
 }
@@ -460,10 +552,13 @@ export interface SettingGroupProps {
 /**
  * A labelled group of {@link SettingRow}s within a section.
  */
-export function SettingGroup({ label, description, children }: SettingGroupProps) {
+export function SettingGroup({ label, mark, description, children }: SettingGroupProps) {
   return (
     <div className="setgroup" role="group" aria-label={label}>
-      <div className="setgroup-head">{label}</div>
+      <div className="setgroup-head">
+        {mark}
+        {label}
+      </div>
       {description === undefined ? null : <p className="setgroup-note">{description}</p>}
       {children}
     </div>
@@ -473,6 +568,8 @@ export function SettingGroup({ label, description, children }: SettingGroupProps
 export interface SettingsCompactRowProps {
   /** The item's name; also what a screen reader announces the row as. */
   readonly label: string;
+  /** What the name stands for, such as a model's id, in the name's tooltip. */
+  readonly tooltip?: string;
   /** Its short state, in the meta ink: enabled, protected, needs review, from where. */
   readonly meta?: ReactNode;
   /** Paths, permissions and secondary actions, opened by the name. */
@@ -520,7 +617,9 @@ export function SettingsCompactRow(props: SettingsCompactRowProps) {
     >
       <div className="crow__line">
         {props.detail === undefined ? (
-          <span className="crow__name">{props.label}</span>
+          <span className="crow__name" title={props.tooltip}>
+            {props.label}
+          </span>
         ) : (
           <OctantButton
             aria-controls={open ? detailId : undefined}
@@ -532,7 +631,9 @@ export function SettingsCompactRow(props: SettingsCompactRowProps) {
             variant="ghost"
           >
             <ChevronRight aria-hidden="true" className="crow__chevron" size={12} />
-            <span className="crow__name">{props.label}</span>
+            <span className="crow__name" title={props.tooltip}>
+              {props.label}
+            </span>
           </OctantButton>
         )}
         {props.meta === undefined ? null : <span className="crow__meta">{props.meta}</span>}
@@ -569,6 +670,12 @@ export const SettingsOutlineRegistration = createContext<
 
 export interface SettingsSectionProps {
   readonly title: string;
+  /**
+   * Reads the title out and lists it under "On this page" without drawing it,
+   * where what the section holds says it by itself: three pictures of a window,
+   * each with its theme's name.
+   */
+  readonly titleHidden?: boolean;
   readonly description?: ReactNode;
   /** A section may be only its label and description, as when a feature is unavailable. */
   readonly children?: ReactNode;
@@ -576,16 +683,15 @@ export interface SettingsSectionProps {
   readonly id?: string;
   readonly className?: string;
   /**
-   * A destructive section. It sits last on its page and its box holds the
-   * destructive row; the heading keeps its ink, so danger is carried by the
-   * placement and the confirm control, not by a coloured label.
+   * A destructive section. It sits last on its page and its rows look like any
+   * others: the danger is in the confirm control, whose ink stays red at rest
+   * here, and not in a coloured label or a frame round the row.
    */
   readonly tone?: "danger";
   /**
    * Draws the section's group as a box. A section is a heading, a hairline and
-   * its rows on the page's ground; a box is for what is an object of its own: a
-   * live preview, the Thread rows editor, a set-up card. A `danger` section is
-   * always boxed.
+   * its rows on the page's ground; a box is for what is an object of its own, a
+   * set-up card.
    */
   readonly boxed?: boolean;
   /** Ghost actions that act on the whole section, on the label's own line. */
@@ -627,12 +733,13 @@ export interface SettingsCollapse {
  */
 export function SettingsSection({
   title,
+  titleHidden = false,
   description,
   children,
   id,
   className,
   tone,
-  boxed = tone === "danger",
+  boxed = false,
   actions,
   badge,
   mark,
@@ -695,7 +802,7 @@ export function SettingsSection({
           )}
         </div>
       ) : actions === undefined && badge === undefined ? (
-        <h2 id={titleId}>
+        <h2 className={titleHidden ? "sr-only" : undefined} id={titleId}>
           {mark === undefined ? null : (
             <span aria-hidden="true" className="settings-section-mark">
               {mark}
@@ -839,7 +946,8 @@ export function SettingsEmptyPage(props: {
 
 /**
  * How something is doing, in the mark and the word every list uses: `ok`
- * works, `attention` needs the person, `failed` did not work. What is off, or
+ * works, `attention` needs the person, `failed` did not work, and `running` is
+ * being looked at now. What is off, or
  * not known yet, is a word alone: a mark on every row that does nothing would
  * outweigh the rows that do. It is never a chip, which beside a row's button
  * read as a second, dimmed button.
@@ -860,12 +968,13 @@ export function SettingsStateWord(props: {
   );
 }
 
-export type SettingsStateTone = "ok" | "attention" | "failed" | "off";
+export type SettingsStateTone = "ok" | "attention" | "failed" | "running" | "off";
 
 const STATE_WORD_MARK = {
   ok: { glyph: "check-circle", tone: "positive" },
   attention: { glyph: "alert", tone: "held" },
   failed: { glyph: "x-circle", tone: "negative" },
+  running: { glyph: "spinner", tone: "progress" },
   off: undefined,
 } as const satisfies Readonly<
   Record<SettingsStateTone, Pick<StatusPresentation, "glyph" | "tone"> | undefined>
@@ -876,6 +985,8 @@ export function SettingsState(props: {
   readonly children: ReactNode;
   /** The one thing to do about an empty list, at the line's end. */
   readonly action?: ReactNode;
+  /** Asks again for what could not be read, at the error's end. */
+  readonly onRetry?: () => void;
 }) {
   if (props.kind === "empty") {
     return (
@@ -886,7 +997,11 @@ export function SettingsState(props: {
   }
   if (props.kind === "error") {
     return (
-      <OctantAlert className="settings-state settings-state--error" tone="danger">
+      <OctantAlert
+        className="settings-state settings-state--error"
+        onRetry={props.onRetry}
+        tone="danger"
+      >
         {props.children}
       </OctantAlert>
     );
@@ -946,8 +1061,6 @@ export function SettingsOutputWell(props: {
 export function SettingsAddField(props: {
   /** The field, then the select if there is one, then a second button if it has one. */
   readonly children: ReactNode;
-  /** The field's name, over it, where the row's own title does not name it. */
-  readonly label?: ReactNode;
   /** Adds the entry; the form then draws its own button after the fields. */
   readonly onAdd?: () => void;
   /** What the button says; "Add" unless the list has a truer word (Block). */
@@ -962,7 +1075,6 @@ export function SettingsAddField(props: {
   const { onAdd } = props;
   return (
     <div className="setadd">
-      {props.label}
       <div className="setadd__line">
         {props.children}
         {onAdd === undefined ? null : (

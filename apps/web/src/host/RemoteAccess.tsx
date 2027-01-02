@@ -53,7 +53,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { relativeTimeLabel, clockTime } from "../lib/relativeTime";
 
 /** What the listener is, under its name wherever the section stands. */
 export const REMOTE_LISTENER_NOTE =
@@ -674,6 +674,14 @@ export function RemoteAccess({
               }}
             />
             <OctantButton
+              onClick={() => setRenameDraft(undefined)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Cancel
+            </OctantButton>
+            <OctantButton
               disabled={renameDraft.label.trim() === ""}
               onClick={() => void rename()}
               size="sm"
@@ -681,14 +689,6 @@ export function RemoteAccess({
               variant="default"
             >
               Save
-            </OctantButton>
-            <OctantButton
-              onClick={() => setRenameDraft(undefined)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Cancel
             </OctantButton>
           </div>
         </SettingRow>
@@ -891,12 +891,7 @@ export function RemoteAccess({
               <OctantFieldError id={`${hostnameId}-error`}>{hostnameProblem}</OctantFieldError>
             )}
           </SettingRow>
-          <SettingRow
-            description="The port paired devices connect to."
-            label="Port"
-            scope="host"
-            settingId="remote-listener-port"
-          >
+          <SettingRow label="Port" scope="host" settingId="remote-listener-port">
             {/* A port is a number, so it is the shared 88px number field on
                 the content edge, not a text field a select's width. */}
             <OctantNumberStepper
@@ -929,7 +924,6 @@ export function RemoteAccess({
           {certificateChoice === "self-made" ? null : (
             <>
               <SettingRow
-                description="The certificate browsers trust, as PEM text."
                 htmlFor={certificateId}
                 label="Certificate (PEM)"
                 scope="host"
@@ -947,7 +941,6 @@ export function RemoteAccess({
                 />
               </SettingRow>
               <SettingRow
-                description="Its private key, as PEM text."
                 htmlFor={keyId}
                 label="Private key (PEM)"
                 scope="host"
@@ -968,7 +961,6 @@ export function RemoteAccess({
             </>
           )}
           <SettingRow
-            description="The address paired devices connect to."
             more="Use a private network or Tailscale address. A certificate made by this computer pairs the Octant apps through a pairing code; to pair a browser, use your own certificate that browsers trust. Loopback and public addresses are refused."
             label={status?.enabled === true ? "Change the address" : "Turn on remote access"}
             scope="host"
@@ -1213,7 +1205,7 @@ export function RemoteAccess({
                   ),
                 },
                 { label: "Network", value: SOURCE_CLASS_LABELS[mintedCode.sourceClass] },
-                { label: "Expires", value: new Date(mintedCode.expiresAt).toLocaleTimeString() },
+                { label: "Expires", value: clockTime(mintedCode.expiresAt) },
               ]}
             />
             <p className="settings-section-line">
@@ -1240,7 +1232,7 @@ export function RemoteAccess({
                   ),
                 },
                 { label: "Network", value: SOURCE_CLASS_LABELS[ticket.sourceClass] },
-                { label: "Expires", value: new Date(ticket.expiresAt).toLocaleTimeString() },
+                { label: "Expires", value: clockTime(ticket.expiresAt) },
               ]}
             />
           ) : (
@@ -1272,7 +1264,6 @@ export function RemoteAccess({
                   <OctantButton
                     aria-label={`Deny ${requestNameOf(request)}`}
                     onClick={onFirstPress(() => void decide(request, "deny"))}
-                    size="sm"
                     type="button"
                     variant="secondary"
                   >
@@ -1281,7 +1272,6 @@ export function RemoteAccess({
                   <OctantButton
                     aria-label={`Approve ${requestNameOf(request)}`}
                     onClick={onFirstPress(() => void decide(request, "approve"))}
-                    size="sm"
                     type="button"
                     variant="default"
                   >

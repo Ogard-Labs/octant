@@ -1,3 +1,4 @@
+import { ArtifactField } from "./ArtifactParts";
 import "../styles/canvas-forms.css";
 import type {
   ImageArtifactId,
@@ -48,6 +49,7 @@ export interface CanvasImagePickerProps {
  */
 export function CanvasImagePicker(props: CanvasImagePickerProps) {
   const fieldId = useId();
+  const reasonId = useId();
   const [listing, setListing] = useState<Listing>({ kind: "loading" });
   const [picked, setPicked] = useState<ImageArtifactId | undefined>(undefined);
   const [alt, setAlt] = useState("");
@@ -79,10 +81,12 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
     results.artifact(picture.job.id, picture.attachmentId);
   const words = alt.trim();
   const ready = picked !== undefined && words.length > 0;
+  const reason =
+    picked !== undefined && words.length === 0 ? "Say what the picture shows." : undefined;
   return (
     <form
       aria-label="Insert a picture"
-      className="canvas-revise-form canvas-image-picker"
+      className="artifact-panel"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -92,7 +96,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
       }}
     >
       <OctantDialogHeader
-        description="Pictures this artifact's thread generated. The picture goes after the text as its own block."
+        description="Pictures from this thread are inserted as a separate block after the text."
         descriptionId={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
         title="Insert a picture"
         titleId={CANVAS_IMAGE_PICKER_TITLE_ID}
@@ -102,11 +106,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
       ) : listing.kind === "failed" ? (
         <OctantEmpty layout="line" title="The thread's pictures could not be read" />
       ) : listing.pictures.length === 0 ? (
-        <OctantEmpty
-          detail="Ask the thread's agent for one, then insert it here."
-          layout="line"
-          title="This thread has no pictures yet"
-        />
+        <OctantEmpty layout="line" title="This thread has no pictures yet" />
       ) : (
         <OctantRadioGroup
           aria-label="Pictures"
@@ -132,30 +132,23 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
           ))}
         </OctantRadioGroup>
       )}
-      <label className="canvas-create__label" htmlFor={`${fieldId}-alt`}>
-        What it shows
-      </label>
-      <OctantInput
-        id={`${fieldId}-alt`}
-        maxLength={MAX_ALT_LENGTH}
-        onChange={(event) => setAlt(event.target.value)}
-        placeholder="Read aloud to someone who cannot see it"
-        value={alt}
-      />
-      <OctantDialogFooter
-        className="canvas-create__actions"
-        {...(ready
-          ? {}
-          : {
-              reason: picked === undefined ? "Choose a picture." : "Say what the picture shows.",
-              reasonId: `${fieldId}-reason`,
-            })}
-      >
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
+      <div className="artifact-fields">
+        <ArtifactField htmlFor={`${fieldId}-alt`} label="What it shows">
+          <OctantInput
+            id={`${fieldId}-alt`}
+            maxLength={MAX_ALT_LENGTH}
+            onChange={(event) => setAlt(event.target.value)}
+            placeholder="Read aloud by a screen reader"
+            value={alt}
+          />
+        </ArtifactField>
+      </div>
+      <OctantDialogFooter reason={reason} reasonId={reasonId}>
+        <OctantButton onClick={props.onClose} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton
-          {...(ready ? {} : { "aria-describedby": `${fieldId}-reason` })}
+          {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
           disabled={!ready}
           type="submit"
         >

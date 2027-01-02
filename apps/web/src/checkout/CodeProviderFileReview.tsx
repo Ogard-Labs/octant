@@ -180,9 +180,7 @@ export function CodeProviderFileReview(props: {
           These changes were saved during the turn and can include other writers. Reviewing them
           here only updates Octant.
         </p>
-      ) : (
-        <p>Compare this edit with the file before the selected turn.</p>
-      )}
+      ) : null}
       {saved && result?.status === "ready" && result.reviewed ? (
         <p role="status">Marked reviewed in Octant.</p>
       ) : null}
@@ -200,7 +198,7 @@ export function CodeProviderFileReview(props: {
             <OctantButton
               type="button"
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 setScopeId(undefined);
                 setRevision((value) => value + 1);
@@ -263,7 +261,7 @@ export function CodeProviderFileReview(props: {
               <OctantButton
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={pending}
                 onClick={() => setConfirming(true)}
               >

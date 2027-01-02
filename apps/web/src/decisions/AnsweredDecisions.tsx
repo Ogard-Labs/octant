@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compactRelativeTimeLabel } from "../lib/relativeTime";
+import { compactRelativeTimeLabel, absoluteTimeFormatter } from "../lib/relativeTime";
 import { ToolPart } from "../surface/ToolParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ThreadAnswer } from "./threadAnswers";
@@ -27,7 +27,7 @@ export function AnsweredDecisions(props: {
             <time
               className="answered-decision__at"
               dateTime={answer.answeredAt}
-              title={new Date(answer.answeredAt).toLocaleString()}
+              title={absoluteTimeFormatter.format(answer.answeredAt)}
             >
               {compactRelativeTimeLabel(answer.answeredAt, props.now)}
             </time>

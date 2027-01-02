@@ -60,6 +60,17 @@ export function studioLayerRole(layer: {
   return ROLE_OF_TAG.get(layer.tag) ?? (layer.childIds.length > 0 ? GROUP : BOX);
 }
 
+/**
+ * What a layer is called where it is spoken of outside the list, in the words
+ * of its row under Layers. Its id stands in only for a layer that is gone.
+ */
+export function studioLayerCalled(layer: DesignLayerSummary | undefined, layerId: string): string {
+  if (layer === undefined) return layerId;
+  const kind = studioLayerRole(layer).name;
+  const words = studioLayerWords(layer);
+  return words === undefined ? kind : `${kind} · ${words}`;
+}
+
 /** What tells a layer from others of its kind: its own text, or what the design calls it. */
 export function studioLayerWords(
   layer: Pick<DesignLayerSummary, "showsText" | "textPreview" | "name">,

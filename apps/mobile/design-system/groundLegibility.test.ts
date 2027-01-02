@@ -141,7 +141,13 @@ describe("text over a background", () => {
       const photo = pictureOpacity(picturePeak("custom", scheme), regions);
       expect(photo).toBeGreaterThan(0.25);
       expect(photo).toBeLessThan(0.6);
-      for (const picture of ["soft-glow", "soft-graphite", "soft-sunset", "atmosphere"] as const) {
+      for (const picture of [
+        "soft-glow",
+        "soft-graphite",
+        "soft-sunset",
+        "signal",
+        "atmosphere",
+      ] as const) {
         const peak = picturePeak(picture, scheme);
         const opacity = pictureOpacity(peak, regions);
         expect(opacity).toBeGreaterThanOrEqual(photo);

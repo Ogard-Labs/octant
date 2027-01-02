@@ -30,7 +30,7 @@ function Window(props: GuidedTourProps & { readonly withTools?: boolean }) {
       <button aria-label="New thread" ref={placed(box(240, 8, 28, 28))} type="button" />
       <nav aria-label="Projects" ref={placed(box(52, 56, 312, 600))}>
         <div className="project-nav__list">
-          <div className="project-nav__toolbar" ref={placed(box(52, 56, 312, 32))} />
+          <button data-thread-id="first" ref={placed(box(52, 56, 312, 32))} type="button" />
         </div>
       </nav>
       {withTools ? (
@@ -63,7 +63,7 @@ function box(x: number, y: number, width: number, height: number) {
   return { x, y, width, height };
 }
 
-const label = () => screen.getByText(/^\d of \d · /).textContent;
+const label = () => screen.getByText(/^\d of \d$/).textContent;
 
 describe("GuidedTour", () => {
   // The card is its own chunk; a cold transform of it can outlast a query's wait.
@@ -97,12 +97,12 @@ describe("GuidedTour", () => {
     await screen.findByRole("dialog");
     // No thread is open, so there is no side panel to point at: Settings is
     // the third card instead.
-    expect(label()).toBe("1 of 3 · Start");
-    expect(screen.getByRole("dialog")).toHaveTextContent("what it may do");
+    expect(label()).toBe("1 of 3");
+    expect(screen.getByRole("dialog")).toHaveTextContent("what the agent may do");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("2 of 3 · Threads");
+    expect(label()).toBe("2 of 3");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("3 of 3 · Settings");
+    expect(label()).toBe("3 of 3");
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -115,7 +115,7 @@ describe("GuidedTour", () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
-    expect(label()).toBe("1 of 3 · Start");
+    expect(label()).toBe("1 of 3");
 
     const ring = document.querySelector<HTMLElement>(".guided-tour__ring");
     expect(ring?.style.top).toBe("646px");
@@ -127,7 +127,7 @@ describe("GuidedTour", () => {
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("2 of 3 · Threads");
+    expect(label()).toBe("2 of 3");
 
     const ring = document.querySelector<HTMLElement>(".guided-tour__ring");
     const card = screen.getByRole("dialog", { name: "Every thread stays in the list" });
@@ -174,7 +174,7 @@ describe("GuidedTour", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("3 of 3 · Tools");
+    expect(label()).toBe("3 of 3");
     expect(screen.getByRole("button", { name: "Done" })).toBeVisible();
   });
 
@@ -192,7 +192,7 @@ describe("GuidedTour", () => {
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(label()).toBe("3 of 3 · Tools");
+    expect(label()).toBe("3 of 3");
     const card = screen.getByRole("dialog");
     expect(parseFloat(card.style.left) + card.offsetWidth).toBeLessThanOrEqual(empty.x);
   });
@@ -228,7 +228,7 @@ describe("GuidedTour", () => {
     // Any change to the window makes the tour look again for a surface over it.
     await act(async () => void document.body.append(document.createElement("div")));
     expect(card).toBeInTheDocument();
-    expect(label()).toBe("1 of 3 · Start");
+    expect(label()).toBe("1 of 3");
 
     const prompt = document.createElement("div");
     prompt.setAttribute("role", "alertdialog");
@@ -290,9 +290,9 @@ describe("GuidedTour", () => {
     expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
 
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    expect(label()).toBe("2 of 3 · Threads");
+    expect(label()).toBe("2 of 3");
     fireEvent.keyDown(screen.getByRole("button", { name: "Next" }), { key: "ArrowLeft" });
-    expect(label()).toBe("1 of 3 · Start");
+    expect(label()).toBe("1 of 3");
 
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

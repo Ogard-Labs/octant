@@ -9,7 +9,8 @@ import {
   type ViewStyle,
 } from "react-native";
 import type { ThemeSettings } from "@octant/contracts/theme";
-import { buildGlassMaterials, type GlassMaterialRecipe } from "./materials";
+import type { TerminalColorProjection } from "@octant/theme/terminal-colors";
+import { pageGrounds, type PageGrounds } from "./pageGrounds";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
 import type {
   AccentStylePreference,
@@ -17,13 +18,15 @@ import type {
   MobileThemePresetId,
   SurfaceStylePreference,
 } from "./themeTypes";
-import { topTone } from "./groundLegibility";
-import type { GroundPicture } from "./groundPrint";
+import { DEFAULT_EFFECT, landscapeOf, type GroundPicture } from "./groundPrint";
+import { landscapeDot, toneAt } from "./landscape";
 import { canvasLookThemeSettings } from "./lookTheme";
 import {
   colorsForScheme,
   hasActiveGroundPicture,
-  type GlassMaterial,
+  openRowColors,
+  terminalColorsForScheme,
+  type LitGrounds,
   type ThemeColors,
   type ThemeScheme,
 } from "./tokens";
@@ -36,23 +39,21 @@ export type {
   SurfaceStylePreference,
 } from "./themeTypes";
 
-export interface ThemeContextValue {
+export interface ThemeContextValue extends PageGrounds {
   readonly preference: ColorSchemePreference;
   readonly scheme: ThemeScheme;
   readonly surfaceStyle: SurfaceStylePreference;
   readonly accentStyle: AccentStylePreference;
   readonly themePresetId: MobileThemePresetId;
   readonly customTheme?: MobileCustomTheme | undefined;
+  /** A theme that stands in for the phone's own: a computer's, or a Canvas's look. */
+  readonly followed?: ThemeSettings | undefined;
   readonly reduceTransparency: boolean;
   readonly increasedContrast: boolean;
   /** Whether a background picture is active after accessibility checks (Increase Contrast). */
   readonly backgroundActive: boolean;
   /** That picture, or the plain page. */
   readonly background: GroundPicture;
-  /** The paint for a cover at the top of the stage that passes for the background there. */
-  readonly topTone: string;
-  readonly colors: ThemeColors;
-  readonly materials: Record<GlassMaterial, GlassMaterialRecipe>;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -68,6 +69,8 @@ export function ThemeProvider(props: {
   readonly customTheme?: MobileCustomTheme | undefined;
   readonly backgroundPicture?: GroundPicture | undefined;
   readonly customBackgroundUri?: string | undefined;
+  /** From one dot of a landscape to the next, in points. */
+  readonly backgroundDots?: number | undefined;
   /** Override for tests; live apps observe system Reduce Transparency automatically. */
   readonly reduceTransparencyOverride?: boolean | undefined;
   /** Override for tests; live apps observe system Increase Contrast automatically. */
@@ -134,17 +137,21 @@ export function ThemeProvider(props: {
   });
 
   const background = backgroundActive ? (props.backgroundPicture ?? "plain") : "plain";
+  const landscape = increasedContrast ? undefined : landscapeOf(props.backgroundPicture ?? "plain");
+  const cell = landscapeDot(props.backgroundDots ?? DEFAULT_EFFECT.cell);
 
   const customTheme = props.customTheme;
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
-    const colors = colorsForScheme(scheme, accentStyle, undefined, {
-      presetId: themePresetId,
-      customTheme,
-      increasedContrast,
-      surfaceStyle,
-      overPicture: backgroundActive,
-    });
+    const paint = (lit?: LitGrounds) =>
+      colorsForScheme(scheme, accentStyle, undefined, {
+        presetId: themePresetId,
+        customTheme,
+        increasedContrast,
+        surfaceStyle,
+        overPicture: backgroundActive,
+        lit,
+      });
     return {
       preference: props.preference,
       scheme,
@@ -156,16 +163,23 @@ export function ThemeProvider(props: {
       increasedContrast,
       backgroundActive,
       background,
-      topTone: topTone(background, colors, scheme),
-      colors,
-      materials: buildGlassMaterials(colors, scheme),
+      ...pageGrounds({
+        chosen: landscape && { kind: landscape, cell },
+        background,
+        accentStyle,
+        reduceTransparency,
+        scheme,
+        paint,
+      }),
     } satisfies ThemeContextValue;
   }, [
     accentStyle,
     background,
     backgroundActive,
+    cell,
     customTheme,
     increasedContrast,
+    landscape,
     props.preference,
     reduceTransparency,
     surfaceStyle,
@@ -190,24 +204,42 @@ export function PairedPalette(props: {
       local.reduceTransparency || increasedContrast ? "flat" : local.surfaceStyle;
     const backgroundActive = increasedContrast ? false : local.backgroundActive;
     const background = backgroundActive ? local.background : "plain";
-    const colors = colorsForScheme(local.scheme, accentStyle, settings, {
-      increasedContrast,
-      surfaceStyle,
-      overPicture: backgroundActive,
-    });
+    const paint = (lit?: LitGrounds) =>
+      colorsForScheme(local.scheme, accentStyle, settings, {
+        increasedContrast,
+        surfaceStyle,
+        overPicture: backgroundActive,
+        lit,
+      });
     return {
       ...local,
+      followed: settings,
       accentStyle,
       surfaceStyle,
       increasedContrast,
       backgroundActive,
       background,
-      topTone: topTone(background, colors, local.scheme),
-      colors,
-      materials: buildGlassMaterials(colors, local.scheme),
+      ...pageGrounds({
+        chosen: increasedContrast ? undefined : local.landscape,
+        background,
+        accentStyle,
+        reduceTransparency: local.reduceTransparency,
+        scheme: local.scheme,
+        paint,
+      }),
     };
   }, [local, props.settings]);
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
+}
+
+/**
+ * For what stands on a ground of its own over the page: a sheet, the message
+ * box, a card that asks. Its fills have no landscape to stand out from.
+ */
+export function OwnGround(props: { readonly children: ReactNode }) {
+  const page = useContext(ThemeContext);
+  const own = useMemo(() => page && { ...page, ...page.own }, [page]);
+  return <ThemeContext.Provider value={own}>{props.children}</ThemeContext.Provider>;
 }
 
 /**
@@ -234,10 +266,17 @@ export function CanvasLookPalette(props: {
     });
     return {
       ...local,
+      followed: look.settings,
       scheme: look.scheme,
       accentStyle: "colour",
-      colors,
-      materials: buildGlassMaterials(colors, look.scheme),
+      ...pageGrounds({
+        chosen: undefined,
+        background: "plain",
+        accentStyle: "colour",
+        reduceTransparency: local.reduceTransparency,
+        scheme: look.scheme,
+        paint: () => colors,
+      }),
     };
   }, [local, look]);
   if (value === undefined) {
@@ -260,12 +299,51 @@ export function CanvasLookPalette(props: {
   );
 }
 
-export function useTheme(): ThemeContextValue {
-  const value = useContext(ThemeContext);
-  if (value === undefined) {
+/**
+ * The theme where the component stands. One that is a whole sheet asks for
+ * `"sheet"`: it reads its colours on the page that opens it, whose fills stand
+ * out from a landscape no sheet has behind it.
+ */
+export function useTheme(ground: "page" | "sheet" = "page"): ThemeContextValue {
+  const page = useContext(ThemeContext);
+  if (page === undefined) {
     throw new Error("useTheme requires ThemeProvider.");
   }
-  return value;
+  return useMemo(() => (ground === "sheet" ? { ...page, ...page.own } : page), [ground, page]);
+}
+
+/** The colours of the row a list is showing, over the theme's own sidebar or a landscape's. */
+export function openRow(
+  theme: Pick<PageGrounds, "colors" | "landscape" | "sidebarSheet"> & {
+    readonly scheme: ThemeScheme;
+  },
+): ThemeColors {
+  const { colors, landscape, scheme, sidebarSheet } = theme;
+  return landscape === undefined
+    ? openRowColors(colors, scheme)
+    : openRowColors(colors, scheme, toneAt(sidebarSheet, 0.5), colors.sidebarLit);
+}
+
+/** The theme's colours for a list row, which are others on the one the list is showing. */
+export function useRowColors(open: boolean): ThemeColors {
+  const theme = useTheme();
+  const { colors } = theme;
+  return useMemo(() => (open ? openRow(theme) : colors), [colors, open, theme]);
+}
+
+/** What a terminal draws in, on the well it stands in. */
+export function useTerminalColors(): TerminalColorProjection {
+  const theme = useTheme();
+  const { accentStyle, customTheme, followed, increasedContrast, scheme, themePresetId } = theme;
+  const well = theme.colors.instrumentWell;
+  return useMemo(() => {
+    const own = terminalColorsForScheme(scheme, accentStyle, followed, {
+      customTheme,
+      increasedContrast,
+      presetId: themePresetId,
+    });
+    return { ...own, palette: { ...own.palette, background: well, cursorAccent: well } };
+  }, [accentStyle, customTheme, followed, increasedContrast, scheme, themePresetId, well]);
 }
 
 /** Optional theme access for leaves that may render outside ThemeProvider in tests. */

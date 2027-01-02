@@ -3,6 +3,7 @@ import {
   estimateApiEquivalentCost,
   estimateModelCostRank,
   resolveLocalUsageCost,
+  standardModelPrice,
   type PricingUsageRecord,
 } from "./localUsagePricing";
 
@@ -19,6 +20,19 @@ function record(overrides: Partial<PricingUsageRecord> = {}): PricingUsageRecord
 }
 
 describe("local usage API-equivalent pricing", () => {
+  it("names the standard rates an estimate would use, and none for a model no table lists", () => {
+    expect(standardModelPrice("gpt-5.6-luna")).toEqual({
+      input: 0.2,
+      output: 1.2,
+      cachedInput: 0.02,
+    });
+    // A dated snapshot has its family's price; a model with no cache rate names none.
+    expect(standardModelPrice("claude-haiku-4-5-20251001")).toEqual(
+      standardModelPrice("claude-haiku-4-5"),
+    );
+    expect(standardModelPrice("gpt-5-pro")).toEqual({ input: 15, output: 120 });
+    expect(standardModelPrice("some-local-model")).toBeUndefined();
+  });
   it("measures cache savings against the same tier with all input uncached", () => {
     const result = estimateApiEquivalentCost("openai", record());
     expect(result.kind).toBe("api-estimate");

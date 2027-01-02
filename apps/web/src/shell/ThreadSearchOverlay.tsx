@@ -335,8 +335,8 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
         </div>
       )}
       <p className="thread-search__scope" role="note">
-        Searches titles, messages, attachment names, artifacts, and tool output in live and archived
-        threads. Every word must appear. Quote a phrase to match it exactly.
+        Includes live and archived threads. Every word must match. Quote a phrase to match it
+        exactly.
       </p>
     </OctantDialog>
   );

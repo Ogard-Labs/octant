@@ -39,10 +39,12 @@ import {
   type CanvasDesignStep,
 } from "@octant/contracts/canvas";
 import { CANVAS_NETWORK_PAGE_RENEW_INTERVAL_MS } from "@octant/contracts/canvas-network";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
+import { StateWord } from "../../ui/StatusMark";
 import {
   designAssetUrls,
   designDocument,
@@ -92,6 +94,9 @@ import { TabRecordButton, TabRecordNote, useTabRecording } from "../TabRecordCon
 import type { TabCapture } from "../tabRecording";
 import type { CanvasPreviewStressState } from "../canvasPreviewState";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
+
+/** A design's page that runs, in the mark work under way has everywhere. */
+const PAGE_RUNNING = { ...THREAD_STATUS_PRESENTATION.working, label: "Running" } as const;
 
 const LazyDesignStudio = lazy(() =>
   import("../studio/DesignStudio").then((module) => ({ default: module.DesignStudio })),
@@ -898,9 +903,7 @@ function DesignPlayer({
             <span aria-live="polite" className="canvas-design-player__position">
               {`${String(index + 1)} / ${String(last + 1)}`}
             </span>
-          ) : (
-            <span className="canvas-design-player__hint">Click links to move between screens</span>
-          )}
+          ) : null}
           <div className="canvas-design-player__actions">
             {slides ? (
               <>
@@ -1679,10 +1682,7 @@ function RunningDesignBlock({
                 Recording
               </>
             ) : (
-              <>
-                <OctantStatusDot small tone="progress" />
-                Running
-              </>
+              <StateWord state={PAGE_RUNNING} />
             )}
           </span>
           {block.size === "document" ? null : <FullscreenButton fullscreen={fullscreen} />}

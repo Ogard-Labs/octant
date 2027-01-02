@@ -38,7 +38,6 @@ import {
 import { attemptReplyText, resolvedContent } from "./folderlessReply";
 import type { PickerGroup } from "@octant/domain";
 import { threadHandoffDisclosure } from "../providers/conversationHandoff";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnHeader, TurnLiveLine, turnOutcomeWord, TurnTime } from "../transcript/TurnHeader";
 import {
@@ -103,14 +102,13 @@ import type {
 /** What a conversation with no message in it says in its place. */
 export interface EmptyConversation {
   readonly title: string;
-  readonly detail: string;
+  readonly detail?: string;
   /** Questions to start from. Pressing one writes it in the message box and never sends it. */
   readonly examples?: ReadonlyArray<string>;
 }
 
 const NEW_CONVERSATION: EmptyConversation = {
   title: "Start the conversation",
-  detail: "Ask a question, draft something, or explore an idea.",
 };
 
 export interface FolderlessTranscriptProps {
@@ -543,7 +541,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
           {/* The mark every panel empty state carries, in the muted ink. */}
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>{props.readOnly === true ? "No messages yet" : empty.title}</h2>
-          {props.readOnly === true ? null : <p>{empty.detail}</p>}
+          {props.readOnly === true || empty.detail === undefined ? null : <p>{empty.detail}</p>}
           {props.readOnly === true || props.onUseExample === undefined
             ? null
             : empty.examples?.map((question) => (
@@ -560,7 +558,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                   }}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                 >
                   {question}
                 </OctantButton>
@@ -626,6 +624,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
         const attachmentList =
           attachments.length > 0 ? (
             <FolderlessSentAttachments
+              threadId={props.view.thread.id}
               attachmentById={attachmentById}
               ids={turn.attachmentIds}
               read={props.readAttachment}
@@ -779,6 +778,11 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
               }}
               actions={messageActions}
               onAction={onAction}
+              words={
+                delivery !== undefined || sentBy !== undefined || userContent === undefined
+                  ? undefined
+                  : { kind: "prompt", text: userContent.body }
+              }
             >
               <MessageArticle
                 label={
@@ -868,6 +872,9 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
             {(() => {
               const attempts = turn.attempts.map((attempt, index) => {
                 const reply = attempt.responseRefs[0] ?? attempt.researchRef;
+                const words = UNFINISHED.has(attempt.outcome)
+                  ? undefined
+                  : attemptReplyText(attempt, contentById);
                 return (
                   <TurnActionMenu
                     key={attempt.id}
@@ -887,6 +894,11 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                     actions={replyActions}
                     label="Reply actions"
                     onAction={onAction}
+                    words={
+                      words === undefined
+                        ? undefined
+                        : { kind: "note", text: words, steps: attempt.toolSteps }
+                    }
                   >
                     <AttemptBlock
                       readOnly={props.readOnly === true}
@@ -1036,6 +1048,13 @@ function FolderlessDetachedRangeEnd(props: {
     </div>
   );
 }
+
+/** An attempt that may still say more: its reply is not yet one to keep. */
+const UNFINISHED: ReadonlySet<FolderlessAttempt["outcome"]> = new Set([
+  "queued",
+  "streaming",
+  "waiting",
+]);
 
 /**
  * Per-message secondary actions. Each is a proposal: the renderer never
@@ -1374,7 +1393,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
       ? { ...THREAD_STATUS_PRESENTATION.limited, label: usageLimitLabels[usageLimit.kind] }
       : heldOn === undefined
         ? undefined
-        : NEEDS_YOU_PRESENTATION[heldOn];
+        : NEEDS_YOU_PRESENTATION;
   // A limited attempt parks as waiting with the provider's fact beside it;
   // the composer's usage-limit strip offers Resume now while it is the tail,
   // so the transcript offers retry only on an older parked attempt.
@@ -1428,6 +1447,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         <TurnHeader
           outcome={props.attempt.outcome}
           held={held}
+          askedByCard={!props.readOnly && held === NEEDS_YOU_PRESENTATION}
           startedAt={props.attempt.createdAt}
           step={runningStepTitle(toolActivity)}
         />
@@ -1528,7 +1548,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
             provider={
               props.providerGroups === undefined
                 ? "The provider"
-                : providerModelLabel(props.providerGroups, props.attempt)
+                : handoffEndpointLabel(props.providerGroups, hostAccounts, props.attempt)
             }
             // The record belongs to exactly this stop: the resume names turn
             // and attempt, so an older attempt's line never borrows a newer one.
@@ -1603,6 +1623,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           latest={props.tailAttempt}
           onFork={onFork}
           outcome={props.attempt.outcome}
+          readAloudOrigin={{ id: `chat:${String(props.attempt.id)}` }}
           {...(canRegenerate && props.onRetryAttempt !== undefined
             ? {
                 onRegenerate: () => props.onRetryAttempt?.(props.attempt.turnId, props.attempt.id),
@@ -1853,6 +1874,7 @@ function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
  * their names as text before, and nothing opened.
  */
 function FolderlessSentAttachments(props: {
+  readonly threadId: string;
   readonly ids: ReadonlyArray<FolderlessAttachmentId>;
   readonly attachmentById: ReadonlyMap<string, FolderlessAttachment>;
   readonly read: ((attachment: FolderlessAttachment) => Promise<Blob>) | undefined;
@@ -1879,5 +1901,5 @@ function FolderlessSentAttachments(props: {
       }),
     [attachmentById, ids, read, readThumbnail, turnId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={props.threadId} />;
 }

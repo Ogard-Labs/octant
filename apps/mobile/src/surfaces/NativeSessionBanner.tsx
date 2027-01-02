@@ -86,7 +86,7 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
           paddingHorizontal: mobileSpacing.sm,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           backgroundColor: colors.surfaceSolid,
           gap: 2,
         },

@@ -1,20 +1,31 @@
 .folder-picker__hint {
   margin: 0;
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-sm);
-  line-height: 1.45;
 }
 
+/* The search is the shared field with its glyph inside it. */
 .folder-picker__search {
   display: grid;
+  flex: none;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 var(--oct-space-3);
-  background: var(--octant-workspace-base);
-  border: 1px solid var(--octant-border-strong);
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
+  background: var(--oct-fill-3);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
+}
+
+.folder-picker__search:hover {
+  background: var(--oct-fill-2);
+}
+
+.folder-picker__search:focus-within {
+  border-color: var(--octant-border-strong);
+}
+
+html[data-octant-increased-contrast="true"] .folder-picker__search {
+  border-color: var(--octant-border-strong);
 }
 
 .folder-picker__search svg {
@@ -23,21 +34,22 @@
 
 .folder-picker__search input {
   width: 100%;
-  min-height: 34px;
   padding: 0;
   color: var(--octant-text-primary);
   background: transparent;
   border: 0;
   outline: none;
-  font: inherit;
 }
 
 .folder-picker__breadcrumbs {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 4px;
+  gap: var(--oct-space-1);
   min-height: 24px;
+  /* The first name starts on the dialog's edge; its wash reaches past it. */
+  margin-inline: calc(-1 * var(--oct-space-2));
 }
 
 .folder-picker__breadcrumb-wrap {
@@ -50,7 +62,7 @@
 .folder-picker__breadcrumb {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--oct-space-1);
   padding: 2px var(--oct-space-2);
   color: var(--octant-text-secondary);
   background: transparent;
@@ -58,19 +70,18 @@
   border-radius: var(--oct-radius-sm);
   cursor: default;
   font: inherit;
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-xs);
 }
 
 .folder-picker__breadcrumb:hover {
   color: var(--octant-text-primary);
-  background: var(--octant-control-hover);
+  background: var(--oct-wash-hover);
 }
 .folder-picker__breadcrumb:active {
-  background: var(--octant-control-pressed);
+  background: var(--oct-wash-pressed);
 }
 
 .folder-picker__breadcrumb--current {
-  cursor: default;
   color: var(--octant-text-primary);
 }
 
@@ -78,47 +89,48 @@
   background: transparent;
 }
 
+/* The folders fill the dialog as rows, their names on the title's edge and
+   their wash 8px past it. */
 .folder-picker__list {
   display: flex;
-  min-height: 220px;
-  max-height: min(420px, 48vh);
+  min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px;
+  margin-inline: calc(-1 * var(--oct-dialog-inset));
+  padding-inline: var(--oct-space-2);
   overflow: auto;
-  background: var(--octant-workspace-base);
-  border: 1px solid var(--octant-float-line);
-  border-radius: var(--oct-radius-sm);
 }
 
 .folder-picker__item {
   display: grid;
+  flex: none;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 4px var(--oct-space-2) 4px 4px;
+  gap: var(--oct-space-2);
+  min-height: 32px;
+  padding-inline-end: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
 }
 
 .folder-picker__item:hover {
-  background: var(--octant-control-hover);
+  background: var(--oct-wash-hover);
 }
 .folder-picker__item:active:not(:has(:is(button, a, [role="button"]):active)) {
-  background: var(--octant-control-pressed);
+  background: var(--oct-wash-pressed);
 }
 
 .folder-picker__item-nav {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  align-self: stretch;
+  gap: var(--oct-space-2);
   min-width: 0;
-  padding: 4px var(--oct-space-2);
+  padding: 0 var(--oct-space-2);
   color: var(--octant-text-primary);
   background: transparent;
   border: 0;
+  border-radius: var(--oct-radius-sm);
   cursor: default;
   font: inherit;
   text-align: start;
@@ -133,7 +145,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
 }
 
 .folder-picker__item-select:disabled {
@@ -142,25 +154,19 @@
 }
 
 .folder-picker__status {
-  display: grid;
-  gap: 8px;
-  place-items: center;
-  min-height: 160px;
   margin: 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-sm);
-  text-align: center;
+  padding: var(--oct-space-2);
+  color: var(--oct-meta);
 }
 
 .folder-picker__git-init {
   display: flex;
+  flex: none;
   align-items: flex-start;
-  gap: 0.55rem;
-  margin: 0.75rem 0 0;
-  padding: 0 0.25rem;
+  gap: var(--oct-space-2);
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-base);
-  line-height: 1.35;
+  font-size: var(--oct-text-detail);
+  line-height: 1.4;
 }
 
 .folder-picker__git-init input {

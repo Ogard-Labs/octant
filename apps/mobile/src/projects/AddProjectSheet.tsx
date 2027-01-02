@@ -11,6 +11,7 @@ import { useMobileThreadActions } from "../inbox/MobileThreadsContext";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
 import { ChoicePill } from "../ui/ChoicePill";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -213,8 +214,10 @@ function AddProjectForm(props: {
           paddingBottom: space.sm,
         },
         input: {
-          minHeight: 52,
-          paddingHorizontal: space.md,
+          ...fieldPaint(colors),
+          minHeight: 44,
+          marginHorizontal: space.md,
+          paddingHorizontal: space.sm,
           color: colors.textPrimary,
           fontSize: typography.rowLabel.fontSize,
         },
@@ -278,7 +281,6 @@ function AddProjectForm(props: {
   if (props.page === "folder") {
     return (
       <HostFolderBrowser
-        hint={FOLDER_BROWSER_COPY.projectHint}
         mode={THREAD_ROUTE.checkout}
         onSelected={(chosen) => {
           setFolder(chosen);

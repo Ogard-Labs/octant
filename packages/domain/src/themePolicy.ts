@@ -1,42 +1,16 @@
-import type {
-  AppBackgroundCharacterPattern,
-  AppBackgroundEffect,
-  AppBackgroundScene,
-  ThemeSettings,
-  ThemeTypography,
+import {
+  AppBackgroundLandscape,
+  DEFAULT_APP_BACKGROUND,
+  DEFAULT_THEME_SETTINGS,
+  type AppBackground,
+  type AppBackgroundEffect,
+  type AppBackgroundPresetId,
+  type AppBackgroundScene,
+  type ThemeSettings,
+  type ThemeTypography,
 } from "@octant/contracts/theme";
-import { getZenBuiltinBackground } from "@octant/contracts/zen";
+import { getZenBuiltinBackground, type ZenBackground } from "@octant/contracts/zen";
 import { resolveTypographyProjection } from "@octant/theme/typography";
-import { asciiCellFor } from "./asciiPrint";
-
-/** The character field's default cells: letters and digits. */
-export const DEFAULT_CHARACTER_SET =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-export const DEFAULT_CHARACTER_LEVEL = 50;
-const MAX_CHARACTER_SET = 64;
-// The same pattern as the contract's character set, applied to one code point.
-const UNSUPPORTED_CHARACTER = /[\p{C}\p{Z}\p{M}\s\p{Extended_Pictographic}]/u;
-
-export type CharacterSetResult =
-  | { readonly status: "ok"; readonly characterSet: string }
-  | { readonly status: "refused"; readonly reason: "empty" | "too-long" | "unsupported" };
-
-/**
- * Cleans what a person typed into the character field's cells: whitespace and
- * repeated characters are dropped, and anything the field cannot draw as one
- * plain glyph (controls, bidi marks, combining marks, emoji) refuses the text.
- */
-export function cleanCharacterSet(text: string): CharacterSetResult {
-  const seen = new Set<string>();
-  for (const character of Array.from(text)) {
-    if (/^\s$/u.test(character)) continue;
-    if (UNSUPPORTED_CHARACTER.test(character)) return { status: "refused", reason: "unsupported" };
-    seen.add(character);
-  }
-  if (seen.size === 0) return { status: "refused", reason: "empty" };
-  if (seen.size > MAX_CHARACTER_SET) return { status: "refused", reason: "too-long" };
-  return { status: "ok", characterSet: Array.from(seen).join("") };
-}
 
 export type EffectiveThemeMode = "light" | "dark";
 
@@ -106,55 +80,246 @@ export function resolveEffectiveSidebarBackground(
   return { ...base, overlayOpacity: finalOpacity };
 }
 
+/** A ground Octant still draws; the character field became the pixel ground. */
+export type CurrentAppBackground = Exclude<AppBackground, { readonly kind: "characters" }>;
+
+/** A print in characters had cells from this size up; a smaller saved size is another print's. */
+const RETIRED_CHARACTER_CELL = 10;
+
+/**
+ * A saved ground as Octant draws it now. A field of characters becomes the
+ * pixel ground, as the person last had it or else as a new install opens, in
+ * the same place. A picture printed in characters is dithered, and one Octant
+ * no longer has gives way to the one drawn in its place.
+ */
+export function currentAppBackground(saved: AppBackground): CurrentAppBackground {
+  const ground = withDrawnPrint(saved);
+  return ground.kind === "builtin"
+    ? { ...ground, presetId: getZenBuiltinBackground(ground.presetId).id }
+    : ground;
+}
+
+function withDrawnPrint(saved: AppBackground): CurrentAppBackground {
+  const { effectCell, effectTones } = DEFAULT_APP_BACKGROUND;
+  if (saved.kind === "characters") {
+    const { effect: _effect, ...dials } = saved;
+    const pixels = saved.remembered?.pixels;
+    return {
+      ...dials,
+      effectCell,
+      effectTones,
+      ...pixels?.print,
+      ...(pixels?.backgroundId === undefined ? {} : { backgroundId: pixels.backgroundId }),
+      // A field with no speed stood still.
+      ...(saved.characterSpeed === 0 ? { motion: "still" as const } : {}),
+      kind: "pixels",
+      scene: saved.scene ?? "ridges",
+    };
+  }
+  if (saved.effect !== "ascii") return saved;
+  return {
+    ...saved,
+    effect: "dither",
+    effectCell: saved.effectCell < RETIRED_CHARACTER_CELL ? saved.effectCell : effectCell,
+  };
+}
+
+/** The backgrounds an Octant from before them refuses the whole theme over. */
+const LATER_SCENES: ReadonlyArray<AppBackgroundScene> = [
+  "signal",
+  "pines",
+  "clouds",
+  "orbit",
+  "skyline",
+  "snowfall",
+];
+const LATER_PICTURES: ReadonlyArray<AppBackgroundPresetId> = [
+  "tide",
+  "relief",
+  "helix",
+  "halo",
+  "bloom",
+];
+
+const earlierScene = (scene: AppBackgroundScene): AppBackgroundScene =>
+  LATER_SCENES.includes(scene) ? "ridges" : scene;
+const earlierPicture = (picture: AppBackgroundPresetId): AppBackgroundPresetId =>
+  LATER_PICTURES.includes(picture) ? "soft-glow" : picture;
+
+/** A new name for each one a background holds. `drawn` is false for one it only remembers. */
+interface Renames {
+  readonly scene: (scene: AppBackgroundScene, drawn: boolean) => AppBackgroundScene;
+  readonly picture: (picture: AppBackgroundPresetId, drawn: boolean) => AppBackgroundPresetId;
+}
+
+function renamed(background: AppBackground, names: Renames): AppBackground {
+  const { remembered, scene } = background;
+  const left = remembered?.builtin;
+  const kept = {
+    ...background,
+    ...(scene === undefined ? {} : { scene: names.scene(scene, background.kind === "pixels") }),
+    ...(left === undefined
+      ? {}
+      : {
+          remembered: {
+            ...remembered,
+            builtin: { ...left, presetId: names.picture(left.presetId, false) },
+          },
+        }),
+  };
+  if (kept.kind === "builtin") return { ...kept, presetId: names.picture(kept.presetId, true) };
+  if (kept.kind !== "none" || kept.previous?.kind !== "builtin") return kept;
+  const { presetId } = kept.previous;
+  return { ...kept, previous: { kind: "builtin", presetId: names.picture(presetId, false) } };
+}
+
+/**
+ * A saved ground for an Octant that may be from before the later backgrounds:
+ * Ridges for a landscape it does not know, Soft glow for a picture.
+ */
+export function earlierBackground(saved: AppBackground): AppBackground {
+  return renamed(saved, { scene: earlierScene, picture: earlierPicture });
+}
+
+/** The same for what it only remembers. The one it draws stays, since that is the person's choice. */
+export function rememberingEarlier(saved: AppBackground): AppBackground {
+  return renamed(saved, {
+    scene: (scene, drawn) => (drawn ? scene : earlierScene(scene)),
+    picture: (picture, drawn) => (drawn ? picture : earlierPicture(picture)),
+  });
+}
+
+/**
+ * What an Octant that was answered with `earlierBackground` saves. Where it
+ * sends back a name it was given for a later one, `saved` keeps the later one.
+ * A background the person chose there is theirs.
+ */
+export function keepingLater(sent: AppBackground, saved: AppBackground): AppBackground {
+  const shown = pictureOf(saved);
+  return renamed(sent, {
+    scene: (scene, drawn) =>
+      saved.scene !== undefined &&
+      scene === earlierScene(saved.scene) &&
+      (!drawn || saved.kind === "pixels")
+        ? saved.scene
+        : scene,
+    picture: (picture, drawn) =>
+      shown !== undefined &&
+      picture === earlierPicture(shown) &&
+      (!drawn || saved.kind === "builtin")
+        ? shown
+        : picture,
+  });
+}
+
+/** The picture of ours a ground draws, or drew last. */
+function pictureOf(background: AppBackground): AppBackgroundPresetId | undefined {
+  if (background.kind === "builtin") return background.presetId;
+  if (background.kind === "none" && background.previous?.kind === "builtin")
+    return background.previous.presetId;
+  return background.remembered?.builtin?.presetId;
+}
+
 export interface ResolvedAppBackground {
-  readonly kind: "builtin" | "photo" | "characters" | "pixels" | "flowing" | "none";
+  readonly kind: "builtin" | "photo" | "pixels" | "flowing" | "none";
   readonly backgroundId: string | null;
   /** Public asset used by a first-party built-in, or null for other grounds. */
   readonly backgroundUrl: string | null;
-  /** Still asset for previews and reduced-motion fallback. */
-  readonly backgroundStillUrl: string | null;
-  /** The built-in's light-theme picture, or null when it has one picture for both. */
+  /** The built-in's light-theme picture, or null for other grounds. */
   readonly backgroundLightUrl: string | null;
-  /** Whether the selected built-in asset, the character field, or Flowing is allowed to move. */
+  /** Whether the pixel ground's scene or Flowing is allowed to move. */
   readonly backgroundAnimated: boolean;
-  /** How the picture is printed: as it is, pixelated, dithered, or in characters. */
+  /** How the picture is printed: as it is, pixelated, or dithered. */
   readonly effect: {
-    readonly kind: AppBackgroundEffect;
+    readonly kind: Exclude<AppBackgroundEffect, "ascii">;
     readonly cell: number;
     readonly levels: number;
   };
   /** What the pixel ground draws; absent for every other ground. */
   readonly scene?: AppBackgroundScene;
+  /**
+   * The landscape among those scenes, how strongly it is drawn (0..1), and
+   * whether in greys: it has colours of its own, and Mono asks for none.
+   */
+  readonly landscape?: {
+    readonly kind: AppBackgroundLandscape;
+    readonly strength: number;
+    readonly grey: boolean;
+  };
   /** 0..1, ready for the renderer. */
   readonly photoOpacity: number;
   readonly scope: "welcome" | "everywhere";
   readonly coversSidebar: boolean;
-  /** What the character field draws; present on the character ground only. */
-  readonly characters?: {
-    readonly characterSet: string;
-    /** 0..100, 50 is the default field. */
-    readonly density: number;
-    /** 0..100, 50 is the default pace, 0 holds one frame. */
-    readonly speed: number;
-    /** Which pattern the field draws; `cycle` takes each in turn. */
-    readonly pattern: AppBackgroundCharacterPattern;
-  };
 }
 
-// The ground is a picture, printed plain or through one still effect, a field
-// of pulsing characters, dithered pixels, flowing colour, or nothing. It used
-// to carry a drawn dot pattern that could drift, roll in waves, or pulse; that
-// read as noise behind the work and is gone. The drawn fields are opt-in,
-// never the default, and stop moving under reduced motion. Rows that chose the
-// pattern ("theme") still decode and resolve to the plain page, and their
-// pattern and motion dials are read by nothing.
+/** The three sizes a landscape's dots are printed in, as they are saved. */
+export const LANDSCAPE_DOTS = { fine: 2, medium: 3, coarse: 5 } as const;
+export type LandscapeDots = keyof typeof LANDSCAPE_DOTS;
+
+/** A scene drawn in the theme's ink opens at the bolder four shades those are drawn for. */
+export const INK_TONES = 4;
+
+/** From one of its dots to the next, in pixels: a pixel of page parts them. */
+const LANDSCAPE_CELLS = { fine: 3, medium: 4, coarse: 6 } as const satisfies Readonly<
+  Record<LandscapeDots, number>
+>;
+
+/** The shades each of a landscape's colours is printed in: fewer show as bands across its sky. */
+const LANDSCAPE_SHADES = 8;
+
+/** The size a saved cell stands for: one chosen for another ground takes the nearest. */
+export function landscapeDots(cell: number): LandscapeDots {
+  if (cell <= LANDSCAPE_DOTS.fine) return "fine";
+  return cell <= LANDSCAPE_DOTS.medium ? "medium" : "coarse";
+}
+
+/**
+ * The scene a Zen space chose, as the renderer of the application's ground
+ * takes it. It has no strength of its own: Dim background says how much of it
+ * shows.
+ */
+export function resolveZenScene(
+  { dots, scene, still }: Extract<ZenBackground, { readonly kind: "scene" }>,
+  look: { readonly mono: boolean; readonly reducedMotion: boolean },
+): ResolvedAppBackground {
+  return resolveAppBackground(
+    {
+      ...DEFAULT_THEME_SETTINGS,
+      ...(look.mono ? { style: "mono" as const } : {}),
+      appBackground: {
+        ...DEFAULT_APP_BACKGROUND,
+        effectCell: LANDSCAPE_DOTS[dots],
+        effectTones: INK_TONES,
+        ...(scene === "flowing"
+          ? { kind: "flowing" as const }
+          : { kind: "pixels" as const, scene }),
+      },
+    },
+    look.reducedMotion || still,
+  );
+}
+
+/** The landscape a scene is, or undefined for one drawn in the theme's ink. */
+export function landscapeOf(
+  scene: AppBackgroundScene | undefined,
+): AppBackgroundLandscape | undefined {
+  return AppBackgroundLandscape.literals.find((kind) => kind === scene);
+}
+
+// The ground is a landscape, a picture, printed plain or through one still
+// effect, dithered pixels, flowing colour, or nothing. It used to carry a drawn
+// dot pattern that could drift, roll in waves, or pulse; that read as noise
+// behind the work and is gone, and so is a field of pulsing characters. Nothing
+// answers a click. Every drawn ground stops moving under reduced motion. Rows
+// that chose the pattern ("theme") still decode and resolve to the plain page,
+// and their pattern and motion dials are read by nothing.
 // Increased contrast turns the ground off: a printed picture behind the page
 // is exactly the low-contrast texture that setting exists to remove.
 export function resolveAppBackground(
   settings: ThemeSettings,
   systemPrefersReducedMotion = false,
 ): ResolvedAppBackground {
-  const background = settings.appBackground;
+  const background = currentAppBackground(settings.appBackground);
   // A photo dithered before the effect choice existed keeps its original
   // two-pixel, four-tone print.
   const legacyPhotoDither =
@@ -162,12 +327,12 @@ export function resolveAppBackground(
   const effect = legacyPhotoDither
     ? { kind: "dither" as const, cell: 2, levels: 4 }
     : {
-        kind: background.effect ?? ("none" as const),
-        // The pixel field has no characters: it dithers in their place, at the saved size.
-        cell:
-          background.effect === "ascii" && background.kind !== "pixels"
-            ? asciiCellFor(background.effectCell)
-            : background.effectCell,
+        // `ascii` is a dither by now.
+        kind:
+          background.effect === "ascii"
+            ? ("dither" as const)
+            : (background.effect ?? ("none" as const)),
+        cell: background.effectCell,
         levels: background.effectTones,
       };
   const tuning = {
@@ -183,55 +348,22 @@ export function resolveAppBackground(
       kind: "none",
       backgroundId: null,
       backgroundUrl: null,
-      backgroundStillUrl: null,
       backgroundLightUrl: null,
       backgroundAnimated: false,
     };
   }
   const motionAllowed = !settings.reducedMotion && !systemPrefersReducedMotion;
-  // A drawn field moves unless a person chose Still; a printed picture moves
-  // only when a person chose Wave, since prints were still before the choice.
+  // A drawn field moves unless a person chose Still. A printed picture is still.
   const fieldMoves = motionAllowed && background.motion !== "still";
-  // An ASCII print has no wave: a ring pushing through characters read as
-  // the glyphs flickering, so it stays still whatever Motion says.
-  const printMoves =
-    motionAllowed &&
-    effect.kind !== "none" &&
-    effect.kind !== "ascii" &&
-    (background.motion === "wave" || background.motion === "pulse");
   if (background.kind === "builtin") {
     const preset = getZenBuiltinBackground(background.presetId);
-    const stillUrl = "stillSrc" in preset ? preset.stillSrc : preset.src;
-    const backgroundAnimated =
-      effect.kind === "none" ? motionAllowed && preset.motion === "animated" : printMoves;
     return {
       ...tuning,
       kind: "builtin",
-      backgroundId: background.presetId,
-      backgroundUrl: backgroundAnimated ? preset.src : stillUrl,
-      backgroundStillUrl: stillUrl,
-      backgroundLightUrl: "lightSrc" in preset ? preset.lightSrc : null,
-      backgroundAnimated,
-    };
-  }
-  if (background.kind === "characters") {
-    // Speed 0 holds one frame, as Motion Still does.
-    const characterSpeed = background.characterSpeed ?? DEFAULT_CHARACTER_LEVEL;
-    return {
-      ...tuning,
-      effect: { ...effect, kind: "none" },
-      kind: "characters",
-      characters: {
-        characterSet: background.characterSet ?? DEFAULT_CHARACTER_SET,
-        density: background.characterDensity ?? DEFAULT_CHARACTER_LEVEL,
-        speed: characterSpeed,
-        pattern: background.characterPattern ?? "cycle",
-      },
-      backgroundId: null,
-      backgroundUrl: null,
-      backgroundStillUrl: null,
-      backgroundLightUrl: null,
-      backgroundAnimated: fieldMoves && characterSpeed !== 0,
+      backgroundId: preset.id,
+      backgroundUrl: preset.src,
+      backgroundLightUrl: preset.lightSrc,
+      backgroundAnimated: false,
     };
   }
   if (background.kind === "pixels") {
@@ -243,16 +375,32 @@ export function resolveAppBackground(
       background.scene === undefined || (background.scene === "picture" && !picture)
         ? "drift"
         : background.scene;
+    const landscape = landscapeOf(scene);
     return {
       ...tuning,
       effect: { ...effect, kind: effect.kind === "pixelate" ? "pixelate" : "dither" },
       scene,
+      ...(landscape === undefined
+        ? {}
+        : {
+            // Always dots: what was chosen for another ground's print is kept for that one.
+            effect: {
+              kind: "dither",
+              cell: LANDSCAPE_CELLS[landscapeDots(effect.cell)],
+              levels: LANDSCAPE_SHADES,
+            },
+            landscape: {
+              kind: landscape,
+              strength: (background.strength ?? 100) / 100,
+              grey: settings.style === "mono",
+            },
+          }),
       kind: "pixels",
       backgroundId: picture ? String(background.backgroundId) : null,
       backgroundUrl: null,
-      backgroundStillUrl: null,
       backgroundLightUrl: null,
-      backgroundAnimated: fieldMoves,
+      // A photo printed in dots is as still as any other print.
+      backgroundAnimated: fieldMoves && !picture,
     };
   }
   if (background.kind === "flowing") {
@@ -262,7 +410,6 @@ export function resolveAppBackground(
       kind: "flowing",
       backgroundId: null,
       backgroundUrl: null,
-      backgroundStillUrl: null,
       backgroundLightUrl: null,
       backgroundAnimated: fieldMoves,
     };
@@ -272,8 +419,7 @@ export function resolveAppBackground(
     kind: "photo",
     backgroundId: background.backgroundId,
     backgroundUrl: null,
-    backgroundStillUrl: null,
     backgroundLightUrl: null,
-    backgroundAnimated: printMoves,
+    backgroundAnimated: false,
   };
 }

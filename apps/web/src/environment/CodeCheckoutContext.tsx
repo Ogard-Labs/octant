@@ -45,12 +45,6 @@ export function CodeCheckoutProvider(props: {
   );
 }
 
-/** The bound checkout, or `undefined` where none has been observed ready yet. */
-export function useCodeCheckout(): CodeCheckoutFacts | undefined {
-  const observation = useContext(CodeCheckoutContext)?.observation;
-  return observation?.status === "ready" ? observation : undefined;
-}
-
 /**
  * The checkout reading as it came, including the `reason` an unavailable or
  * failed observation carries and the failure sentence of a read the host

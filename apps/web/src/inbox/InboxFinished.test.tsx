@@ -42,15 +42,15 @@ describe("the Inbox's finished threads", () => {
     expect(within(list).getByText("Quarterly brief")).toBeVisible();
     expect(screen.queryByText("Asks a question")).toBeNull();
     // Nothing asks, so no heading stands over an empty part.
-    expect(screen.queryByRole("tab", { name: /Needs you/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
     expect(screen.queryByText(/waiting on you/)).toBeNull();
     // The heading names the group and why its threads are there, as the Board's lane does.
     expect(within(list).getByRole("heading", { name: "Finished" })).toBeVisible();
     // Needs you has no mark, so no heading of the page has one and their names start together.
     expect(document.querySelector(".page-section__head > .status-mark")).toBeNull();
     expect(within(list).getByText("Not settled yet")).toBeVisible();
-    // The heading says it once; the rows under it do not repeat it.
-    expect(list.querySelectorAll('.page-list .status-mark[data-tone="positive"]')).toHaveLength(0);
+    // A row leads with its state, as every row of the page does.
+    expect(list.querySelectorAll('.page-list .status-mark[data-tone="positive"]')).toHaveLength(2);
   });
 
   it("lists the threads whose latest turn failed above them, and none the person stopped", async () => {
@@ -197,7 +197,7 @@ describe("the Inbox's finished threads", () => {
     expect(document.activeElement?.closest("li")).toBe(rows[25]);
   });
 
-  it("shows only the finished threads under the Finished filter, with their count on the chip", async () => {
+  it("shows only the finished threads under the Finished filter, with their count in the Filter menu", async () => {
     const user = userEvent.setup();
     inbox(finished([code("01", "Fix the parser")]), {
       attentionItems: [
@@ -212,12 +212,12 @@ describe("the Inbox's finished threads", () => {
       ],
     });
     await screen.findByRole("region", { name: "Finished (1)" });
-    expect(screen.getByRole("button", { name: /Run the migration.*Permission/ })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
-    const chip = screen.getByRole("button", { name: /^Finished/ });
-    expect(chip).toHaveTextContent("1");
-    expect(screen.getByRole("button", { name: /^All/ })).toHaveTextContent("1");
-    await user.click(chip);
+    expect(screen.getByRole("button", { name: "Run the migration" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const choice = await screen.findByRole("menuitemradio", { name: /^Finished/ });
+    expect(choice).toHaveTextContent("1");
+    expect(screen.getByRole("menuitemradio", { name: /^All/ })).toHaveTextContent("1");
+    await user.click(choice);
     expect(screen.queryByText("Run the migration")).toBeNull();
     expect(screen.getByText("Fix the parser")).toBeVisible();
   });

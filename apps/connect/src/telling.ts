@@ -14,6 +14,7 @@ const TRY_AGAIN_MS = 24 * 60 * 60 * 1000;
 
 interface ToTell extends AccountAt {
   readonly mail: Mail;
+  readonly maySend?: () => boolean;
   readonly told: () => void;
 }
 
@@ -52,7 +53,8 @@ export class Telling {
     if (!this.#mails || this.#isBusy || this.#clock() < this.#restUntil) return;
     this.#isBusy = true;
     try {
-      for (const { accountId, mail, told } of this.#toTell()) {
+      for (const { accountId, mail, maySend, told } of this.#toTell()) {
+        if (maySend !== undefined && !maySend()) continue;
         if (await this.#signIn.mail("a notice", mail)) {
           told();
           continue;
@@ -109,7 +111,8 @@ export class Telling {
         usedAt: account.usedAt,
         goesAt: Math.max(now + UNUSED_TOLD_MS, monthsFrom(Math.max(account.usedAt, setAt), months)),
       }),
-      told: () => departures.toldUnused(account.accountId),
+      maySend: () => departures.mayWarnUnused(account, setAt),
+      told: () => departures.toldUnused(account, setAt),
     }));
   }
 }

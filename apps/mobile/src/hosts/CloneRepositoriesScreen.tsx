@@ -955,9 +955,9 @@ function ComputerClones(
           padding: space.md,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          // No amber border: the warning glyph in the strong ink marks it.
-          borderColor: colors.hairline,
-          backgroundColor: colors.surfaceElevatedSolid,
+          // No ember border: the warning glyph in the strong ink marks it.
+          borderColor: colors.edge,
+          backgroundColor: colors.surfaceSolid,
           gap: space.xs,
         },
         noticeLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
@@ -977,9 +977,9 @@ function ComputerClones(
           paddingHorizontal: space.md,
           minHeight: 44,
           borderRadius: radii.md,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.field,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
         },
         searchInput: {
           flex: 1,
@@ -996,10 +996,10 @@ function ComputerClones(
         chip: {
           paddingHorizontal: space.md,
           paddingVertical: 7,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
-          backgroundColor: colors.surfaceElevatedSolid,
+          borderColor: colors.edge,
+          backgroundColor: colors.surfaceSolid,
         },
         chipActive: {
           backgroundColor: colors.send,
@@ -1016,9 +1016,9 @@ function ComputerClones(
           marginBottom: space.sm,
           padding: space.md,
           borderRadius: radii.md,
-          backgroundColor: colors.surfaceElevatedSolid,
+          backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
           gap: space.sm,
         },
         // A name or folder the person must change: invalid, as a field is.
@@ -1049,7 +1049,8 @@ function ComputerClones(
           minHeight: 40,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
         },
         rowActions: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
         smallButton: {
@@ -1057,7 +1058,8 @@ function ComputerClones(
           paddingVertical: 6,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
@@ -1081,8 +1083,10 @@ function ComputerClones(
           paddingBottom: space.md,
           gap: space.sm,
           borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.hairline,
+          borderTopColor: colors.edge,
         },
+        // One that cannot be pressed yet is see-through, and the landscape lies behind this bar.
+        primaryGround: { borderRadius: radii.md, backgroundColor: colors.canvas },
         primaryButton: {
           minHeight: 48,
           borderRadius: radii.md,
@@ -1101,7 +1105,8 @@ function ComputerClones(
           minHeight: 44,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairline,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
           alignItems: "center",
           justifyContent: "center",
           paddingHorizontal: space.md,
@@ -1115,7 +1120,7 @@ function ComputerClones(
       }),
     [colors],
   );
-  // A notice asks nothing of the person, so it carries no amber: the warning
+  // A notice asks nothing of the person, so it carries no ember: the warning
   // glyph in the strong ink sets it apart. A read that failed is a failure,
   // in the negative ink as on the pull-request page.
   const noticeLine = (text: string, failed = false) => (
@@ -1328,7 +1333,6 @@ function ComputerClones(
                   <ListSection>
                     <ListRow
                       icon="link-outline"
-                      iconTone={colors.accent}
                       label={
                         linkBusy
                           ? t("Resolving…")
@@ -1465,7 +1469,6 @@ function ComputerClones(
                       : t("Host default (Repositories/<host>/<owner>/<repo>)")
                 }
                 icon="folder-outline"
-                iconTone={colors.paletteBlue}
                 label={
                   defaultFolder !== undefined && defaultFolder.spent !== true
                     ? defaultFolder.displayName
@@ -1491,9 +1494,6 @@ function ComputerClones(
               <View style={styles.switchRow}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.cardTitle}>{t("Add as Projects")}</Text>
-                  <Text style={styles.cardDetail}>
-                    {t("Turn off to clone to disk without adding Projects.")}
-                  </Text>
                 </View>
                 <ThemeSwitch
                   onValueChange={setAddAsCodeProjects}
@@ -1732,7 +1732,6 @@ function ComputerClones(
                       onOpenProject({ hostId: selectedHost.hostId, projectId });
                     }}
                     testID={`mobile-clone-start-${entry.operation.requestId}`}
-                    tonal
                   />
                 ) : null}
                 {(entry.status.kind === "queued" || entry.status.kind === "running") &&
@@ -1768,17 +1767,19 @@ function ComputerClones(
 
       {step.kind === "configure" ? (
         <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={!canReview}
-            onPress={() => void requestBatchPlan()}
-            style={[styles.primaryButton, !canReview ? styles.primaryButtonDisabled : null]}
-            testID="mobile-clone-review-button"
-          >
-            <Text
-              style={styles.primaryButtonLabel}
-            >{t`Review clone plan (${String(queue.length)})`}</Text>
-          </Pressable>
+          <View style={styles.primaryGround}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canReview}
+              onPress={() => void requestBatchPlan()}
+              style={[styles.primaryButton, !canReview ? styles.primaryButtonDisabled : null]}
+              testID="mobile-clone-review-button"
+            >
+              <Text
+                style={styles.primaryButtonLabel}
+              >{t`Review clone plan (${String(queue.length)})`}</Text>
+            </Pressable>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => setStep({ kind: "pick" })}
@@ -1791,19 +1792,21 @@ function ComputerClones(
 
       {step.kind === "confirm" ? (
         <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={!canConfirm}
-            onPress={() => void runBatchClones(step.entries)}
-            style={[styles.primaryButton, !canConfirm ? styles.primaryButtonDisabled : null]}
-            testID="mobile-clone-confirm-button"
-          >
-            <Text style={styles.primaryButtonLabel}>
-              {step.entries.filter((entry) => entry.kind === "ready").length === 1
-                ? t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repository on ${hostLabel}`
-                : t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repositories on ${hostLabel}`}
-            </Text>
-          </Pressable>
+          <View style={styles.primaryGround}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!canConfirm}
+              onPress={() => void runBatchClones(step.entries)}
+              style={[styles.primaryButton, !canConfirm ? styles.primaryButtonDisabled : null]}
+              testID="mobile-clone-confirm-button"
+            >
+              <Text style={styles.primaryButtonLabel}>
+                {step.entries.filter((entry) => entry.kind === "ready").length === 1
+                  ? t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repository on ${hostLabel}`
+                  : t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repositories on ${hostLabel}`}
+              </Text>
+            </Pressable>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => backFromConfirm(step.entries)}
@@ -1860,7 +1863,6 @@ function ComputerClones(
 
       {transport === undefined ? null : (
         <HostFolderBrowserSheet
-          hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
           mode={THREAD_ROUTE.checkout}
           onClose={() => setFolderPickerTarget(undefined)}

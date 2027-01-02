@@ -69,17 +69,17 @@
   margin-bottom: var(--oct-space-3);
 }
 
-/* Notes for the lead of a running turn, inside the composer above the box: 8px
-   clear of what follows, this margin and the composer's 4px gap, as every pill
-   is. While a card asks they are a row of it (ask-cards.css). */
+/* Notes for the lead of a running turn, inside the composer: a bar of the
+   drawer over the message box. While a card asks they are a row of it
+   (ask-cards.css). */
 .thread-harness-steering {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
   min-width: 0;
-  margin-bottom: var(--oct-space-1);
+  margin-bottom: calc(-1 * var(--oct-space-1) - 1px);
 }
-.thread-harness-steering:not(.ask-card__tail *) > * {
+.thread-harness-steering:not(.ask-card__tail *) > :not(.thread-pill) {
   max-width: var(--oct-foot-width);
   margin-inline: auto;
 }
@@ -97,12 +97,6 @@
   text-overflow: ellipsis;
 }
 
-/* The note in the pill's shape (`.thread-pill`, octant.css): as wide as its
-   words, and as wide as a pill may be while the person writes, so the words
-   never slide under the caret. */
-.thread-harness-steering__pill:is(:focus-within, :has(input:not(:placeholder-shown))) {
-  width: var(--oct-foot-width);
-}
 /* The pill's line is the field's edge: it steps up while the field has focus,
    as every text field's does, over the line a pill has at rest. */
 .thread-harness-steering__pill:has(input:focus) {
@@ -148,9 +142,9 @@
     outline-offset: -2px;
   }
 }
-/* Passing progress stands above this pill too, 8px over the frame and 36px tall. */
+/* Passing progress stands above this bar too, 34px tall. */
 .composer:has(> .thread-harness-steering > .thread-pill) .composer-progress {
-  bottom: calc(100% + 36px + var(--oct-space-2));
+  bottom: calc(100% + 34px);
 }
 
 .native-harness-question__detail {

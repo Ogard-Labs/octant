@@ -719,17 +719,22 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
   return (
     <ShieldServers {...props}>
       {({ count, frame, permissions, rows, setup, sheets, state }) =>
-        state ??
-        frame(
+        state !== undefined ? (
           <SettingsSection description={SHIELD_SERVERS_INTRO} title="Your servers">
-            <div className="setgroup">
-              {count === 0 ? <SettingsEmptyRow>No servers registered.</SettingsEmptyRow> : null}
-              {rows()}
-              {setup}
-              {permissions}
-            </div>
-            {sheets}
-          </SettingsSection>,
+            {state}
+          </SettingsSection>
+        ) : (
+          frame(
+            <SettingsSection description={SHIELD_SERVERS_INTRO} title="Your servers">
+              <div className="setgroup">
+                {count === 0 ? <SettingsEmptyRow>No servers registered.</SettingsEmptyRow> : null}
+                {rows()}
+                {setup}
+                {permissions}
+              </div>
+              {sheets}
+            </SettingsSection>,
+          )
         )
       }
     </ShieldServers>
@@ -752,12 +757,12 @@ export function ServerPermissionsSettings(
       focusedSetting={props.focusedSetting}
       projectNames={NO_PROJECT_NAMES}
     >
-      {({ count, permissions, state }) =>
-        state ?? (
-          <SettingsSection
-            description="What agents may do on the servers you register."
-            title="Your servers"
-          >
+      {({ count, permissions, state }) => (
+        <SettingsSection
+          description="What agents may do on the servers you register."
+          title="Your servers"
+        >
+          {state ?? (
             <div className="setgroup">
               <SettingRow
                 description={
@@ -780,9 +785,9 @@ export function ServerPermissionsSettings(
               </SettingRow>
               {permissions}
             </div>
-          </SettingsSection>
-        )
-      }
+          )}
+        </SettingsSection>
+      )}
     </ShieldServers>
   );
 }
@@ -1110,13 +1115,14 @@ export function ShieldServers(
                 {add}
                 <SettingsFold
                   defaultOpen={override !== null}
-                  state={
-                    projectView === undefined
-                      ? "Choose a Project to see or give it servers of its own"
-                      : override === null
-                        ? `${projectName} uses the account's servers`
-                        : `${projectName} has its own servers`
-                  }
+                  {...(projectView === undefined
+                    ? {}
+                    : {
+                        state:
+                          override === null
+                            ? `${projectName} uses the account's servers`
+                            : `${projectName} has its own servers`,
+                      })}
                   title="Servers for one Project"
                 >
                   {/* The picker is a row like every Settings control: its label and

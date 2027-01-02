@@ -9,6 +9,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SettingRow } from "./primitives";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const REFUSAL_MESSAGES: Readonly<
   Record<Extract<NightlyOctantImportOutcome, { kind: "refused" }>["reason"], string>
@@ -144,7 +145,7 @@ export function NightlyOctantImportRow(props: { readonly bridge: OctantHostBridg
   const lastImported =
     state?.lastImportedAt === undefined
       ? "not imported yet"
-      : `last imported ${new Date(state.lastImportedAt).toLocaleString()}`;
+      : `last imported ${absoluteTimeFormatter.format(state.lastImportedAt)}`;
   return (
     <>
       <SettingRow

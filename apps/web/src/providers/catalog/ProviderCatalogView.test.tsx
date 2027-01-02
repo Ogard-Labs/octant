@@ -145,7 +145,7 @@ describe("ProviderCatalogView", () => {
   it("lists all 23 bundled drivers as installed and trusted, split into runtimes and endpoints", () => {
     render(<ProviderCatalogView {...props()} />);
     const runtimes = screen.getByRole("list", { name: "Agent runtimes" });
-    const endpoints = screen.getByRole("list", { name: "Model endpoints" });
+    const endpoints = screen.getByRole("list", { name: "Octant Harness" });
     expect(within(runtimes).getAllByRole("listitem")).toHaveLength(18);
     expect(within(endpoints).getAllByRole("listitem")).toHaveLength(5);
     expect(screen.getByRole("status", { name: "Provider catalog summary" }).textContent).toBe(
@@ -174,16 +174,13 @@ describe("ProviderCatalogView", () => {
         /choose Amazon Bedrock in Add endpoint.*sign in from a terminal on this computer/,
       ),
     ).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(view.onOpenModelEndpoints).toHaveBeenCalledOnce();
   });
 
   it("says plainly that a bundled driver needs no install or trust step and offers none", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Gemini CLI, /);
-    expect(
-      screen.getByText(/already installed and trusted. There is nothing to download/),
-    ).toBeDefined();
     expect(screen.getByText("Yes, reviewed by Octant")).toBeDefined();
     expect(screen.queryByRole("button", { name: /install|trust/i })).toBeNull();
   });
@@ -249,6 +246,22 @@ describe("ProviderCatalogView", () => {
     expect(onInstallCli).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Install Google Antigravity" }));
     expect(onInstallCli).toHaveBeenCalledWith("antigravity");
+    expect(await screen.findByText("Installation stopped.")).toBeDefined();
+  });
+
+  it("discloses the xAI installer before a person requests Grok Build", async () => {
+    const onInstallCli = vi.fn(async () => ({
+      status: "failed" as const,
+      message: "Installation stopped.",
+    }));
+    const view = props({ onInstallCli });
+    view.discovery = { ...view.discovery!, snapshot: snapshot([]) };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Grok Build, /);
+    expect(screen.getByText(/installer from x\.ai/)).toBeDefined();
+    expect(onInstallCli).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Install Grok Build" }));
+    expect(onInstallCli).toHaveBeenCalledWith("grok");
     expect(await screen.findByText("Installation stopped.")).toBeDefined();
   });
 
@@ -387,7 +400,7 @@ describe("ProviderCatalogView", () => {
     render(<ProviderCatalogView {...view} />);
     openSetup(/^Azure AI Foundry, /);
     expect(screen.queryByText("Find it on this host")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(view.onOpenModelEndpoints).toHaveBeenCalledTimes(1);
   });
 
@@ -496,7 +509,7 @@ describe.each(hostsSeenFromTheOtherPlatform)(
       openSetup(/^Azure AI Foundry, /);
       const sentence = screen.getByText(/a key is stored in/);
       expect(sentence).toHaveTextContent(
-        `Add it on its Model endpoints page; a key is stored in ${platform.store}, never in the catalog.`,
+        `Add it on its page under Octant Harness; a key is stored in ${platform.store}, never in the catalog.`,
       );
       expect(sentence.textContent).not.toMatch(platform.elsewhere);
     });

@@ -43,6 +43,8 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { purgeThreadContent } from "../persistence/folderlessThreadProjection";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite } from "../persistence/sqlitePort";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import {
   AGENT_RUN_REQUESTED,
@@ -179,6 +181,7 @@ function createHandler(
       readonly parentThreadId: unknown;
       readonly windowId: string;
     }) => boolean;
+    readonly hostPersonReachesRun?: (run: AgentRun) => boolean;
     readonly capacity?: ReturnType<typeof createInMemoryCapacityPort>;
     readonly poolRouting?: () =>
       | {
@@ -408,6 +411,7 @@ function createHandler(
       : { shieldReviewsHelper: options.shieldReviewsHelper }),
     authorizeCancellation: ({ run }) => options.authorizeCancellation?.({ run }) ?? true,
     authorizeParentThread: (input) => options.authorizeParentThread?.(input) ?? true,
+    hostPersonReachesRun: (run) => options.hostPersonReachesRun?.(run) ?? true,
     resolveCenterContext:
       options.resolveCenterContext ??
       (({ parentThreadId }) => ({
@@ -1811,6 +1815,81 @@ describe("agentRunRoutes", () => {
       requestId: ids.request,
       workspaceReceipt: { kind: "chat-virtual", mode: "chat" },
     });
+  });
+
+  it("lists a run of a thread no window shows for the host's own person, and for nobody else", async () => {
+    const authorizeCancellation = vi.fn(() => false);
+    const hostPersonReachesRun = vi.fn(() => true);
+    const { handler, persistence, token } = createHandler({
+      authorizeCancellation,
+      authorizeParentThread: () => false,
+      hostPersonReachesRun,
+    });
+    const accepted = persistence.requestRun({
+      command: {
+        kind: "request-agent-run",
+        requestId: ids.request,
+        parentThreadId: ids.thread,
+        role: "research",
+        task: "In another Project",
+        creationPosture: "automatic",
+        requestedAuthority: authority,
+        routingReceipt: routing,
+        workspaceReceipt: { kind: "chat-virtual", mode: "chat" },
+      },
+      parentAuthority: { ...authority, subagents: true },
+      confirmed: true,
+    });
+    if (accepted.kind !== "run-accepted") throw new Error("The run was not accepted.");
+    const center = (scope?: string) =>
+      new Request(
+        `http://127.0.0.1/api/agent-runs/center?status=all&mode=all&limit=50${scope === undefined ? "" : `&scope=${scope}`}`,
+      );
+    const own = (scope?: string) => {
+      const request = center(scope);
+      request.headers.set("x-octant-window-capability", token);
+      return handler(request);
+    };
+    const listed = await own("host");
+    expect(listed?.status).toBe(200);
+    expect(((await listed!.json()) as { items: unknown[] }).items).toMatchObject([
+      { task: "In another Project" },
+    ]);
+    // The window's own list stays what the window shows, and a run outside it
+    // is as closed to its other reads as before.
+    expect(((await (await own())!.json()) as { items: unknown[] }).items).toEqual([]);
+    expect(authorizeCancellation).toHaveBeenCalled();
+    expect((await own("everyone"))?.status).toBe(400);
+    const results = new Request(
+      `http://127.0.0.1/api/agent-runs/results?runId=${String(accepted.run.id)}`,
+      { headers: { "x-octant-window-capability": token } },
+    );
+    expect((await handler(results))?.status).toBe(403);
+
+    hostPersonReachesRun.mockClear();
+    for (const input of [
+      { admittedBy: "host-person", accessLevel: "approve-and-steer" },
+      { admittedBy: "host-person", accessLevel: "read-only" },
+      {},
+      { admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN },
+    ] as const) {
+      const request = center("host");
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "11111111-1111-4111-8111-111111111111" as never,
+          deviceId: "22222222-2222-4222-8222-222222222222" as never,
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "33333333-3333-4333-8333-333333333333" as never,
+          ...input,
+        }),
+        scopeId: "22222222-2222-4222-8222-222222222222" as never,
+      });
+      expect((await handler(request))?.status).toBe(403);
+    }
+    expect(hostPersonReachesRun).not.toHaveBeenCalled();
   });
 
   it("omits center rows the window is not authorized to read", async () => {

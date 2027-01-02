@@ -1,3 +1,4 @@
+import { ArtifactField, ArtifactLine, ArtifactPart } from "./ArtifactParts";
 import {
   CANVAS_IMAGE_BLOCK_ASSET_ID,
   decodeCanvasDesignAssetId,
@@ -27,7 +28,7 @@ import type {
   CanvasShareSnapshotRevokeRequest,
   CanvasShareSnapshotSummary,
 } from "@octant/contracts/canvas-share-snapshot";
-import { Ban, Check, Eye, TriangleAlert } from "../ui/icons";
+import { Ban, Check } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -42,6 +43,7 @@ import {
 import { canvasDocumentDateLabel } from "@octant/domain/canvas-document-policy";
 import type { CanvasDeckBlock, CanvasFlowBlock } from "@octant/contracts/canvas";
 import { CanvasBlockRenderer } from "./blocks/CanvasBlock";
+import { blockTitleRepeats } from "./CanvasDocument";
 import { ImageBlock } from "./blocks/ImageBlock";
 import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designDrawnInHere, type DesignRunRuntime } from "./blocks/designRunningFrame";
@@ -53,6 +55,7 @@ import { DeckBlock } from "./blocks/DeckBlock";
 import { SharedReadingRows } from "./blocks/SheetReadings";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
 import { CanvasLookContext } from "./canvasLookContext";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 /**
  * Canvas sharing.
@@ -343,117 +346,119 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
   }
 
   return (
-    <section className="canvas-share" aria-label="Artifact sharing">
-      <OctantDialogHeader
-        description={`Give somebody a copy, or keep a snapshot on ${computer} for yourself.`}
-        descriptionId="canvas-share-description"
-        title="Share"
-        titleId="canvas-share-title"
-      />
+    <section aria-label="Artifact sharing" className="artifact-panel" data-dialog-body="true">
+      <OctantDialogHeader title="Share" titleId="canvas-share-title" />
       {props.onExport === undefined && props.children == null ? null : (
-        <section aria-labelledby="canvas-share-others" className="canvas-share__part">
-          <h3 className="canvas-share__part-title" id="canvas-share-others">
-            For other people
-          </h3>
+        <ArtifactPart headingId="canvas-share-others" title="For other people">
           {props.children}
           {props.onExport === undefined ? null : (
-            <div className="canvas-share__export">
-              <span className="canvas-share__note">A file or a page they can open.</span>
-              <OctantButton onClick={props.onExport} size="sm" type="button" variant="outline">
+            <ArtifactLine title="A copy">
+              <OctantButton onClick={props.onExport} type="button" variant="secondary">
                 Export a copy…
               </OctantButton>
+            </ArtifactLine>
+          )}
+        </ArtifactPart>
+      )}
+      <ArtifactPart
+        headingId="canvas-share-own"
+        title={`For you, on ${computer}`}
+        {...(props.overview.sharingEnabled
+          ? {
+              note: "A read-only snapshot of this version, without passwords, file paths or live sources. Nothing is uploaded, and only you can open it.",
+            }
+          : {})}
+      >
+        {props.overview.sharingEnabled ? (
+          <>
+            <div className="artifact-fields">
+              <ArtifactField htmlFor="canvas-share-name" label="Name">
+                <OctantInput
+                  data-testid="canvas-share-label"
+                  disabled={working}
+                  id="canvas-share-name"
+                  maxLength={128}
+                  onChange={(event) => setLabel(event.target.value)}
+                  type="text"
+                  value={label}
+                />
+              </ArtifactField>
+              <ArtifactField htmlFor="canvas-share-expiry" label="Expires after">
+                <OctantSelectField
+                  data-testid="canvas-share-expiry"
+                  disabled={working}
+                  id="canvas-share-expiry"
+                  onValueChange={(value) => setExpiry(value)}
+                  options={EXPIRY_CHOICES.map((choice) => ({
+                    id: choice.id,
+                    label: choice.label,
+                  }))}
+                  value={expiry}
+                />
+              </ArtifactField>
             </div>
-          )}
-        </section>
-      )}
-      <h3 className="canvas-share__part-title">For you, on {computer}</h3>
-      {props.overview.sharingEnabled ? (
-        <div className="canvas-share__form">
-          <p className="canvas-share__note">
-            A read-only snapshot of this version, without passwords, file paths or live sources.
-            Nothing is uploaded, and only you can open it.
-          </p>
-          <div className="canvas-share__terms">
-            <label className="canvas-share__field">
-              <span>Name</span>
-              <OctantInput
-                data-testid="canvas-share-label"
-                disabled={working}
-                maxLength={128}
-                onChange={(event) => setLabel(event.target.value)}
-                type="text"
-                value={label}
-              />
-            </label>
-            <label className="canvas-share__field">
-              <span>Expires after</span>
-              <OctantSelectField
-                data-testid="canvas-share-expiry"
-                disabled={working}
-                onValueChange={(value) => setExpiry(value)}
-                options={EXPIRY_CHOICES.map((choice) => ({
-                  id: choice.id,
-                  label: choice.label,
-                }))}
-                value={expiry}
-              />
-            </label>
-          </div>
-          <label className="canvas-share__consent">
-            <OctantCheckbox
-              checked={acknowledgedSnapshot}
-              data-testid="canvas-share-consent-snapshot"
-              onChange={(event) => setAcknowledgedSnapshot(event.target.checked)}
-            />
-            <span>Keep the snapshot even if the artifact is deleted.</span>
-          </label>
-          <label className="canvas-share__consent">
-            <OctantCheckbox
-              checked={acknowledgedAudience}
-              data-testid="canvas-share-consent-audience"
-              onChange={(event) => setAcknowledgedAudience(event.target.checked)}
-            />
-            <span>Let it be opened until it expires or I revoke it.</span>
-          </label>
-          {holdsDesign ? (
-            <label className="canvas-share__consent">
+            <label className="artifact-tick">
               <OctantCheckbox
-                checked={acknowledgedMarkup}
-                data-testid="canvas-share-consent-markup"
-                onChange={(event) => setAcknowledgedMarkup(event.target.checked)}
+                checked={acknowledgedSnapshot}
+                data-testid="canvas-share-consent-snapshot"
+                onChange={(event) => setAcknowledgedSnapshot(event.target.checked)}
               />
-              <span>
-                This artifact holds a design. Its code is copied exactly as written, and Octant does
-                not check it for secrets.
-              </span>
+              <span>Keep the snapshot even if the artifact is deleted.</span>
             </label>
-          ) : null}
-          {sharedImages.length === 0 ? null : (
-            <figure className="canvas-export__images" data-testid="canvas-share-images">
-              <figcaption className="canvas-share__note">
-                {sharedImages.length === 1
-                  ? "The snapshot copies this image:"
-                  : `The snapshot copies these ${String(sharedImages.length)} images:`}
-              </figcaption>
-              <ul className="canvas-export__image-list">
-                {sharedImages.map((image) => (
-                  <li key={image.imageRef} className="canvas-export__image">
-                    <img
-                      src={`data:${image.mediaType};base64,${image.data}`}
-                      alt={`${image.imageRef}, copied into the snapshot`}
-                    />
-                    <span>{`${image.imageRef} — ${shareImageSize(image.byteLength)}`}</span>
-                  </li>
-                ))}
-              </ul>
-            </figure>
-          )}
-        </div>
-      ) : (
-        <p className="canvas-share__note" data-testid="canvas-share-disabled">
-          Sharing is turned off on this computer. This artifact still works normally here.
-        </p>
-      )}
+            <label className="artifact-tick">
+              <OctantCheckbox
+                checked={acknowledgedAudience}
+                data-testid="canvas-share-consent-audience"
+                onChange={(event) => setAcknowledgedAudience(event.target.checked)}
+              />
+              <span>Let it be opened until it expires or I revoke it.</span>
+            </label>
+            {holdsDesign ? (
+              <label className="artifact-tick">
+                <OctantCheckbox
+                  checked={acknowledgedMarkup}
+                  data-testid="canvas-share-consent-markup"
+                  onChange={(event) => setAcknowledgedMarkup(event.target.checked)}
+                />
+                <span>
+                  This artifact holds a design. Its code is copied exactly as written, and Octant
+                  does not check it for secrets.
+                </span>
+              </label>
+            ) : null}
+            {sharedImages.length === 0 ? null : (
+              <figure className="canvas-export__images" data-testid="canvas-share-images">
+                <figcaption className="artifact-panel__note">
+                  {sharedImages.length === 1
+                    ? "The snapshot copies this image:"
+                    : `The snapshot copies these ${String(sharedImages.length)} images:`}
+                </figcaption>
+                <ul className="canvas-export__image-list">
+                  {sharedImages.map((image) => (
+                    <li key={image.imageRef} className="canvas-export__image">
+                      <img
+                        src={`data:${image.mediaType};base64,${image.data}`}
+                        alt={`${image.imageRef}, copied into the snapshot`}
+                      />
+                      <span>{`${image.imageRef} — ${shareImageSize(image.byteLength)}`}</span>
+                    </li>
+                  ))}
+                </ul>
+              </figure>
+            )}
+          </>
+        ) : (
+          <p className="artifact-panel__note" data-testid="canvas-share-disabled">
+            Sharing is turned off on this computer. This artifact still works normally here.
+          </p>
+        )}
+        <ShareList
+          snapshots={props.overview.snapshots}
+          onOpen={(snapshot) => void open(snapshot)}
+          onRevoke={(snapshot) => void revoke(snapshot)}
+          working={working}
+        />
+      </ArtifactPart>
       <ShareStatus run={run} />
       {openedSnapshot === undefined ? null : (
         <SharedSnapshotView
@@ -465,12 +470,6 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
           {...(snapshotRun === undefined ? {} : { designRun: snapshotRun })}
         />
       )}
-      <ShareList
-        snapshots={props.overview.snapshots}
-        onOpen={(snapshot) => void open(snapshot)}
-        onRevoke={(snapshot) => void revoke(snapshot)}
-        working={working}
-      />
       <AccessLog overview={props.overview} />
       <OctantDialogFooter
         reason={
@@ -481,18 +480,14 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         reasonId="canvas-share-reason"
       >
         {props.onClose === undefined ? null : (
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             {props.overview.sharingEnabled ? "Cancel" : "Close"}
           </OctantButton>
         )}
         {props.overview.sharingEnabled ? (
           <OctantButton
             type="button"
-            aria-describedby={
-              consented
-                ? "canvas-share-description"
-                : "canvas-share-description canvas-share-reason"
-            }
+            aria-describedby={consented ? undefined : "canvas-share-reason"}
             aria-disabled={!consented || working ? true : undefined}
             data-testid="canvas-share-submit"
             onClick={() => {
@@ -533,6 +528,10 @@ export function SharedSnapshotView(props: {
     [props.document.look],
   );
   const lookStyle = canvasDesignSystemStyle(look);
+  // A dashboard or deck named as the snapshot is says the name once, as in the
+  // live document.
+  const titleRepeats = (block: SharedBlock) =>
+    blockTitleRepeats(block as CanvasBlock, props.document) ? "true" : undefined;
   const setup = props.document.document;
   const figures = useMemo(
     () => new Map((setup?.figures ?? []).map((figure) => [String(figure.blockId), figure])),
@@ -549,6 +548,7 @@ export function SharedSnapshotView(props: {
         designRun={designRun}
         designAssets={designAssets}
         figure={figures.get(String(item.block.blockId))}
+        titleRepeats={titleRepeats(item.block)}
         key={item.block.blockId}
       />
     ) : item.kind === "flow" ? (
@@ -560,7 +560,12 @@ export function SharedSnapshotView(props: {
         />
       </section>
     ) : item.kind === "deck" ? (
-      <section key={item.deck.blockId} className="canvas-block" data-block-kind="deck">
+      <section
+        key={item.deck.blockId}
+        className="canvas-block"
+        data-block-kind="deck"
+        data-title-repeats={titleRepeats(item.deck)}
+      >
         <DeckBlock
           block={item.deck as CanvasDeckBlock}
           blocks={props.document.blocks as CanvasBlock[]}
@@ -569,7 +574,12 @@ export function SharedSnapshotView(props: {
         />
       </section>
     ) : (
-      <section key={item.dashboard.blockId} className="canvas-block" data-block-kind="dashboard">
+      <section
+        key={item.dashboard.blockId}
+        className="canvas-block"
+        data-block-kind="dashboard"
+        data-title-repeats={titleRepeats(item.dashboard)}
+      >
         <SharedDashboardFilters dashboard={item.dashboard}>
           {(filters, filtered) => (
             <DashboardBlock
@@ -618,7 +628,7 @@ export function SharedSnapshotView(props: {
           Close
         </OctantButton>
       </div>
-      <p className="canvas-share__note">
+      <p className="artifact-panel__note">
         This is the read-only snapshot the audience sees, not the live artifact.
       </p>
       <CanvasLookContext.Provider value={look}>
@@ -742,6 +752,8 @@ function SnapshotBlock(props: {
   readonly designAssets: DesignAssetRuntime;
   /** The caption the share carries for a numbered figure or table. */
   readonly figure?: { readonly label: string; readonly caption: string } | undefined;
+  /** Set when the block's own title only says the snapshot's name again. */
+  readonly titleRepeats?: "true" | undefined;
 }) {
   const { block, figure } = props;
   // A metric or table drawn from a sheet carries the rows behind it, which
@@ -749,7 +761,11 @@ function SnapshotBlock(props: {
   const readingRows =
     block.kind === "metric" || block.kind === "table" ? block.sheetRows : undefined;
   return (
-    <section className="canvas-block" data-block-kind={block.kind}>
+    <section
+      className="canvas-block"
+      data-block-kind={block.kind}
+      data-title-repeats={props.titleRepeats}
+    >
       {block.kind === "image" && block.imageRef !== undefined ? (
         <ImageBlock block={block} runtime={props.designAssets} />
       ) : (
@@ -784,7 +800,7 @@ function ShareStatus(props: { readonly run: ShareRun }) {
     /* ui-boundary-exception: compact-status */
     <p
       aria-live="polite"
-      className="canvas-share__status"
+      className="artifact-panel__status"
       data-run={run.kind}
       data-testid="canvas-share-status"
       role={failed ? "alert" : "status"}
@@ -807,41 +823,31 @@ function ShareList(props: {
 }) {
   if (props.snapshots.length === 0) return null;
   return (
-    <ul className="canvas-share__list" data-testid="canvas-share-list">
+    <ul className="artifact-lines" data-testid="canvas-share-list">
       {props.snapshots.map((snapshot) => (
-        <li className="canvas-share__row" data-status={snapshot.status} key={snapshot.snapshotId}>
-          <span className="canvas-share__row-status">
-            {snapshot.status === "active" ? (
-              <Check aria-hidden="true" size={16} />
-            ) : (
-              <TriangleAlert aria-hidden="true" size={16} />
-            )}
-            <span>
-              {snapshot.status === "active"
+        <li data-status={snapshot.status} key={snapshot.snapshotId}>
+          <ArtifactLine
+            detail={
+              snapshot.status === "active"
                 ? `Kept until ${formatMoment(snapshot.expiresAt)}`
                 : snapshot.status === "revoked"
                   ? "Revoked"
-                  : "Expired"}
-            </span>
-          </span>
-          <span className="canvas-share__row-audience">
-            {snapshot.audience.principals.map((principal) => principal.label).join(", ")}
-          </span>
-          <span className="canvas-share__row-actions">
+                  : "Expired"
+            }
+            quiet
+            title={snapshot.audience.principals.map((principal) => principal.label).join(", ")}
+          >
             <OctantButton
               type="button"
-              size="sm"
               variant="ghost"
               data-testid={`canvas-share-open-${snapshot.snapshotId}`}
               onClick={() => props.onOpen(snapshot)}
             >
-              <Eye aria-hidden="true" size={16} />
-              <span>Open</span>
+              Open
             </OctantButton>
             {snapshot.status === "revoked" ? null : (
               <OctantButton
                 type="button"
-                size="sm"
                 variant="ghost"
                 aria-disabled={props.working ? true : undefined}
                 data-testid={`canvas-share-revoke-${snapshot.snapshotId}`}
@@ -853,7 +859,7 @@ function ShareList(props: {
                 Revoke
               </OctantButton>
             )}
-          </span>
+          </ArtifactLine>
         </li>
       ))}
     </ul>
@@ -864,24 +870,23 @@ function AccessLog(props: { readonly overview: CanvasShareOverview }) {
   const events = [...props.overview.accessLog].reverse();
   if (events.length === 0) return null;
   return (
-    <div className="canvas-share__log">
-      <h4 className="canvas-share__log-title">Who opened it</h4>
-      <ul data-testid="canvas-share-access-log">
+    <ArtifactPart title="Who opened it">
+      <ul className="artifact-lines" data-testid="canvas-share-access-log">
         {events.map((event) => (
           <li key={event.eventId}>
-            <span>{ACCESS_COPY[event.outcome]}</span>{" "}
-            <span className="canvas-share__log-meta">
-              {formatMoment(event.occurredAt)} · {event.browserFamily}
-              {event.audienceLabel === undefined ? "" : ` · ${event.audienceLabel}`}
-            </span>
+            <ArtifactLine
+              detail={`${formatMoment(event.occurredAt)} · ${event.browserFamily}${
+                event.audienceLabel === undefined ? "" : ` · ${event.audienceLabel}`
+              }`}
+              title={ACCESS_COPY[event.outcome]}
+            />
           </li>
         ))}
       </ul>
-    </div>
+    </ArtifactPart>
   );
 }
 
 function formatMoment(value: string): string {
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed.toLocaleString() : value;
+  return absoluteTimeFormatter.format(value);
 }

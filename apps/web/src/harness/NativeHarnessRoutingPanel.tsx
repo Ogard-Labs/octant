@@ -38,7 +38,11 @@ import { readableModelId } from "../providers/providerModelLabel";
 import { ModelRoleEditor } from "./ModelRoleEditor";
 import { ModelRoleModels } from "./ModelRoleModels";
 import { ModelRoleRemovalConfirm } from "./ModelRoleRemovalConfirm";
-import { nativeHarnessReadinessById, roleSuggestionModels } from "./modelRoleOptions";
+import {
+  agentModelGroups,
+  nativeHarnessReadinessById,
+  roleSuggestionModels,
+} from "./modelRoleOptions";
 import { RoleSuggestionPreview } from "./RoleSuggestionPreview";
 import {
   ADVISOR_ROLE,
@@ -58,22 +62,22 @@ import {
 } from "./useModelRoleRouting";
 import "./model-roles.css";
 
-/** A configured direct endpoint, whether or not it has listed models yet. */
+/** A configured provider, whether or not it has listed models yet. */
 export interface NativeHarnessProviderOption {
   readonly instanceId: string;
   readonly label: string;
   readonly modelCount: number;
-  /** What the endpoint last reported; absent when it was never probed. */
+  /** What the provider last reported; absent when it was never probed. */
   readonly readiness?: ProviderReadiness;
 }
 
 interface RoutingPanelProps {
   readonly hostId: string;
-  /** Configured direct-endpoint providers. Without any, the section explains why it is empty. */
+  /** The providers that are on. Without any, the section explains why it is empty. */
   readonly providers: ReadonlyArray<NativeHarnessProviderOption>;
-  /** The harness endpoints' models as the compact model chooser lists them. */
+  /** Their models as the compact model chooser lists them. */
   readonly groups: ReadonlyArray<PickerGroup>;
-  readonly onOpenModelEndpoints?: () => void;
+  readonly onOpenProviders?: () => void;
   /** One explicit request that proves whether a model calls tools; absent hides the action. */
   readonly onVerifyTools?: (
     providerInstanceId: ProviderInstanceId,
@@ -87,8 +91,8 @@ interface RoutingPanelProps {
   readonly focusedAgentModels?: boolean;
   /**
    * Which roles this panel draws, over the one routing record. The roles every
-   * provider's threads use are on Orchestration. The Advisor is the built-in
-   * harness's own, so it sits with the model endpoints on Providers & Models.
+   * provider's threads use are on Orchestration. The Advisor is Octant Harness's
+   * own, so it stands on that page.
    */
   readonly part?: "roles" | "advisor";
   /**
@@ -236,7 +240,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
     ? {
         title: "Advisor",
         description:
-          "For threads that run on a model endpoint. Threads on other providers have no Advisor.",
+          "For threads that Octant Harness runs. Threads on other providers have no Advisor.",
       }
     : {
         title: "Model roles",
@@ -247,7 +251,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
   // failure, so the page keeps its shape and a failure says what failed.
   if (status !== "ready" || settings === undefined) {
     return (
-      <section aria-label={heading.title} className="native-harness-panel">
+      <div className="native-harness-panel">
         <SettingsSection {...heading}>
           {status === "loading" ? (
             <SettingsSkeletonRows
@@ -255,13 +259,15 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               rows={advisorOnly ? 1 : 5}
             />
           ) : (
-            <OctantAlert tone="danger">
+            <OctantAlert onRetry={routing.retry} tone="danger">
               {message ??
-                (advisorOnly ? "The Advisor is unavailable." : "Model roles are unavailable.")}
+                (advisorOnly
+                  ? "Couldn't read the Advisor's settings."
+                  : "Couldn't read the model roles.")}
             </OctantAlert>
           )}
         </SettingsSection>
-      </section>
+      </div>
     );
   }
 
@@ -316,11 +322,15 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
   });
 
   const modelsOf = (group: PickerGroup) => group.sections.flatMap((section) => section.models);
-  const hasModels = props.groups.some((group) => modelsOf(group).length > 0);
+  // An endpoint runs no agents while Octant Harness is off: it is neither
+  // offered nor suggested, and the notice says that rather than "not ready".
+  const offered = agentModelGroups(props.groups);
+  const hasModels = offered.some((group) => modelsOf(group).length > 0);
+  const harnessOff = offered.length < props.groups.length;
   const waitingProviders = props.providers.filter((option) => option.modelCount === 0);
   // Octant never picks a model by itself. With exactly one endpoint ready and
   // no Builder, it offers one, and the person decides.
-  const readyGroups = props.groups.filter(
+  const readyGroups = offered.filter(
     (group) => group.readiness === "ready" && modelsOf(group).length > 0,
   );
   const suggestedGroup =
@@ -450,7 +460,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
 
   if (advisorOnly) {
     return (
-      <section aria-label="Advisor" className="native-harness-panel">
+      <div className="native-harness-panel">
         <SettingsSection {...heading}>
           <div className="setgroup native-harness-roles">
             {message === undefined ? null : (
@@ -481,12 +491,12 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
             </SettingRow>
           </div>
         </SettingsSection>
-      </section>
+      </div>
     );
   }
 
   return (
-    <section aria-label="Model roles" className="native-harness-panel">
+    <div className="native-harness-panel">
       <SettingsSection
         {...(suggestAll === null || (props.providers.length === 0 && !hasSavedRouting)
           ? {}
@@ -496,23 +506,22 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
         {props.providers.length === 0 && !hasSavedRouting ? (
           <div className="setgroup">
             <SettingsEmptyRow
-              {...(props.onOpenModelEndpoints === undefined
+              {...(props.onOpenProviders === undefined
                 ? {}
                 : {
                     action: (
                       <OctantButton
-                        onClick={props.onOpenModelEndpoints}
+                        onClick={props.onOpenProviders}
                         size="sm"
                         type="button"
                         variant="secondary"
                       >
-                        Open Model endpoints
+                        Open Providers &amp; Models
                       </OctantButton>
                     ),
                   })}
             >
-              Model roles choose between models you reach with an API key or run yourself. Add one
-              first.
+              Model roles choose among the models of your providers. Add a provider first.
             </SettingsEmptyRow>
           </div>
         ) : (
@@ -528,12 +537,14 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               <div className="native-harness-roles__notice">
                 <span className="oct-meta">
                   {waitingProviders.length === 0
-                    ? "No model endpoint is ready."
+                    ? harnessOff
+                      ? "Octant Harness is off, so its models run no agents."
+                      : "No provider is ready."
                     : `No models from ${waitingProviders.map((option) => option.label).join(", ")} yet.`}
                 </span>
-                {props.onOpenModelEndpoints === undefined ? null : (
-                  <OctantButton onClick={props.onOpenModelEndpoints} size="sm" variant="secondary">
-                    {props.providers.length === 0 ? "Add a model endpoint" : "Open Model endpoints"}
+                {props.onOpenProviders === undefined ? null : (
+                  <OctantButton onClick={props.onOpenProviders} size="sm" variant="secondary">
+                    {props.providers.length === 0 ? "Add a provider" : "Open Providers & Models"}
                   </OctantButton>
                 )}
               </div>
@@ -568,7 +579,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
                       ),
                     )
                   }
-                  variant="default"
+                  variant="secondary"
                 >
                   Use {readableModelId(suggestedModel.model.displayName)} as the Builder
                 </OctantButton>
@@ -610,8 +621,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               />
             </SettingRow>
             <SettingRow
-              description="Lets you choose the agents' model when you start a thread."
-              more="It adds an Agents row to the model picker."
+              description="Adds an Agents row to the model picker."
               focused={props.focusedAgentModels === true}
               label={AGENT_MODELS_LABEL}
               scope="host"
@@ -679,6 +689,6 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
           }}
         />
       )}
-    </section>
+    </div>
   );
 }

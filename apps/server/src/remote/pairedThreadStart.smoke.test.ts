@@ -22,6 +22,7 @@ import {
   startFixtureProvider,
 } from "../scriptedWorkflows/scriptedWorkflowRealHost.test-support";
 import { startPairedTestHost } from "./pairedTestHost.test-support";
+import { turnOnOctantHarness } from "../localWindow.test-support";
 
 type Host = Effect.Success<ReturnType<typeof startPairedTestHost>>;
 type Device = Awaited<ReturnType<Host["pair"]>>;
@@ -102,6 +103,7 @@ it(
       directory,
       undefined,
       async ({ json }, devices, phone, browser) => {
+        await turnOnOctantHarness(json);
         await json("/api/providers/commands", "POST", {
           kind: "create-ollama-provider",
           instanceId: providerInstanceId,

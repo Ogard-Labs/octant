@@ -45,7 +45,6 @@ export function ConnectionDiagnosisPanel(props: {
         accessory="none"
         detail={copied ? MOBILE_COPY.connectionReportCopied : undefined}
         icon="copy-outline"
-        iconTone={colors.paletteTeal}
         label={MOBILE_COPY.copyConnectionReport}
         labelTone={colors.accent}
         last

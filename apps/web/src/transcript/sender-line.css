@@ -1,6 +1,6 @@
 /*
- * A message the person did not write: one line in the pill shape, the card's
- * fill with one hairline, as wide as its words. What the thread received and
+ * A message the person did not write: one line on the card's fill, as wide as
+ * its words. What the thread received and
  * what its agent sent both stand at the transcript's left edge, since only the
  * person's own messages stand at the right. Opened, the text reads under the
  * line behind a rule, as Thinking's does. A dashed edge means waiting here, so
@@ -31,14 +31,14 @@
   display: flex;
   min-width: 0;
   max-width: 100%;
-  height: 36px;
+  height: 32px;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
+  padding: 0 var(--oct-space-2);
   color: var(--oct-muted);
   background: var(--octant-card);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-pill);
+  border: 1px solid transparent;
+  border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-body);
 }

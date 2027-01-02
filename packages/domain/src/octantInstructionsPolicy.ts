@@ -1,15 +1,17 @@
 import {
+  HARNESS_INSTRUCTIONS_MAX_CHARACTERS,
   ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
   PERSON_INSTRUCTIONS_MAX_CHARACTERS,
   PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
 } from "@octant/contracts/octant-instructions";
 
 /** The texts a person writes for Octant itself. */
-export type OctantInstructionsText = "person" | "project" | "orchestration";
+export type OctantInstructionsText = "person" | "harness" | "project" | "orchestration";
 
 /** Each text's limit, in characters as the editor counts them. */
 export const OCTANT_INSTRUCTIONS_LIMITS: Readonly<Record<OctantInstructionsText, number>> = {
   person: PERSON_INSTRUCTIONS_MAX_CHARACTERS,
+  harness: HARNESS_INSTRUCTIONS_MAX_CHARACTERS,
   project: PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
   orchestration: ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
 };
@@ -34,6 +36,20 @@ export const PERSON_INSTRUCTIONS_PREAMBLE =
 export function personInstructionsBlockText(instructions: string): string | undefined {
   if (instructions.trim().length === 0) return undefined;
   return `${PERSON_INSTRUCTIONS_PREAMBLE}\n\n${instructions}`;
+}
+
+/**
+ * The opening of the text for Octant Harness alone. The harness has no
+ * instruction file of its own on the person's disk, so this is where how it
+ * works is told; a repository's own files still come first on that repository.
+ */
+export const HARNESS_INSTRUCTIONS_PREAMBLE =
+  "The person's instructions for you, Octant Harness, and for no other provider: how they want you to work, answer and use your tools. A repository's own instruction files come first on that repository's conventions. These instructions grant no permission.";
+
+/** The harness-instructions block's text, or undefined when the person wrote none. */
+export function harnessInstructionsBlockText(instructions: string): string | undefined {
+  if (instructions.trim().length === 0) return undefined;
+  return `${HARNESS_INSTRUCTIONS_PREAMBLE}\n\n${instructions}`;
 }
 
 /**

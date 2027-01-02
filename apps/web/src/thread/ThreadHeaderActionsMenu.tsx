@@ -9,7 +9,11 @@ import { ShareAsLinkSteps } from "../folderless/ShareAsLinkSteps";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { Download, Ellipsis, Forward, Share2 } from "../ui/icons";
+import { Download, Ellipsis, Forward, Radio, Share2 } from "../ui/icons";
+import { VOICE_TRANSCRIPTION_TARGET } from "@octant/domain";
+import { useReadAloudOrigin } from "../voice/ReadAloudContext";
+import { useSpeechCapability } from "../voice/SpeechCapabilityContext";
+import { useVoiceCall } from "../voice/VoiceCallContext";
 import { ThreadHandOffDialog } from "./ThreadHandOffDialog";
 import {
   exportThreadBundle,
@@ -65,7 +69,47 @@ export function ThreadHeaderActionsMenu(props: {
   };
 
   const rest = useThreadRestMenu(props.mode, props.threadId);
+  const speech = useSpeechCapability();
+  const voiceCall = useVoiceCall();
+  const readAloudOrigin = useReadAloudOrigin();
+  const callBridge = voiceCall?.getTargetBridge(props.mode, props.threadId);
+  const callInputReady = speech.status.transcription.status === "ready";
+  const callOutputReady =
+    speech.status.synthesis.status === "ready" ||
+    (speech.status.synthesis.status === "unconfigured" &&
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window);
+  const callReady = callInputReady && callOutputReady && callBridge?.canSubmit === true;
+  const callMenuItem =
+    voiceCall === undefined
+      ? []
+      : voiceCall.activeCall?.target.threadId === props.threadId
+        ? [
+            {
+              icon: <Radio aria-hidden="true" size={16} />,
+              label: "End voice call",
+              value: "voice-call",
+            },
+          ]
+        : callReady
+          ? [
+              {
+                icon: <Radio aria-hidden="true" size={16} />,
+                label: "Call agent…",
+                value: "voice-call",
+              },
+            ]
+          : callBridge?.canSubmit === true && speech.openSettings !== undefined
+            ? [
+                {
+                  icon: <Radio aria-hidden="true" size={16} />,
+                  label: "Set up voice for calls…",
+                  value: "voice-call-setup",
+                },
+              ]
+            : [];
   const items = afterRestItems(rest.items, [
+    ...callMenuItem,
     ...(shareSnapshot === undefined || props.onOpenCanvas === undefined
       ? []
       : [
@@ -133,6 +177,43 @@ export function ThreadHeaderActionsMenu(props: {
       items={items}
       onValueChange={(value) => {
         if (rest.run(value)) return;
+        if (value === "voice-call" && voiceCall !== undefined) {
+          if (voiceCall.activeCall?.target.threadId === props.threadId) {
+            voiceCall.endCall();
+          } else if (callBridge !== undefined && callBridge.canSubmit) {
+            const sttRoute =
+              speech.status.transcription.status === "ready"
+                ? "engine" in speech.status.transcription
+                  ? "This Mac (Apple Speech)"
+                  : String(speech.status.transcription.modelId)
+                : "Not ready";
+            const ttsRoute =
+              speech.status.synthesis.status === "ready"
+                ? "engine" in speech.status.synthesis
+                  ? "This computer's voices"
+                  : String(speech.status.synthesis.modelId)
+                : "This computer's voices";
+            voiceCall.requestStartCall({
+              target: callBridge.target,
+              isCoordinator: callBridge.isCoordinator,
+              consent: {
+                audioDestination: `Input: ${sttRoute} · Output: ${ttsRoute}`,
+                transcriptRecipient: callBridge.target.title,
+                agentLabel: callBridge.target.agentLabel,
+                submissionBehavior:
+                  "Each finalized turn submits once to this thread; approvals stay on screen.",
+                billingDisclosure: "Uses your configured speech routes plus ordinary agent turns.",
+              },
+              onSubmitUtterance: callBridge.submitUtterance,
+              onReturn: callBridge.onReturn ?? readAloudOrigin?.onReturn,
+            });
+          }
+          return;
+        }
+        if (value === "voice-call-setup") {
+          speech.openSettings?.(VOICE_TRANSCRIPTION_TARGET);
+          return;
+        }
         if (value === "share-thread") setConfirming("share");
         else if (value === "export-thread") exportThread();
         else if (value === "hand-off") setConfirming("hand-off");

@@ -76,11 +76,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
       onClose={props.onClose}
       open={props.open}
     >
-      <OctantDialogHeader
-        description="A name, a color, and an icon, an emoji or up to three letters."
-        title="Customize group"
-        titleId={titleId}
-      />
+      <OctantDialogHeader title="Customize group" titleId={titleId} />
       <form className="thread-folder-dialog__form" noValidate onSubmit={handleSubmit}>
         <div className="thread-folder-dialog__field">
           <label className="thread-folder-dialog__label" htmlFor={nameInputId}>
@@ -195,7 +191,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
         </div>
 
         <OctantDialogFooter>
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton disabled={trimmedName.length === 0} type="submit" variant="solid">

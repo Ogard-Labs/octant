@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
+import { TurnActions } from "../transcript/TurnActions";
 import {
   fakeSpeechClient,
   speechTestInstances,
@@ -37,6 +38,7 @@ vi.mock("../folderless/FolderlessWorkspace", () => ({
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   chat.running = false;
 });
@@ -237,5 +239,122 @@ describe("Navigator read-aloud", () => {
     expect(speak).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Stop reading" })).toBeVisible();
     play.mockRestore();
+  });
+
+  it("refuses a retired OpenAI voice without silently switching to the system voice and offers Change voice", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(Date.parse("2027-01-06T00:00:00.000Z"));
+    try {
+      const user = userEvent.setup();
+      const { speak } = stubSystemVoice();
+      const { client, synthesize } = fakeSpeechClient();
+      const onOpenSettings = vi.fn();
+      const navigator = answeredNavigator();
+      const openAiInstance = {
+        ...speechTestInstances()[0]!,
+        displayName: "OpenAI",
+        configuration: {
+          ...speechTestInstances()[0]!.configuration,
+          baseUrl: "https://api.openai.com/v1",
+        },
+      };
+      function RetiredHarness() {
+        const controller = useNavigatorAssistant(navigator.client);
+        return (
+          <SpeechCapabilityProvider
+            client={client}
+            instances={[openAiInstance as never]}
+            settings={speechTestSettings({ synthesis: true })}
+          >
+            <NavigatorPanel
+              controller={controller}
+              conversation={conversation}
+              onOpenSettings={onOpenSettings}
+            />
+          </SpeechCapabilityProvider>
+        );
+      }
+      render(<RetiredHarness />);
+      await screen.findByText("Navigator conversation");
+
+      expect(
+        screen.queryByRole("button", { name: "Read replies aloud (system voice)" }),
+      ).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: "Read replies aloud (saved voice unavailable)" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(/January 6, 2027/);
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(speak).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Change voice" }));
+      expect(onOpenSettings).toHaveBeenCalledWith({ section: "voice", setting: "synthesis" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shares one foreground playback owner between Navigator and thread replies and supports pause, resume and speed without re-fetching", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => "blob:octant/shared"),
+      revokeObjectURL: vi.fn(),
+    });
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockImplementation(async () => undefined);
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    const { client, synthesize } = fakeSpeechClient();
+    const navigator = answeredNavigator();
+
+    function SharedHarness() {
+      const controller = useNavigatorAssistant(navigator.client);
+      return (
+        <SpeechCapabilityProvider
+          client={client}
+          instances={speechTestInstances()}
+          settings={speechTestSettings({ synthesis: true })}
+        >
+          <TurnActions
+            copyValue="Thread reply that plays first."
+            latest
+            outcome="completed"
+            readAloudOrigin={{ id: "thread-turn-1", label: "Work thread" }}
+          />
+          <NavigatorPanel
+            controller={controller}
+            conversation={conversation}
+            onOpenSettings={() => {}}
+          />
+        </SpeechCapabilityProvider>
+      );
+    }
+
+    const ui = () => <SharedHarness />;
+    const { rerender } = render(ui());
+    await screen.findByText("Navigator conversation");
+
+    // Enable Navigator auto-read, then start a thread reply first.
+    await user.click(screen.getByRole("button", { name: "Read replies aloud" }));
+    await user.click(screen.getByRole("button", { name: "Read aloud" }));
+    await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Pause reading" })).toBeVisible();
+
+    // When Navigator's new reply arrives, it silences the thread reply and takes ownership.
+    runTurn(navigator, rerender, ui);
+    await waitFor(() => expect(synthesize).toHaveBeenCalledTimes(2));
+    expect(pause).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Pause reading" })).toBeNull();
+
+    // Pause and resume Navigator without making a third synthesis request.
+    await user.click(await screen.findByRole("button", { name: "Pause" }));
+    expect(await screen.findByRole("button", { name: "Resume" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Resume" }));
+    expect(synthesize).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("button", { name: "Stop reading" })).toBeVisible();
+
+    play.mockRestore();
+    pause.mockRestore();
   });
 });

@@ -55,6 +55,7 @@ export function TitleMenu(props: {
         label={`${props.spoken}, ${props.title}`}
         sections={props.sections}
         testID={props.testID}
+        title={props.title}
       >
         <View style={[styles.title, { maxWidth: titleWidth }]}>
           <Text

@@ -1,5 +1,8 @@
 import { LocalUsageHistoryClientFailure } from "@octant/client-runtime";
+import { contrastRatio } from "@octant/theme/color";
 import { describe, expect, it, vi } from "vitest";
+import type { MobileThemePresetId } from "../../design-system/themeTypes";
+import { colorsForScheme, MOBILE_THEME_PRESETS } from "../../design-system/tokens";
 import { usageSeriesColors, usageSeriesOrder } from "./usageSeries";
 import { dayAt } from "./UsageHistoryChart";
 import { usageHistoryFailure } from "./useUsageHistory";
@@ -41,6 +44,25 @@ describe("a provider's place and colour on the usage chart", () => {
     const colors = usageSeriesColors(["codex", "opencode", "claude-code"], { ...look, mono: true });
     expect(new Set(colors.values()).size).toBe(3);
     expect(colors.get("opencode")?.toLowerCase()).toBe(look.ink);
+  });
+
+  it("keeps the palest step of that ink apart from the card in every theme", () => {
+    for (const { id } of MOBILE_THEME_PRESETS)
+      for (const scheme of ["light", "dark"] as const) {
+        const theme = colorsForScheme(scheme, "mono", undefined, {
+          presetId: String(id) as MobileThemePresetId,
+        });
+        const surface = theme.surfaceSolid;
+        const steps = usageSeriesColors(["opencode", "claude-code", "codex", "oh-my-pi", "pi"], {
+          scheme,
+          mono: true,
+          ink: theme.textStrong,
+          quiet: theme.textTertiary,
+          surface,
+        });
+        for (const step of steps.values())
+          expect(contrastRatio(step, surface), `${id} ${scheme}`).toBeGreaterThanOrEqual(3);
+      }
   });
 
   it("finds the day under a finger, also past the plot's ends", () => {

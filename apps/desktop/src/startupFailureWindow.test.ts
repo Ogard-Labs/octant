@@ -272,7 +272,7 @@ describe("the window that shows a failed start", () => {
     expect(quit).not.toHaveBeenCalled();
   });
 
-  it("draws the way forward solid after an outlined Quit, with the fix by hand folded above them", async () => {
+  it("draws the way forward solid after an ordinary Quit, with the fix by hand folded above them", async () => {
     const fake = fakeWindow();
     await showStartupFailureWindow({
       ready: async () => undefined,

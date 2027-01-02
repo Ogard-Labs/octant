@@ -1,7 +1,9 @@
-import { Image, StyleSheet, View } from "react-native";
+import { useMemo } from "react";
+import { Image, PixelRatio, StyleSheet, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
   isGroundPattern,
+  landscapeOf,
   pictureSource,
   radii,
   withAlpha,
@@ -10,6 +12,7 @@ import {
   type ThemeColors,
   type ThemeScheme,
 } from "../../design-system";
+import { landscapeSample, type LandscapeLook } from "../../design-system/landscape";
 import { Icon } from "../ui/Icon";
 
 /** A background as a small picture of itself, in a theme's colours. It fills its parent. */
@@ -17,19 +20,63 @@ export function BackgroundSwatch(props: {
   readonly picture: GroundPicture;
   readonly colors: ThemeColors;
   readonly scheme: ThemeScheme;
+  /** Whether a landscape is in greys. */
+  readonly mono?: boolean;
   readonly photoUri?: string | undefined;
+  /** How wide the tile is that it fills. */
+  readonly width: number;
 }) {
-  const { colors, picture, scheme } = props;
+  const { colors, mono = false, picture, scheme, width } = props;
+  const kind = landscapeOf(picture);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]}>
       {picture === "custom" ? (
         <Photo colors={colors} uri={props.photoUri} />
+      ) : kind !== undefined ? (
+        <Landscape
+          dark={scheme === "dark"}
+          grey={mono}
+          kind={kind}
+          page={colors.canvas}
+          width={Math.max(SAMPLE.width, Math.ceil((width - FRAME) / 4) * 4)}
+        />
       ) : isGroundPattern(picture) ? (
         <PatternGlyph colors={colors} pattern={picture} />
       ) : (
         <Picture picture={picture} scheme={scheme} />
       )}
     </View>
+  );
+}
+
+/** A tile's picture at the usual text size. A narrower one shows its middle. */
+const SAMPLE = { width: 84, height: 48 } as const;
+/** How much narrower the picture is than its tile (`LookTile`'s frame). */
+const FRAME = 8;
+
+/**
+ * Larger text makes wider tiles, and a landscape is drawn as wide as its tile:
+ * one stretched to fill it lost its top and its foot.
+ */
+function Landscape({
+  dark,
+  grey,
+  kind,
+  page,
+  width,
+}: Omit<LandscapeLook, "cell"> & { readonly width: number }) {
+  const { uri } = useMemo(
+    () => landscapeSample({ dark, grey, kind, page }, { ...SAMPLE, width }, PixelRatio.get()),
+    [dark, grey, kind, page, width],
+  );
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      fadeDuration={0}
+      resizeMode="cover"
+      source={{ uri }}
+      style={styles.image}
+    />
   );
 }
 

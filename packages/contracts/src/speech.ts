@@ -8,7 +8,9 @@ import { SettingsDeepLink } from "./settings";
  * maintains: any model ID the chosen endpoint accepts is valid, and the
  * suggestions are never rewritten on save.
  */
+export const OPENAI_TRANSCRIPTION_MODEL_PRESET = "gpt-transcribe" as const;
 export const SPEECH_TRANSCRIPTION_MODEL_PRESETS = [
+  "gpt-transcribe",
   "gpt-4o-mini-transcribe",
   "gpt-4o-transcribe",
   "whisper-1",
@@ -24,6 +26,16 @@ export const SPEECH_SYNTHESIS_VOICE_PRESETS = [
   "onyx",
   "sage",
   "shimmer",
+] as const;
+
+export const MISTRAL_VOXTRAL_3_TRANSCRIPTION_PRESETS = [
+  "voxtral-mini-transcribe-3-0",
+  "voxtral-mini-transcribe-realtime-3-0",
+] as const;
+export const MISTRAL_VOXTRAL_3_SYNTHESIS_PRESETS = ["voxtral-mini-tts-3-0"] as const;
+export const MISTRAL_VOXTRAL_VOICE_PRESETS = [
+  { id: "voice_3134", name: "Lars", language: "nb-NO", label: "Lars — Norwegian Bokmål" },
+  { id: "voice_en_neutral", name: "Neutral English", language: "en-US", label: "Neutral English" },
 ] as const;
 
 export const SPEECH_TRANSCRIPTION_MAX_AUDIO_BYTES = 10_485_760;
@@ -90,6 +102,9 @@ export const SpeechTranscriptionLanguage = Schema.String.check(
 );
 export type SpeechTranscriptionLanguage = typeof SpeechTranscriptionLanguage.Type;
 
+/** Maximum languages stored together for multi-language / bilingual transcription. */
+export const MAX_VOICE_TRANSCRIPTION_LANGUAGES = 4;
+
 /** How many dictionary terms Voice keeps; the provider sees as many as fit its prompt. */
 export const MAX_VOICE_DICTIONARY_TERMS = 100;
 
@@ -128,8 +143,21 @@ export const VoiceSettings = Schema.Struct({
   transcriptionEngine: Schema.optional(SpeechLocalEngine),
   transcription: Schema.optional(SpeechEndpointRef),
   synthesis: Schema.optional(SpeechSynthesisEndpointRef),
-  /** The language dictation assumes when a request names none; absent lets the model detect it. */
+  /** The primary language dictation assumes when a request names none; absent lets the model detect it. */
   language: Schema.optional(SpeechTranscriptionLanguage),
+  /**
+   * Optional multi-language hints (for example `["no", "en"]`) used by
+   * models that accept multiple languages (`gpt-transcribe`). Single-language
+   * choices leave this absent and populate `language` only; multi-language
+   * choices keep the primary language in `language` so single-language engines
+   * such as Apple Speech stay on the primary language.
+   */
+  languages: Schema.optional(
+    Schema.Array(SpeechTranscriptionLanguage).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_VOICE_TRANSCRIPTION_LANGUAGES),
+    ),
+  ),
   /** Names and terms transcription should spell this way, in the order they were added. */
   dictionary: Schema.optional(
     Schema.Array(VoiceDictionaryTerm).check(Schema.isMaxLength(MAX_VOICE_DICTIONARY_TERMS)),
@@ -168,10 +196,12 @@ export const SpeechCapabilityStatus = Schema.Union([
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
     voice: Schema.optional(SpeechSynthesisVoice),
+    streamingSupported: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     status: Schema.Literal("ready"),
     engine: SpeechLocalEngine,
+    streamingSupported: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     status: Schema.Literal("unconfigured"),
@@ -200,6 +230,74 @@ export const SPEECH_LOCAL_SAMPLE_RATE = 16_000;
 export const SPEECH_LOCAL_WAV_HEADER_BYTES = 44;
 /** Two minutes, the longest dictation a window records, and ten seconds' slack. */
 export const SPEECH_LOCAL_MAX_PCM_BYTES = 130 * SPEECH_LOCAL_SAMPLE_RATE * 2;
+
+/** Maximum size of one 16 kHz mono Int16 PCM frame sent to streaming dictation. */
+export const SPEECH_STREAM_MAX_FRAME_BYTES = 65_536;
+/** Maximum total PCM bytes accepted by one streaming dictation session (2 min + slack). */
+export const SPEECH_STREAM_MAX_TOTAL_BYTES = SPEECH_LOCAL_MAX_PCM_BYTES;
+/** Idle timeout before the host closes a stalled streaming dictation session. */
+export const SPEECH_STREAM_IDLE_TIMEOUT_MS = 30_000;
+/** Maximum distinct segments tracked inside one streaming dictation session. */
+export const SPEECH_STREAM_MAX_SEGMENTS = 1_000;
+
+export const SpeechStreamRoute = Schema.Literals(["local", "cloud"]);
+export type SpeechStreamRoute = typeof SpeechStreamRoute.Type;
+
+export const SpeechStreamSessionStart = Schema.Struct({
+  captureRevision: PositiveInt,
+  sampleRate: Schema.Literal(SPEECH_LOCAL_SAMPLE_RATE),
+  language: Schema.optional(SpeechTranscriptionLanguage),
+});
+export type SpeechStreamSessionStart = typeof SpeechStreamSessionStart.Type;
+
+export const SpeechStreamStartResponse = Schema.Struct({
+  sessionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  route: SpeechStreamRoute,
+  captureRevision: PositiveInt,
+  language: Schema.optional(SpeechTranscriptionLanguage),
+  modelId: Schema.optional(ProviderModelId),
+});
+export type SpeechStreamStartResponse = typeof SpeechStreamStartResponse.Type;
+
+export const SpeechStreamEvent = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("ready"),
+    sessionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+    route: SpeechStreamRoute,
+    language: Schema.optional(SpeechTranscriptionLanguage),
+    modelId: Schema.optional(ProviderModelId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("partial"),
+    segmentId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+    revision: PositiveInt,
+    text: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+    timestampMs: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("final"),
+    segmentId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+    revision: PositiveInt,
+    text: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+    timestampMs: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("completed"),
+    text: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("interrupted"),
+    reason: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+    confirmedText: Schema.String.check(Schema.isMaxLength(SPEECH_TRANSCRIPT_MAX_CHARACTERS)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("failed"),
+    error: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2_000)),
+    category: Schema.Union([Schema.Literals(["unconfigured", "invalid"]), ProviderFailureCategory]),
+    settingsTarget: Schema.optional(SettingsDeepLink),
+  }),
+]);
+export type SpeechStreamEvent = typeof SpeechStreamEvent.Type;
 
 /**
  * Whether the on-device engine can transcribe in the language Voice settings
@@ -287,5 +385,17 @@ export const decodeSpeechLocalEngineStatus = Schema.decodeUnknownSync(
 );
 export const decodeSpeechFailureResponse = Schema.decodeUnknownSync(
   SpeechFailureResponse,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechStreamSessionStart = Schema.decodeUnknownSync(
+  SpeechStreamSessionStart,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechStreamStartResponse = Schema.decodeUnknownSync(
+  SpeechStreamStartResponse,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechStreamEvent = Schema.decodeUnknownSync(
+  SpeechStreamEvent,
   STRICT_DECODE_OPTIONS,
 );

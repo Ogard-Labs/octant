@@ -52,9 +52,16 @@ import {
   MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS,
   MAX_CODE_PROJECT_PULL_REQUEST_ROWS,
   MAX_PULL_REQUEST_CHECK_RUNS,
+  ProjectId as ProjectIdSchema,
   UtcTimestamp as UtcTimestampSchema,
 } from "@octant/contracts";
 import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
+import {
+  cacheBackoffHolds,
+  extendCacheBackoff,
+  type CacheBackoff,
+} from "@octant/domain/cache-backoff-policy";
+import { pullRequestReadDueWhenOpened } from "@octant/domain/code-project-pull-request-cadence-policy";
 import {
   boundActivePullRequestRefresh,
   CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS,
@@ -98,6 +105,7 @@ import type {
   ForgePullRequestReviewResult,
 } from "./forgePullRequestPorts";
 
+const isProjectId = Schema.is(ProjectIdSchema);
 const decodeUtcTimestamp = Schema.decodeUnknownSync(UtcTimestampSchema);
 const decodeRepositoryOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
 const decodeRepositoryName = Schema.decodeUnknownSync(GithubRepositoryName);
@@ -312,7 +320,12 @@ interface CachedSnapshot {
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly lastSuccessfulRefreshAt: UtcTimestamp;
   readonly repositoriesTruncated: boolean;
-  readonly pullRequestsTruncated: boolean;
+}
+
+/** A Project's streak of reads that failed, and what they asked. Anything else waits for none of it. */
+interface ReadWait {
+  readonly asked: string;
+  readonly backoff: CacheBackoff;
 }
 
 interface CachedDetail {
@@ -344,6 +357,23 @@ export type CodeProjectPullRequestCadenceObservation =
     }
   | { readonly status: "unauthorized" };
 
+/** A row as it is now, or nothing where it is no longer listed. */
+type RowEdit = (row: CodeProjectPullRequestRow) => CodeProjectPullRequestRow | undefined;
+
+function editRows(
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  edits: ReadonlyArray<RowEdit>,
+): ReadonlyArray<CodeProjectPullRequestRow> {
+  return edits.reduce((edited, edit) => edited.flatMap((row) => edit(row) ?? []), rows);
+}
+
+interface SnapshotReadOptions {
+  /** Keep the merged and closed rows the snapshot already holds, unread. */
+  readonly skipSettledKnownIdentities: boolean;
+  /** Read only the Projects a person who opened the list would find old. */
+  readonly onlyDue?: boolean;
+}
+
 /** Whether a cached pull request row is the thread's own delivery. */
 type PullRequestDelivery = (
   row: Pick<
@@ -359,11 +389,12 @@ interface ThreadPullRequestName {
 }
 
 /**
- * Private Project-scoped pull-request snapshot. Manual refresh — or, for
- * Projects that opted in, the bounded background cadence driving
- * `observeForCadence` — reconstructs the bounded open, draft, merged, and
- * closed history and stores the bounded list cache outside the journal. Detail
- * rows remain process-local; the journal never sees either observation path.
+ * Private Project-scoped pull-request snapshot. A refresh, the person's own or
+ * the one a list they open asks for — or, for Projects that opted in, the
+ * bounded background cadence driving `observeForCadence` — reconstructs the
+ * bounded open, draft, merged, and closed history and stores the bounded list
+ * cache outside the journal. Detail rows remain process-local; the journal
+ * never sees either observation path.
  */
 export class CodeProjectPullRequestService {
   readonly #projects: CodeProjectPullRequestProjectSource;
@@ -412,8 +443,27 @@ export class CodeProjectPullRequestService {
   #freshness: CodeProjectPullRequestFreshness = { status: "empty" };
   readonly #detailFreshness = new Map<string, CodeProjectPullRequestFreshness>();
   readonly #backgroundRefresh = new Map<string, CodeProjectPullRequestBackgroundRefreshState>();
+  /** Repositories whose last list read failed; only an opened list waits them out. */
+  readonly #githubWaits = new Map<ProjectId, ReadWait>();
+  readonly #gitlabWaits = new Map<ProjectId, ReadWait>();
+  /** Remotes GitHub did not say are one repository, and when an unasked read may ask again. */
+  readonly #unmatchedRemotes = new Map<ProjectId, ReadWait>();
+  /** What was resolved of Projects whose folder did not say its remotes when it was asked. */
+  readonly #unreadable = new WeakSet<CodeProjectPullRequestConnection>();
+  /** Projects with open pull requests the list had no room for when they were last read. */
+  #cutProjects: ReadonlySet<string> = new Set<string>();
   /** Tail of the serialized refresh chain; see `#refreshCore`. */
   #refreshQueue: Promise<unknown> = Promise.resolve();
+  /** Settles once every GitLab list read so far has; see `#readGitlab`. */
+  #gitlabReads: Promise<unknown> = Promise.resolve();
+  /** What settled while a refresh was reading, which its older answer must not undo. */
+  #settledWhileReading: Array<RowEdit> | undefined;
+  /**
+   * Rows only a pull request's own page has read as merged or closed. The next list
+   * asks once more, also after a restart, so that every Project on the repository
+   * records what it closed.
+   */
+  readonly #settledByPage = new Set<string>();
   #githubRevoked = false;
   /**
    * Enterprise hosts whose `gh` login answered unauthorized on the last read.
@@ -432,6 +482,8 @@ export class CodeProjectPullRequestService {
    * it. Every forge request names it; a caller never does.
    */
   readonly #hostByProject = new Map<ProjectId, string>();
+  /** The host each Project was last on, kept while its remotes name none. */
+  readonly #lastHostByProject = new Map<ProjectId, string>();
   /**
    * Projects the last resolution found unconnected, with when and the host
    * their remotes name, so a switch tick does not re-read their remotes on
@@ -681,10 +733,34 @@ export class CodeProjectPullRequestService {
     if (profile) this.#projectLogins.set(projectId, profile);
     else this.#projectLogins.delete(projectId);
     this.#revokedProjects.delete(projectId);
-    for (const key of this.#projectFreshness.keys()) {
-      if (key.startsWith(projectId + ":")) this.#projectFreshness.delete(key);
-    }
+    this.#forgetProject(projectId);
+  }
+
+  /** Keeps nothing GitHub said of the Project, nor anything that would hold its next read back. */
+  #forgetProject(projectId: ProjectId): void {
     this.#dropProjectReads(projectId);
+    this.#unmatchedRemotes.delete(projectId);
+    this.#githubWaits.delete(projectId);
+    for (const key of this.#projectFreshness.keys()) {
+      if (projectOfFreshness(key) === projectId) this.#projectFreshness.delete(key);
+    }
+  }
+
+  /**
+   * Puts a Project on the host its remotes name, or on none. An owner and a name can be
+   * the same on two hosts, so what was read of it on another one is not kept.
+   */
+  #placeProject(projectId: ProjectId, host: string | undefined): void {
+    if (host === undefined) {
+      this.#hostByProject.delete(projectId);
+      return;
+    }
+    const moved = (this.#lastHostByProject.get(projectId) ?? host) !== host;
+    this.#lastHostByProject.set(projectId, host);
+    this.#hostByProject.set(projectId, host);
+    if (!moved) return;
+    this.#forgetProject(projectId);
+    this.#persistSnapshot();
   }
 
   #readGeneration(projectId: ProjectId): symbol {
@@ -742,20 +818,62 @@ export class CodeProjectPullRequestService {
   #revokeHost(host: string): void {
     if (this.#revokedHosts.has(host)) return;
     this.#revokedHosts.add(host);
-    for (const [id, projectHost] of this.#hostByProject) {
-      if (projectHost === host && !this.#projectLogins.has(id)) this.#dropProjectReads(id);
+    // What is held of a Project whose host nobody has read since the start may be
+    // this host's too, and no later sign-out would find it.
+    for (const id of new Set([...this.#hostByProject.keys(), ...this.#heldProjects()])) {
+      if ((this.#hostByProject.get(id) ?? host) !== host || this.#projectLogins.has(id)) continue;
+      this.#forgetProject(id);
     }
   }
 
+  /**
+   * The Projects anything is held of: a pull request, only when its list was last
+   * read, or a read that is still on its way.
+   */
+  #heldProjects(): ReadonlySet<ProjectId> {
+    const read = [...(this.#cache?.rows ?? []), ...this.#detailCache.values()];
+    return new Set([
+      ...this.#readGenerations.keys(),
+      ...read.map(({ projectId }) => projectId),
+      ...[...this.#projectFreshness.keys()].map(projectOfFreshness).filter(isProjectId),
+    ]);
+  }
+
+  /**
+   * A Project that left the list, or is on a host `gh` signs in to no longer, as when
+   * an Enterprise host is signed out, is on GitHub no longer. No list would say so,
+   * because only a Project connected to a repository is read.
+   */
+  #forgetProjectsOffGithub(projects: ReadonlyArray<CodeProjectPullRequestConnection>): void {
+    const admitted = this.#admittedHosts();
+    const onGithub = new Set(
+      projects
+        .filter((project) => {
+          const host = this.#hostByProject.get(project.projectId);
+          // That it names no host is only known of a folder that could be read.
+          if (host === undefined) return this.#unreadable.has(project);
+          return (
+            host === "github.com" ||
+            admitted.has(host) ||
+            this.#projectLogins.has(project.projectId)
+          );
+        })
+        .map(({ projectId }) => projectId),
+    );
+    const left = [...this.#heldProjects()].filter((projectId) => !onGithub.has(projectId));
+    for (const projectId of left) this.#forgetProject(projectId);
+    if (left.length > 0) this.#persistSnapshot();
+  }
+
   #signedOut(project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>): void {
-    if (this.#projectLogins.has(project.projectId)) {
-      this.#markProjectStale(project, "github-signed-out", undefined);
+    const ownLogin = this.#projectLogins.has(project.projectId);
+    if (ownLogin) {
       this.#revokedProjects.add(project.projectId);
-      this.#dropProjectReads(project.projectId);
+      this.#forgetProject(project.projectId);
     } else {
-      this.#markProjectStale(project, "disconnected", undefined);
       this.#revokeHost(this.repositoryHost(project.projectId));
     }
+    this.#markProjectStale(project, ownLogin ? "github-signed-out" : "disconnected", undefined);
   }
 
   revokeGithub(): void {
@@ -763,6 +881,10 @@ export class CodeProjectPullRequestService {
     this.#readGenerations.clear();
     this.#revocationGeneration += 1;
     this.#cache = undefined;
+    this.#cutProjects = new Set();
+    this.#projectFreshness.clear();
+    this.#githubWaits.clear();
+    this.#unmatchedRemotes.clear();
     this.#navigationSnapshots.clear();
     this.#detailCache.clear();
     this.#detailFreshness.clear();
@@ -872,7 +994,11 @@ export class CodeProjectPullRequestService {
     // it, without waiting for the next refresh.
     const factById = new Map(threads.map((thread) => [thread.threadId, thread] as const));
     const rows = this.#boundRows(
-      this.#mergeRows(cachedRows, this.#knownRows(projects, threads)),
+      this.#mergeRows(
+        cachedRows,
+        this.#boundRows(this.#knownRows(projects, threads), threadRowsFirst),
+      ),
+      threadRowsFirst,
     ).map((row) => {
       const pullRequest = {
         repository: { owner: row.repositoryOwner, name: row.repositoryName },
@@ -1160,7 +1286,7 @@ export class CodeProjectPullRequestService {
     // (for example after the checkout's remote changed).
     let projects = await this.#resolveProjects(windowId, {
       projectId: command.projectId,
-      allowForgeLookup: true,
+      forgeLookup: "at-once",
       signal,
     });
     let authorized = this.#authorizedConnection(projects, command);
@@ -1168,7 +1294,7 @@ export class CodeProjectPullRequestService {
       await this.#forgetProjectRemotes(windowId, command.projectId);
       projects = await this.#resolveProjects(windowId, {
         projectId: command.projectId,
-        allowForgeLookup: true,
+        forgeLookup: "at-once",
         signal,
       });
       authorized = this.#authorizedConnection(projects, command);
@@ -1243,12 +1369,66 @@ export class CodeProjectPullRequestService {
       lastSuccessfulRefreshAt: now,
     });
     this.#detailFreshness.set(key, { status: "fresh", lastSuccessfulRefreshAt: now });
+    const settled = this.#rowFromObserved(authorized, observed, threads, now, recordedLink);
+    if (!signal.aborted && (settled.state === "merged" || settled.state === "closed")) {
+      const { linkId: _linkId, ...facts } = settled;
+      this.#settleRows(settled, (row) => {
+        const next =
+          row.projectId === settled.projectId
+            ? settled
+            : {
+                ...facts,
+                projectId: row.projectId,
+                projectName: row.projectName,
+                linkedThreads: row.linkedThreads,
+                ...(row.linkId === undefined ? {} : { linkId: row.linkId }),
+              };
+        if (row.state !== next.state) this.#settledByPage.add(this.#rowIdentityKey(next));
+        return next;
+      });
+    }
     return this.#detailView({
       query: command,
       detail,
       freshness: { status: "fresh", lastSuccessfulRefreshAt: now },
       linkedThreads,
     });
+  }
+
+  /**
+   * One pull request was merged or closed since the list was read. Its rows
+   * follow at once, in every Project on its repository and on disk, so neither
+   * the list nor a restart goes on showing it open.
+   */
+  #settleRows(
+    target: {
+      readonly projectId: ProjectId;
+      readonly repositoryOwner: string;
+      readonly repositoryName: string;
+      readonly number: number;
+    },
+    settle: RowEdit,
+  ): void {
+    const host = this.repositoryHost(target.projectId);
+    const edit: RowEdit = (row) =>
+      row.number === target.number &&
+      this.repositoryHost(row.projectId) === host &&
+      this.#areSameRepository(
+        row.projectId,
+        { owner: row.repositoryOwner, name: row.repositoryName },
+        { owner: target.repositoryOwner, name: target.repositoryName },
+      )
+        ? settle(row)
+        : row;
+    this.#settledWhileReading?.push(edit);
+    this.#navigationSnapshots.clear();
+    if (this.#cache === undefined) return;
+    this.#cache = { ...this.#cache, rows: editRows(this.#cache.rows, [edit]) };
+    try {
+      this.#persistSnapshot();
+    } catch {
+      // GitHub's answer stands. The next refresh writes the file.
+    }
   }
 
   /**
@@ -1301,6 +1481,28 @@ export class CodeProjectPullRequestService {
     } catch {
       return undefined;
     }
+  }
+
+  /** The lists join a person's link or unlink at their next read, not when the memo runs out. */
+  threadLinksChanged(): void {
+    this.#navigationSnapshots.clear();
+  }
+
+  /**
+   * Why a thread of this Project cannot have this pull request linked, in a
+   * sentence for the person, or nothing when it can. A signed-out host is no
+   * reason: the link holds and shows its number until it can be read.
+   */
+  async linkRefusal(
+    windowId: WindowId,
+    target: CodeProjectPullRequestDetailQuery,
+  ): Promise<string | undefined> {
+    const projects = await this.#resolveProjects(windowId, { projectId: target.projectId });
+    if (this.#authorizedConnection(projects, target) !== undefined) return undefined;
+    const project = projects.find((entry) => entry.projectId === target.projectId);
+    return project?.kind === "connected"
+      ? `This thread's Project reads pull requests from ${project.repositoryOwner}/${project.repositoryName} only.`
+      : "This thread's Project has no GitHub repository Octant can read pull requests from.";
   }
 
   /**
@@ -1592,10 +1794,9 @@ export class CodeProjectPullRequestService {
       this.#detailCache.delete(rawKey);
       this.#detailFreshness.delete(key);
       this.#detailFreshness.delete(rawKey);
-      this.#navigationSnapshots.clear();
       // The list snapshot still holds the merged row as open until the next
       // refresh; drop it so a query cannot return a pull request that is gone.
-      this.#cache = undefined;
+      this.#settleRows(canonical, () => undefined);
     }
     // Recorded before the outcome returns, so no answer reaches the person
     // for an attempt the journal lacks. A failed local append surfaces as the
@@ -1705,44 +1906,137 @@ export class CodeProjectPullRequestService {
       command.kind === "refresh-all"
         ? { kind: "refresh-all" }
         : { kind: "refresh-project", projectId: command.projectId };
+    const opened = command.kind === "refresh-all" && command.occasion === "opened";
+    const options: SnapshotReadOptions = {
+      skipSettledKnownIdentities: opened,
+      onlyDue: opened,
+    };
     if (gitlab === undefined) {
-      const { view } = await this.#refreshCore(windowId, githubCommand, signal, {
-        skipSettledKnownIdentities: false,
-      });
+      const { view } = await this.#refreshCore(windowId, githubCommand, signal, options);
       return view;
     }
     if (command.kind === "refresh-project") {
       // A GitLab Project's refresh reads GitLab alone: GitHub has nothing of
       // it, and its refresh must not stand in for GitHub's.
       const projects = await this.#resolveProjects(windowId);
-      const refreshed = await gitlab.refresh(
-        await this.#gitlabCandidates(windowId, projects),
-        command.projectId,
-        signal,
+      const overlay = await this.#readGitlab(false, () =>
+        this.#refreshGitlab(
+          gitlab,
+          windowId,
+          projects,
+          ({ projectId }) => String(projectId) === String(command.projectId),
+          signal,
+        ),
       );
-      if (refreshed.selectedIsGitlab) {
-        return this.#withGitlab(
-          this.#cachedView({
-            query: { version: 1 },
-            projects,
-            rows: this.#authorizedActiveRows(projects),
-            freshness: this.#queryFreshness(),
-          }),
-          refreshed.overlay,
-        );
+      if (overlay.connections.has(String(command.projectId))) {
+        return this.#withGitlab(this.#snapshotView(projects), overlay);
       }
-      const { view } = await this.#refreshCore(windowId, githubCommand, signal, {
-        skipSettledKnownIdentities: false,
-      });
-      return this.#withGitlab(view, refreshed.overlay);
+      const { view } = await this.#refreshCore(windowId, githubCommand, signal, options);
+      return this.#withGitlab(view, overlay);
     }
-    const [{ view }, refreshed] = await Promise.all([
-      this.#refreshCore(windowId, githubCommand, signal, { skipSettledKnownIdentities: false }),
-      this.#resolveProjects(windowId).then(async (projects) =>
-        gitlab.refresh(await this.#gitlabCandidates(windowId, projects), undefined, signal),
+    const [{ view }, overlay] = await Promise.all([
+      this.#refreshCore(windowId, githubCommand, signal, options),
+      this.#readGitlab(opened, async () =>
+        this.#refreshGitlab(
+          gitlab,
+          windowId,
+          await this.#resolveProjects(windowId),
+          (candidate, last) =>
+            !opened ||
+            this.#dueWhenOpened(
+              this.#gitlabWaits,
+              candidate.projectId,
+              gitlabAsked(candidate),
+              last?.freshness,
+            ),
+          signal,
+        ),
       ),
     ]);
-    return this.#withGitlab(view, refreshed.overlay);
+    return this.#withGitlab(view, overlay);
+  }
+
+  /**
+   * Runs one read of GitLab's lists. Refresh starts at once, since GitLab's side
+   * keeps the answer of the read that started last. A read that asks only for what
+   * is due waits for those before it, so two lists opened together ask once.
+   */
+  #readGitlab(waits: boolean, read: () => Promise<GitlabOverlay>): Promise<GitlabOverlay> {
+    const answer = waits ? this.#gitlabReads.then(read) : read();
+    this.#gitlabReads = Promise.allSettled([this.#gitlabReads, answer]).then(() => undefined);
+    return answer;
+  }
+
+  /**
+   * Reads the lists of the GitLab Projects `selects` picks, and keeps nothing of a
+   * Project that is on GitLab no longer.
+   */
+  async #refreshGitlab(
+    gitlab: GitlabProjectMergeRequests,
+    windowId: WindowId,
+    projects: ReadonlyArray<CodeProjectPullRequestConnection>,
+    selects: Parameters<GitlabProjectMergeRequests["refresh"]>[1],
+    signal: AbortSignal,
+  ): Promise<GitlabOverlay> {
+    const candidates = await this.#gitlabCandidates(windowId, projects);
+    // A folder that gave no answer may still hold a GitLab repository.
+    const onGitlab = new Set<string>(
+      [...candidates, ...projects.filter((project) => this.#unreadable.has(project))].map(
+        ({ projectId }) => projectId,
+      ),
+    );
+    gitlab.forgetAllBut(onGitlab);
+    for (const projectId of this.#gitlabWaits.keys()) {
+      if (!onGitlab.has(projectId)) this.#gitlabWaits.delete(projectId);
+    }
+    const read: GitlabProjectCandidate[] = [];
+    const overlay = await gitlab.refresh(
+      candidates,
+      (candidate, last) => {
+        // Without a login nothing had failed, so a Project signed in to again waits for nothing.
+        if (last?.withoutLogin === true) this.#gitlabWaits.delete(candidate.projectId);
+        const selected = selects(candidate, last);
+        if (selected) read.push(candidate);
+        return selected;
+      },
+      signal,
+    );
+    for (const candidate of read) {
+      const answered = !overlay.failed.has(String(candidate.projectId));
+      if (answered || !signal.aborted) {
+        this.#paceRead(this.#gitlabWaits, candidate.projectId, gitlabAsked(candidate), answered);
+      }
+    }
+    return overlay;
+  }
+
+  #dueWhenOpened(
+    waits: ReadonlyMap<ProjectId, ReadWait>,
+    projectId: ProjectId,
+    asked: string,
+    freshness: CodeProjectPullRequestFreshness | undefined,
+  ): boolean {
+    return pullRequestReadDueWhenOpened({
+      freshness: freshness ?? {},
+      backoff: waitFor(waits, projectId, asked),
+      nowMs: Date.parse(this.#clock()),
+    });
+  }
+
+  #paceRead(
+    waits: Map<ProjectId, ReadWait>,
+    projectId: ProjectId,
+    asked: string,
+    answered: boolean,
+  ): void {
+    if (answered) waits.delete(projectId);
+    else {
+      const backoff = waitFor(waits, projectId, asked);
+      waits.set(projectId, {
+        asked,
+        backoff: extendCacheBackoff(backoff, Date.parse(this.#clock())),
+      });
+    }
   }
 
   /**
@@ -1829,17 +2123,18 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
   ): Promise<ReadonlyArray<GitlabProjectCandidate>> {
-    const unconnected = new Set(
+    const unconnected = new Map(
       projects
         .filter((project) => project.kind === "unconnected")
-        .map((project) => String(project.projectId)),
+        .map((project) => [String(project.projectId), project]),
     );
     if (unconnected.size === 0) return [];
     const bootstrap = await this.#projects.bootstrap(windowId);
     const candidates = await Promise.all(
       bootstrap.active.map(async (project): Promise<GitlabProjectCandidate | undefined> => {
+        const connection = unconnected.get(String(project.id));
         if (
-          !unconnected.has(String(project.id)) ||
+          connection === undefined ||
           project.connectedRepository !== undefined ||
           project.binding === undefined
         ) {
@@ -1848,9 +2143,11 @@ export class CodeProjectPullRequestService {
         const remotes = await this.#rememberedRemotes(project.binding.canonicalRoot).catch(
           () => undefined,
         );
-        return remotes === undefined
-          ? undefined
-          : { projectId: project.id, projectName: listedName(project), remotes };
+        if (remotes === undefined) {
+          this.#unreadable.add(connection);
+          return undefined;
+        }
+        return { projectId: project.id, projectName: listedName(project), remotes };
       }),
     );
     return candidates.filter(
@@ -1983,14 +2280,19 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     command: CodeProjectPullRequestRefreshCommand,
     signal: AbortSignal,
-    options: { readonly skipSettledKnownIdentities: boolean },
+    options: SnapshotReadOptions,
   ): Promise<{
     readonly view: CodeProjectPullRequestView;
     readonly outcome: CodeProjectPullRequestCadenceObservation;
   }> {
-    const run = this.#refreshQueue.then(() =>
-      this.#refreshExclusive(windowId, command, signal, options),
-    );
+    const run = this.#refreshQueue.then(async () => {
+      this.#settledWhileReading = [];
+      try {
+        return await this.#refreshExclusive(windowId, command, signal, options);
+      } finally {
+        this.#settledWhileReading = undefined;
+      }
+    });
     this.#refreshQueue = run.then(
       () => undefined,
       () => undefined,
@@ -2002,7 +2304,7 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     command: CodeProjectPullRequestRefreshCommand,
     signal: AbortSignal,
-    options: { readonly skipSettledKnownIdentities: boolean },
+    options: SnapshotReadOptions,
   ): Promise<{
     readonly view: CodeProjectPullRequestView;
     readonly outcome: CodeProjectPullRequestCadenceObservation;
@@ -2011,31 +2313,45 @@ export class CodeProjectPullRequestService {
       // Explicit refresh always observes current Git remotes so an updated
       // remote or stale second remote is never masked by the 60-second memo.
       this.#remotesByRoot.clear();
+      this.#unmatchedRemotes.clear();
     }
-    const projects = await this.#resolveProjects(windowId, { allowForgeLookup: true, signal });
+    // Which Projects are on GitHub depends on the hosts gh signs in to.
+    await this.#admittedHostsRead?.();
+    const projects = await this.#resolveProjects(windowId, { forgeLookup: "when-due", signal });
+    this.#forgetProjectsOffGithub(projects);
+    // No sign-out can tell whose a Project is whose host nobody has read since the
+    // start, so that one is not held.
+    const unreadable = new Set(
+      projects
+        .filter((project) => this.#unreadable.has(project))
+        .filter(({ projectId }) => this.#hostByProject.has(projectId))
+        .map(({ projectId }) => String(projectId)),
+    );
     const revocationGeneration = this.#revocationGeneration;
     const selected =
       command.kind === "refresh-all"
         ? projects
         : projects.filter((project) => String(project.projectId) === String(command.projectId));
     if (command.kind === "refresh-project" && selected.length === 0) {
-      return {
-        view: this.#view({
-          query: { version: 1 },
-          projects,
-          rows: this.#authorizedActiveRows(projects),
-          repositoriesTruncated: this.#cache?.repositoriesTruncated ?? false,
-          pullRequestsTruncated: this.#cache?.pullRequestsTruncated ?? false,
-          freshness: this.#queryFreshness(),
-        }),
-        outcome: { status: "unconnected" },
-      };
+      return { view: this.#snapshotView(projects), outcome: { status: "unconnected" } };
     }
 
     const connected = selected.filter(
       (project): project is Extract<CodeProjectPullRequestConnection, { kind: "connected" }> =>
-        project.kind === "connected",
+        project.kind === "connected" &&
+        (options.onlyDue !== true ||
+          this.#dueWhenOpened(
+            this.#githubWaits,
+            project.projectId,
+            projectFreshnessKey(project),
+            this.#projectFreshnessFor(project),
+          )),
     );
+    // Decided at this read's turn in the queue: a list opened while another
+    // opening was still reading finds nothing left to ask for.
+    if (options.onlyDue === true && connected.length === 0) {
+      return { view: this.#snapshotView(projects), outcome: { status: "fresh" } };
+    }
     const bounded = boundActivePullRequestRefresh({
       repositories: connected,
       pullRequestsFor: () => [],
@@ -2067,7 +2383,6 @@ export class CodeProjectPullRequestService {
     let listedRowCount = 0;
     // Admission describes the active CLI account. A Project can instead
     // select another login, verified by the bridge on its exact GitHub host.
-    await this.#admittedHostsRead?.();
     const admittedHosts = this.#admittedHosts();
     const [threads, listedResults] = await Promise.all([
       this.#threads.list(),
@@ -2097,8 +2412,17 @@ export class CodeProjectPullRequestService {
       }),
     ]);
     const knownIdentityRefreshFailed = new Set<string>();
+    const unanswered = new Set<CodeProjectPullRequestRow>();
     if (!refreshCurrent()) {
       return this.#refusedAfterRevocation(projects);
+    }
+    for (const { repository, listed } of listedResults) {
+      // Signed out is an answer too: once signed in, nothing may hold the Project back.
+      const answered = listed.status === "ok" || listed.status === "unauthorized";
+      if (answered || !signal.aborted) {
+        const asked = projectFreshnessKey(repository);
+        this.#paceRead(this.#githubWaits, repository.projectId, asked, answered);
+      }
     }
 
     // Apply every confirmed sign-out before returning the first ordinary
@@ -2118,46 +2442,46 @@ export class CodeProjectPullRequestService {
       signedOutProjects.add(repository.projectId);
     }
     if (signedOutProjects.size) this.#persistSnapshot();
+    if (signal.aborted) return this.#cutOff(projects);
+    // Each Project that failed keeps its rows and says why. Only when none
+    // answered is the list as a whole the one that failed: a single repository
+    // that is gone would otherwise keep every other Project's rows as they were.
+    const failures: Array<{
+      readonly reason: CodeProjectPullRequestStaleReason;
+      readonly retryAfter?: UtcTimestamp;
+    }> = [];
     for (const { repository, listed } of listedResults) {
-      if (listed.status !== "ok" && listed.status !== "unauthorized") {
-        this.#cacheStats?.recordRefreshFailed("pull-request-list");
-        const retryAfter =
-          listed.status === "rate-limited" ? retryAfterTimestamp(listed, this.#clock) : undefined;
-        const reason = listed.status;
-        this.#markProjectStale(repository, reason, retryAfter);
-        return {
-          view: this.#staleView({
-            projects,
-            reason,
-            ...(retryAfter === undefined ? {} : { retryAfter }),
-          }),
-          outcome: {
-            status: "failed",
-            reason,
-            ...(retryAfter === undefined ? {} : { retryAfter }),
-          },
-        };
-      }
+      if (listed.status === "ok" || listed.status === "unauthorized") continue;
+      this.#cacheStats?.recordRefreshFailed("pull-request-list");
+      const retryAfter =
+        listed.status === "rate-limited" ? retryAfterTimestamp(listed, this.#clock) : undefined;
+      this.#markProjectStale(repository, listed.status, retryAfter);
+      failures.push({
+        reason: listed.status,
+        ...(retryAfter === undefined ? {} : { retryAfter }),
+      });
+    }
+    const answered = new Set(
+      listedResults.flatMap(({ repository, listed }) =>
+        listed.status === "ok" ? [String(repository.projectId)] : [],
+      ),
+    );
+    const [failure] = failures;
+    if (failure !== undefined && answered.size === 0) {
+      return {
+        view: this.#staleView({ projects, ...failure }),
+        outcome: { status: "failed", ...failure },
+      };
     }
 
     const collected: CodeProjectPullRequestRow[] = [];
-    let pullRequestsTruncated = false;
-    const listedKeysByProject = new Map<string, Set<string>>();
-    const listedNumbersByProject = new Map<string, Set<number>>();
+    const cut = new Set<string>();
     for (const { repository, listed } of listedResults) {
       if (listed.status !== "ok") continue;
       const remaining = CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS - collected.length;
-      if (remaining <= 0) {
-        if (listed.rows.length > 0) pullRequestsTruncated = true;
-        continue;
-      }
+      if (listed.rows.length > remaining) cut.add(String(repository.projectId));
+      if (remaining <= 0) continue;
       const usable = listed.rows.length > remaining ? listed.rows.slice(0, remaining) : listed.rows;
-      if (listed.rows.length > remaining) pullRequestsTruncated = true;
-      const projectKey = String(repository.projectId);
-      const listedKeys = listedKeysByProject.get(projectKey) ?? new Set<string>();
-      const listedNumbers = listedNumbersByProject.get(projectKey) ?? new Set<number>();
-      listedKeysByProject.set(projectKey, listedKeys);
-      listedNumbersByProject.set(projectKey, listedNumbers);
       const observedBaseRepoNodeId = usable.find(
         (row) => row.baseRepositoryNodeId !== undefined,
       )?.baseRepositoryNodeId;
@@ -2220,43 +2544,33 @@ export class CodeProjectPullRequestService {
           threads,
           signal,
         );
-        const built = this.#row(repository, row, threads, {
-          owner: recordedLink?.repositoryOwner ?? canonicalOwner,
-          name: recordedLink?.repositoryName ?? canonicalName,
-          ...(recordedLink === undefined ? {} : { recordedLink }),
-        });
-        collected.push(built);
-        listedKeys.add(this.#rowIdentityKey(built));
-        listedNumbers.add(built.number);
+        collected.push(
+          this.#row(repository, row, threads, {
+            owner: recordedLink?.repositoryOwner ?? canonicalOwner,
+            name: recordedLink?.repositoryName ?? canonicalName,
+            ...(recordedLink === undefined ? {} : { recordedLink }),
+          }),
+        );
       }
     }
 
-    // Closed/merged identities are recovered from the journal after the
-    // active list. Fetch the bounded set in parallel, then append results in
-    // stable repository/identity order for deterministic snapshots.
-    const remainingKnown = CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS - collected.length;
-    const knownCandidates: Array<{
-      readonly repository: Extract<CodeProjectPullRequestConnection, { kind: "connected" }>;
-      readonly knownRow: CodeProjectPullRequestRow;
-    }> = [];
-    if (remainingKnown > 0) {
-      outer: for (const { repository } of listedResults) {
-        if (signedOutProjects.has(String(repository.projectId))) continue;
-        const projectKey = String(repository.projectId);
-        const listedKeys = listedKeysByProject.get(projectKey) ?? new Set<string>();
-        const listedNumbers = listedNumbersByProject.get(projectKey) ?? new Set<number>();
-        for (const knownRow of this.#knownRows([repository], threads)) {
-          if (
-            listedKeys.has(this.#rowIdentityKey(knownRow)) ||
-            listedNumbers.has(knownRow.number)
-          ) {
-            continue;
-          }
-          knownCandidates.push({ repository, knownRow });
-          if (knownCandidates.length >= remainingKnown) break outer;
-        }
-      }
-    }
+    // Closed and merged ones are recovered from the journal after the active
+    // list, and have the room the open ones leave.
+    const known = this.#knownBesideOpen(
+      this.#knownRows(projects, threads),
+      this.#authorizedRows(projects),
+      answered,
+      collected,
+    );
+    const answeredRepositories = new Map(
+      listedResults.flatMap(({ repository, listed }) =>
+        listed.status === "ok" ? [[String(repository.projectId), repository] as const] : [],
+      ),
+    );
+    const knownCandidates = known.flatMap((knownRow) => {
+      const repository = answeredRepositories.get(String(knownRow.projectId));
+      return repository === undefined ? [] : [{ repository, knownRow }];
+    });
     const recoveredKnown = await mapConcurrentOrdered(
       knownCandidates,
       GITHUB_READ_CONCURRENCY,
@@ -2276,7 +2590,10 @@ export class CodeProjectPullRequestService {
             readonly observed: ForgePullRequestReviewResult;
           }
       > => {
-        if (options.skipSettledKnownIdentities) {
+        if (
+          options.skipSettledKnownIdentities &&
+          !this.#settledByPage.has(this.#rowIdentityKey(knownRow))
+        ) {
           // Merged is terminal, and a closed pull request that reopens shows
           // up again in the active list above — so a cached merged/closed row
           // cannot silently change and the identity read can be skipped on
@@ -2315,6 +2632,7 @@ export class CodeProjectPullRequestService {
       this.#persistSnapshot();
       return this.#refusedAfterRevocation(projects);
     }
+    if (signal.aborted) return this.#cutOff(projects);
     for (const entry of recoveredKnown) {
       if (entry.kind === "settled") {
         collected.push(this.#canonicalizeRow(entry.row));
@@ -2373,13 +2691,18 @@ export class CodeProjectPullRequestService {
         collected.push(observedRow);
       } else {
         knownIdentityRefreshFailed.add(String(repository.projectId));
-        collected.push(this.#canonicalizeRow(knownRow));
+        const asItWas = this.#canonicalizeRow(this.#cachedSettledRow(knownRow) ?? knownRow);
+        unanswered.add(asItWas);
+        collected.push(asItWas);
       }
     }
 
     if (!refreshCurrent()) {
       return this.#refusedAfterRevocation(projects);
     }
+    // A merged one is never read again once it is kept, so it is kept only when
+    // what it closed has been asked for too.
+    if (signal.aborted) return this.#cutOff(projects);
     this.#githubRevoked = false;
     for (const { repository, listed } of listedResults) {
       if (listed.status === "ok") {
@@ -2390,35 +2713,56 @@ export class CodeProjectPullRequestService {
     }
     // Known-identity recovery that left rows stale is not a completed list
     // refresh; lastRefreshAt stays at the last fully fresh list.
-    if (knownIdentityRefreshFailed.size === 0) {
+    if (knownIdentityRefreshFailed.size === 0 && failures.length === 0) {
       this.#cacheStats?.recordRefreshSucceeded("pull-request-list");
     }
     const now = decodeUtcTimestamp(this.#clock());
-    const refreshedRows =
-      command.kind === "refresh-project"
-        ? this.#mergeRows(
-            collected,
-            this.#authorizedRows(projects).filter(
-              (row) => String(row.projectId) !== String(command.projectId),
-            ),
-          )
-        : this.#mergeRows(collected, []);
-    const rows = this.#boundRows(refreshedRows);
+    for (const row of collected) {
+      if (!unanswered.has(row)) this.#settledByPage.delete(this.#rowIdentityKey(row));
+    }
+    // A Project this read did not ask, or that did not answer, stands as it was.
+    const refreshedRows = editRows(
+      this.#mergeRows(
+        collected,
+        this.#heldRows(projects, unreadable).filter((row) => !answered.has(String(row.projectId))),
+      ),
+      this.#settledWhileReading ?? [],
+    );
+    const held = new Set([...known, ...collected].map((row) => this.#rowIdentityKey(row)));
+    const rows = this.#boundRows(refreshedRows, (row) => {
+      if (unreadable.has(String(row.projectId))) return 3;
+      if (row.state === "open") return 0;
+      return held.has(this.#rowIdentityKey(row)) ? 1 : 2;
+    });
     const updatedProjects = projects.map((project) => this.#canonicalizeConnection(project));
-    if (rows.length < refreshedRows.length) pullRequestsTruncated = true;
+    const kept = new Set(rows);
+    for (const row of refreshedRows) {
+      if (row.state === "open" && !kept.has(row)) cut.add(String(row.projectId));
+    }
+    const inList = new Set(unreadable);
+    for (const project of projects) {
+      if (project.kind === "connected") inList.add(String(project.projectId));
+    }
+    for (const projectId of inList) {
+      if (!answered.has(projectId) && this.#cutProjects.has(projectId)) cut.add(projectId);
+    }
+    this.#cutProjects = cut;
+    // A Project that left the list took its rows with it: back again, it is read at once.
+    for (const key of this.#projectFreshness.keys()) {
+      if (!inList.has(projectOfFreshness(key))) this.#projectFreshness.delete(key);
+    }
     this.#cache = {
       rows,
       lastSuccessfulRefreshAt: now,
       repositoriesTruncated: bounded.repositoriesTruncated,
-      pullRequestsTruncated,
     };
     this.#navigationSnapshots.clear();
     for (const repository of bounded.repositories) {
       const canonicalRepo = this.#canonicalizeConnection(repository);
       if (canonicalRepo.kind !== "connected") continue;
       const projectId = String(canonicalRepo.projectId);
-      if (signedOutProjects.has(projectId)) continue;
-      const projectRows = rows.filter((row) => String(row.projectId) === projectId);
+      if (!answered.has(projectId)) continue;
+      const projectRows = refreshedRows.filter((row) => String(row.projectId) === projectId);
       const failed = knownIdentityRefreshFailed.has(projectId);
       const nextFreshness: CodeProjectPullRequestFreshness = {
         status: failed ? "stale" : projectRows.length === 0 ? "empty" : "fresh",
@@ -2454,9 +2798,8 @@ export class CodeProjectPullRequestService {
     const view = this.#view({
       query: { version: 1 },
       projects: updatedProjects,
-      rows: rows.filter((row) => row.state === "open"),
+      rows: rows.filter((row) => row.state === "open" && !unreadable.has(String(row.projectId))),
       repositoriesTruncated: bounded.repositoriesTruncated,
-      pullRequestsTruncated,
       freshness: this.#freshness,
     });
     if (command.kind === "refresh-project" && connected.length === 0) {
@@ -2493,6 +2836,55 @@ export class CodeProjectPullRequestService {
         ? { status: "unauthorized" }
         : { status: "failed", reason: "disconnected" },
     };
+  }
+
+  /**
+   * The window this read was for went away before GitHub had answered. That is no
+   * failure of GitHub's: nothing is marked or held back, and the next list opened
+   * asks.
+   */
+  #cutOff(projects: ReadonlyArray<CodeProjectPullRequestConnection>): {
+    readonly view: CodeProjectPullRequestView;
+    readonly outcome: CodeProjectPullRequestCadenceObservation;
+  } {
+    return {
+      view: this.#snapshotView(projects),
+      outcome: { status: "failed", reason: "disconnected" },
+    };
+  }
+
+  /**
+   * The known pull requests there is room for beside the open ones: first what
+   * left the list since it was last read, then the newest a thread knows in any
+   * Project. Which Projects this read asked changes nothing in that choice, so one
+   * Project's read never costs another's merged ones their place, to be read again.
+   */
+  #knownBesideOpen(
+    known: ReadonlyArray<CodeProjectPullRequestRow>,
+    held: ReadonlyArray<CodeProjectPullRequestRow>,
+    answered: ReadonlySet<string>,
+    listed: ReadonlyArray<CodeProjectPullRequestRow>,
+  ): ReadonlyArray<CodeProjectPullRequestRow> {
+    const open = [
+      ...listed,
+      ...held.filter((row) => row.state === "open" && !answered.has(String(row.projectId))),
+    ];
+    const room = Math.max(0, CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS - open.length);
+    const numberKey = (row: CodeProjectPullRequestRow) => `${String(row.projectId)}:${row.number}`;
+    const openKeys = new Set(open.flatMap((row) => [this.#rowIdentityKey(row), numberKey(row)]));
+    const unsettled = new Set(
+      held
+        .filter((row) => row.state === "open" || row.state === "unknown")
+        .map((row) => this.#rowIdentityKey(row)),
+    );
+    const left: CodeProjectPullRequestRow[] = [];
+    const others: CodeProjectPullRequestRow[] = [];
+    for (const row of known) {
+      const key = this.#rowIdentityKey(row);
+      if (openKeys.has(key) || openKeys.has(numberKey(row))) continue;
+      (unsettled.has(key) ? left : others).push(row);
+    }
+    return [...left, ...others].slice(0, room);
   }
 
   /**
@@ -2550,7 +2942,7 @@ export class CodeProjectPullRequestService {
     windowId: WindowId,
     options?: {
       readonly projectId?: ProjectId;
-      readonly allowForgeLookup?: boolean;
+      readonly forgeLookup?: ForgeLookup;
       readonly freshRemotes?: boolean;
       readonly signal?: AbortSignal;
     },
@@ -2607,6 +2999,7 @@ export class CodeProjectPullRequestService {
             owner: project.connectedRepository.owner,
             name: project.connectedRepository.repository,
           };
+          this.#unmatchedRemotes.delete(project.id);
         } else if (project.binding !== undefined) {
           const root = project.binding.canonicalRoot;
           let lookup = remotesByRoot.get(root);
@@ -2619,8 +3012,10 @@ export class CodeProjectPullRequestService {
           }
           const read = await lookup;
           if (read === undefined) unread = true;
-          remotes = read ?? [];
-          identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
+          else {
+            remotes = read;
+            identity = await this.#resolveRepositoryFromRemotes(project.id, read, options);
+          }
         }
         // The folder Octant made for a thread without a Project is no
         // repository until the thread's work gives it a remote.
@@ -2640,7 +3035,7 @@ export class CodeProjectPullRequestService {
           }
         }
         if (identity !== undefined) {
-          this.#hostByProject.set(project.id, identity.host);
+          this.#placeProject(project.id, identity.host);
           this.#unconnectedByProject.delete(String(project.id));
         } else if (unread) {
           // A failed read keeps the host the Project last resolved; with none
@@ -2654,31 +3049,40 @@ export class CodeProjectPullRequestService {
         } else {
           // A remote that moved or was removed stops naming its old host. A
           // fork's remotes, or none at all, still place the Project on one
-          // GitHub host, which every host lookup then agrees on.
+          // GitHub host, which every host lookup then agrees on. With no
+          // repository to read, it waits for none once it has one again.
           const placed = unconnectedRemotesHost(remotes, this.#admittedHosts());
-          const host =
+          this.#placeProject(
+            project.id,
             placed.status === "resolved"
               ? placed.host
               : placed.status === "none"
                 ? "github.com"
-                : undefined;
-          if (host === undefined) this.#hostByProject.delete(project.id);
-          else this.#hostByProject.set(project.id, host);
+                : undefined,
+          );
+          this.#githubWaits.delete(project.id);
           this.#unconnectedByProject.set(String(project.id), {
             atMs: Date.parse(this.#clock()),
             host: placed,
           });
         }
-        return identity === undefined
-          ? { kind: "unconnected", projectId: project.id, projectName: listedName(project) }
-          : {
-              kind: "connected",
-              projectId: project.id,
-              projectName: listedName(project),
-              repositoryOwner: decodeRepositoryOwner(identity.owner),
-              repositoryName: decodeRepositoryName(identity.name),
-              ...(identity.host === "github.com" ? {} : { host: identity.host }),
-            };
+        if (identity === undefined) {
+          const unconnected = {
+            kind: "unconnected",
+            projectId: project.id,
+            projectName: listedName(project),
+          } as const;
+          if (unread) this.#unreadable.add(unconnected);
+          return unconnected;
+        }
+        return {
+          kind: "connected",
+          projectId: project.id,
+          projectName: listedName(project),
+          repositoryOwner: decodeRepositoryOwner(identity.owner),
+          repositoryName: decodeRepositoryName(identity.name),
+          ...(identity.host === "github.com" ? {} : { host: identity.host }),
+        };
       },
     );
     const connections = resolved.filter(
@@ -2688,9 +3092,17 @@ export class CodeProjectPullRequestService {
       // A removed or archived Project stops naming its host: a sign-out on
       // github.com decides whether other hosts exist from this map, and a
       // host no Project uses any more must not spare github.com's revocation.
+      // Nor does it wait for anything once it is back.
       const current = new Set(connections.map((connection) => String(connection.projectId)));
-      for (const projectId of Array.from(this.#hostByProject.keys())) {
-        if (!current.has(projectId)) this.#hostByProject.delete(projectId);
+      for (const kept of [
+        this.#hostByProject,
+        this.#githubWaits,
+        this.#gitlabWaits,
+        this.#unmatchedRemotes,
+      ]) {
+        for (const projectId of kept.keys()) {
+          if (!current.has(projectId)) kept.delete(projectId);
+        }
       }
     }
     return connections;
@@ -2712,20 +3124,16 @@ export class CodeProjectPullRequestService {
       readonly pushUrl: string;
       readonly credentialed?: boolean;
     }>,
-    options?: {
-      readonly allowForgeLookup?: boolean;
-      readonly signal?: AbortSignal;
-    },
+    options?: { readonly forgeLookup?: ForgeLookup; readonly signal?: AbortSignal },
   ): Promise<{ readonly host: string; readonly owner: string; readonly name: string } | undefined> {
-    const parsed = parseConnectedGitHubRemotes(remotes, this.#admittedHosts());
-    if (parsed === undefined || parsed.length === 0) return undefined;
-    const host = parsed[0]?.host;
+    const parsed = parseConnectedGitHubRemotes(remotes, this.#admittedHosts()) ?? [];
+    const [only] = parsed;
     // The same owner and name on two hosts are two repositories: never one Project's.
-    if (host === undefined || parsed.some((entry) => entry.host !== host)) return undefined;
-    if (parsed.length === 1) {
-      const only = parsed[0];
-      return only === undefined ? undefined : { host, owner: only.owner, name: only.repository };
-    }
+    const host = parsed.every((entry) => entry.host === only?.host) ? only?.host : undefined;
+    // With nothing to look up there is nothing to wait for either.
+    if (host === undefined || parsed.length === 1) this.#unmatchedRemotes.delete(projectId);
+    if (host === undefined || only === undefined) return undefined;
+    if (parsed.length === 1) return { host, owner: only.owner, name: only.repository };
     const candidates = parsed.map((entry) => ({ owner: entry.owner, name: entry.repository }));
     const first = candidates[0];
     if (first === undefined) return undefined;
@@ -2735,53 +3143,70 @@ export class CodeProjectPullRequestService {
         ? { host, ...first }
         : { host, owner: canonical.owner, name: canonical.name };
     }
-    if (
-      options?.allowForgeLookup === true &&
-      options.signal !== undefined &&
-      this.#list.observeBaseRepository !== undefined
-    ) {
-      const resolvedNodes: Array<{
-        readonly candidate: { readonly owner: string; readonly name: string };
-        readonly nodeId: string;
-        readonly canonical?: { readonly owner: string; readonly name: string };
-      }> = [];
-      for (const candidate of candidates) {
-        const observed = await this.#list.observeBaseRepository(
-          { projectId, host, ...candidate },
-          options.signal,
-        );
-        if (observed === undefined) return undefined;
-        const split =
-          observed.repository === undefined ? undefined : splitRepositoryName(observed.repository);
-        resolvedNodes.push({
-          candidate,
-          nodeId: observed.nodeId,
-          ...(split === undefined ? {} : { canonical: split }),
-        });
-      }
-      const sharedNodeId = resolvedNodes[0]?.nodeId;
-      if (
-        sharedNodeId !== undefined &&
-        resolvedNodes.every((entry) => entry.nodeId === sharedNodeId)
-      ) {
-        const canonical =
-          resolvedNodes.find((entry) => entry.canonical !== undefined)?.canonical ??
-          resolvedNodes[0]?.candidate;
-        if (canonical === undefined) return undefined;
-        for (const entry of resolvedNodes) {
-          this.#pullRequestLinks?.recordRepositoryAlias?.({
-            projectId,
-            baseRepositoryNodeId: sharedNodeId,
-            canonicalOwner: canonical.owner,
-            canonicalName: canonical.name,
-            aliasOwner: entry.candidate.owner,
-            aliasName: entry.candidate.name,
-          });
-        }
-        return { host, owner: canonical.owner, name: canonical.name };
-      }
+    if (options?.forgeLookup === undefined || options.signal === undefined) return undefined;
+    // A fork beside its upstream is two repositories for good, and a lookup can
+    // fail: a list that is opened, and the background read, wait before they put
+    // the same question again.
+    const asked = candidates.map(({ owner, name }) => `${host}/${owner}/${name}`).join("\n");
+    const waits = options.forgeLookup === "when-due";
+    const backoff = waitFor(this.#unmatchedRemotes, projectId, asked);
+    if (waits && cacheBackoffHolds(backoff, Date.parse(this.#clock()))) return undefined;
+    const found = await this.#lookUpAsOne(projectId, host, candidates, options.signal);
+    if (found !== undefined || (waits && !options.signal.aborted)) {
+      this.#paceRead(this.#unmatchedRemotes, projectId, asked, found !== undefined);
     }
-    return undefined;
+    return found;
+  }
+
+  /** The one repository GitHub's node ID proves all these names to be, or undefined. */
+  async #lookUpAsOne(
+    projectId: ProjectId,
+    host: string,
+    candidates: ReadonlyArray<{ readonly owner: string; readonly name: string }>,
+    signal: AbortSignal,
+  ): Promise<{ readonly host: string; readonly owner: string; readonly name: string } | undefined> {
+    if (this.#list.observeBaseRepository === undefined) return undefined;
+    const resolvedNodes: Array<{
+      readonly candidate: { readonly owner: string; readonly name: string };
+      readonly nodeId: string;
+      readonly canonical?: { readonly owner: string; readonly name: string };
+    }> = [];
+    for (const candidate of candidates) {
+      const observed = await this.#list.observeBaseRepository(
+        { projectId, host, ...candidate },
+        signal,
+      );
+      if (observed === undefined) return undefined;
+      const split =
+        observed.repository === undefined ? undefined : splitRepositoryName(observed.repository);
+      resolvedNodes.push({
+        candidate,
+        nodeId: observed.nodeId,
+        ...(split === undefined ? {} : { canonical: split }),
+      });
+    }
+    const sharedNodeId = resolvedNodes[0]?.nodeId;
+    if (
+      sharedNodeId === undefined ||
+      resolvedNodes.some((entry) => entry.nodeId !== sharedNodeId)
+    ) {
+      return undefined;
+    }
+    const canonical =
+      resolvedNodes.find((entry) => entry.canonical !== undefined)?.canonical ??
+      resolvedNodes[0]?.candidate;
+    if (canonical === undefined) return undefined;
+    for (const entry of resolvedNodes) {
+      this.#pullRequestLinks?.recordRepositoryAlias?.({
+        projectId,
+        baseRepositoryNodeId: sharedNodeId,
+        canonicalOwner: canonical.owner,
+        canonicalName: canonical.name,
+        aliasOwner: entry.candidate.owner,
+        aliasName: entry.candidate.name,
+      });
+    }
+    return { host, owner: canonical.owner, name: canonical.name };
   }
 
   #rememberedRemotes(root: string): ReturnType<CodeProjectPullRequestRemoteSource["remotes"]> {
@@ -2843,6 +3268,23 @@ export class CodeProjectPullRequestService {
     return this.#mergeRows(authorized, []);
   }
 
+  /**
+   * What is held of these Projects, for the next list to keep. A folder that could
+   * not be read says nothing of its Project, which shows its rows again once it can,
+   * as far as the others left them room.
+   */
+  #heldRows(
+    projects: ReadonlyArray<CodeProjectPullRequestConnection>,
+    unreadable: ReadonlySet<string>,
+  ): ReadonlyArray<CodeProjectPullRequestRow> {
+    const held = this.#authorizedRows(projects);
+    if (unreadable.size === 0 || this.#githubRevoked) return held;
+    return this.#mergeRows(
+      held,
+      (this.#cache?.rows ?? []).filter((row) => unreadable.has(String(row.projectId))),
+    );
+  }
+
   #authorizedActiveRows(
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
   ): ReadonlyArray<CodeProjectPullRequestRow> {
@@ -2862,6 +3304,18 @@ export class CodeProjectPullRequestService {
     return this.#freshness;
   }
 
+  /** The list as the snapshot holds it, for an answer that read nothing. */
+  #snapshotView(
+    projects: ReadonlyArray<CodeProjectPullRequestConnection>,
+  ): CodeProjectPullRequestView {
+    return this.#cachedView({
+      query: { version: 1 },
+      projects,
+      rows: this.#authorizedActiveRows(projects),
+      freshness: this.#queryFreshness(),
+    });
+  }
+
   #staleView(input: {
     readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
     readonly reason: CodeProjectPullRequestStaleReason;
@@ -2875,12 +3329,10 @@ export class CodeProjectPullRequestService {
         : { lastSuccessfulRefreshAt: this.#cache.lastSuccessfulRefreshAt }),
       ...(input.retryAfter === undefined ? {} : { retryAfter: input.retryAfter }),
     };
-    return this.#view({
+    return this.#cachedView({
       query: { version: 1 },
       projects: input.projects,
       rows: this.#authorizedActiveRows(input.projects),
-      repositoriesTruncated: this.#cache?.repositoriesTruncated ?? false,
-      pullRequestsTruncated: this.#cache?.pullRequestsTruncated ?? false,
       freshness: this.#freshness,
     });
   }
@@ -2972,6 +3424,7 @@ export class CodeProjectPullRequestService {
     };
   }
 
+  /** Every pull request the journal knows a thread of these Projects for, newest first. */
   #knownRows(
     projects: ReadonlyArray<CodeProjectPullRequestConnection>,
     threads: ReadonlyArray<CheckoutProjectLinkedThreadFact>,
@@ -3099,7 +3552,31 @@ export class CodeProjectPullRequestService {
         }
       }
     }
-    return this.#boundRows(this.#mergeRows([], rows));
+    return this.#newestFirst(this.#mergeRows([], rows).map((row) => this.#withReadDetail(row)));
+  }
+
+  /**
+   * A row known only from a thread, with what the pull request's own page last
+   * read of it. The list has not read it yet, and the page's answer is here.
+   */
+  #withReadDetail(row: CodeProjectPullRequestRow): CodeProjectPullRequestRow {
+    const detail = (
+      this.#detailCache.get(this.#detailCacheKey(row)) ?? this.#detailCache.get(detailKey(row))
+    )?.detail;
+    if (detail === undefined) return row;
+    return {
+      ...row,
+      title: detail.title === "" ? row.title : detail.title,
+      draft: detail.pullRequestState === "draft",
+      state: detail.pullRequestState === "draft" ? "open" : detail.pullRequestState,
+      mergeability: detail.mergeability ?? "unknown",
+      author: detail.author === "" ? row.author : detail.author,
+      baseBranch: detail.baseBranch,
+      headBranch: detail.headBranch,
+      updatedAt: detail.updatedAt ?? row.updatedAt,
+      checks: summarizeObservedChecks(detail.checks),
+      review: summarizeObservedReviews(detail.reviews),
+    };
   }
 
   #rowFromObserved(
@@ -3189,7 +3666,6 @@ export class CodeProjectPullRequestService {
     return this.#view({
       ...input,
       repositoriesTruncated: this.#cache?.repositoriesTruncated ?? false,
-      pullRequestsTruncated: this.#cache?.pullRequestsTruncated ?? false,
     });
   }
 
@@ -3198,7 +3674,6 @@ export class CodeProjectPullRequestService {
     readonly projects: ReadonlyArray<CodeProjectPullRequestConnection>;
     readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
     readonly repositoriesTruncated: boolean;
-    readonly pullRequestsTruncated: boolean;
     readonly freshness: CodeProjectPullRequestFreshness;
   }): CodeProjectPullRequestView {
     return decodeCodeProjectPullRequestView({
@@ -3208,7 +3683,10 @@ export class CodeProjectPullRequestService {
       // A host whose login was found signed out shows none of its pull requests.
       rows: input.rows.filter((row) => !this.#revokedFor(row.projectId)),
       repositoriesTruncated: input.repositoriesTruncated,
-      pullRequestsTruncated: input.pullRequestsTruncated,
+      pullRequestsTruncated: input.projects.some(
+        (project) =>
+          project.kind === "connected" && this.#cutProjects.has(String(project.projectId)),
+      ),
       freshness: input.freshness,
       projectFreshness: input.projects.map((project) => ({
         projectId: project.projectId,
@@ -3289,12 +3767,17 @@ export class CodeProjectPullRequestService {
       rows: snapshot.rows,
       lastSuccessfulRefreshAt: decodeUtcTimestamp(snapshot.lastSuccessfulRefreshAt),
       repositoriesTruncated: snapshot.repositoriesTruncated,
-      pullRequestsTruncated: snapshot.pullRequestsTruncated,
     };
+    // The file does not say which Project was cut, so each one stands as cut
+    // until it is read again.
+    if (snapshot.pullRequestsTruncated) {
+      this.#cutProjects = new Set(snapshot.rows.map((row) => String(row.projectId)));
+    }
     this.#freshness = snapshot.freshness;
     for (const entry of snapshot.projectFreshness) {
       this.#projectFreshness.set(entry.key, entry.freshness);
     }
+    for (const key of snapshot.settledByPage ?? []) this.#settledByPage.add(key);
   }
 
   #persistSnapshot(): void {
@@ -3307,12 +3790,15 @@ export class CodeProjectPullRequestService {
       rows: this.#cache.rows,
       lastSuccessfulRefreshAt: this.#cache.lastSuccessfulRefreshAt,
       repositoriesTruncated: this.#cache.repositoriesTruncated,
-      pullRequestsTruncated: this.#cache.pullRequestsTruncated,
+      pullRequestsTruncated: this.#cutProjects.size > 0,
       freshness: this.#freshness,
       projectFreshness: [...this.#projectFreshness].map(([key, freshness]) => ({
         key,
         freshness,
       })),
+      settledByPage: this.#cache.rows
+        .map((row) => this.#rowIdentityKey(row))
+        .filter((key) => this.#settledByPage.has(key)),
     });
   }
 
@@ -4065,17 +4551,34 @@ export class CodeProjectPullRequestService {
     return rows;
   }
 
-  #boundRows(
+  #newestFirst(
     rows: ReadonlyArray<CodeProjectPullRequestRow>,
   ): ReadonlyArray<CodeProjectPullRequestRow> {
-    return [...rows]
-      .sort((left, right) => {
-        const byUpdatedAt = right.updatedAt.localeCompare(left.updatedAt);
-        return byUpdatedAt === 0
-          ? this.#rowIdentityKey(left).localeCompare(this.#rowIdentityKey(right))
-          : byUpdatedAt;
-      })
-      .slice(0, MAX_CODE_PROJECT_PULL_REQUEST_ROWS);
+    return [...rows].sort((left, right) => {
+      const byUpdatedAt = right.updatedAt.localeCompare(left.updatedAt);
+      return byUpdatedAt === 0
+        ? this.#rowIdentityKey(left).localeCompare(this.#rowIdentityKey(right))
+        : byUpdatedAt;
+    });
+  }
+
+  /**
+   * The rows there is room for, newest first. Those of a lower rank are kept before
+   * any of a higher one: no number of merged ones may hide an older open one.
+   */
+  #boundRows(
+    rows: ReadonlyArray<CodeProjectPullRequestRow>,
+    rank: (row: CodeProjectPullRequestRow) => number,
+  ): ReadonlyArray<CodeProjectPullRequestRow> {
+    const newest = this.#newestFirst(rows);
+    if (newest.length <= MAX_CODE_PROJECT_PULL_REQUEST_ROWS) return newest;
+    const ranks = new Map(newest.map((row) => [row, rank(row)]));
+    const kept = new Set(
+      [...newest]
+        .sort((left, right) => (ranks.get(left) ?? 0) - (ranks.get(right) ?? 0))
+        .slice(0, MAX_CODE_PROJECT_PULL_REQUEST_ROWS),
+    );
+    return newest.filter((row) => kept.has(row));
   }
 
   #detailView(input: {
@@ -4093,6 +4596,21 @@ export class CodeProjectPullRequestService {
       generatedAt: decodeUtcTimestamp(this.#clock()),
     });
   }
+}
+
+/**
+ * Whether GitHub may be asked if a Project's remotes are one repository: at once
+ * for what a person opened, or when due for a list, which waits after a failure.
+ */
+type ForgeLookup = "at-once" | "when-due";
+
+/**
+ * What a board, the sidebar and a thread's own list need: each looks a row up by
+ * its thread, so one no thread is linked to gives way first.
+ */
+function threadRowsFirst(row: CodeProjectPullRequestRow): number {
+  if (row.linkedThreads.length === 0) return 2;
+  return row.state === "open" ? 0 : 1;
 }
 
 /** The query GitHub's view echoes: a client's request for other forges is answered apart. */
@@ -4161,6 +4679,24 @@ function projectFreshnessKey(
   return repositoryKey(project.projectId, project.repositoryOwner, project.repositoryName);
 }
 
+/** A failure to read a GitLab Project is the repository's its remotes name, as on GitHub. */
+function gitlabAsked({ remotes }: GitlabProjectCandidate): string {
+  return remotes.map(({ fetchUrl }) => fetchUrl).join("\n");
+}
+
+function projectOfFreshness(key: string): string {
+  return key.slice(0, key.indexOf(":"));
+}
+
+function waitFor(
+  waits: ReadonlyMap<ProjectId, ReadWait>,
+  projectId: ProjectId,
+  asked: string,
+): CacheBackoff | undefined {
+  const wait = waits.get(projectId);
+  return wait?.asked === asked ? wait.backoff : undefined;
+}
+
 function detailKey(identity: {
   readonly projectId: ProjectId;
   readonly repositoryOwner: string;
@@ -4214,7 +4750,9 @@ function prioritizeCheckRuns(
 }
 
 function summarizeObservedChecks(
-  checks: Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"],
+  checks: ReadonlyArray<
+    Pick<Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"][number], "state">
+  >,
 ): CodeProjectPullRequestRow["checks"] {
   if (checks.some((check) => check.state === "failure")) return "failing";
   if (checks.some((check) => check.state === "pending")) return "pending";
@@ -4228,7 +4766,9 @@ function summarizeObservedChecks(
 }
 
 function summarizeObservedReviews(
-  reviews: Extract<ForgePullRequestReviewResult, { status: "observed" }>["reviews"],
+  reviews: ReadonlyArray<
+    Pick<Extract<ForgePullRequestReviewResult, { status: "observed" }>["reviews"][number], "state">
+  >,
 ): CodeProjectPullRequestRow["review"] {
   if (reviews.some((review) => review.state === "changes-requested")) {
     return "changes-requested";

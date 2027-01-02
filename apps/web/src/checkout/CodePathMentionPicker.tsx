@@ -6,7 +6,8 @@ import {
 } from "@octant/client-runtime";
 import { decodeFileMentionRequestId, type CodeCheckoutId, type ThreadId } from "@octant/contracts";
 import { reconcileFileMentionPaths } from "@octant/domain";
-import { File, Folder } from "../ui/icons";
+import { Folder } from "../ui/icons";
+import { FileGlyph } from "./FileGlyph";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
@@ -272,7 +273,7 @@ export function PathMentionTypeahead(props: {
                 {candidate.kind === "directory" ? (
                   <Folder aria-hidden="true" size={16} />
                 ) : (
-                  <File aria-hidden="true" size={16} />
+                  <FileGlyph path={candidate.path} />
                 )}
                 <span>{candidate.path}</span>
                 <span className="thread-mention__meta">

@@ -3,7 +3,6 @@ import {
   decodeCodeOperationId,
 } from "@octant/contracts/code-operations";
 import { CheckoutTurnAttributionRevealContext } from "./checkoutTurnAttributionReveal";
-import { DockBarContext } from "../shell/dockBarControls";
 import { createWorkspaceViewStore, WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
@@ -11,9 +10,8 @@ import {
   MAX_CODE_DEBUG_BREAKPOINTS_PER_FILE,
 } from "@octant/contracts/code-debug";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   confirmFilesClose,
@@ -28,8 +26,6 @@ import { CodeDebugWindowState, fileBreakpoints } from "../debug/codeDebugWindowS
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeCodeFileMetadata } from "@octant/contracts/checkout-threads";
-
-const codeStyles = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
 
 describe("MonacoEditorPane", () => {
   it("attributes the selected lines and reveals their turn from the editor", async () => {
@@ -396,9 +392,9 @@ describe("MonacoEditorPane", () => {
         onOpenExternalEditor={open}
       />,
     );
-    await userEvent
-      .setup()
-      .click(screen.getByRole("button", { name: "Open src/index.ts externally" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "File actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open externally" }));
     expect(open).toHaveBeenCalledOnce();
   });
 
@@ -1082,20 +1078,10 @@ describe("MonacoEditorPane", () => {
     expect(onRequestRefresh).toHaveBeenCalledOnce();
   });
 
-  it("keeps the header's actions on one line beside the path in a narrow pane", () => {
-    // Stacking the header put Save on a line of its own at phone width.
-    expect(codeStyles).not.toMatch(/@container[^{]*\{[^@]*\.code-editor-pane__head/);
-    expect(codeStyles).toMatch(
-      /\.code-editor-pane__head > \.code-editor-pane__crumbs \{[^}]*flex: 1 1 auto;/,
-    );
-    expect(codeStyles).toMatch(
-      /\.code-editor-pane__head > \.code-editor-pane__actions \{[^}]*flex: none;/,
-    );
-  });
-
-  it("offers every editor command in one File actions menu", async () => {
+  it("offers everything the file can do in one File actions menu, where it can go first", async () => {
     const user = userEvent.setup();
     const fixture = runtime();
+    const onReview = vi.fn();
     render(
       <MonacoEditorPane
         client={client()}
@@ -1104,15 +1090,18 @@ describe("MonacoEditorPane", () => {
         onAddSelectionToThread={vi.fn()}
         onOpenExternalEditor={vi.fn(async () => undefined)}
         onOpenInMainArea={vi.fn()}
+        onReview={onReview}
       />,
     );
     await screen.findByRole("region", { name: "Editor for src/index.ts" });
-    expect(screen.getByRole("button", { name: "Open src/index.ts externally" })).toBeVisible();
-    expect(screen.queryByText("Code file")).not.toBeInTheDocument();
-    expect(screen.queryByRole("toolbar", { name: "Editor commands" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /externally/ })).not.toBeInTheDocument();
     await waitFor(() => expect(fixture.options).toBeDefined());
     await user.click(screen.getByRole("button", { name: "File actions" }));
-    for (const name of [
+    await screen.findByRole("menuitem", { name: "Commands" });
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Open externally",
+      "Open in main area",
+      "Review changes",
       "Commands",
       "Find",
       "Replace",
@@ -1120,70 +1109,98 @@ describe("MonacoEditorPane", () => {
       "Go to line",
       "Send selection to agent",
       "Editor settings",
-      "Open in main area",
-    ]) {
-      expect(await screen.findByRole("menuitem", { name })).toBeVisible();
-    }
+    ]);
+    // Where a narrow file has no room for Review, this is the way to it.
+    await user.click(screen.getByRole("menuitem", { name: "Review changes" }));
+    expect(onReview).toHaveBeenCalledOnce();
   });
 
-  it("omits the redundant stacked file location bar for top-level files hosted under a file tab strip, while keeping it for nested paths and previewable files", async () => {
-    const dockBar = { placement: "side" as const, set: vi.fn() };
-    const topLevelFixture = runtime();
-    const { rerender } = render(
-      <DockBarContext.Provider value={dockBar}>
-        <MonacoEditorPane
-          checkoutLabel="main"
-          client={client()}
-          file={{
-            ...textFile(),
-            path: "package.json" as ReturnType<typeof textFile>["path"],
-          }}
-          loadRuntime={topLevelFixture.loadRuntime}
-          tabShowsFileName
-        />
-      </DockBarContext.Provider>,
+  it("names a file's folder under its own tab, and its whole path and branch in a tab of its own", async () => {
+    const place = () => screen.queryByRole("navigation", { name: "File location" })?.textContent;
+    const pane = (file: ReturnType<typeof textFile>, tabShowsFileName?: boolean) => (
+      <MonacoEditorPane
+        checkoutLabel="main"
+        client={client()}
+        file={file}
+        loadRuntime={runtime().loadRuntime}
+        {...(tabShowsFileName === undefined ? {} : { tabShowsFileName })}
+      />
     );
-    await screen.findByRole("region", { name: "Editor for package.json" });
-    expect(screen.queryByRole("navigation", { name: "File location" })).not.toBeInTheDocument();
-
-    const nestedFixture = runtime();
-    rerender(
-      <DockBarContext.Provider value={dockBar}>
-        <MonacoEditorPane
-          checkoutLabel="main"
-          client={client()}
-          file={textFile()}
-          loadRuntime={nestedFixture.loadRuntime}
-          tabShowsFileName
-        />
-      </DockBarContext.Provider>,
-    );
+    const { rerender } = render(pane(textFile(), true));
     await screen.findByRole("region", { name: "Editor for src/index.ts" });
-    const nestedCrumbs = screen.getByRole("navigation", { name: "File location" });
-    expect(nestedCrumbs).toHaveTextContent("src / index.ts");
-    expect(nestedCrumbs).toHaveTextContent("main");
+    expect(place()).toBe("src");
+    expect(screen.queryByText("main")).not.toBeInTheDocument();
 
-    const markdownFixture = runtime();
-    rerender(
-      <DockBarContext.Provider value={dockBar}>
-        <MonacoEditorPane
-          checkoutLabel="main"
-          client={client()}
-          file={{
-            ...textFile(),
-            path: "README.md" as ReturnType<typeof textFile>["path"],
-          }}
-          loadRuntime={markdownFixture.loadRuntime}
-          tabShowsFileName
-        />
-      </DockBarContext.Provider>,
+    // Two open files of one name have their paths in their tabs and here.
+    rerender(pane(textFile(), false));
+    expect(place()).toBe("src/index.ts");
+    expect(screen.queryByText("main")).not.toBeInTheDocument();
+
+    rerender(pane(textFile()));
+    expect(place()).toBe("src/index.ts");
+    expect(screen.getByText("main")).toBeVisible();
+
+    // A file at the top has no folder to name, and the line keeps its controls.
+    rerender(pane({ ...textFile(), path: "README.md" as never }, true));
+    await screen.findByRole("region", { name: "Editor for README.md" });
+    expect(place()).toBeUndefined();
+    const controls = within(screen.getByRole("banner"));
+    expect(controls.getByRole("button", { name: "Preview" })).toBeVisible();
+    expect(controls.getByRole("button", { name: "Source" })).toBeVisible();
+    expect(controls.getByRole("button", { name: "File actions" })).toBeVisible();
+  });
+
+  it("says how a file differs from the last commit, marks its lines and opens them in Review", async () => {
+    const user = userEvent.setup();
+    const fixture = runtime();
+    const onReview = vi.fn();
+    const lines = [{ start: 2, end: 4 }];
+    const code = client({ text: "one\ntwo\nthree\n" });
+    const pane = (change: ComponentProps<typeof MonacoEditorPane>["change"]) => (
+      <MonacoEditorPane
+        change={change}
+        client={code}
+        file={textFile()}
+        loadRuntime={fixture.loadRuntime}
+        onReview={change === undefined ? undefined : onReview}
+        tabShowsFileName
+      />
     );
-    const mdCrumbs = await screen.findByRole("navigation", { name: "File location" });
-    expect(mdCrumbs).not.toHaveTextContent("README.md");
-    // The checkout's name goes with the path: alone before Preview and Source it named nothing.
-    expect(mdCrumbs).not.toHaveTextContent("main");
-    expect(within(mdCrumbs).getByRole("button", { name: "Source" })).toBeVisible();
-    expect(within(mdCrumbs).getByRole("button", { name: "Preview" })).toBeVisible();
+    const { rerender } = render(pane({ kind: "modified", additions: 1204, deletions: 1, lines }));
+    await waitFor(() => expect(fixture.setChangedLines).toHaveBeenLastCalledWith(lines));
+    const head = within(screen.getByRole("banner"));
+    expect(head.getByText("+1,204")).toBeVisible();
+    expect(head.getByText("−1")).toBeVisible();
+    await user.click(head.getByRole("button", { name: "Review" }));
+    expect(onReview).toHaveBeenCalledOnce();
+
+    // Every line of a new file is new: its count is its length, and no line is marked.
+    rerender(pane({ kind: "added" }));
+    expect(head.getByText("+3")).toBeVisible();
+    expect(fixture.setChangedLines).toHaveBeenLastCalledWith([]);
+
+    rerender(pane(undefined));
+    expect(head.queryByText(/^[+−]/)).not.toBeInTheDocument();
+    expect(head.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
+  });
+
+  it("says an edit is unsaved without pushing the code down, and Save comes before the controls", async () => {
+    const fixture = runtime();
+    render(
+      <MonacoEditorPane
+        client={client()}
+        file={textFile()}
+        loadRuntime={fixture.loadRuntime}
+        tabShowsFileName
+      />,
+    );
+    await waitFor(() => expect(fixture.options).toBeDefined());
+    expect(screen.queryByRole("button", { name: "Save src/index.ts" })).not.toBeInTheDocument();
+    act(() => fixture.options?.onChange("const answer = 43;\n"));
+    expect(await screen.findByText("Unsaved changes")).toHaveClass("visually-hidden");
+    const save = screen.getByRole("button", { name: "Save src/index.ts" });
+    const menu = screen.getByRole("button", { name: "File actions" });
+    expect(save.compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });
 
@@ -1286,6 +1303,27 @@ describe("MonacoEditorPane language services", () => {
           source: "typescript",
         },
       ]),
+    );
+  });
+
+  it("lists what the server found under the code, which so stays where it is", async () => {
+    const user = userEvent.setup();
+    const fixture = languageRuntime();
+    render(
+      <MonacoEditorPane
+        client={languageClient()}
+        file={textFile()}
+        languageTiming={timing}
+        loadRuntime={fixture.loadRuntime}
+      />,
+    );
+    const count = await screen.findByText("1 problem");
+    const editor = screen.getByRole("region", { name: "Editor for src/index.ts" });
+    expect(editor.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    await user.click(count);
+    await user.click(screen.getByRole("button", { name: /^1: Type 'string' is not assignable/ }));
+    expect(fixture.revealRange).toHaveBeenCalledWith(
+      expect.objectContaining({ startLineNumber: 1, startColumn: 7 }),
     );
   });
 
@@ -1773,6 +1811,7 @@ function runtime() {
   let options: Parameters<MonacoAdapterRuntime["mount"]>[1] | undefined;
   const setValue = vi.fn();
   const setDebugDecorations = vi.fn();
+  const setChangedLines = vi.fn();
   const loadRuntime = vi.fn(async (): Promise<MonacoAdapterRuntime> => ({
     mount: (_element, value) => {
       options = value;
@@ -1782,6 +1821,7 @@ function runtime() {
         setReadOnly: vi.fn(),
         setValue,
         setDebugDecorations,
+        setChangedLines,
       };
     },
   }));
@@ -1789,6 +1829,7 @@ function runtime() {
     loadRuntime,
     setValue,
     setDebugDecorations,
+    setChangedLines,
     get options() {
       return options;
     },

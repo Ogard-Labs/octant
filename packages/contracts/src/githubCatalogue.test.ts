@@ -765,6 +765,31 @@ describe("GitHub catalogue contracts", () => {
     ).toThrow();
   });
 
+  it("carries who an issue is assigned to, at most ten, and reads one from a host that sends none", () => {
+    const read = (facts: object) =>
+      decodeGithubCatalogueReadResponse({
+        kind: "issue",
+        issue: {
+          number: 1,
+          title: "Crash on save",
+          state: "open",
+          author: "octocat",
+          createdAt: "2026-08-01T12:00:00Z",
+          updatedAt: "2026-08-11T12:00:00Z",
+          url: "https://github.com/octant/octant/issues/1",
+          labels: [],
+          body: "",
+          bodyTruncated: false,
+          comments: [],
+          ...facts,
+        },
+        freshness: { status: "fresh" },
+      });
+    expect(read({ assignees: ["octocat"] })).toMatchObject({ issue: { assignees: ["octocat"] } });
+    expect(read({})).not.toHaveProperty("issue.assignees");
+    expect(() => read({ assignees: Array.from({ length: 11 }, () => "octocat") })).toThrow();
+  });
+
   it("accepts a connected gh profile ref on repository catalogue reads and annotates rows", () => {
     expect(
       decodeGithubCatalogueReadRequest({

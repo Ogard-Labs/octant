@@ -17,6 +17,7 @@ import { useEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { EnvironmentPart } from "../environment/EnvironmentGroup";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { PaneDockToolsContext } from "./PaneDockTools";
+import { followPanelToggleSlot } from "./panelToggleSlot";
 
 /** The rectangle a native page would take, given the card the shell last registered. */
 function pageAround(page: { left: number; top: number; right: number; bottom: number }) {
@@ -73,7 +74,7 @@ describe("the floating Environment card", () => {
     try {
       render(
         <FloatingEnvironment note="Nothing starts until you send." onClose={vi.fn()}>
-          <EnvironmentPart group="folder" label="Folder and Git">
+          <EnvironmentPart group="git" label="Git">
             <p>Checkout facts</p>
           </EnvironmentPart>
         </FloatingEnvironment>,
@@ -130,7 +131,7 @@ describe("the floating Environment card", () => {
     const onClose = vi.fn();
     const content = (arrived: boolean) =>
       arrived ? (
-        <EnvironmentPart group="folder" label="Folder and Git">
+        <EnvironmentPart group="git" label="Git">
           <p>Checkout facts</p>
         </EnvironmentPart>
       ) : (
@@ -143,7 +144,7 @@ describe("the floating Environment card", () => {
     act(() => close.focus());
     expect(close).toHaveFocus();
     rerender(<FloatingEnvironment onClose={onClose}>{content(true)}</FloatingEnvironment>);
-    expect(screen.getByRole("group", { name: "Folder and Git" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Git" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Close Environment" })).toBe(close);
     expect(close).toHaveFocus();
     fireEvent.keyDown(close, { key: "Escape" });
@@ -158,7 +159,7 @@ describe("the floating Environment card", () => {
     try {
       const content = (arrived: boolean) =>
         arrived ? (
-          <EnvironmentPart group="folder" label="Folder and Git">
+          <EnvironmentPart group="git" label="Git">
             <p>Checkout facts</p>
           </EnvironmentPart>
         ) : (
@@ -369,15 +370,15 @@ describe("the floating Environment card", () => {
       const page = { left: 100, top: 40, right: 700, bottom: 600 };
       expect(card).not.toHaveAttribute("data-pinned");
       expect(pageAround(page)).toEqual({ ...page, right: 372 });
-      // A card clear of the pane's trailing edge: the inset comes out of its
-      // own width, and the thread keeps what the placement measured for it.
       expect(card).toHaveAttribute("data-placement", "column");
-      expect(card.style.width).toBe("320px");
+      expect(card).toHaveClass("floating-environment--card");
+      expect(card.style.width).toBe("280px");
 
       await user.click(within(host).getByRole("button", { name: "Pin Environment to thread" }));
       expect(card).toHaveAttribute("data-pinned", "true");
-      // A column of the pane takes its whole track.
-      expect(card.style.width).toBe("328px");
+      // Pinned it is a part of the pane, not a card on it, and a little wider.
+      expect(card).not.toHaveClass("floating-environment--card");
+      expect(card.style.width).toBe("320px");
       expect(pageAround(page)).toBe(page);
       first.unmount();
 
@@ -512,7 +513,9 @@ describe("the floating Environment card", () => {
       const card = within(host).getByRole("region", { name: "Environment" });
       expect(card).toHaveAttribute("data-placement", "column");
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
-      resize(819);
+      resize(812);
+      expect(card).toHaveAttribute("data-placement", "column");
+      resize(811);
       expect(card).toHaveAttribute("data-placement", "thread");
       // Docked as the pane's sheet beside the thread, its Close is the way back.
       expect(within(card).getByRole("button", { name: "Close Environment" })).toHaveFocus();
@@ -568,7 +571,7 @@ describe("the floating Environment card", () => {
       expect(onStand).toHaveBeenLastCalledWith("apart");
       // The thread's live cards stand beside it, out of the corner it takes.
       const taken = () => pane.style.getPropertyValue("--octant-environment-over-width");
-      expect(taken()).toBe("328px");
+      expect(taken()).toBe("288px");
 
       // A pin asks for the column by name, where the thread has room for one.
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
@@ -709,7 +712,7 @@ describe("the floating Environment card", () => {
     }
   });
 
-  it("offers the thread's Browser cards a place at the foot of its column, pinned or not, and none as the pane's sheet", async () => {
+  it("offers the thread's Browser cards a place at the foot of its column, and the panel toggles the end of its head once pinned, and neither as the pane's sheet", async () => {
     const user = userEvent.setup();
     const resized = new Set<() => void>();
     vi.stubGlobal(
@@ -740,10 +743,14 @@ describe("the floating Environment card", () => {
     resize(1100);
     act(() => setEnvironmentCardHost(host));
     let offered: HTMLElement | null = null;
+    let corner: HTMLElement | null = null;
     function Offered() {
       offered = useEnvironmentPictureSlot();
       return null;
     }
+    const stopFollowing = followPanelToggleSlot((place) => {
+      corner = place;
+    });
     try {
       // The thread pane that draws the cards is no part of the card.
       render(<Offered />);
@@ -759,9 +766,13 @@ describe("the floating Environment card", () => {
       expect(place()?.previousElementSibling).toBe(card);
       expect(place()?.style.width).toBe(card.style.width);
       expect(offered).toBe(place());
+      expect(corner).toBeNull();
 
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
       expect(offered).toBe(place());
+      // Pinned it has the pane's corner, so the header's panel toggles end its head.
+      expect(corner).toBe(card.querySelector("header")?.lastElementChild);
+      expect(corner).toBeEmptyDOMElement();
       // Under the sections, so it stays in view while they scroll.
       expect(card.lastElementChild).toBe(place());
       expect(place()?.previousElementSibling).toHaveClass("floating-environment__body");
@@ -771,12 +782,16 @@ describe("the floating Environment card", () => {
       expect(card).toHaveAttribute("data-placement", "thread");
       expect(place()).toBeNull();
       expect(offered).toBeNull();
+      expect(corner).toBeNull();
 
       resize(1100);
       expect(offered).toBe(place());
+      expect(corner).not.toBeNull();
       unmount();
       expect(offered).toBeNull();
+      expect(corner).toBeNull();
     } finally {
+      stopFollowing();
       vi.unstubAllGlobals();
       pane.remove();
     }

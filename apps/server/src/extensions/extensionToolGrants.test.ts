@@ -34,6 +34,7 @@ import type { ExtensionLifecycleEvent } from "@octant/contracts/extension-events
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createRestrictedDeviceScope } from "../hostPersonScope";
 import { CodeOperationEventStore } from "../checkout/codeOperationEventStore";
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { ExternalContentClearStore } from "../context/externalContentClearStore";
@@ -70,6 +71,7 @@ import {
 } from "./connectorHistoryHandoff";
 import {
   askForGoogleToolApproval,
+  createConnectorAppToolCallAuthorizer,
   createExtensionToolCallAuthorizer,
 } from "./extensionToolCallAuthorizer";
 import { ExtensionToolGrantStore } from "./extensionToolGrantStore";
@@ -132,6 +134,8 @@ function openHost(
     /** The run of same-source updates the host journaled for each unsigned version, by version. */
     readonly updateLines?: Readonly<Record<string, string>>;
     readonly connectorBinding?: () => string | undefined;
+    /** Which scope is a device held to less than the person; any paired device by default. */
+    readonly restrictedDevice?: (scope: WindowId) => boolean;
     readonly google?: {
       readonly resource: string;
       readonly tool: string;
@@ -338,12 +342,16 @@ function openHost(
       approvals,
       connectorAccess: (target) => connectorAccess.modeFor(target),
       isHostScope: isRoutineHostScope,
-      isPairedDeviceScope,
+      isRestrictedDeviceScope: options.restrictedDevice ?? isPairedDeviceScope,
       threadTainted: (threadId) =>
         readThreadExternalContentTaint(connection, threadId).externalContentIngested,
       outsideContent: (threadId) => readApprovalOutsideContent(connection, threadId),
       verifiedPublisherKey: (version) => options.signedBy?.[version.version],
       updateLine: (version) => options.updateLines?.[version.version],
+    }),
+    authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+      approvals,
+      connectorAccess: (target) => connectorAccess.modeFor(target),
     }),
     recordExternalContentIngestion: (input) => taint.record(input),
   });
@@ -1200,6 +1208,68 @@ describe("selected Google tool references", () => {
     expect(host.server.calls).toEqual(["get_values"]);
     expect(host.grants.list()).toEqual([]);
   });
+
+  it("an app's call on a Google connection in Plan needs a read-only grant, and then asks", async () => {
+    async function appCall(readOnlyGrant: boolean, planTurn: boolean) {
+      const host = googleHost("gmail", readOnlyGrant);
+      host.server.tools = [readable("search_threads")];
+      const installed = { version: "1.0.0", digest: installedDigest };
+      await host.manager.reconcile(effectiveSnapshot(threadOne, projectA, installed));
+      const outcome = host.manager.callToolForApp({
+        mode: "work",
+        windowId,
+        thread: { id: threadOne, projectId: projectA, planTurn },
+        extensionId,
+        componentId: "mcp-notes",
+        ...installed,
+        name: "search_threads",
+        inputJson: "{}",
+      });
+      return { host, outcome };
+    }
+
+    const writable = await appCall(false, true);
+    expect(await writable.outcome).toEqual({ kind: "refused", reason: "declined" });
+    expect(writable.host.approvals.list(atWindow)).toEqual([]);
+    expect(writable.host.server.calls).toEqual([]);
+
+    const readOnly = await appCall(true, true);
+    expect(await readOnly.host.prompt()).toMatchObject({ askedByApp: true, answerCovers: "call" });
+    await readOnly.host.deny();
+    expect(await readOnly.outcome).toEqual({ kind: "refused", reason: "declined" });
+    expect(readOnly.host.server.calls).toEqual([]);
+
+    const outsidePlan = await appCall(false, false);
+    expect(await outsidePlan.outcome).toMatchObject({ kind: "result" });
+    expect(outsidePlan.host.approvals.list(atWindow)).toEqual([]);
+    expect(outsidePlan.host.server.calls).toEqual(["search_threads"]);
+  });
+
+  it("an app's approved write never runs on a thread that moved to Plan while its card waited", async () => {
+    for (const planTurn of [true, false]) {
+      const host = googleHost("gmail");
+      host.server.tools = [{ ...tool, name: "send_message" }];
+      const installed = { version: "1.0.0", digest: installedDigest };
+      await host.manager.reconcile(effectiveSnapshot(threadOne, projectA, installed));
+      const thread = { id: threadOne, projectId: projectA };
+      const outcome = host.manager.callToolForApp({
+        mode: "work",
+        windowId,
+        thread: { ...thread, planTurn: false },
+        currentThread: () => ({ ...thread, planTurn }),
+        extensionId,
+        componentId: "mcp-notes",
+        ...installed,
+        name: "send_message",
+        inputJson: JSON.stringify({ q: "plan" }),
+      });
+      await host.answer(false);
+      expect(await outcome).toMatchObject(
+        planTurn ? { kind: "refused", reason: "declined" } : { kind: "result" },
+      );
+      expect(host.server.calls).toEqual(planTurn ? [] : ["send_message"]);
+    }
+  });
 });
 
 describe("a connector with a saved access choice", () => {
@@ -1575,6 +1645,37 @@ describe("a connector with a saved access choice", () => {
     expect(restarted.manager.sessions()).toEqual([]);
     expect(restarted.server.calls).toEqual(["delete"]);
   });
+
+  it.each(["full", "approve-and-steer"])(
+    "uses Allow for a device the person paired at Full access, and asks for one paired below it: %s",
+    async (level) => {
+      const host = openHost(temporaryDirectory(), {
+        connectorBinding: () => `sha256:${"a".repeat(64)}`,
+        restrictedDevice: createRestrictedDeviceScope({
+          isPairedDeviceScope,
+          approvedByPerson: () => true,
+          hasFullAccess: () => level === "full",
+        }),
+      });
+      await host.setAccess("allow");
+      const input = {
+        threadId: threadOne,
+        projectId: projectA,
+        fullAccessTurn: true,
+        from: pairedDevice,
+      };
+      if (level === "full") {
+        await host.unprompted(input);
+        expect(host.server.calls).toEqual(["search"]);
+        return;
+      }
+      const asked = host.call(input);
+      expect(await host.prompt()).toMatchObject({ answerCovers: "call" });
+      expect(host.server.calls).toEqual([]);
+      expect(await host.deny()).toBe(true);
+      await asked;
+    },
+  );
 
   it("asks at Full access and withdraws a waiting call when the owner turns access Off", async () => {
     const host = openHost(temporaryDirectory(), {
@@ -2539,7 +2640,7 @@ describe("the grant a call is checked against", () => {
       grants: host.grants,
       approvals: host.approvals,
       isHostScope: isRoutineHostScope,
-      isPairedDeviceScope,
+      isRestrictedDeviceScope: isPairedDeviceScope,
       threadTainted: () => true,
     });
     const tool = {

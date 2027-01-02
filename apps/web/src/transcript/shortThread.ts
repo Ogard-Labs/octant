@@ -1,5 +1,9 @@
 /** The least empty room between a thread's text and what stands under it, in pixels, worth drawing a ground in. */
 const ROOM = 160;
+/** The room the light over a card that asks can use, and what the last line keeps of it. */
+const LIGHT_ROOM = 156;
+const LINE_ROOM = 24;
+const LIGHT_STEP = 12;
 /** The text's end is read in steps, so a reply that streams does not repaint the ground per line. */
 const STEP = 24;
 
@@ -12,6 +16,9 @@ const STEP = 24;
  * shortens it. The stylesheet does the rest, and the room closes as the text
  * grows into it. Only a thread alone in the stage has that room: in a split the
  * ground lies behind both panes.
+ *
+ * The landscape's light over a card that asks is told the same thing: how much
+ * of the room over the card the thread leaves empty.
  *
  * Returns what takes the mark off again.
  */
@@ -27,6 +34,14 @@ export function watchShortThread(
       scroll.getBoundingClientRect().bottom -
       (Number.parseFloat(getComputedStyle(scroll).paddingBottom) || 0);
     const end = Math.max(...parts.map((part) => part?.getBoundingClientRect().bottom ?? 0));
+    const light = scroll.parentElement?.querySelector<HTMLElement>(
+      ":scope > .ask-stack > .scenery",
+    );
+    if (light) {
+      const free = scroll.getBoundingClientRect().bottom - end - LINE_ROOM;
+      const room = Math.floor(Math.min(LIGHT_ROOM, Math.max(0, free)) / LIGHT_STEP) * LIGHT_STEP;
+      light.style.setProperty("--oct-light-room", `${String(room)}px`);
+    }
     const short =
       ground !== null &&
       scroll.scrollHeight <= scroll.clientHeight &&

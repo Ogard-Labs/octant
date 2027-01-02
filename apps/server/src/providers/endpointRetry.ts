@@ -12,6 +12,11 @@ import {
  * little jitter so several sessions do not come back in the same instant; a
  * provider's own `Retry-After` replaces the local delay, capped so one header
  * cannot park a turn for an hour.
+ *
+ * `maxAttempts` is the person's choice in Settings, from one to ten. Both caps
+ * hold whatever it is: ten tries wait at most about a minute between them on
+ * the local delay, and nine minutes if the provider names a full minute each
+ * time. Every wait is announced, and Stop ends it at once.
  */
 export interface EndpointRetryPolicy {
   readonly maxAttempts: number;

@@ -1,3 +1,4 @@
+import { DEFAULT_ARTIFACT_PALETTE } from "@octant/domain/artifact-picture-palette";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
@@ -31,11 +32,7 @@ import {
   renderArtifactMarkdown,
   renderCanvasHtmlFile,
 } from "./artifactDocumentRender";
-import {
-  DEFAULT_ARTIFACT_PALETTE,
-  drawCanvasDiagramLayout,
-  renderArtifactSidecarSvg,
-} from "./artifactRender";
+import { drawCanvasDiagramLayout, renderArtifactSidecarSvg } from "./artifactRender";
 
 function definition(blocks: ReadonlyArray<CanvasBlock>, title = "Launch plan") {
   return { title, blocks };

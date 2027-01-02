@@ -12,6 +12,7 @@ import {
   handleFilePreviewRead,
   type ImagePreviewModalState,
 } from "../../surfaces/presentFilePreview";
+import { FileMark } from "../../ui/FileMark";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
@@ -99,7 +100,7 @@ export function SentAttachments(props: {
           paddingHorizontal: 9,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
           backgroundColor: colors.glassFillThin,
         },
         chipLabel: {
@@ -113,7 +114,7 @@ export function SentAttachments(props: {
           borderRadius: radii.md,
           overflow: "hidden",
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
           backgroundColor: colors.glassFillThin,
           alignItems: "center",
           justifyContent: "center",
@@ -190,9 +191,10 @@ function SentAttachmentTile(props: {
   if (picture.kind === "none") {
     const content = (
       <>
-        <Icon
-          color={props.tint}
-          name={attachment.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
+        <FileMark
+          ink={props.tint}
+          mediaType={attachment.mediaType}
+          path={attachment.displayName}
           size={13}
         />
         <Text numberOfLines={1} style={styles.chipLabel}>

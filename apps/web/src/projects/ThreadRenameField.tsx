@@ -1,5 +1,27 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { OctantInput } from "../ui/base/OctantInput";
+
+/**
+ * Closes the field and puts the focus on what is drawn in its place. The field
+ * goes away with the focus in it, which would leave the keyboard at the top of
+ * the page instead of on the row that was just named.
+ */
+function closeOntoRow(field: HTMLElement, close: () => void): void {
+  const places: { readonly parent: HTMLElement; readonly index: number }[] = [];
+  for (let node = field; node.parentElement !== null; node = node.parentElement)
+    places.push({
+      parent: node.parentElement,
+      index: [...node.parentElement.children].indexOf(node),
+    });
+  flushSync(close);
+  if (field.isConnected) return;
+  // Some lists replace the field alone, others the box that holds it.
+  const place = places.find(({ parent }) => parent.isConnected);
+  const drawn = place?.parent.children[place.index];
+  const row = drawn?.matches("button") ? drawn : drawn?.querySelector("button");
+  if (row instanceof HTMLElement) row.focus();
+}
 
 /**
  * The rename field for one thread.
@@ -9,7 +31,8 @@ import { OctantInput } from "../ui/base/OctantInput";
  * the name Octant gave it.
  *
  * Both thread lists rename in place, so the field lives beside the rows rather
- * than inside either one of them.
+ * than inside either one of them. After either key the focus is on the row
+ * again; a press elsewhere commits and keeps the focus where it was pressed.
  */
 export function ThreadRenameField(props: {
   readonly label?: string;
@@ -40,12 +63,12 @@ export function ThreadRenameField(props: {
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          commit();
+          closeOntoRow(event.currentTarget, commit);
           return;
         }
         if (event.key === "Escape") {
           event.preventDefault();
-          props.onCancel();
+          closeOntoRow(event.currentTarget, props.onCancel);
         }
       }}
       ref={inputRef}

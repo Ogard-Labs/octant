@@ -57,6 +57,7 @@ import {
   validateQuestionnaireAnswer,
 } from "@octant/domain";
 import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { createFolderThreadReadPort, folderTranscriptEntries } from "./folderThreadReadPort";
 import {
   CHECKOUT_REQUIRED_MESSAGE,
@@ -4610,6 +4611,35 @@ describe("thread actions for every running turn", () => {
       { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
       { providerInstanceId: "endpoint-1", ready: false, modelIds: [] },
     ]);
+    // One whose harness is off says so, and nothing starts on it.
+    const withheld = offeredProviderModels(
+      [{ id: "openai-1" }, { id: "endpoint-1" }],
+      () => ({ readiness: "ready", models: [{ id: "m-1" }] }),
+      (instance) => (instance.id === "endpoint-1" ? OCTANT_HARNESS_OFF_MESSAGE : undefined),
+    );
+    expect(withheld).toEqual([
+      { providerInstanceId: "openai-1", ready: true, modelIds: ["m-1"] },
+      {
+        providerInstanceId: "endpoint-1",
+        threadsRefused: OCTANT_HARNESS_OFF_MESSAGE,
+        ready: true,
+        modelIds: ["m-1"],
+      },
+    ]);
+    const toWithheld = codePort(makeThread(), { providerModels: () => withheld });
+    expect(
+      await toWithheld.port.launch({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "approval-gated",
+        strict: false,
+        threads: [{ title: "Endpoint", providerInstanceId: "endpoint-1", modelId: "m-1" }],
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { message: `"Endpoint": ${OCTANT_HARNESS_OFF_MESSAGE}` },
+    });
+    expect(toWithheld.commands).toHaveLength(0);
     const toEndpoint = codePort(makeThread(), { providerModels: () => unprobed });
     await toEndpoint.port.launch({
       windowId,

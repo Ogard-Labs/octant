@@ -54,7 +54,7 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
 }
 
 function CreateForCheckout(props: CreatePullRequestSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [title, setTitle] = useState(props.thread.title);
   const [body, setBody] = useState("");
   const [baseBranch, setBaseBranch] = useState(props.thread.deliveryTarget.proposedBaseBranch);
@@ -246,8 +246,8 @@ function CreateForCheckout(props: CreatePullRequestSheetProps) {
           paddingVertical: space.xs,
           borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          backgroundColor: colors.instrumentWell,
+          borderColor: colors.edge,
+          backgroundColor: colors.field,
           color: colors.textPrimary,
           ...typography.body,
         },

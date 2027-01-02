@@ -5,6 +5,7 @@
  * ASCII print reads the desktop's own glyph table through `asciiGlyphRows`.
  */
 
+import { AppBackgroundLandscape } from "@octant/contracts/theme";
 import { ASCII_GLYPH_ROWS, asciiCell } from "@octant/domain/ascii-print";
 import type { ImageSourcePropType } from "react-native";
 
@@ -28,10 +29,27 @@ export const GROUND_PATTERNS: ReadonlyArray<GroundPattern> = [
   "pattern-weave",
 ];
 
+/** The desktop's landscapes, in points of light on the page (`landscape.ts`). */
+export type GroundLandscape = `landscape-${AppBackgroundLandscape}`;
+
+export const GROUND_LANDSCAPES: ReadonlyArray<GroundLandscape> =
+  AppBackgroundLandscape.literals.map((kind) => `landscape-${kind}` as const);
+
+export function isGroundLandscape(value: unknown): value is GroundLandscape {
+  return typeof value === "string" && GROUND_LANDSCAPES.some((landscape) => landscape === value);
+}
+
+/** The landscape a background is, or none where it is something else. */
+export function landscapeOf(picture: GroundPicture): AppBackgroundLandscape | undefined {
+  return AppBackgroundLandscape.literals.find((kind) => picture === `landscape-${kind}`);
+}
+
 export type GroundPicture =
+  | GroundLandscape
   | "soft-glow"
   | "soft-graphite"
   | "soft-sunset"
+  | "signal"
   | "atmosphere"
   | GroundPattern
   | "custom"

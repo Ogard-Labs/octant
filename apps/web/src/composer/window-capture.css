@@ -1,14 +1,10 @@
-/* The picker lists window titles as plain rows; the dialog around it is the
-   system's confirmation recipe. Rows scroll inside the dialog so a desktop
-   with many windows never pushes the buttons off screen. */
+/* The picker lists window titles as plain rows, their names on the title's
+   edge and their wash 8px past it. */
 .window-capture__list {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
-  max-height: min(320px, 50vh);
-  margin: 0 0 var(--oct-space-3);
+  margin: 0 calc(-1 * var(--oct-space-2));
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 

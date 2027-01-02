@@ -68,8 +68,6 @@ import { inspectMovedCheckoutTurn, personalCheckoutMoves } from "./personalCheck
 import { WorktreePreparationService } from "../checkout/worktreePreparationService";
 import { personalMoveHistory } from "./personalMoveHistory";
 import { PersonalThreadMoves } from "./personalThreadMoves";
-import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { contextKeyForProject, defaultWindowWorkspace } from "@octant/domain";
 import { receivedMoves } from "./receivedMoves";
 import { movePreflightMessage } from "./movePreflight";
 
@@ -1511,24 +1509,12 @@ it.each([
           expect(await run({ kind: "inspect", threadId })).not.toHaveProperty("nextCheckout");
           expect(await run({ kind: "retry", threadId })).toEqual(result);
           const id = decodeThreadId(result.destinationThreadId);
-          const workspace = defaultWindowWorkspace(target.windowId);
-          const received = {
-            persistence: targetDb,
-            self: target.id,
-            sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
-            listsFolderless: () => false,
-          };
-          expect(receivedMoves({ ...received, workspace })).toEqual([]);
           expect(
             receivedMoves({
-              ...received,
-              workspace: {
-                ...workspace,
-                contextByMode: {
-                  ...workspace.contextByMode,
-                  code: contextKeyForProject("code", LOCAL_HOST_ID, target.projectId, devbox),
-                },
-              },
+              persistence: targetDb,
+              self: target.id,
+              sourceName: (peer: string) => (peer === source.id ? "Laptop" : undefined),
+              listsFolderless: () => false,
             }),
           ).toEqual([{ mode: "code", threadId: id, from: "Laptop" }]);
           const { thread, checkout } = await target.service.read(target.windowId, id);

@@ -23,6 +23,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
+import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { mobileId } from "../runtime/mobileId";
@@ -151,15 +153,18 @@ export function AutomationEditorScreen(props: {
           : { subtitle: formatScreenshotSafeLabel(hostLabel(hostId)) })}
       />
       {hostId === undefined ? (
-        <EmptyPlace icon="calendar-outline" text={AUTOMATIONS_COPY.noComputer} />
+        <PageScroll contentContainerStyle={styles.empty}>
+          <EmptyPlace text={AUTOMATIONS_COPY.noComputer} />
+        </PageScroll>
       ) : read?.kind === "failed" ? (
-        <EmptyPlace
-          actions={[
-            { label: AUTOMATIONS_COPY.retry, onPress: () => setAttempt((count) => count + 1) },
-          ]}
-          icon="alert-circle-outline"
-          text={`${AUTOMATIONS_COPY.choicesUnavailable} ${AUTOMATIONS_COPY.notRead[read.problem]}`}
-        />
+        <PageScroll contentContainerStyle={styles.empty}>
+          <EmptyPlace
+            actions={[
+              { label: AUTOMATIONS_COPY.retry, onPress: () => setAttempt((count) => count + 1) },
+            ]}
+            text={`${AUTOMATIONS_COPY.choicesUnavailable} ${AUTOMATIONS_COPY.notRead[read.problem]}`}
+          />
+        </PageScroll>
       ) : read === undefined || read.hostId !== hostId ? (
         <View style={styles.waiting}>
           <ActivityIndicator accessibilityLabel={AUTOMATIONS_COPY.loadingChoices} />
@@ -320,7 +325,7 @@ function AutomationForm(props: {
       {initial === undefined ? (
         <>
           <ListSection
-            footer={readAs ?? AUTOMATIONS_COPY.describeNote}
+            footer={readAs}
             testID="mobile-automation-describe"
             title={AUTOMATIONS_COPY.describe}
           >
@@ -339,7 +344,6 @@ function AutomationForm(props: {
                 label={AUTOMATIONS_COPY.describeUse}
                 onPress={() => describe(request)}
                 testID="mobile-automation-describe-use"
-                tonal
               />
             </View>
             <ChipStrip contentContainerStyle={styles.suggestions}>
@@ -665,12 +669,13 @@ function AutomationForm(props: {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   waiting: { flex: 1, alignItems: "center", justifyContent: "center" },
+  empty: { flexGrow: 1 },
   content: { paddingTop: space.md, paddingBottom: space.xl * 2 },
   segment: { paddingHorizontal: space.md, paddingVertical: space.sm },
   suggestions: { gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },
   buttons: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     flexDirection: "row",
     flexWrap: "wrap",
@@ -680,7 +685,7 @@ const styles = StyleSheet.create({
   },
   issues: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: STAGE_COLUMN_WIDTH,
     alignSelf: "center",
     gap: 4,
     paddingHorizontal: space.md,

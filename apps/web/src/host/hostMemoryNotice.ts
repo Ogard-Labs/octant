@@ -1,5 +1,5 @@
 import type { HostMemoryPressureLevel, HostMemoryStatus } from "@octant/contracts/host-control";
-import { interfaceLocale } from "../theme/interfaceLocale";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface HostMemoryNotice {
   /** Stable for one event, so a dismissed notice stays dismissed. */
@@ -67,14 +67,9 @@ function stopDetail(stop: NonNullable<HostMemoryStatus["previousStop"]>): string
   return `It is running again. ${reading}${record}`;
 }
 
-const timeFormatter = new Intl.DateTimeFormat(interfaceLocale, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
 export function formatMemoryEventTime(iso: string): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : timeFormatter.format(date);
+  return Number.isNaN(date.getTime()) ? iso : absoluteTimeFormatter.format(date);
 }
 
 /**

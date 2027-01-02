@@ -64,7 +64,9 @@ describe("links and references in reading text", () => {
     const sharedLine = atRest.test(rule("ui/inline-reference.css", ".reading-link"));
     const inkStyles = RULES.filter((each) => /--oct-link:\s*var\(--oct-fg\);/.test(each.body));
     for (const { selector } of inkStyles) {
-      const own = RULES.find((each) => each.selector === `${selector} .reading-link`)?.body ?? "";
+      // The side panels name a style's ink again, under the style's own rule.
+      const style = selector.replace(/^html/, "").split(/\s/)[0];
+      const own = RULES.find((each) => each.selector === `${style} .reading-link`)?.body ?? "";
       expect(sharedLine || atRest.test(own), selector).toBe(true);
     }
   });

@@ -355,6 +355,7 @@ import {
   readThreadExternalContentTaint,
 } from "../context/externalContentTaintProjection";
 import {
+  modelSilenceMsFrom,
   type NativeHarnessEndpointHooks,
   NativeHarnessEndpointRegistry,
   NativeHarnessProviderSearchGrants,
@@ -387,6 +388,11 @@ import type { WorkRequestStateWiring } from "./workRequestState";
 import type { WorkspaceWiring } from "./workspace";
 import { protectedAtLevel, secretGuardEntries } from "../process/secretGuard";
 import type { OpenCodeProtectedPaths } from "../providers/openCodeDriver";
+import {
+  harnessOffRefusal,
+  readOctantHarness,
+  withOctantHarnessSwitch,
+} from "../harness/octantHarnessSwitch";
 
 export interface ConfiguredProviderDriverOptions {
   readonly octantVersion?: string;
@@ -422,6 +428,12 @@ export interface ConfiguredProviderDriverOptions {
   readonly blockedTools?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
   /** The provider's own MCP servers the person turned off for Octant, read at each launch. */
   readonly ownServersOff?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
+  /**
+   * Why Octant Harness opens no session on this account now, in words for the
+   * person, asked at every start and resume; undefined while it may, and for
+   * a session of a turn the host has already taken on.
+   */
+  readonly harnessRefusal?: (instance: ProviderInstance, sessionId: string) => string | undefined;
   /**
    * The person's provider telemetry and self-update switches, and the host
    * credentials they let through to a provider of this driver kind, read at
@@ -524,6 +536,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeOpenAiCompatibleDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         ...(options.octantVersion === undefined ? {} : { octantVersion: options.octantVersion }),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
@@ -543,6 +556,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeAnthropicCompatibleDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
         ...(options.credentialResolver === undefined
@@ -561,6 +575,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeAzureFoundryDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
         ...(options.credentialResolver === undefined
@@ -576,6 +591,7 @@ export function makeConfiguredProviderDriver(
     driver = runDirectEndpointOnNativeHarness(
       makeAmazonBedrockDriver({
         instanceId: instance.id,
+        modelSilenceMs: modelSilenceMsFrom(options.nativeHarness),
         configuration: instance.configuration,
         runtimeRegistry: options.runtimeRegistry,
         ...(options.credentialResolver === undefined
@@ -723,6 +739,10 @@ export function makeConfiguredProviderDriver(
       () => options.ownServersOff?.(blockable) ?? [],
     );
   }
+  const harnessRefusal = options.harnessRefusal;
+  if (harnessRefusal !== undefined && isNativeHarnessDriverKind(instance.driverKind)) {
+    driver = withOctantHarnessSwitch(driver, (sessionId) => harnessRefusal(instance, sessionId));
+  }
   // The person's telemetry and self-update switches, and the credentials
   // they let through to this provider, ride on every launch; each driver
   // applies them only outside Strict.
@@ -868,6 +888,7 @@ export type ProvidersDependencies = Pick<
     | "readWindowReach"
     | "codeRepository"
     | "externalLinkedWorktrees"
+    | "hostDrain"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "folderThreadProjection"
@@ -900,6 +921,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     externalContentIngestionStore,
     externalLinkedWorktrees,
     githubExtensionSnapshot,
+    hostDrain,
     isRestrictedDeviceScope,
     liveTurns,
     machineChangeFeed,
@@ -951,6 +973,12 @@ export function wireProviders(deps: ProvidersDependencies) {
       blockedToolsService.toolsFor(provider);
     const ownServersOff = (provider: BlockableToolProvider) =>
       blockedToolsService.serversOffFor(provider);
+    const harnessRefusal = (instance: Pick<ProviderInstance, "driverKind">) =>
+      harnessOffRefusal(persistence, instance);
+    const harnessSessionRefusal = (
+      instance: Pick<ProviderInstance, "driverKind">,
+      sessionId: string,
+    ) => (hostDrain.runsSession(sessionId) ? undefined : harnessRefusal(instance));
     const providerOwnChannels = (driverKind: ProviderInstance["driverKind"]) =>
       providerOwnChannelsFromSettings(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -1528,7 +1556,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           connectorAccess: (call) => connectorAccess.modeFor(call),
           threadStrict: (threadId) => deps.resolveThreadStrict(threadId),
           isHostScope: isRoutineHostScope,
-          isPairedDeviceScope: isRestrictedDeviceScope,
+          isRestrictedDeviceScope,
           // The mark adds a network server's ask only under Strict; outside it
           // the remembered grants decide as they did before the mark.
           threadTainted: (threadId) =>
@@ -2664,6 +2692,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const nativeHarnessProviderSearchGrants = new NativeHarnessProviderSearchGrants();
     const nativeHarnessEndpointHooks: NativeHarnessEndpointHooks = {
       endpoints: nativeHarnessEndpoints,
+      limits: () => readOctantHarness(persistence),
       // What a request teaches about its model's window is kept with the
       // provider's model catalogue; requests only run once the service exists.
       contextWindows: {
@@ -2840,6 +2869,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(stopAccountSignIns));
     const providerService = new ProviderService({
       acpHome,
+      harnessWithholds: (driverKind) => harnessRefusal({ driverKind }) !== undefined,
       ...(acpProcess.prepareAccountSignIn ? { acpSignInPlatform: process.platform } : {}),
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isPackageFetchAllowed }),
       cliInstaller,
@@ -2921,6 +2951,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             planMcpServers,
             blockedTools,
             ownServersOff,
+            harnessRefusal: harnessSessionRefusal,
             providerOwnChannels,
             get claudeInstances() {
               return persistence.readProviderInstances();
@@ -3182,6 +3213,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       planMcpServers,
       blockedTools,
       ownServersOff,
+      harnessRefusal: harnessSessionRefusal,
       providerOwnChannels,
       runtimeRegistry: providerRuntimeRegistry,
       permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
@@ -3269,6 +3301,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           },
           observedMentions: (instanceId) =>
             providerRuntimeRegistry.observedState(instanceId)?.mentions,
+          observedCommands: (instanceId) => providerRuntimeRegistry.observedCommands(instanceId),
+          observedProjectCommands: (instanceId, projectRoot) =>
+            providerRuntimeRegistry.observedProjectCommands(instanceId, projectRoot),
           resolveDriver: (instanceId) => {
             const instance = persistence.readProviderInstance(instanceId);
             if (instance === undefined || !instance.enabled) return undefined;
@@ -3610,6 +3645,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
+      subscriptionOAuth,
       discoveryRoutes,
       extensionActivationService,
       extensionApiService,
@@ -3675,7 +3711,9 @@ function blockableToolProvider(kind: ProviderDriverKind): BlockableToolProvider 
     kind === "pi" ||
     kind === "oh-my-pi"
     ? kind
-    : undefined;
+    : isNativeHarnessDriverKind(kind)
+      ? "octant-harness"
+      : undefined;
 }
 
 /**

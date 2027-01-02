@@ -829,7 +829,7 @@ describe("CanvasWorkspaceTab", () => {
       if (selection === "pinned with refreshed offers") {
         expect(review).toBeDisabled();
         expect(screen.getByText(/Choose Save a copy to save the version on screen/)).toBeVisible();
-        const form = review.closest("form");
+        const form = (review as HTMLButtonElement).form;
         if (form === null) throw new Error("Expected an export form");
         fireEvent.submit(form);
         expect(client.prepareExport).not.toHaveBeenCalled();
@@ -1132,13 +1132,30 @@ describe("CanvasWorkspaceTab", () => {
     expect(marker).toHaveFocus();
   });
 
-  it("names each block's comment marker as the drawer it opens does", async () => {
-    const text = (blockId: string) => ({
-      blockId,
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "rich-text",
-      text: "We ship on Friday.",
+  const text = (blockId: string) => ({
+    blockId,
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "rich-text",
+    text: "We ship on Friday.",
+  });
+
+  it("narrows the text for reading from a control with a glyph of its own", async () => {
+    const definition = decodeCanvasDefinition({ ...canvasFixture, blocks: [text("text-1")] });
+    const client = createCanvasClient({
+      ...readyVersion,
+      version: { ...readyVersion.version, definition },
     });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    const reading = await screen.findByRole("button", { name: "Reading view" });
+    // The open book is the Notebook's, and the letter is the Text tool's.
+    expect(reading.querySelector(".octant-icon-reading-view")).not.toBeNull();
+    expect(document.querySelector("[data-reading]")).toBeNull();
+    fireEvent.click(reading);
+    expect(reading).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector('[data-reading="true"]')).not.toBeNull();
+  });
+
+  it("names each block's comment marker as the drawer it opens does", async () => {
     const client = createCanvasClient(
       {
         ...readyVersion,
@@ -1203,7 +1220,7 @@ describe("CanvasWorkspaceTab", () => {
       "aria-pressed",
       "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Comment: click a part" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
     // `detail` is what tells a pointer's click from a key's.
     fireEvent.click(await boardNode("b"), { detail: 1 });
 
@@ -1223,7 +1240,7 @@ describe("CanvasWorkspaceTab", () => {
   it("returns focus to the tool after a second pick, when the drawer already held focus", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    const tool = await screen.findByRole("button", { name: "Comment: click a part" });
+    const tool = await screen.findByRole("button", { name: "Add comment" });
     tool.focus();
     fireEvent.click(tool);
     fireEvent.click(await boardNode("b"), { detail: 1 });
@@ -1241,7 +1258,7 @@ describe("CanvasWorkspaceTab", () => {
   it("marks nothing for an area drag the browser cancelled", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on an area: drag a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Area" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1259,7 +1276,7 @@ describe("CanvasWorkspaceTab", () => {
   it("holds a block's own controls still under the Hand tool, and gives them back on Escape", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    const hand = await screen.findByRole("button", { name: "Hand: drag to move the page" });
+    const hand = await screen.findByRole("button", { name: "Hand" });
     fireEvent.click(hand);
     const marker = await screen.findByRole("button", { name: "Comment on Q3 Overview" });
     fireEvent.click(marker, { detail: 1 });
@@ -1274,7 +1291,7 @@ describe("CanvasWorkspaceTab", () => {
   it("lets a click made from the keyboard through while a tool holds the pointer", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Hand: drag to move the page" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hand" }));
     fireEvent.click(await screen.findByRole("button", { name: "Comment on Q3 Overview" }), {
       detail: 0,
     });
@@ -1289,7 +1306,7 @@ describe("CanvasWorkspaceTab", () => {
     }));
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient(comment)} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on an area: drag a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Area" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1336,9 +1353,7 @@ describe("CanvasWorkspaceTab", () => {
     }));
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient(comment)} />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Pen: draw on a block, then comment" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Pen" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1403,9 +1418,7 @@ describe("CanvasWorkspaceTab", () => {
     } as unknown as Partial<CanvasClient>);
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Text: click a spot to pin a note" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Text" }));
     const block = await findInDocument('section[data-block-id="chart-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 100,
@@ -1450,7 +1463,7 @@ describe("CanvasWorkspaceTab", () => {
   it("takes no area on a board, whose picture moves under its block", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={commentingClient()} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Comment on an area: drag a box" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Area" }));
     const block = await findInDocument('section[data-block-id="diagram-1"]');
     vi.spyOn(block, "getBoundingClientRect").mockReturnValue({
       left: 0,
@@ -1989,7 +2002,7 @@ describe("CanvasWorkspaceTab", () => {
         await user.click(again);
       }
       expect(
-        await screen.findByText("Folder unavailable.", { selector: "li > span" }),
+        await screen.findByText("Folder unavailable.", { selector: ".artifact-line__detail" }),
       ).toBeVisible();
       expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(folder.label);
       expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
@@ -2098,6 +2111,11 @@ describe("CanvasWorkspaceTab", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Comments" }));
     const drawer = screen.getByRole("complementary", { name: "Comments" });
+    // A wide tab gives the open drawer its own room beside the document.
+    expect(container.querySelector(".canvas-workspace-tab__body")).toHaveAttribute(
+      "data-drawer",
+      "open",
+    );
     const header = container.querySelector(".canvas-block__table-grid th");
     const document = container.querySelector(".canvas-workspace-tab__document");
     expect(header).not.toBeNull();
@@ -2136,7 +2154,18 @@ describe("CanvasWorkspaceTab", () => {
     // must ride above both the sticky header and the pinned gutter.
     const gutter = cssDeclarations(".canvas-block__table-grid .canvas-block__table-comment");
     expect(gutter).toMatchObject({ position: "sticky", left: "0" });
-    expect(gutter.background).toBe("var(--oct-surface-warm)");
+    // Its warm surface is a tint on glass, so the header's own ground lies under it:
+    // a solid colour, covered over a picture with a piece of the sheet.
+    const ground = { "background-color": "var(--canvas-ground, var(--oct-surface))" };
+    expect(gutter).toMatchObject({
+      ...ground,
+      background: "linear-gradient(var(--oct-surface-warm) 0 0), var(--canvas-cover, none)",
+    });
+    expect(cssDeclarations(".canvas-block__table-grid thead th")).toMatchObject({
+      ...ground,
+      background: "var(--canvas-cover, none)",
+    });
+    expect(cssDeclarations(".canvas-block__table-grid [data-pinned]")).toMatchObject(ground);
     expect(
       cssDeclarations(".canvas-block__table-grid th.canvas-block__table-comment")["z-index"],
     ).toBe("calc(var(--oct-z-sticky) + 1)");
@@ -2177,13 +2206,13 @@ describe("CanvasWorkspaceTab", () => {
     // The same holds inside the tab: the drawer's anchor picker and the
     // version history name blocks and versions by those titles.
     for (const grid of [
-      ".canvas-comments",
       ".canvas-comments__thread",
       ".canvas-comments__compose",
       ".canvas-workspace-tab__versions",
     ]) {
       expect(cssDeclarations(grid)["grid-template-columns"], grid).toBe("minmax(0, 1fr)");
     }
+    expect(cssDeclarations(".canvas-comments")["min-width"]).toBe("0");
     expect(cssDeclarations(".canvas-version-history__item")).toMatchObject({
       "white-space": "normal",
       "overflow-wrap": "anywhere",
@@ -2570,7 +2599,7 @@ describe("CanvasWorkspaceTab templates", () => {
     );
     await openCanvasTool("Save as template…");
     const dialog = await screen.findByRole("dialog", { name: "Save as template" });
-    const name = within(dialog).getByRole("textbox", { name: "Template name" });
+    const name = within(dialog).getByRole("textbox", { name: "Name" });
     expect(name).toHaveValue("Signed Q3 report");
     await userEvent.clear(name);
     await userEvent.type(name, "Quarterly report");

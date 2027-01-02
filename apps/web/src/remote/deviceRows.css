@@ -1,39 +1,22 @@
-/* Settings Section and Row geometry (DESIGN.md, Settings page), drawn by the
-   rows themselves so a paired browser outside the Settings window gets the
-   same card: ink 2% with one hairline inside the box, rows of at least 52px at
-   a 12 by 16px inset, divided by a hairline inset 16px. */
+/* Settings' rows, drawn by the list itself so a paired browser outside the
+   Settings window gets the same: flat on the page, apart by
+   room, no box. */
 .device-rows {
   container-type: inline-size;
   margin: 0;
   padding: 0;
   list-style: none;
-  background: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-html[data-octant-increased-contrast="true"] .device-rows {
-  outline-color: var(--octant-border-strong);
 }
 
 .device-row {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
-  min-height: var(--oct-settings-section-row-h, 52px);
+  min-height: var(--oct-settings-section-row-h);
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2) var(--oct-space-6);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-4);
-}
-
-.device-row + .device-row::before {
-  position: absolute;
-  top: 0;
-  inset-inline: var(--oct-space-4);
-  border-top: 1px solid var(--oct-hairline);
-  content: "";
+  padding: var(--oct-settings-row-pad) 0;
+  border-top: 1px solid var(--oct-part-line);
 }
 
 .device-row__text {
@@ -43,8 +26,8 @@ html[data-octant-increased-contrast="true"] .device-rows {
   gap: 2px;
 }
 
-/* The access menu says what it sets: bare, it stood over the row's two
-   buttons with a level's name and no word for what was chosen. */
+/* The access menu says what it sets: bare, it is a level's name with no word
+   for what was chosen. */
 .device-row__field {
   display: inline-flex;
   align-items: center;
@@ -57,7 +40,7 @@ html[data-octant-increased-contrast="true"] .device-rows {
   overflow-wrap: anywhere;
   color: var(--octant-text-primary);
   font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
 }
 
@@ -92,36 +75,15 @@ html[data-octant-increased-contrast="true"] .device-rows {
   align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
+
+  --octant-button-h: var(--oct-field-height);
+  --octant-button-inset: var(--oct-space-3);
+  --octant-field-h: var(--oct-field-height);
 }
 
-/* Give permission names a consistent line even when neighbouring rows have
-   shorter labels. Actions directly below stay aligned across devices. */
-.device-row__controls:has(.device-row__level) {
-  width: min(100%, 21rem);
-}
-
-.device-row__controls .device-row__field {
-  width: 100%;
-}
-
-.device-row__controls .device-row__level {
-  flex: none;
-  width: 100%;
-  height: auto;
-  min-height: round(2rem, 2px);
-}
-
-/* Beside its label the menu takes what is left of the line: held to the whole
-   of it, its end ran under the buttons. */
-.device-row__controls .device-row__field .device-row__level {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-}
-
-/* In a Settings row the level is the width of the other selects there, on one
-   line with the row's two buttons, so each stands under the one above it. */
-.setrow-control .device-row__level {
+/* The level is the width of the other selects in Settings, on one line with
+   the row's two buttons, so each stands under the one above it. */
+:is(.setrow-control, .device-row__controls) .device-row__level {
   flex: none;
   width: 180px;
 }
@@ -147,17 +109,17 @@ html[data-octant-increased-contrast="true"] .device-rows {
   text-align: start;
 }
 
-/* A level, or three controls, stand under the words: beside them the words had
-   a narrow column of short lines. */
-@container (max-width: 52rem) {
+/* On a narrow page a level, or three controls, stand under the words: beside
+   them the words had a narrow column of short lines. */
+@container (max-width: 40rem) {
   .device-row:has(.device-row__level, .device-row__controls > :nth-child(3)) .device-row__text {
     flex-basis: 100%;
   }
 }
 
-@container (max-width: 32rem) {
+@container (max-width: 40rem) {
   .device-row__controls:has(.device-row__level) {
-    width: 100%;
+    justify-content: flex-start;
   }
 }
 
@@ -166,17 +128,28 @@ html[data-octant-increased-contrast="true"] .device-rows {
 }
 
 /* A setting that rides with the devices (Pause remote access) takes the same
-   card and inset, in and out of the Settings window. */
+   height, in and out of the Settings window. */
 .device-rows > .setrow {
-  min-height: var(--oct-settings-section-row-h, 52px);
-  padding: var(--oct-settings-row-pad, var(--oct-space-3)) var(--oct-space-4);
-  border-top: 0;
+  min-height: var(--oct-settings-section-row-h);
+  padding: var(--oct-settings-row-pad) 0;
 }
 
-/* A paired browser's device list: its groups 12px apart. */
+/* Red waits for the pointer or the keyboard, as in the Settings window: at rest
+   the word says what the button does. */
+:is(.device-rows, .remote-shell__device-actions)
+  button[data-variant="destructive"]:not(:hover, :focus-visible, :active, :disabled) {
+  color: var(--oct-fg);
+}
+
+/* A paired browser's device list: groups 24px apart, each opened by its first
+   row's line and the last one closed by a line of its own. */
 .remote-paired-devices {
   display: grid;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-6);
+}
+
+.remote-paired-devices > .device-rows:last-of-type {
+  border-bottom: 1px solid var(--oct-part-line);
 }
 
 .remote-paired-devices__ticket {

@@ -9,11 +9,37 @@ import {
   type SpeechAudioMediaType,
   type SpeechSynthesisFormat,
   type SpeechSynthesisVoice,
+  type SpeechTranscriptionLanguage,
   type VoiceDictionaryTerm,
   type VoiceSettings,
 } from "@octant/contracts";
-import { transcriptionPromptOf } from "@octant/domain";
+import {
+  HUGGING_FACE_INFERENCE_SCOPE,
+  isElevenLabsApiBaseUrl,
+  isHuggingFaceOAuthGrantSufficientForSpeech,
+  isHuggingFaceRouterBaseUrl,
+  isMistralApiSpeechEndpoint,
+  analyzeTranscriptionDictionary,
+  effectiveTranscriptionLanguages,
+  isOpenAiApiBaseUrl,
+  isOpenAiApiSpeechEndpoint,
+  isOpenAiGptTranscribeModelId,
+  isRetiredOpenAiTtsModelId,
+  isRetiringMistralVoxtral2ModelId,
+  MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS,
+  MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL,
+  normalizeOpenAiTranscriptionLanguages,
+  OPENAI_TTS_RETIREMENT_AT_MS,
+  OPENAI_TTS_RETIREMENT_DATE_LABEL,
+  openAiSpeechAuthenticationProblem,
+  openAiTranscriptionRetirementCutoffForModel,
+  subscriptionDescriptorIdOf,
+  transcriptionPromptOf,
+} from "@octant/domain";
+import type { SubscriptionOAuthHost } from "@octant/provider-sdk/subscription-oauth";
+import { makeElevenLabsSpeechAdapter } from "./elevenLabsSpeechAdapter";
 import type { ProviderCredentialResolver } from "../providers/credentialBrokerClient";
+import { inspectDirectEndpointCredential } from "../providers/directEndpointSubscriptionOAuth";
 import {
   cancelResponseBody,
   classifyCompatibleHttpFailure,
@@ -55,11 +81,12 @@ export interface SpeechAdapter {
 }
 
 /**
- * What Voice settings ask of every transcription: the language to assume when
- * a request names none, and the names and terms to spell the person's way.
+ * What Voice settings ask of every transcription: the language(s) to assume
+ * when a request names none, and the names and terms to spell the person's way.
  */
 export interface SpeechTranscriptionPreferences {
-  readonly language?: string;
+  readonly language?: SpeechTranscriptionLanguage;
+  readonly languages?: ReadonlyArray<SpeechTranscriptionLanguage>;
   readonly dictionary?: ReadonlyArray<VoiceDictionaryTerm>;
 }
 
@@ -69,23 +96,37 @@ export function transcriptionPreferencesOf(
 ): SpeechTranscriptionPreferences {
   return {
     ...(settings.language === undefined ? {} : { language: settings.language }),
+    ...(settings.languages === undefined ? {} : { languages: settings.languages }),
     ...(settings.dictionary === undefined ? {} : { dictionary: settings.dictionary }),
   };
 }
 
 /**
- * What a transcription actually sends besides the audio: the language after
- * the request's own wins over Voice settings', and the dictionary in the form
- * this endpoint receives it. Two requests with the same identity get the same
- * answer, so a cache keyed on it neither repeats a paid call for a settings
- * change the provider never sees nor reuses text made under different input.
+ * What a transcription actually sends besides the audio: the language(s) after
+ * the request's own override wins over Voice settings', and the dictionary in
+ * the form this endpoint and model receive it. Two requests with the same
+ * identity get the same answer, so a cache keyed on it neither repeats a paid
+ * call for a settings change the provider never sees nor reuses text made under
+ * different input.
  */
 export function transcriptionRequestIdentity(
   baseUrl: string,
   language: string | undefined,
   preferences: SpeechTranscriptionPreferences,
+  modelId?: string,
 ): string {
   const dictionary = preferences.dictionary ?? [];
+  if (
+    isOpenAiApiBaseUrl(baseUrl) &&
+    modelId !== undefined &&
+    isOpenAiGptTranscribeModelId(modelId)
+  ) {
+    const languages = normalizeOpenAiTranscriptionLanguages(
+      language !== undefined ? [language] : effectiveTranscriptionLanguages(preferences),
+    );
+    const keywords = analyzeTranscriptionDictionary(dictionary, "openai-keywords").sent;
+    return JSON.stringify({ languages, keywords });
+  }
   return JSON.stringify({
     language: language ?? preferences.language ?? null,
     ...(isMistralHost(baseUrl)
@@ -100,6 +141,11 @@ export interface SpeechAdapterOptions {
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly fetch?: CompatibleFetch;
   readonly limits?: Partial<CompatibleHttpLimits>;
+  readonly now?: () => number;
+  /** Verified scopes held by an OAuth grant (e.g. Hugging Face `inference-api`). */
+  readonly grantedOAuthScopes?: ReadonlyArray<string>;
+  /** Host OAuth token broker for subscription-oauth pointers (e.g. Hugging Face PKCE). */
+  readonly subscriptionOAuthHost?: SubscriptionOAuthHost;
 }
 
 // A 10 MB clip can take a while to transcribe; the chat default of ten
@@ -142,35 +188,188 @@ const AUDIO_FILE_EXTENSIONS: Readonly<Record<SpeechAudioMediaType, string>> = {
  * transcription or bytes from synthesis.
  */
 export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions): SpeechAdapter {
-  const endpoint = (limits: CompatibleHttpLimits) =>
+  if (isElevenLabsApiBaseUrl(options.instance.configuration.baseUrl)) {
+    return makeElevenLabsSpeechAdapter({
+      instance: options.instance,
+      transcriptionPreferences: options.transcriptionPreferences,
+      credentialResolver: options.credentialResolver,
+      fetch: options.fetch,
+    });
+  }
+  const now = options.now ?? Date.now;
+  const resolveExecutionCredential = async (): Promise<
+    | { readonly ok: true; readonly credentialResolver: ProviderCredentialResolver | undefined }
+    | { readonly ok: false; readonly failure: ProviderFailure }
+  > => {
+    const authProblem = openAiSpeechAuthenticationProblem(options.instance);
+    if (authProblem !== undefined) {
+      return { ok: false, failure: { category: "unsupported", message: authProblem } };
+    }
+    const descriptorId = subscriptionDescriptorIdOf(options.instance.configuration);
+    if (descriptorId === "huggingface") {
+      if (options.grantedOAuthScopes !== undefined) {
+        const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+          descriptorId,
+          baseUrl: options.instance.configuration.baseUrl,
+          grantedScopes: options.grantedOAuthScopes,
+        });
+        if (!check.ok) {
+          return { ok: false, failure: { category: "unsupported", message: check.reason } };
+        }
+      }
+      if (
+        options.subscriptionOAuthHost !== undefined &&
+        options.credentialResolver !== undefined &&
+        options.instance.configuration.authentication === "bearer"
+      ) {
+        const gate = await inspectDirectEndpointCredential({
+          authentication: "bearer",
+          expectedDescriptorId: "huggingface",
+          credentialResolver: options.credentialResolver,
+          instanceId: String(options.instance.id),
+          host: options.subscriptionOAuthHost,
+          now,
+          baseUrl: options.instance.configuration.baseUrl,
+        });
+        if (gate.kind === "report") {
+          return {
+            ok: false,
+            failure: {
+              category:
+                gate.readiness === "unauthenticated"
+                  ? "unauthenticated"
+                  : gate.readiness === "incompatible"
+                    ? "unsupported"
+                    : "unavailable",
+              message: gate.message,
+            },
+          };
+        }
+        if (gate.kind === "oauth") {
+          const scopes = options.grantedOAuthScopes ?? gate.grantedScopes ?? [];
+          const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+            descriptorId: gate.credential.descriptorId,
+            baseUrl: options.instance.configuration.baseUrl,
+            grantedScopes: scopes,
+          });
+          if (!check.ok) {
+            return { ok: false, failure: { category: "unsupported", message: check.reason } };
+          }
+          return {
+            ok: true,
+            credentialResolver: {
+              has: async () => true,
+              resolve: () => gate.resolve(),
+            },
+          };
+        }
+      }
+      if (options.grantedOAuthScopes === undefined) {
+        const check = isHuggingFaceOAuthGrantSufficientForSpeech({
+          descriptorId,
+          baseUrl: options.instance.configuration.baseUrl,
+          grantedScopes: [],
+        });
+        if (!check.ok) {
+          return { ok: false, failure: { category: "unsupported", message: check.reason } };
+        }
+      }
+      return { ok: true, credentialResolver: options.credentialResolver };
+    }
+    if (
+      isHuggingFaceRouterBaseUrl(options.instance.configuration.baseUrl) &&
+      options.instance.configuration.authentication !== "bearer"
+    ) {
+      return {
+        ok: false,
+        failure: {
+          category: "unsupported",
+          message:
+            "Hugging Face Inference Router speech requires Sign in with Hugging Face or a Hugging Face API token.",
+        },
+      };
+    }
+    return { ok: true, credentialResolver: options.credentialResolver };
+  };
+  const endpoint = (
+    limits: CompatibleHttpLimits,
+    resolver: ProviderCredentialResolver | undefined,
+  ) =>
     makeOpenAiCompatibleEndpoint({
       instanceId: String(options.instance.id),
       configuration: options.instance.configuration,
-      ...(options.credentialResolver === undefined
-        ? {}
-        : { credentialResolver: options.credentialResolver }),
+      ...(resolver === undefined ? {} : { credentialResolver: resolver }),
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
       limits: { ...limits, ...options.limits },
     });
 
   return {
     transcribe: async (request) => {
+      const credential = await resolveExecutionCredential();
+      if (!credential.ok) {
+        return {
+          status: "failed",
+          providerFailure: credential.failure,
+        };
+      }
+      if (
+        isMistralApiSpeechEndpoint(options.instance) &&
+        isRetiringMistralVoxtral2ModelId(String(request.modelId)) &&
+        now() >= MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS
+      ) {
+        return {
+          status: "failed",
+          providerFailure: {
+            category: "unsupported",
+            message: `Mistral retired ${String(request.modelId)} on ${MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL}. Switch to voxtral-mini-transcribe-3-0 in Settings › Voice, images & video.`,
+          },
+        };
+      }
+      if (isOpenAiApiSpeechEndpoint(options.instance)) {
+        const cutoff = openAiTranscriptionRetirementCutoffForModel(String(request.modelId));
+        if (cutoff !== undefined && now() >= cutoff.retiresAtMs) {
+          return {
+            status: "failed",
+            providerFailure: {
+              category: "unsupported",
+              message: `OpenAI retired ${String(request.modelId)} on ${cutoff.dateLabel}. Choose another dictation model in Settings › Voice, images & video.`,
+            },
+          };
+        }
+      }
       try {
         const form = new FormData();
         form.set("model", String(request.modelId));
         form.set("response_format", "json");
-        // A language the request names wins: the agent's tool may name the
-        // one a recording is in. Otherwise Voice settings' language applies.
-        const language = request.language ?? options.transcriptionPreferences?.language;
-        if (language !== undefined) form.set("language", language);
         const dictionary = options.transcriptionPreferences?.dictionary ?? [];
-        if (isMistralHost(options.instance.configuration.baseUrl)) {
-          // Mistral reads terms as `context_bias`, the field repeated once per
-          // term, and has no `prompt`.
-          for (const term of dictionary) form.append("context_bias", term);
+        const usesOpenAiGptTranscribe =
+          isOpenAiApiSpeechEndpoint(options.instance) &&
+          isOpenAiGptTranscribeModelId(String(request.modelId));
+        if (usesOpenAiGptTranscribe) {
+          // OpenAI `gpt-transcribe` replaces singular `language` with repeated
+          // `languages[]` and dictionary `prompt` with repeated `keywords[]`.
+          // Legacy `language` and `languages[]` are never mixed.
+          const languages = normalizeOpenAiTranscriptionLanguages(
+            request.language !== undefined
+              ? [request.language]
+              : effectiveTranscriptionLanguages(options.transcriptionPreferences ?? {}),
+          );
+          for (const code of languages) form.append("languages[]", code);
+          const { sent: keywords } = analyzeTranscriptionDictionary(dictionary, "openai-keywords");
+          for (const keyword of keywords) form.append("keywords[]", keyword);
         } else {
-          const prompt = transcriptionPromptOf(dictionary);
-          if (prompt !== undefined) form.set("prompt", prompt);
+          // A language the request names wins: the agent's tool may name the
+          // one a recording is in. Otherwise Voice settings' language applies.
+          const language = request.language ?? options.transcriptionPreferences?.language;
+          if (language !== undefined) form.set("language", language);
+          if (isMistralHost(options.instance.configuration.baseUrl)) {
+            // Mistral reads terms as `context_bias`, the field repeated once per
+            // term, and has no `prompt`.
+            for (const term of dictionary) form.append("context_bias", term);
+          } else {
+            const prompt = transcriptionPromptOf(dictionary);
+            if (prompt !== undefined) form.set("prompt", prompt);
+          }
         }
         form.set(
           "file",
@@ -178,7 +377,7 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
           `recording.${AUDIO_FILE_EXTENSIONS[request.mediaType]}`,
         );
         const response = await performCompatibleRequest(
-          endpoint(TRANSCRIPTION_LIMITS),
+          endpoint(TRANSCRIPTION_LIMITS, credential.credentialResolver),
           "audio/transcriptions",
           {
             method: "POST",
@@ -208,6 +407,39 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
     },
 
     synthesize: async (request) => {
+      const credential = await resolveExecutionCredential();
+      if (!credential.ok) {
+        return {
+          status: "failed",
+          providerFailure: credential.failure,
+        };
+      }
+      if (
+        isOpenAiApiSpeechEndpoint(options.instance) &&
+        isRetiredOpenAiTtsModelId(String(request.modelId)) &&
+        now() >= OPENAI_TTS_RETIREMENT_AT_MS
+      ) {
+        return {
+          status: "failed",
+          providerFailure: {
+            category: "unsupported",
+            message: `OpenAI retired ${String(request.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Choose another voice in Settings › Voice, images & video.`,
+          },
+        };
+      }
+      if (
+        isMistralApiSpeechEndpoint(options.instance) &&
+        isRetiringMistralVoxtral2ModelId(String(request.modelId)) &&
+        now() >= MISTRAL_VOXTRAL_2_RETIREMENT_AT_MS
+      ) {
+        return {
+          status: "failed",
+          providerFailure: {
+            category: "unsupported",
+            message: `Mistral retired ${String(request.modelId)} on ${MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL}. Switch to voxtral-mini-tts-3-0 in Settings › Voice, images & video.`,
+          },
+        };
+      }
       try {
         // Mistral's speech route takes the same model, input and
         // response_format as OpenAI's but names the voice `voice_id` and
@@ -216,7 +448,10 @@ export function makeOpenAiCompatibleSpeechAdapter(options: SpeechAdapterOptions)
         // its own reading of the reply.
         const mistral = isMistralHost(options.instance.configuration.baseUrl);
         const response = await performCompatibleRequest(
-          endpoint(mistral ? BASE64_ENCODED_SYNTHESIS_LIMITS : SYNTHESIS_LIMITS),
+          endpoint(
+            mistral ? BASE64_ENCODED_SYNTHESIS_LIMITS : SYNTHESIS_LIMITS,
+            credential.credentialResolver,
+          ),
           "audio/speech",
           {
             method: "POST",

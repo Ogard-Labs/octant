@@ -18,7 +18,11 @@ import { InMemoryGoalStore } from "../goal/goalService.test-support";
 import { buildPdfFixture } from "../preview/previewTestFixtures";
 import { NativeHarnessFileSystem } from "./nativeHarnessFileSystem";
 import { createNativeHarnessGoalPort } from "./nativeHarnessGoal";
-import { createNativeHarnessTools, type NativeHarnessToolPorts } from "./nativeHarnessTools";
+import {
+  createNativeHarnessTools,
+  type NativeHarnessCommandLimits,
+  type NativeHarnessToolPorts,
+} from "./nativeHarnessTools";
 
 const uuid = (() => {
   let counter = 0;
@@ -55,6 +59,7 @@ async function fixture(
   ports: Partial<NativeHarnessToolPorts> = {},
   mode: ThreadRoute = "code",
   turnExecutionPolicy?: () => ProviderExecutionPolicy | undefined,
+  commandLimits?: () => NativeHarnessCommandLimits,
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "octant-harness-tools-")));
   await writeFile(join(root, "a.ts"), "hello\n");
@@ -79,12 +84,161 @@ async function fixture(
           : { ...authority, mode: "code" }) as unknown as ToolActionAuthority,
     ports: { filesystem, ...ports },
     uuid,
+    commandLimits,
   });
   return { root, tools };
 }
 
 const call = (tools: ReturnType<typeof createNativeHarnessTools>, name: string, input: unknown) =>
   tools.execute({ name, inputJson: JSON.stringify(input) });
+
+/** The person's queue as the session store keeps it: it gives the oldest notes that fit. */
+const notesQueue = (notes: string[]) => (roomBytes: number) => {
+  const taken: string[] = [];
+  let room = roomBytes;
+  for (const note of [...notes]) {
+    room -= Buffer.byteLength(JSON.stringify(note), "utf8") + 1;
+    if (room < 0) break;
+    taken.push(note);
+    notes.shift();
+  }
+  return taken;
+};
+
+describe("the command limits the person set", () => {
+  it("applies each change to the next command, and leaves a time the model named alone", async () => {
+    const timeouts: number[] = [];
+    let limits: NativeHarnessCommandLimits = { commandSeconds: 300, commandOutputKilobytes: 4 };
+    const { tools } = await fixture(
+      {},
+      {
+        shell: {
+          run: async ({ timeoutMs }) => {
+            timeouts.push(timeoutMs);
+            // A change while the command runs is for the next one.
+            limits = { commandSeconds: 45, commandOutputKilobytes: 8 };
+            return { status: "ran", exitCode: 0, output: "x".repeat(20_000), truncated: false };
+          },
+        },
+      },
+      "code",
+      undefined,
+      () => limits,
+    );
+
+    const first = await call(tools, "bash", { command: "one" });
+    const second = await call(tools, "bash", { command: "two" });
+    await call(tools, "bash", { command: "three", timeoutMs: 9_000 });
+
+    expect(timeouts).toEqual([300_000, 45_000, 9_000]);
+    expect(first.result).toMatchObject({
+      output: "x".repeat(4 * 1_024),
+      bounds: { truncated: true, omittedBytes: 20_000 - 4 * 1_024 },
+    });
+    expect(second.result).toMatchObject({ output: "x".repeat(8 * 1_024) });
+  });
+
+  it("keeps two minutes and 32 KB where nothing sets them", async () => {
+    const timeouts: number[] = [];
+    const { tools } = await fixture(
+      {},
+      {
+        shell: {
+          run: async ({ timeoutMs }) => {
+            timeouts.push(timeoutMs);
+            return { status: "ran", exitCode: 0, output: "x".repeat(40_000), truncated: false };
+          },
+        },
+      },
+    );
+
+    const ran = await call(tools, "bash", { command: "one" });
+
+    expect(timeouts).toEqual([120_000]);
+    expect(ran.result).toMatchObject({ bounds: { returnedBytes: 32 * 1_024 } });
+  });
+
+  it("keeps the end of output that grows too large as it is encoded, and room for a note", async () => {
+    const note = "Look at the last line first. ".repeat(140).trim();
+    const line = (index: number) => JSON.stringify({ id: index, ok: true, path: "/a" });
+    const output = [...Array.from({ length: 4_000 }, (_, index) => line(index)), "the end"].join(
+      "\n",
+    );
+    const { tools } = await fixture(
+      {},
+      {
+        shell: { run: async () => ({ status: "ran", exitCode: 1, output, truncated: false }) },
+        steering: () => [note],
+      },
+      "code",
+      undefined,
+      () => ({ commandSeconds: 120, commandOutputKilobytes: 48 }),
+    );
+
+    const { result } = (await call(tools, "bash", { command: "cat log" })) as {
+      readonly result: {
+        readonly output: string;
+        readonly bounds: { readonly returnedBytes: number; readonly omittedBytes: number };
+      };
+    };
+
+    expect(output.endsWith(result.output)).toBe(true);
+    expect(result.bounds.returnedBytes + result.bounds.omittedBytes).toBe(output.length);
+    expect(result).toMatchObject({ exitCode: 1, note_from_person: [note] });
+    const encoded = Buffer.byteLength(JSON.stringify(result), "utf8");
+    expect(encoded).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
+    // As much as fits, not merely something that does.
+    expect(encoded).toBeGreaterThan(MAX_PROVIDER_TOOL_RESULT_BYTES - 8 * 1_024);
+  });
+
+  it.each([
+    ["in Japanese", ["最後の行を先に見てください。".repeat(400).slice(0, 4_096)]],
+    ["of full length, two at once", ["a".repeat(4_096), "b".repeat(4_096)]],
+  ])("cuts a command's output for notes %s and loses nothing of either", async (_name, notes) => {
+    const queue = [...notes];
+    const output = [
+      ...Array.from({ length: 6_000 }, (_, index) => JSON.stringify({ id: index, ok: true })),
+      "the end",
+    ].join("\n");
+    const { tools } = await fixture(
+      {},
+      {
+        shell: { run: async () => ({ status: "ran", exitCode: 1, output, truncated: false }) },
+        steering: notesQueue(queue),
+      },
+      "code",
+      undefined,
+      () => ({ commandSeconds: 120, commandOutputKilobytes: 48 }),
+    );
+
+    const { result } = await call(tools, "bash", { command: "cat log" });
+
+    expect(result).toMatchObject({
+      note_from_person: notes,
+      output: expect.stringMatching(/the end$/),
+    });
+    expect(queue).toEqual([]);
+    expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+  });
+
+  it("never starts the output in the middle of a character", async () => {
+    const output = `${"å".repeat(8_000)}!`;
+    const { tools } = await fixture(
+      {},
+      { shell: { run: async () => ({ status: "ran", exitCode: 0, output, truncated: false }) } },
+      "code",
+      undefined,
+      () => ({ commandSeconds: 120, commandOutputKilobytes: 4 }),
+    );
+
+    expect((await call(tools, "bash", { command: "cat names" })).result).toMatchObject({
+      output: `${"å".repeat(2_047)}!`,
+      bounds: { truncated: true, returnedBytes: 4_095, omittedBytes: 16_001 - 4_095 },
+    });
+  });
+});
 
 describe("native harness tools", () => {
   it("offers no file or shell tool in Chat and every read in Code", async () => {
@@ -583,6 +737,28 @@ describe("native harness tools", () => {
     );
   });
 
+  it("leaves a note queued that an answer has no room for, and hands it over with the next", async () => {
+    const queue = ["Skip the docs. ".repeat(200).trim()];
+    const steered = await fixture(
+      {},
+      {
+        webFetch: async ({ url }) =>
+          ({ url, text: "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES - 2_000) }) as never,
+        steering: notesQueue(queue),
+      },
+    );
+
+    const full = await call(steered.tools, "web-fetch", { url: "https://example.test/" });
+    expect(full.result).not.toHaveProperty("note_from_person");
+    expect(queue).toHaveLength(1);
+
+    const [note] = queue;
+    expect((await call(steered.tools, "read", { path: "a.ts" })).result).toMatchObject({
+      note_from_person: [note],
+    });
+    expect(queue).toEqual([]);
+  });
+
   describe("goals", () => {
     const threadId = "00000000-0000-4000-8000-000000000301";
     async function goalFixture(input: {
@@ -595,6 +771,7 @@ describe("native harness tools", () => {
       readonly callEnded?: NativeHarnessToolPorts["callEnded"];
       /** Runs while the check command runs, as a concurrent change would. */
       readonly duringRun?: (goals: GoalService) => Promise<void>;
+      readonly output?: string;
     }) {
       const goals = new GoalService({ store: input.store ?? new InMemoryGoalStore() });
       await goals.execute({
@@ -619,7 +796,7 @@ describe("native harness tools", () => {
               return {
                 status: "ran",
                 exitCode: input.exitCodes[command] ?? 1,
-                output: "ok",
+                output: input.output ?? "ok",
                 truncated: false,
               };
             },
@@ -653,6 +830,23 @@ describe("native harness tools", () => {
         "test",
         "test",
       ]);
+    });
+
+    it("shows the end of a check's output whole, however its quotes grow it", async () => {
+      const { tools } = await goalFixture({
+        criteria: [{ text: "Parser tests pass", check: "bun run test parser" }],
+        exitCodes: { "bun run test parser": 1 },
+        // Every character takes twice its size, so 32 KB of it fills a result.
+        output: `${'"'.repeat(80_000)}1 test failed`,
+      });
+      const { result } = (await call(tools, "goal-check", { criterionId: "c1" })) as {
+        readonly result: { readonly output: string };
+      };
+      expect(result).toMatchObject({ outcome: "unmet", goal: { status: "active" } });
+      expect(result.output.endsWith('"1 test failed')).toBe(true);
+      expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(
+        MAX_PROVIDER_TOOL_RESULT_BYTES,
+      );
     });
 
     it("refuses a check to a turn narrowed to Plan and runs no command", async () => {

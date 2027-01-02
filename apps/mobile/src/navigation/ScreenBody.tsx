@@ -36,13 +36,13 @@ function place(offset: number | undefined, edge: number): "none" | "rest" | "scr
  */
 export function ScreenBody({ children, ...props }: ViewProps) {
   const barHeight = use(HeaderHeightContext) ?? 0;
-  const [underBar, setUnderBar] = useState(false);
+  const [behindBar, setBehindBar] = useState(false);
   const [list, setList] = useState<"none" | "rest" | "scrolled">("none");
-  // Where the page's first view starts: behind the bar, or right below it.
-  const edge = underBar ? barHeight : 0;
+  // Where the list's rows fade out: behind the bar, or at the page's own top.
+  const edge = behindBar ? barHeight : 0;
   const latest = useRef<{ edge: number; offset: number | undefined }>({ edge, offset: undefined });
   const [page] = useState<Page>(() => ({
-    runsUnderBar: setUnderBar,
+    fadesBehindBar: setBehindBar,
     scrolled: (offset) => {
       latest.current.offset = offset;
       setList(place(offset, latest.current.edge));

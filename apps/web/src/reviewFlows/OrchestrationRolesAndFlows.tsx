@@ -30,7 +30,7 @@ export function OrchestrationRolesAndFlows(props: {
   readonly hostId: string;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly providers: ReadonlyArray<NativeHarnessProviderOption>;
-  readonly onOpenModelEndpoints?: () => void;
+  readonly onOpenProviders?: () => void;
   readonly onVerifyTools?: (
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
@@ -67,9 +67,7 @@ export function OrchestrationRolesAndFlows(props: {
         focusedAgentModels={props.focusedSetting === "agent-models-per-thread"}
         providers={props.providers}
         routing={routing}
-        {...(props.onOpenModelEndpoints === undefined
-          ? {}
-          : { onOpenModelEndpoints: props.onOpenModelEndpoints })}
+        {...(props.onOpenProviders === undefined ? {} : { onOpenProviders: props.onOpenProviders })}
       />
       <ReviewFlowsSection
         {...shared}

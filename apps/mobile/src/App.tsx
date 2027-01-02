@@ -1,11 +1,13 @@
 import { createInMemoryExpoSecureStringStorage } from "@octant/client-runtime";
 import { createAppearanceStore } from "./appearance/AppearanceStore";
+import { STAGE_LABEL_TEXT_SCALE } from "./navigation/columns";
 import { GestureRoot } from "./navigation/GestureRoot";
 import { MobileEntryGate } from "./demo/MobileEntryGate";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   ActivityIndicator,
   Appearance,
+  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -61,13 +63,13 @@ function ThemedShell(props: {
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors, scheme, topTone } = useTheme();
 
   // Keep the Android edge-to-edge window background aligned with the active
   // light/dark theme so system bars and predictive back reveals never flash.
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(colors.canvas).catch(() => undefined);
-  }, [colors.canvas]);
+    void SystemUI.setBackgroundColorAsync(topTone).catch(() => undefined);
+  }, [topTone]);
 
   const styles = useMemo(
     () =>
@@ -78,6 +80,8 @@ function ThemedShell(props: {
           marginTop: 2,
           marginBottom: 2,
         },
+        // The page's title starts right under it, and a shadow would dim its words.
+        mockBannerSurface: Platform.OS === "web" ? { boxShadow: "none" } : { shadowOpacity: 0 },
         mockBanner: {
           flexDirection: "row",
           alignItems: "center",
@@ -112,9 +116,10 @@ function ThemedShell(props: {
             contentStyle={styles.mockBanner}
             interactive
             radius={999}
+            style={styles.mockBannerSurface}
             testID="mobile-mock-banner"
           >
-            <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
+            <Text maxFontSizeMultiplier={STAGE_LABEL_TEXT_SCALE} style={styles.mockBannerText}>
               {props.onLeaveDemo === undefined
                 ? t`Mock data · ${props.mockScenario.label}`
                 : t("Offline demo · sample data")}
@@ -126,7 +131,10 @@ function ThemedShell(props: {
                 style={styles.demoLeave}
                 testID="mobile-demo-leave"
               >
-                <Text maxFontSizeMultiplier={1.3} style={[styles.mockBannerText, styles.demoExit]}>
+                <Text
+                  maxFontSizeMultiplier={STAGE_LABEL_TEXT_SCALE}
+                  style={[styles.mockBannerText, styles.demoExit]}
+                >
                   {t("Leave demo")}
                 </Text>
               </Pressable>

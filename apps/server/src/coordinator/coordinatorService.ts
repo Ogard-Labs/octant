@@ -201,6 +201,11 @@ import type {
   OpenCoordinatorWake,
 } from "./coordinatorWakeJournal";
 import { describeWorkerOutcome, workerOutcome, type CoordinatorTurn } from "./workerOutcome";
+import {
+  CoordinatorVoiceBriefingController,
+  type CoordinatorVoiceDispatchPort,
+} from "./coordinatorVoiceBriefing";
+import type { CoordinatorVoiceEvidenceItem } from "@octant/domain";
 import type { CoordinatorCandidateFacts, WorkerModelRef } from "./coordinatorWorkerFacts";
 
 /** The roster names at most this many workers, most recently changed first. */
@@ -9068,6 +9073,86 @@ export class CoordinatorService {
       coordinator: thread.coordinator === true,
       startedByCoordinator: thread.coordinatorThreadId !== undefined,
       designatedPlanner: this.#isPlanner(thread),
+    });
+  }
+
+  /**
+   * Reads live, authoritative voice briefing evidence for a Code coordinator,
+   * combining local workers with real Project/caller visibility checks and
+   * cross-computer linked workers with real reachability status.
+   */
+  readVoiceEvidence(
+    coordinatorThreadId: string,
+    options?: { readonly canOpenThread?: (threadId: string) => boolean },
+  ): ReadonlyArray<CoordinatorVoiceEvidenceItem> {
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    if (
+      coordinator === undefined ||
+      coordinator.completedAt !== undefined ||
+      !this.#readsAsCoordinator(coordinator)
+    ) {
+      return [];
+    }
+    const localItems: Array<CoordinatorVoiceEvidenceItem> = this.#openWorkers(coordinator).map(
+      (worker) => {
+        const activity = this.#workerActivity(worker);
+        const pending = this.#ports.workerPendingRequests?.(String(worker.id)) ?? [];
+        const hasApproval = pending.some(
+          (item) => item.kind === "permission" || item.kind === "escalation",
+        );
+        const hasQuestion = pending.some((item) => item.kind === "question");
+        const status =
+          worker.completedAt !== undefined
+            ? ("done" as const)
+            : hasApproval
+              ? ("needs-approval" as const)
+              : hasQuestion
+                ? ("needs-question" as const)
+                : activity.state === "working"
+                  ? ("running" as const)
+                  : activity.outcome.latestTurnFailed === true
+                    ? ("failed" as const)
+                    : ("completed" as const);
+        const project = this.#ports.readProject(worker.projectId);
+        const updatedAtMs = Date.parse(worker.updatedAt);
+        const safeUpdatedAt = Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now();
+        const grantActive =
+          worker.lifecycle === "active" && project !== undefined && project.lifecycle === "active";
+        const visibleToCaller = options?.canOpenThread?.(String(worker.id)) ?? true;
+        return {
+          workerId: String(worker.id),
+          workerTitle: worker.title,
+          projectId: String(worker.projectId),
+          projectName: project?.name ?? String(worker.projectId),
+          mode: "checkout" as const,
+          linked: true,
+          grantActive,
+          visibleToCaller,
+          hostReachable: true,
+          status,
+          summary: pending[0]?.summary ?? describeWorkerOutcome(activity.outcome) ?? status,
+          updatedAtMs: safeUpdatedAt,
+          evidenceKey: `${String(worker.id)}:${status}:${String(safeUpdatedAt)}`,
+        };
+      },
+    );
+    const linkedItems =
+      this.#ports.linkedWorkers?.()?.voiceEvidence?.(String(coordinator.id), "checkout") ?? [];
+    return [...localItems, ...linkedItems];
+  }
+
+  /**
+   * Builds a voice briefing and follow-up controller scoped strictly to this
+   * coordinator's currently authorized, visible linked workers.
+   */
+  createVoiceBriefingController(
+    coordinatorThreadId: string,
+    sendToWorker: CoordinatorVoiceDispatchPort["sendToWorker"],
+    options?: { readonly canOpenThread?: (threadId: string) => boolean },
+  ): CoordinatorVoiceBriefingController {
+    return new CoordinatorVoiceBriefingController({
+      readEvidence: () => this.readVoiceEvidence(coordinatorThreadId, options),
+      sendToWorker,
     });
   }
 

@@ -20,36 +20,27 @@ import type {
   GithubIssueStateFilter,
   GithubRepositoryRow,
 } from "@octant/contracts";
-import {
-  Check,
-  ChevronDown,
-  CircleCheck,
-  Issue,
-  CircleSlash,
-  Folder,
-  Layers,
-  Search,
-  SquarePen,
-} from "../ui/icons";
+import { Check, ChevronDown, CircleCheck, Issue, CircleSlash, Layers, Search } from "../ui/icons";
 import "../checkout/pull-request-page.css";
 import { GitHubRepositoryPicker } from "../checkout/GitHubRepositoryPicker";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
-import { Markdown } from "../markdown/Markdown";
+import { WorkList, WorkListRow, WorkListSortMenu, type WorkListState } from "../surface/WorkList";
+import { PageSection } from "../surface/PageSection";
+import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
-  WorkList,
-  WorkListGroup,
-  WorkListRow,
-  WorkListSortMenu,
-  type WorkListState,
-} from "../surface/WorkList";
-import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
+  SurfaceHead,
+  SurfaceHeader,
+  SurfaceTools,
+  SurfaceToolsFrame,
+} from "../surface/SurfaceHeader";
+import { IssueArticle } from "../tracker/IssueArticle";
 import {
   defaultBoardStorage,
   readStoredValue,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { pageGround } from "../theme/pageGround";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { IssueListNotice } from "../tracker/IssueListNotice";
@@ -210,11 +201,13 @@ const STATE_FILTERS: ReadonlyArray<{
   { value: "all", label: "All" },
 ];
 
+/** The menu's own word for every reason; the query then names none. */
+const ANY_REASON = "any";
 const CLOSED_REASON_FILTERS: ReadonlyArray<{
-  readonly value: GithubIssueClosedReasonFilter | undefined;
+  readonly value: GithubIssueClosedReasonFilter | typeof ANY_REASON;
   readonly label: string;
 }> = [
-  { value: undefined, label: "All closed" },
+  { value: ANY_REASON, label: "All closed" },
   { value: "completed", label: "Completed" },
   { value: "not-planned", label: "Not planned" },
 ];
@@ -786,43 +779,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
     </WorkList>
   );
 
-  const stateChips = (
-    <div aria-label="Issue state" className="pr-page__chips" role="group">
-      {STATE_FILTERS.map((filter) => (
-        <OctantButton
-          aria-pressed={stateFilter === filter.value}
-          className="pr-page__chip"
-          key={filter.value}
-          onClick={() => {
-            setStateFilter(filter.value);
-            if (filter.value !== "closed") setClosedReason(undefined);
-          }}
-          type="button"
-          variant="bare"
-        >
-          {filter.label}
-        </OctantButton>
-      ))}
-    </div>
-  );
-
-  const closedReasonChips =
-    stateFilter !== "closed" ? null : (
-      <div aria-label="Closed reason" className="pr-page__chips" role="group">
-        {CLOSED_REASON_FILTERS.map((filter) => (
-          <OctantButton
-            aria-pressed={closedReason === filter.value}
-            className="pr-page__chip"
-            key={filter.label}
-            onClick={() => setClosedReason(filter.value)}
-            type="button"
-            variant="bare"
-          >
-            {filter.label}
-          </OctantButton>
-        ))}
-      </div>
-    );
+  const narrowings = (stateFilter === "open" ? 0 : 1) + (closedReason === undefined ? 0 : 1);
+  const chooseState = (next: GithubIssueStateFilter) => {
+    setStateFilter(next);
+    if (next !== "closed") setClosedReason(undefined);
+  };
 
   const listContent =
     scope !== undefined && !browsing ? (
@@ -835,13 +796,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               onClick={() => setRepositoryPickerOpen(true)}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
               Choose a repository
             </OctantButton>
           }
-          detail="Repositories your threads have used appear here."
-          icon={<Folder size={24} />}
           layout="line"
           title="Choose a repository to read its issues"
         />
@@ -903,15 +862,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                   title="No issues match."
                 />
               ) : (
-                // A sentence on what the list holds, as Linear's empty list
-                // says: the title alone read as a list that had not loaded.
                 <OctantEmpty
-                  detail={
-                    scope === "repository"
-                      ? "Issues opened in this repository are listed here."
-                      : "Issues opened in the repositories you work in are listed here."
-                  }
-                  icon={<Issue size={24} />}
                   layout="line"
                   title={
                     stateFilter === "open"
@@ -925,9 +876,9 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             ) : groupRows ? (
               <div className="work-list__groups">
                 {groupIssuesByRepository(rows).map((group) => (
-                  <WorkListGroup count={group.rows.length} key={group.title} title={group.title}>
+                  <PageSection count={group.rows.length} key={group.title} label={group.title}>
                     {renderRows(group.rows, group.title, false)}
-                  </WorkListGroup>
+                  </PageSection>
                 ))}
               </div>
             ) : (
@@ -964,6 +915,11 @@ function IssueReader(props: GitHubIssueBrowserProps) {
   // hid the list for an empty reader and left the page blank under its header.
   const listEmptied = listReady && rows.length === 0 && !busy;
   const reading = listEmptied ? undefined : selected;
+  // Nothing was read when every repository refused: "0 issues" read as a count.
+  const countCopy =
+    browsing && listReady && !(everyRepositoryRefused && rows.length === 0)
+      ? issueCountCopy(rows.length, stateFilter)
+      : undefined;
   return (
     <section
       aria-label="GitHub issues"
@@ -975,7 +931,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
       data-detail={reading === undefined ? "none" : "open"}
       data-empty={scope !== undefined && !browsing ? "true" : undefined}
     >
-      <div className="pr-page__frame">
+      <SurfaceToolsFrame>
         <SurfaceHead>
           <SurfaceHeader
             backLabel="Back to issues"
@@ -989,73 +945,85 @@ function IssueReader(props: GitHubIssueBrowserProps) {
             }}
             scope={chooser}
             title="Issues"
+            {...(countCopy === undefined ? {} : { detail: countCopy })}
           />
         </SurfaceHead>
-        <div className="pr-page__list" ref={listPane}>
-          {browsing ? (
-            <>
-              <div aria-label="Issue controls" className="surface-toolbar" role="group">
-                <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
-                  <Search aria-hidden="true" size={16} />
-                  <span className="sr-only">Search GitHub issues</span>
-                  <OctantInput
-                    aria-label="Search GitHub issues"
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Title, # or author"
-                    type="search"
-                    value={search}
+        <div className="pr-page__frame" ref={pageGround}>
+          <div className="pr-page__list oct-under-bar" ref={listPane}>
+            {browsing ? (
+              <>
+                <SurfaceTools label="Issue controls">
+                  <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
+                    <Search aria-hidden="true" size={16} />
+                    <span className="sr-only">Search GitHub issues</span>
+                    <OctantInput
+                      aria-label="Search GitHub issues"
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Title, # or author"
+                      type="search"
+                      value={search}
+                    />
+                  </label>
+                  <FilterMenu count={narrowings} onReset={() => chooseState("open")}>
+                    <FilterMenuGroup<GithubIssueStateFilter>
+                      label="State"
+                      onChange={chooseState}
+                      options={STATE_FILTERS}
+                      value={stateFilter}
+                    />
+                    {stateFilter !== "closed" ? null : (
+                      <FilterMenuGroup<GithubIssueClosedReasonFilter | typeof ANY_REASON>
+                        label="Closed as"
+                        onChange={(next) => setClosedReason(next === ANY_REASON ? undefined : next)}
+                        options={CLOSED_REASON_FILTERS}
+                        separated
+                        value={closedReason ?? ANY_REASON}
+                      />
+                    )}
+                  </FilterMenu>
+                  <WorkListSortMenu
+                    label="Sort issues"
+                    word="Sort"
+                    onValueChange={setSort}
+                    options={sortOptions}
+                    value={sort}
+                    {...(scope === "all"
+                      ? {
+                          grouped,
+                          onGroupedChange: (next: boolean) => {
+                            setGrouped(next);
+                            writeStoredValue(storage, GROUP_STORAGE_KEY, String(next));
+                          },
+                        }
+                      : {})}
                   />
-                </label>
-                <WorkListSortMenu
-                  label="Sort issues"
-                  word="Sort"
-                  onValueChange={setSort}
-                  options={sortOptions}
-                  value={sort}
-                  {...(scope === "all"
-                    ? {
-                        grouped,
-                        onGroupedChange: (next: boolean) => {
-                          setGrouped(next);
-                          writeStoredValue(storage, GROUP_STORAGE_KEY, String(next));
-                        },
-                      }
-                    : {})}
-                />
-              </div>
-              <div className="pr-page__list-line">
-                {stateChips}
-                <span className="oct-meta pr-page__list-count">
-                  {/* Nothing was read when every repository refused: "0 issues"
-                      read as a count. */}
-                  {listReady && !(everyRepositoryRefused && rows.length === 0)
-                    ? issueCountCopy(rows.length)
-                    : ""}
-                </span>
-              </div>
-              {scope !== "all" || completed === undefined ? null : (
-                <span className="oct-meta" role="status">
-                  {completed} of {recents?.length} repositories
-                </span>
-              )}
-              {closedReasonChips}
-            </>
-          ) : null}
-          {listContent}
+                </SurfaceTools>
+                {scope !== "all" || completed === undefined ? null : (
+                  <span className="oct-meta" role="status">
+                    {completed} of {recents?.length} repositories
+                  </span>
+                )}
+              </>
+            ) : null}
+            {listContent}
+          </div>
+          {reading === undefined ? null : (
+            <div className="pr-page__detail">
+              <IssueDetailPane
+                readingPane={readingPane}
+                busy={detailBusy}
+                detail={detail}
+                listCarriesNotice={refreshFailed}
+                onRetry={() => setDetailEpoch((epoch) => epoch + 1)}
+                {...(props.onStartThread === undefined
+                  ? {}
+                  : { onStartThread: props.onStartThread })}
+                selected={reading}
+              />
+            </div>
+          )}
         </div>
-        <div className="pr-page__detail">
-          <IssueDetailPane
-            readingPane={readingPane}
-            busy={detailBusy}
-            detail={detail}
-            listCarriesNotice={refreshFailed}
-            listHasRows={listReady && rows.length > 0}
-            onRetry={() => setDetailEpoch((epoch) => epoch + 1)}
-            {...(props.onStartThread === undefined ? {} : { onStartThread: props.onStartThread })}
-            {...(reading === undefined ? {} : { selected: reading })}
-          />
-        </div>
-      </div>
+      </SurfaceToolsFrame>
     </section>
   );
 }
@@ -1174,8 +1142,10 @@ function groupIssuesByRepository(rows: ReadonlyArray<RepositoryIssueRow>): Reado
   return groups;
 }
 
-function issueCountCopy(count: number): string {
-  return count === 1 ? "1 issue" : `${String(count)} issues`;
+/** "4 open issues": the state is said, because the choice of it is in a menu. */
+function issueCountCopy(count: number, state: GithubIssueStateFilter): string {
+  const kind = state === "all" ? "" : `${state} `;
+  return `${String(count)} ${kind}${count === 1 ? "issue" : "issues"}`;
 }
 
 function IssueDetailPane(props: {
@@ -1184,22 +1154,12 @@ function IssueDetailPane(props: {
   readonly detail: IssueDetailState;
   /** The list already says the last refresh failed, with its own Retry. */
   readonly listCarriesNotice: boolean;
-  /**
-   * "Select an issue" is said only beside rows to select: beside an empty
-   * list it was a second empty state, at another height, about nothing.
-   */
-  readonly listHasRows: boolean;
-  readonly selected?: SelectedIssue;
+  readonly selected: SelectedIssue;
   readonly onRetry: () => void;
   readonly onStartThread?: (issue: RepositoryIssueRow) => void;
 }) {
   const { detail, selected } = props;
-  if (selected === undefined || detail.kind === "idle") {
-    return props.listHasRows ? (
-      <OctantEmpty icon={<Issue size={24} />} layout="line" title="Select an issue to read it" />
-    ) : null;
-  }
-  if (detail.kind === "loading") {
+  if (detail.kind === "idle" || detail.kind === "loading") {
     return <OctantEmpty layout="line" title="Loading issue…" />;
   }
   if (detail.kind === "error") {
@@ -1225,133 +1185,64 @@ function IssueDetailPane(props: {
 
   const { issue, freshness } = detail;
   const startThread = props.onStartThread;
-  const { Icon, label, tone, forgeState = tone } = issueStateGlyph(issue);
   return (
-    <article
-      aria-label={`Issue #${issue.number}`}
-      className="pr-detail github-issue-browser__detail"
-      data-layout="issues"
-    >
-      {/* One failure is said once: while the list carries the notice and its
-          Retry, the reader does not repeat it. */}
-      {freshness.status === "stale" && !props.listCarriesNotice ? (
-        <UnavailableNotice
-          message={`Results may be stale — ${STALE_REASON_LABELS[freshness.staleReason ?? ""] ?? "the catalogue could not be refreshed."}`}
-          onRetry={props.onRetry}
-          busy={props.busy}
-          role="status"
-        />
-      ) : null}
-      <div className="pr-detail__body" data-tab="summary" ref={props.readingPane}>
-        <header className="pr-detail__head">
-          <div className="pr-detail__kicker">
-            <span className="pr-state-pill" data-forge-state={forgeState}>
-              <Icon aria-hidden="true" size={16} />
-              {label}
-            </span>
-            <span className="oct-meta">
-              {/* The number keeps the meta ink, as in the list: the state
-                  chip before it already says the state. */}
-              {`${selected.owner}/${selected.name} · #${String(issue.number)}`}
-            </span>
-            {startThread === undefined ? null : (
-              <OctantButton
-                className="github-issue-browser__start"
-                onClick={() =>
-                  startThread({
-                    owner: selected.owner,
-                    name: selected.name,
-                    number: issue.number,
-                    title: issue.title,
-                    state: issue.state,
-                    ...(issue.stateReason === undefined ? {} : { stateReason: issue.stateReason }),
-                    author: issue.author,
-                    updatedAt: issue.updatedAt,
-                    url: issue.url,
-                  })
-                }
-                type="button"
-              >
-                <SquarePen aria-hidden="true" size={16} />
-                Start a thread
-              </OctantButton>
-            )}
-          </div>
-          <h1 className="oct-page-title pr-detail__title">{issue.title}</h1>
-          <div className="github-issue-browser__byline">
-            <p className="pr-detail__meta">
-              <span title={`Opened ${absoluteTimeFormatter.format(new Date(issue.createdAt))}`}>
-                {issue.author}
-              </span>
-              <span title={absoluteTimeFormatter.format(new Date(issue.updatedAt))}>
-                Updated {relativeTimeLabel(issue.updatedAt)}
-              </span>
-              <span>
-                <a href={issue.url} rel="noreferrer" target="_blank">
-                  Open on GitHub
-                </a>
-              </span>
-            </p>
-            {issue.labels.length === 0 ? null : (
-              <ul aria-label="Labels" className="github-issue-browser__labels">
-                {issue.labels.map((label) => (
-                  <li key={label}>
-                    <OctantBadge variant="secondary">{label}</OctantBadge>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </header>
-
-        <div className="pr-detail__content">
-          {issue.body === "" ? (
-            <p className="pr-detail__quiet" role="status">
-              No description.
-            </p>
-          ) : (
-            <Markdown body={issue.body} className="pr-detail__prose" skipHtml />
-          )}
-          {issue.bodyTruncated ? (
-            <p className="pr-detail__quiet" role="status">
-              Body truncated.
-            </p>
-          ) : null}
-          <section aria-label="Comments" className="github-issue-browser__comments-section">
-            <h2>
-              Comments <span className="oct-meta">{issue.comments.length}</span>
-            </h2>
-            {issue.comments.length === 0 ? (
-              <p className="pr-detail__quiet" role="status">
-                No comments.
-              </p>
-            ) : (
-              <ol className="pr-detail__timeline">
-                {issue.comments.map((comment, index) => (
-                  <li key={`${comment.author}-${comment.createdAt}-${index}`}>
-                    <p className="pr-detail__who">
-                      <strong>{comment.author}</strong>
-                      <span
-                        className="oct-meta"
-                        title={absoluteTimeFormatter.format(new Date(comment.createdAt))}
-                      >
-                        {relativeTimeLabel(comment.createdAt)}
-                      </span>
-                    </p>
-                    <Markdown body={comment.body} className="pr-detail__prose" skipHtml />
-                    {comment.truncated ? (
-                      <p className="pr-detail__quiet" role="status">
-                        Comment truncated.
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-        </div>
-      </div>
-    </article>
+    <IssueArticle
+      ariaLabel={`Issue #${String(issue.number)}`}
+      body={issue.body}
+      bodyRef={props.readingPane}
+      comments={issue.comments.map((comment) => ({
+        author: comment.author,
+        age: relativeTimeLabel(comment.createdAt),
+        exactTime: absoluteTimeFormatter.format(new Date(comment.createdAt)),
+        createdAt: comment.createdAt,
+        body: comment.body,
+        truncated: comment.truncated,
+      }))}
+      facts={
+        <>
+          <span title={`Opened ${absoluteTimeFormatter.format(new Date(issue.createdAt))}`}>
+            {issue.author}
+          </span>
+          <span title={absoluteTimeFormatter.format(new Date(issue.updatedAt))}>
+            Updated {relativeTimeLabel(issue.updatedAt)}
+          </span>
+        </>
+      }
+      labels={issue.labels}
+      link={{ href: issue.url, label: "Open on GitHub" }}
+      // One failure is said once: while the list carries the notice and its
+      // Retry, the reader does not repeat it.
+      notice={
+        freshness.status === "stale" && !props.listCarriesNotice ? (
+          <UnavailableNotice
+            message={`Results may be stale — ${STALE_REASON_LABELS[freshness.staleReason ?? ""] ?? "the catalogue could not be refreshed."}`}
+            onRetry={props.onRetry}
+            busy={props.busy}
+            role="status"
+          />
+        ) : null
+      }
+      onStartThread={
+        startThread === undefined
+          ? undefined
+          : () =>
+              startThread({
+                owner: selected.owner,
+                name: selected.name,
+                number: issue.number,
+                title: issue.title,
+                state: issue.state,
+                ...(issue.stateReason === undefined ? {} : { stateReason: issue.stateReason }),
+                author: issue.author,
+                updatedAt: issue.updatedAt,
+                url: issue.url,
+              })
+      }
+      reference={`${selected.owner}/${selected.name} · #${String(issue.number)}`}
+      state={issueStateGlyph(issue)}
+      title={issue.title}
+      truncatedNote={issue.bodyTruncated ? "Body truncated." : undefined}
+    />
   );
 }
 

@@ -56,6 +56,8 @@ const numberFormat = new Intl.NumberFormat("en-US");
 export interface InstructionsFieldProps {
   readonly settingId: string;
   readonly label: string;
+  /** The heading above the field already says its label, which is then only read aloud. */
+  readonly labelledBySection?: boolean;
   readonly purpose: string;
   /** What the purpose has to say beyond its one sentence, behind the row's More. */
   readonly purposeMore: string;
@@ -116,6 +118,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
         focused={props.focused === true}
         htmlFor={fieldId}
         label={props.label}
+        labelledBySection={props.labelledBySection === true}
         scope={props.scope}
         settingId={props.settingId}
       >
@@ -184,7 +187,7 @@ export interface OctantInstructionsSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 
-/** Settings › General, under Your identity: the instructions you write for Octant. */
+/** Settings › Agent instructions: the instructions you write for Octant. */
 export function OctantInstructionsSettings(props: OctantInstructionsSettingsProps) {
   const { client } = props;
   const [view, setView] = useState<OctantInstructionsView>();

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { returnFocusToPlus } from "./ComposerMark";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
-import { useComposerPopupOffset } from "./composerPopupOffset";
+import { composerPopupOffset } from "./composerPopupOffset";
 
 /**
  * A panel the plus menu opens, with its mark in the strip. The mark stands
@@ -48,7 +48,6 @@ export function ComposerPanelMark(props: {
   });
   const marked = open || set !== undefined;
   const wasOpen = useRef(false);
-  const composerOffset = useComposerPopupOffset(open, place);
   useLayoutEffect(() => {
     if (set !== undefined) home.current = null;
   }, [set]);
@@ -72,7 +71,11 @@ export function ComposerPanelMark(props: {
           side={props.side}
           // Above a thread's composer it stands clear of the box, as every
           // menu of the strip does.
-          sideOffset={props.side === "top" ? composerOffset : 4}
+          sideOffset={({ positioner }) =>
+            props.side === "top"
+              ? composerPopupOffset(place.current?.querySelector("button"), positioner.height)
+              : 4
+          }
           title={props.title}
           trigger={
             <>

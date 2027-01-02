@@ -12,8 +12,9 @@ import { contextWindowFromRefusal, isContextOverflowFailure } from "./contextOve
 import type { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 /**
- * The model facts a probe never reports — the window a person set, the one
- * the endpoint's refusals taught, and the model it said it served. A probe
+ * The model facts a probe never reports — the window and the price a person
+ * set, the window the endpoint's refusals taught, and the model it said it
+ * served. A probe
  * rebuilds each model from the provider's listing, so these are carried over
  * from the previous observation or the persisted catalogue by model id;
  * without that, every folderless turn's probe would forget them.
@@ -28,11 +29,13 @@ export function carryModelContextWindowFacts<Model extends ProviderModel>(
     const previous = prior.get(String(model.id));
     if (previous === undefined) return model;
     const contextWindowOverride = model.contextWindowOverride ?? previous.contextWindowOverride;
+    const priceOverride = model.priceOverride ?? previous.priceOverride;
     const learnedContextWindow = model.learnedContextWindow ?? previous.learnedContextWindow;
     const servedModelId = model.servedModelId ?? previous.servedModelId;
     return withServedModelInputs({
       ...model,
       ...(contextWindowOverride === undefined ? {} : { contextWindowOverride }),
+      ...(priceOverride === undefined ? {} : { priceOverride }),
       ...(learnedContextWindow === undefined ? {} : { learnedContextWindow }),
       ...(servedModelId === undefined ? {} : { servedModelId }),
     });

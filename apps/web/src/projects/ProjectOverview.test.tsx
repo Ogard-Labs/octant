@@ -72,18 +72,18 @@ describe("ProjectOverview", () => {
     expect(onAddProject).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "New thread" }));
     expect(onNewThread).toHaveBeenCalledOnce();
-    expect(within(directory).getByRole("button", { name: /Octant/ })).toHaveAttribute(
+    expect(within(directory).getByRole("button", { name: /^Octant, Project/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    expect(within(directory).getByRole("button", { name: /Field notes/ })).toBeVisible();
+    expect(within(directory).getByRole("button", { name: /^Field notes, Project/ })).toBeVisible();
 
     expect(within(directory).queryByLabelText("Project modes")).toBeNull();
-    await user.click(within(directory).getByRole("button", { name: /Field notes/ }));
+    await user.click(within(directory).getByRole("button", { name: /^Field notes, Project/ }));
     expect(onOpenProject).toHaveBeenCalledWith(workProject);
 
     await user.type(within(directory).getByRole("searchbox", { name: "Search Projects" }), "oct");
-    expect(within(directory).getByRole("button", { name: /Octant/ })).toBeVisible();
+    expect(within(directory).getByRole("button", { name: /^Octant, Project/ })).toBeVisible();
     expect(
       within(directory).queryByRole("button", { name: /Field notes/ }),
     ).not.toBeInTheDocument();
@@ -679,10 +679,8 @@ describe("ProjectOverview", () => {
         </>,
       );
 
-      const toolbar = document.querySelector(".project-overview__toolbar")!;
-      const group = within(toolbar as HTMLElement).getByRole("group", {
-        name: "Project actions",
-      });
+      const bar = document.querySelector<HTMLElement>(".surface-header .workspace-pane__actions")!;
+      const group = within(bar).getByRole("group", { name: "Project actions" });
       expect(within(group).getByRole("button", { name: "Dev" })).toBeVisible();
       await user.click(within(group).getByRole("button", { name: "More Project actions" }));
       expect(await screen.findByRole("menuitemradio", { name: "notes" })).toBeVisible();
@@ -937,9 +935,6 @@ describe("ProjectOverview", () => {
     const openModels = async () => {
       openTab("Settings");
       const models = screen.getByRole("button", { name: "Manage Models" });
-      expect(models).toHaveAccessibleDescription(
-        "Models and review flows this Project's coordinators and agents use",
-      );
       await user.click(models);
       return screen.getByRole("combobox", { name: "Review flows for this Project" });
     };

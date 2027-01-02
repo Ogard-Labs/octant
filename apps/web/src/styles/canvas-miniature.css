@@ -6,27 +6,7 @@
    leaves the hue at the secondary ink. */
 .miniature,
 .artifact-kind {
-  --miniature-hue: var(--oct-fg-2);
-}
-
-:root[data-octant-style="colour"] [data-hue="blue"] {
-  --miniature-hue: var(--octant-palette-blue, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="green"] {
-  --miniature-hue: var(--octant-palette-green, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="pink"] {
-  --miniature-hue: var(--octant-palette-pink, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="purple"] {
-  --miniature-hue: var(--octant-palette-purple, currentColor);
-}
-
-:root[data-octant-style="colour"] [data-hue="teal"] {
-  --miniature-hue: var(--octant-palette-teal, currentColor);
+  --miniature-hue: var(--hue, var(--oct-fg-2));
 }
 
 .miniature {
@@ -73,9 +53,9 @@
   stroke-width: 2;
 }
 
-/* A tile that offers one thing to make or to wear: its picture, its name and
-   one line. The tile is the button, so it is the suggestion card: the card
-   fill and one hairline. */
+/* A tile that offers one thing to make or to wear: its picture, then its name
+   and one line under it, as an artifact stands on the Artifacts page. The tile
+   is the button. */
 .picture-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
@@ -86,7 +66,6 @@
 }
 
 .picture-tile {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -96,45 +75,67 @@
   min-width: 0;
   height: 100%;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card-surface);
+  border: 0;
+  /* The keyboard's edge follows the picture's corner. */
+  border-radius: var(--oct-radius-lg);
+  background: none;
   color: inherit;
   font-weight: var(--oct-weight-regular);
   text-align: start;
   white-space: normal;
 }
 
-.picture-tile:hover {
-  background: color-mix(in oklab, var(--octant-card-surface) 96%, var(--oct-fg));
-}
-
-.picture-tile:active {
-  background: color-mix(in oklab, var(--octant-card-surface) 92%, var(--oct-fg));
-}
-
-/* The chosen tile wears the accent ring, as every picked picture does. It is
-   drawn over the picture and inside the edge, so the focus edge stands clear. */
-.picture-tile:is([aria-checked="true"], [aria-pressed="true"]) {
-  border-color: var(--octant-accent);
-}
-
-.picture-tile:is([aria-checked="true"], [aria-pressed="true"])::after {
-  position: absolute;
-  inset: 0;
-  border: 1px solid var(--octant-accent);
-  border-radius: calc(var(--oct-radius-md) - 1px);
-  pointer-events: none;
-  content: "";
-}
-
 .picture-tile__picture {
+  position: relative;
   display: block;
   flex: none;
   aspect-ratio: 8 / 5;
   overflow: hidden;
+  border-radius: var(--oct-radius-lg);
   background: var(--octant-surface-inset);
+}
+
+/* The one edge, over the picture so a light one and a dark one end alike. */
+:is(.picture-tile__picture, .picture-tile > .look-picture)::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oct-hairline);
+  border-radius: inherit;
+  content: "";
+}
+
+.picture-tile:hover > :is(.picture-tile__picture, .look-picture)::after {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-4);
+}
+
+.picture-tile:active > :is(.picture-tile__picture, .look-picture)::after {
+  background: var(--oct-fill-3);
+}
+
+/* The chosen tile wears the accent ring, as every picked picture does. */
+.picture-tile:is([aria-checked="true"], [aria-pressed="true"])
+  > :is(.picture-tile__picture, .look-picture)::after {
+  border: 2px solid var(--octant-accent);
+}
+
+@media (forced-colors: active) {
+  /* A look is shown in its own colours: they are what a person chooses. Its
+     edge and the ring of the chosen one stay the system's. */
+  .look-picture {
+    forced-color-adjust: none;
+  }
+  :is(.picture-tile__picture, .look-picture)::after {
+    position: absolute;
+    inset: 0;
+    border: 1px solid CanvasText;
+    border-radius: inherit;
+    content: "";
+  }
+  .picture-tile:is([aria-checked="true"], [aria-pressed="true"])
+    > :is(.picture-tile__picture, .look-picture)::after {
+    border: 2px solid Highlight;
+  }
 }
 
 .picture-tile__words {
@@ -142,7 +143,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-1) 0;
 }
 
 .picture-tile__name {
@@ -155,27 +156,18 @@
   white-space: nowrap;
 }
 
-.picture-tile__line {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  line-height: var(--oct-line-snug);
-  text-wrap: pretty;
-}
-
 /* A look drawn in itself (canvas/CanvasLookTile.tsx). The look's own roles are
    set on the picture, so the ground, the inks, the faces and the series below
    are the look's, whatever theme the app is in. */
 .look-picture {
+  position: relative;
   display: grid;
   aspect-ratio: 8 / 5;
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 1px;
   padding: var(--oct-space-2) var(--oct-space-3);
   overflow: hidden;
+  border-radius: var(--oct-radius-lg);
   background: var(--oct-bg);
   color: var(--oct-fg);
   font-family: var(--oct-font-body);

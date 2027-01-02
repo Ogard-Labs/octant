@@ -1,3 +1,4 @@
+import { turnAttachmentOwnership } from "../attachments/turnAttachmentOwnership";
 import {
   THREAD_WORKSPACE,
   THREAD_PROTOCOL,
@@ -16,6 +17,8 @@ import {
   type ResolveDocumentAgentBinding,
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import { storageToolsForTurn, type StorageToolPort } from "../storage/storageTools";
+import type { StorageService } from "../storage/storageService";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCheckoutThreadFollowUp } from "../persistence/checkoutThreadProjection";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
@@ -46,6 +49,7 @@ import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { decodeBrowserThreadId, type ProviderInstanceId, type Thread } from "@octant/contracts";
 import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
@@ -310,8 +314,10 @@ import { folderTurnToolLevel } from "../folder/folderTurnToolLevel";
 
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { harnessOffRefusal, runsOnOctantHarness } from "../harness/octantHarnessSwitch";
 
 export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
+  readonly storage?: StorageToolPort & Pick<StorageService, "releaseQueuedLinks">;
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
@@ -1025,8 +1031,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       };
     /** Each provider instance and the models it lists now, which a launch pairs a model from. */
     const providerModelsNow = () =>
-      offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-        providerRuntimeRegistry.observedState(instanceId),
+      offeredProviderModels(
+        persistence.readProviderInstances(),
+        (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+        (instance) => harnessOffRefusal(persistence, instance),
       );
     /**
      * The folder thread actions for one turn: a folder turn's own, or a Code
@@ -1516,6 +1524,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         octantInstructions.contextBlocks({
           projectId: String(thread.projectId),
           orchestrates: isFolderCoordinatorThread(String(thread.id)),
+          harness: runsOnOctantHarness(persistence, thread.providerInstanceId),
         }),
       isCoordinatorThread: (threadId) => isFolderCoordinatorThread(threadId),
       coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
@@ -2487,6 +2496,44 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         // names it anyway is refused by name; a restricted device sees neither.
         const workflowsHostRun =
           input.routineRun !== undefined || isRoutineHostScope(input.windowId);
+        const storageTools =
+          !browserSupported || workflowsHostRun
+            ? undefined
+            : storageToolsForTurn(deps, {
+                windowId: input.windowId,
+                thread: input.thread,
+                turnId: input.turnId,
+                running: () => {
+                  const { thread, windowId } = input;
+                  const active = runningFolderTurns.get(thread.id);
+                  const latest = folderTurnProjection.latestForThread(thread.id);
+                  const connection = liveTurns.connection(thread.id);
+                  if (
+                    !active ||
+                    latest?.turnId !== input.turnId ||
+                    latest.requestId !== active.requestId ||
+                    latest.sender ||
+                    latest.delivery ||
+                    latest.carriedFrom ||
+                    (latest.status !== "running" && latest.status !== "waiting") ||
+                    latest.authority.hostId !== LOCAL_HOST_ID ||
+                    latest.authority.projectId !== thread.projectId ||
+                    latest.authority.bindingRevisionId !== thread.bindingRevisionId ||
+                    latest.authority.workingDirectory !== (thread.workingDirectory ?? ".") ||
+                    latest.authority.workingFolderId !== thread.workingFolderId ||
+                    latest.authority.providerInstanceId !== thread.providerInstanceId ||
+                    latest.authority.modelId !== thread.modelId ||
+                    connection?.providerInstanceId !== thread.providerInstanceId ||
+                    connection.sessionId !== latest.providerSessionId ||
+                    !pinnedRoot?.() ||
+                    isRestrictedDeviceScope(windowId) ||
+                    !authorizeFolderThreadForWindow({ windowId, threadId: thread.id }) ||
+                    threadMoveHeld(persistence.journal, thread.id)
+                  )
+                    return;
+                  return runningLevel().posture;
+                },
+              });
         const connectorsTools = createConnectorsAgentTools({
           windowId: input.windowId,
           mode: THREAD_ROUTE.folder,
@@ -2678,6 +2725,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             : undefined;
         if (
           documentTools === undefined &&
+          storageTools === undefined &&
           workflowOutputTools === undefined &&
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
@@ -2731,6 +2779,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               connectorsTools,
               workflowOutputTools,
               documentTools,
+              storageTools,
               workflowTools,
             ),
             workflowsHostRun,
@@ -2741,6 +2790,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       turnFileObserver: new FolderTurnFileObserver(),
       projectStatusFiles: workProjectStatusFiles,
       designSystemFiles: new DesignSystemFiles(),
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       threads: folderThreadService,
       peekIssueContextFramed: peekCreateFromIssueFramed,
       consumeIssueContextFramed: consumeCreateFromIssueFramed,
@@ -3359,6 +3411,15 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return undefined;
         }
       },
+      accountRefusal: (threadId) => {
+        const thread = folderThreadProjection.read(threadId as never);
+        return thread === undefined
+          ? undefined
+          : harnessOffRefusal(
+              persistence,
+              persistence.readProviderInstance(thread.providerInstanceId),
+            );
+      },
       // What a folder turn is fixed at. There is no per-turn grant to narrow, so
       // a ceiling asking for less than this is refused when the loop starts
       // rather than quietly ignored on every round.
@@ -3395,7 +3456,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
         uuid: randomUUID,
       }),
-      scheduleNextRound: (threadId) => goalLoopScheduler.schedule(threadId),
+      scheduleNextRound: (threadId, afterMs) => goalLoopScheduler.schedule(threadId, afterMs),
+      dropWaitingRound: (threadId) => goalLoopScheduler.dropWait(threadId),
       scheduleFirstRound: (threadId) => goalLoopScheduler.schedule(threadId),
       journal: goalLoopEvents,
       uuid: randomUUID,
@@ -3895,34 +3957,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         ),
       discardFolderlessAttachment: (threadId, attachmentId) =>
         folderlessThreadService.discardAttachment(threadId, attachmentId).then(() => undefined),
-      isTurnOwned: (mode, threadId, attachmentId) => {
-        if (mode === THREAD_ROUTE.text)
-          return (
-            readToolEnabledTextView(persistence, decodeThreadId(threadId))?.turns.some((turn) =>
-              turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
-            ) ?? false
-          );
-        if (mode === THREAD_ROUTE.folder)
-          return folderTurnProjection
-            .listForThread(decodeThreadId(threadId))
-            .some((turn) =>
-              turn.attachments?.some(
-                (attachment) => String(attachment.attachmentId) === String(attachmentId),
-              ),
-            );
-        return (
-          persistence.connection
-            .prepare(`
-          SELECT 1 FROM event_journal AS event,
-            json_each(event.payload_json, '$.event.attachments') AS attachment
-          WHERE event.event_name = 'thread.checkout.operation-event-recorded@1'
-            AND json_extract(event.payload_json, '$.threadId') = ?
-            AND json_extract(event.payload_json, '$.event.kind') = 'conversation-turn-started'
-            AND json_extract(attachment.value, '$.attachmentId') = ? LIMIT 1
-        `)
-            .get(String(threadId), String(attachmentId)) !== undefined
-        );
-      },
+      isTurnOwned: turnAttachmentOwnership(persistence, folderTurnProjection, "retained"),
+      ...(deps.storage && {
+        releaseQueuedLinks: deps.storage.releaseQueuedLinks.bind(deps.storage),
+      }),
     });
     /**
      * Journals a message on the thread's running turn, as the transcript shows

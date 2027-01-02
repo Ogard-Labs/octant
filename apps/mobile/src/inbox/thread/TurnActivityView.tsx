@@ -13,6 +13,7 @@ import { Text } from "../../ui/Text";
 import { MOBILE_COPY } from "../../copy";
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../../design-system";
 import { shortenHomeFolder } from "../../security/homeFolder";
+import { FileMark } from "../../ui/FileMark";
 import { Icon } from "../../ui/Icon";
 import { ThinkingLine } from "../../ui/ReasoningPart";
 import { activityLine, pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
@@ -445,7 +446,7 @@ export function TurnPlanView(props: {
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           overflow: "hidden",
         },
         header: {
@@ -596,7 +597,7 @@ export function TurnFilesView(props: {
           borderRadius: radii.md,
           backgroundColor: colors.surfaceSolid,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           paddingVertical: 4,
           overflow: "hidden",
         },
@@ -710,6 +711,7 @@ export function TurnFilesView(props: {
                 key={`${file.repository ?? ""}:${file.path}`}
                 style={styles.row}
               >
+                <FileMark path={file.path} size={15} />
                 {/* Cut at the head, so the file's own name is what stays. */}
                 <Text ellipsizeMode="head" numberOfLines={1} style={styles.path}>
                   {name === 0 ? null : <Text style={styles.folder}>{path.slice(0, name)}</Text>}

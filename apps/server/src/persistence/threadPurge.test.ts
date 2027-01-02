@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import { connectorAppKeeper, connectorAppPageDigest } from "./threadConnectorAppStore";
@@ -54,6 +55,8 @@ import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentSto
 import { ExternalContentIngestionStore } from "../context/externalContentIngestionStore";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { CheckoutAttachmentStore } from "../checkout/checkoutAttachmentStore";
+import { CodeEvidenceStore } from "../checkout/codeEvidenceStore";
+import { CODE_OPERATION_EVENT_RECORDED } from "../checkout/codeOperationEventStore";
 import { LanguageServerApprovalStore } from "../checkout/languageServerApprovals";
 import { DebugConfigurationApprovalStore } from "../checkout/debugConfigurationApprovals";
 import { DebugSessionRecords } from "../checkout/debugSessionRecords";
@@ -330,6 +333,109 @@ describe("thread purge sweep", () => {
     // its provenance no longer names the purged thread.
     expect(projectMemoryEntriesRemain(harness.connection)).toBeGreaterThan(0);
     expect(projectMemoryNamesThread(harness.connection, threads.code.id)).toBe(false);
+  });
+
+  it("keeps Code text another thread also uses until that thread is purged too", async () => {
+    const harness = openHarness();
+    const evidence = new CodeEvidenceStore({ connection: harness.connection });
+    const shared = evidence.put("bun run test");
+    const own = evidence.put("a reply only the first thread has");
+    for (const threadId of [threads.code.id, controlThreadId]) {
+      seedCheckoutThreadProjection(harness, threadId);
+      insertOperationEvent(harness.connection, threadId, { prompt: shared });
+    }
+    insertOperationEvent(harness.connection, threads.code.id, { content: own });
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    expect(evidence.read(own)).toBeUndefined();
+    expect(evidence.read(shared)).toBe("bun run test");
+
+    await purgeThread(harness, "code", controlThreadId);
+    expect(evidence.read(shared)).toBeUndefined();
+  });
+
+  it("keeps the same words just sent to another thread, whose turn names them only once it starts", async () => {
+    const harness = openHarness();
+    const evidence = new CodeEvidenceStore({ connection: harness.connection });
+    for (const threadId of [threads.code.id, controlThreadId])
+      seedCheckoutThreadProjection(harness, threadId);
+    insertOperationEvent(harness.connection, threads.code.id, {
+      prompt: evidence.put("run the tests", { sentFor: decodeThreadId(threads.code.id) }),
+    });
+    const sent = evidence.put("run the tests", { sentFor: decodeThreadId(controlThreadId) });
+
+    await purgeThread(harness, "code", threads.code.id);
+    expect(evidence.read(sent)).toBe("run the tests");
+
+    await purgeThread(harness, "code", controlThreadId);
+    expect(evidence.read(sent)).toBeUndefined();
+  });
+
+  it("counts the room of purged Code text as free", async () => {
+    const harness = openHarness();
+    const evidence = new CodeEvidenceStore({ connection: harness.connection, maxEntries: 1 });
+    seedCheckoutThreadProjection(harness, threads.code.id);
+    insertOperationEvent(harness.connection, threads.code.id, {
+      prompt: evidence.put("the purged prompt"),
+    });
+    expect(() => evidence.put("the next prompt")).toThrow();
+
+    await purgeThread(harness, "code", threads.code.id);
+    evidence.reconcileCapacity();
+
+    expect(evidence.read(evidence.put("the next prompt"))).toBe("the next prompt");
+  });
+
+  // The ledger outlives a purge and can mention a stored text's id inside a
+  // longer name. That mention is no use of the text and must not keep it.
+  it("does not keep a purged thread's Code text because the context ledger mentions its id", async () => {
+    const harness = openHarness();
+    const evidence = new CodeEvidenceStore({ connection: harness.connection });
+    const prompt = evidence.put("the purged prompt");
+    seedCheckoutThreadProjection(harness, threads.code.id);
+    insertOperationEvent(harness.connection, threads.code.id, { prompt });
+    insertEvent(harness.connection, "context-ledger", randomUUID(), {
+      sources: [{ referenceId: `operation:user:${prompt.contentId}` }],
+    });
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    expect(evidence.read(prompt)).toBeUndefined();
+    expect(
+      harness.connection
+        .prepare("SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'context-ledger'")
+        .get(),
+    ).toEqual({ count: 1 });
+  });
+
+  it("leaves a thread's Code text and events together when the erase fails", async () => {
+    const harness = openHarness();
+    const evidence = new CodeEvidenceStore({ connection: harness.connection });
+    const prompt = evidence.put("still whole");
+    seedCheckoutThreadProjection(harness, threads.code.id);
+    insertOperationEvent(harness.connection, threads.code.id, { prompt });
+    harness.connection.exec(
+      `CREATE TRIGGER refuse_text_erase BEFORE DELETE ON checkout_evidence_content_store
+       BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+    );
+
+    expect(() =>
+      erasePurgedThread({
+        connection: harness.connection,
+        mode: "code",
+        threadId: decodeThreadRetentionThreadId(threads.code.id),
+      }),
+    ).toThrow("refused");
+
+    expect(evidence.read(prompt)).toBe("still whole");
+    expect(
+      harness.connection
+        .prepare(
+          "SELECT COUNT(*) AS count FROM event_journal WHERE json_extract(payload_json, '$.threadId') = ?",
+        )
+        .get(threads.code.id),
+    ).toEqual({ count: 1 });
   });
 
   // Receipts journaled before mirror folders were stored by their real path
@@ -1937,7 +2043,11 @@ interface SeededThread {
 
 function seedThreadTraces(harness: Harness, thread: SeededThread): void {
   if (thread.mode === "chat") seedFolderlessThreadProjection(harness, thread.id, thread.marker);
-  if (thread.mode === "code") seedCheckoutThreadProjection(harness, thread.id);
+  if (thread.mode === "code") {
+    seedCheckoutThreadProjection(harness, thread.id);
+    seedCodeText(harness, thread);
+  }
+  seedThreadNotes(harness, thread);
   seedCanvasFamily(harness, thread);
   seedAttachments(harness.directory, thread);
   seedGeneratedImage(harness.directory, thread);
@@ -1952,6 +2062,70 @@ function seedThreadTraces(harness: Harness, thread: SeededThread): void {
   seedWorktree(harness.directory, thread);
   seedUsage(harness.connection, thread);
   seedBackgroundTasks(harness.connection, thread);
+}
+
+/** One Code operation event of a thread, as the journal stores it. */
+function insertOperationEvent(
+  connection: SqliteConnection,
+  threadId: string,
+  event: Record<string, unknown>,
+): void {
+  const operationId = randomUUID();
+  insertEvent(
+    connection,
+    THREAD_PROTOCOL.checkoutOperation,
+    operationId,
+    { kind: "operation-event-recorded", operationId, threadId, event },
+    CODE_OPERATION_EVENT_RECORDED,
+  );
+}
+
+/** Code keeps its text outside the journal; each place an event can name one. */
+function seedCodeText(harness: Harness, thread: SeededThread): void {
+  const evidence = new CodeEvidenceStore({ connection: harness.connection });
+  // No event names a typed answer, or a message reworded before its turn.
+  evidence.put(`${thread.marker} typed answer`, { sentFor: decodeThreadId(thread.id) });
+  const text = (place: string) => evidence.put(`${thread.marker} ${place}`);
+  for (const event of [
+    { prompt: text("prompt") },
+    { describedImages: [{ description: text("described image") }] },
+    { kind: "reply", content: text("reply") },
+    { kind: "reasoning", content: text("reasoning") },
+    { kind: "diff", content: text("diff") },
+    { kind: "terminal", content: text("terminal output") },
+    { kind: "handoff", content: text("handoff") },
+    { levelChange: { plan: text("plan hand-over") } },
+    { preview: { capture: { diff: text("review preview") } } },
+    { result: { diff: text("git diff") } },
+    { result: { outcome: { diff: text("run review") } } },
+    { result: { description: text("request text"), diff: text("request diff") } },
+    { result: { transcript: text("terminal transcript") } },
+    { result: { evidence: text("test output") } },
+  ]) {
+    insertOperationEvent(harness.connection, thread.id, event);
+  }
+}
+
+/** Records that hold a thread's text and name the thread only inside themselves. */
+function seedThreadNotes(harness: Harness, thread: SeededThread): void {
+  const evidence = new CodeEvidenceStore({ connection: harness.connection });
+  const text = (place: string) => evidence.put(`${thread.marker} ${place}`);
+  const own = { threadId: thread.id, text: thread.marker };
+  for (const [stream, payload] of [
+    ["code-review-finding", { finding: { ...own, anchor: { diff: text("reviewed diff") } } }],
+    ["product-feedback-note", { note: { ...own, crop: text("feedback crop") } }],
+    [
+      "checkout-runtime-work",
+      { work: { ...own, evidenceContentId: text("runtime work").contentId } },
+    ],
+    ["thread-goal", { goal: own }],
+    ["goal-loop", { loop: own }],
+    ["thread-plan", { plan: own }],
+    ["work-request", { request: own }],
+    ["thread-work-list", { workItem: own }],
+  ] as const) {
+    insertEvent(harness.connection, stream, randomUUID(), payload);
+  }
 }
 
 function seedTerminalBrowserGrant(harness: Harness, thread: SeededThread): void {

@@ -55,6 +55,7 @@ const BROADEST = [
   "octant_side_chat_list_files",
   "octant_side_chat_read_file",
   "octant_side_chat_search_files",
+  "octant_storage",
   "octant_submit_output",
   "octant_terminal",
   "octant_theme",

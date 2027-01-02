@@ -5,6 +5,8 @@ import {
   agentMentionProjects,
   agentMentionFromChoice,
   formatAgentMention,
+  formatAgentMentionAccountMeta,
+  formatAgentMentionProviderRowMeta,
   insertAgentMention,
   insertAtMentionText,
   type AgentMention,
@@ -25,7 +27,9 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { agentMentionLabel, agentMentionName as safe } from "./agentMentionDraft";
 import { applyFileMention, type ActiveFileMention } from "./fileMentions";
+import { fieldPaint } from "./fieldPaint";
 import { hapticSelect } from "./haptics";
+import { FileMark } from "./FileMark";
 import { Icon } from "./Icon";
 import type { MobileIconName } from "./IconButton";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
@@ -51,6 +55,8 @@ interface Row {
   readonly detail?: string;
   readonly spoken: string;
   readonly icon: MobileIconName;
+  /** The path of the file it names, whose type's mark stands for the icon. */
+  readonly file?: string;
   readonly driver?: string;
   readonly more?: boolean;
   readonly choose: () => void;
@@ -150,7 +156,11 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
   const agents = useMemo(
     () =>
       catalog && !model && (!computer || project)
-        ? agentMentionChoices(project ? { ...catalog, computers: [] } : catalog, query, 24)
+        ? agentMentionChoices(
+            project ? { ...catalog, computers: [] } : catalog,
+            query,
+            query.trim() === "" && !project ? 12 : 48,
+          )
         : [],
     [catalog, model, computer, project, query],
   );
@@ -205,16 +215,19 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       };
     }
     const provider = safe(choice.providerName);
-    if (choice.kind === "provider")
+    const providerMeta = safe(formatAgentMentionAccountMeta(choice));
+    if (choice.kind === "provider") {
+      const detail = formatAgentMentionProviderRowMeta(choice);
       return {
         id: "provider-" + choice.providerInstanceId,
         icon: "server-outline",
         driver: choice.driverKind,
         title: provider,
-        detail: t("Provider"),
-        spoken: t`Mention provider ${provider}`,
+        detail: detail === "Provider" ? t("Provider") : safe(detail),
+        spoken: t`Mention provider ${providerMeta}`,
         choose: () => pick(choice),
       };
+    }
     const title = safe(choice.modelName);
     const more = choice.reasoningValues.length > 0;
     return {
@@ -222,8 +235,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       icon: "hardware-chip-outline",
       driver: choice.driverKind,
       title,
-      detail: provider,
-      spoken: t`Mention model ${title} from ${provider}`,
+      detail: providerMeta,
+      spoken: t`Mention model ${title} from ${providerMeta}`,
       more,
       choose: () => (more ? open({ ...step, model: choice }) : pick(choice)),
     };
@@ -285,7 +298,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       const folder = kind === "directory";
       return {
         id: "file-" + path,
-        icon: folder ? "folder-outline" : "document-text-outline",
+        icon: folder ? "folder-outline" : "document-outline",
+        ...(folder ? {} : { file: path }),
         title: label.slice(split + 1),
         ...(split > 0 ? { detail: label.slice(0, split) } : {}),
         spoken: folder ? t`Mention folder ${label}` : t`Mention file ${label}`,
@@ -297,7 +311,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       (row) => row.title.toLowerCase() === needle || row.id.toLowerCase() === "file-" + needle,
     );
     if (exact >= 0) rows.unshift(...paths.splice(exact, 1));
-    rows.splice(3, 0, ...paths);
+    rows.push(...paths);
   }
 
   const selected = Math.max(
@@ -383,7 +397,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
           autoCapitalize="none"
           value={filter}
           onChangeText={setFilter}
-          style={[styles.search, { color: colors.textPrimary, backgroundColor: colors.control }]}
+          style={[styles.search, fieldPaint(colors), { color: colors.textPrimary }]}
           placeholderTextColor={colors.textTertiary}
           onSubmitEditing={() => handleKey("Enter")}
         />
@@ -424,6 +438,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         >
           {row.driver && hasProviderMark(row.driver) ? (
             <ProviderMark driverKind={row.driver} size={17} />
+          ) : row.file !== undefined ? (
+            <FileMark path={row.file} size={17} />
           ) : (
             <Icon name={row.icon} size={17} color={colors.textSecondary} />
           )}
@@ -482,7 +498,6 @@ const styles = StyleSheet.create({
   search: {
     padding: space.sm,
     marginHorizontal: space.md,
-    borderRadius: radii.md,
     fontSize: typography.detail.fontSize,
   },
 });

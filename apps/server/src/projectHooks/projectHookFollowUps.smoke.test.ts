@@ -23,6 +23,7 @@ import { makePersistenceLive, Persistence } from "../persistence/persistenceServ
 import { OCTANT_CAPABILITY_ECHO_TOOL_NAME } from "../providers/openAiToolEncoding";
 import { startOctantServer, type ServeOptions } from "../server";
 import { liveWorkFileWatchPort } from "../folder/workFileWatchPort";
+import { turnOnOctantHarness } from "../localWindow.test-support";
 
 const modelId = "hook-fixture:latest";
 const personPrompt = "Start the Project hook test.";
@@ -249,6 +250,7 @@ it("starts two host follow-up turns for observed Work file changes and reports t
                 ],
               }),
             ).toMatchObject({ kind: "project-hooks-changed" });
+            await turnOnOctantHarness(json);
             expect(
               await json("/api/providers/commands", "POST", {
                 kind: "create-ollama-provider",

@@ -27,7 +27,6 @@ import {
   SettingsSection,
   SettingsSkeletonRows,
 } from "../settings/primitives";
-import { interfaceLocale } from "../theme/interfaceLocale";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -59,6 +58,7 @@ import {
 } from "./NewThreadOfferSwitch";
 import { ProjectConnectorOverridesList } from "./ProjectConnectorOverrideControl";
 import { providerFit } from "./providerFit";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 export interface McpServersSettingsProps {
   readonly client: ExtensionClient;
@@ -95,10 +95,7 @@ function joinNames(names: ReadonlyArray<string>): string {
 }
 
 function checkedAt(value: string): string {
-  return new Date(value).toLocaleString(interfaceLocale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  return absoluteTimeFormatter.format(value);
 }
 
 const trust =
@@ -627,7 +624,6 @@ export function McpServersSettings(props: McpServersSettingsProps) {
                     server.key,
                   ),
               })}
-          offerable={offerable}
           offer={
             !offerable || target === undefined ? null : (
               <ServerNewThreadOffer
@@ -1096,8 +1092,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
             restoreFocus={opener}
             title={`Remove ${installedName(asking.server.key, asking.server.name)}?`}
           >
-            This removes it from Octant with everything it was allowed to do. You can add it again
-            later.
+            This removes it from Octant with everything it was allowed to do.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -1164,8 +1159,6 @@ function InstalledDetails(props: {
   readonly busy: boolean;
   readonly canEdit: boolean;
   readonly signIn: ReactNode;
-  /** Whether the person may have every new thread start with it. */
-  readonly offerable: boolean;
   readonly offer: ReactNode;
   readonly actions: ReactNode;
   readonly pins?: ExtensionProjectPinListing;
@@ -1205,20 +1198,16 @@ function InstalledDetails(props: {
     ...(problems.length === 0
       ? []
       : [{ label: "Problems", value: display.text(problems.join(" "), "host") }]),
-    {
-      label: "Threads",
-      value: [
-        ...(server.component === undefined
-          ? []
-          : [
-              props.offerable
-                ? "A thread gets it when you name it with @, use it in the thread's Project or offer it in every new thread."
-                : "A thread gets it when you name it with @ or use it in the thread's Project.",
-            ]),
+    ...(() => {
+      const threadsParts = [
+        ...(server.component !== undefined && (props.offer === null || props.offer === undefined)
+          ? ["A thread gets it when you name it with @ or use it in the thread's Project."]
+          : []),
         fit.sentence,
         ...fit.limits,
-      ].join(" "),
-    },
+      ].filter((part) => part !== "");
+      return threadsParts.length === 0 ? [] : [{ label: "Threads", value: threadsParts.join(" ") }];
+    })(),
     { label: "Version", value: String(pkg.version) },
   ];
   return (

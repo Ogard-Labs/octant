@@ -1634,6 +1634,68 @@ describe("automation projection occurrence ledger", () => {
     );
   });
 
+  it("forgets the launch claim of a run that goes back to waiting, through replay", () => {
+    const harness = createHarness();
+    const definition = automationDefinitionFixture({ id: automationId("1108") as never });
+    harness.store.appendDefinitionCreated({ automation: definition });
+    const run = automationRunForDefinition(definition, { id: runId("2108") });
+    harness.store.appendRunCreated({ run });
+    harness.store.appendRunStatusChanged({
+      automationId: definition.id,
+      runId: run.id,
+      previousLifecycle: "queued",
+      lifecycle: "dispatching",
+      version: 2,
+      expectedVersion: 1,
+      updatedAt: later,
+    });
+    const threadId = "ae000000-0000-4000-8000-000000002108";
+    appendRunEvent(harness, run.id, 2, AUTOMATION_DISPATCH_INTENT_RECORDED, {
+      automationId: definition.id,
+      runId: run.id,
+      intent: {
+        firstTurnRequestId: run.firstTurnRequestId,
+        threadId,
+        authoritySnapshot: run.authoritySnapshot,
+        promptDigest: "prompt-digest",
+        recordedAt: later,
+      },
+    });
+    appendRunEvent(harness, run.id, 3, AUTOMATION_FIRST_TURN_RUNTIME_CLAIMED, {
+      automationId: definition.id,
+      runId: run.id,
+      claim: {
+        firstTurnRequestId: run.firstTurnRequestId,
+        generation: 1,
+        leaseExpiresAt: "2026-08-10T12:20:00.000Z",
+        claimedAt: later,
+      },
+    });
+    harness.store.appendRunStatusChanged({
+      automationId: definition.id,
+      runId: run.id,
+      previousLifecycle: "dispatching",
+      lifecycle: "recovering-dispatch",
+      version: 5,
+      expectedVersion: 4,
+      updatedAt: later,
+    });
+
+    const projected = harness.projection.getRun(run.id);
+    expect(projected?.lifecycle).toBe("recovering-dispatch");
+    expect(projected?.runtimeLaunchClaim).toBeUndefined();
+    expect(projected?.threadId).toBe(threadId);
+    expect(projected?.version).toBe(5);
+
+    const replay = harness.store.replayAll();
+    expect(replay.status).toBe("ok");
+    if (replay.status !== "ok") return;
+    const rebuilt = new AutomationProjection();
+    for (const envelope of replay.events) rebuilt.applyEnvelope(envelope);
+    for (const envelope of replay.events) rebuilt.applyEnvelope(envelope);
+    expect(rebuilt.getRun(run.id)).toEqual(projected);
+  });
+
   it("shows the first result a run reported without changing its lifecycle, through replay", () => {
     const harness = createHarness();
     const definition = automationDefinitionFixture({ id: automationId("1107") as never });

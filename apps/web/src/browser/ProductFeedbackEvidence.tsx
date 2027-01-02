@@ -4,6 +4,7 @@ import type {
   ProductFeedbackElement,
 } from "@octant/contracts/product-feedback";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 
 const OMISSIONS: Record<ProductFeedbackBrowserContext["omissions"][number], string> = {
   "bounded-neighborhood": "Only a bounded neighborhood around this element was captured.",
@@ -28,8 +29,7 @@ export function ProductFeedbackEvidence(props: {
     <div className="product-feedback__evidence">
       <p>
         Captured{" "}
-        <time dateTime={props.capturedAt}>{new Date(props.capturedAt).toLocaleString()}</time>. This
-        is a static capture.
+        <time dateTime={props.capturedAt}>{absoluteTimeFormatter.format(props.capturedAt)}</time>.
       </p>
       {props.cropDataUrl === undefined ? (
         <p>No image is stored with this capture.</p>

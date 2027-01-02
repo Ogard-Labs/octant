@@ -13,7 +13,8 @@ import type {
   ThreadId,
 } from "@octant/contracts";
 import { decodeCodeProjectFilePath } from "@octant/contracts";
-import { FileText, Search } from "../ui/icons";
+import { Search } from "../ui/icons";
+import { FileGlyph } from "./FileGlyph";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchKeybinding, resolveKeybindings, type OctantKeybindings } from "@octant/domain";
 import { isApplePlatform } from "../platform";
@@ -21,6 +22,7 @@ import { failureMessage } from "../lib/failureMessage";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantEnterKey } from "../ui/base/OctantKbd";
 import {
   OctantListbox,
   OctantListboxInput,
@@ -244,9 +246,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
     errorMessage !== undefined
       ? errorMessage
       : trimmed === ""
-        ? scope === "path"
-          ? "Type part of a file name."
-          : "Type text to find inside the repository's files."
+        ? undefined
         : searching
           ? "Searching…"
           : matches.length === 0
@@ -324,9 +324,12 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               one line where the first row would stand, with Clear search
               after it when nothing matched. */}
           <div className="code-search-dialog__body">
-            <div className="code-search-dialog__status" data-line={line ? "true" : undefined}>
+            <div
+              className={statusMessage === undefined ? "sr-only" : "code-search-dialog__status"}
+              data-line={line ? "true" : undefined}
+            >
               <p aria-atomic="true" aria-live="polite" role="status">
-                {statusMessage}
+                {statusMessage ?? ""}
               </p>
               {noMatch ? (
                 <OctantButton onClick={clearQuery} type="button" variant="link">
@@ -352,7 +355,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                   selected={index === active}
                 >
                   <span className="command-palette__result-title">
-                    <FileText aria-hidden="true" size={16} />
+                    <FileGlyph path={match.path} />
                     {match.folder === undefined ? "" : `${folderName(match.folder)}/`}
                     {match.scope === "content"
                       ? `${String(match.path)}:${match.line}`
@@ -368,7 +371,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                     className="command-palette__result-hint"
                     data-visible={index === active}
                   >
-                    <span>Enter</span>
+                    <OctantEnterKey />
                   </span>
                 </OctantListboxOption>
               ))}

@@ -328,18 +328,15 @@ export function GitHubConnectionSettings({
       ) : null}
 
       <SettingRow
-        description={
-          snapshot.state === "insecure-storage"
-            ? "This computer's GitHub token is stored in gh's plaintext config file, so Octant blocks GitHub until it moves."
-            : "Read the account again, or let Octant read GitHub Projects."
-        }
-        focused={focusedSetting === "github-connection"}
-        label="Connection"
         {...(snapshot.state === "insecure-storage"
           ? {
+              description:
+                "This computer's GitHub token is stored in gh's plaintext config file, so Octant blocks GitHub until it moves.",
               more: "Moving it keeps the same token and account; Octant writes it to this computer's secure credential store and only then lets gh drop the plaintext copy. If the secure store is unavailable the credential is left untouched.",
             }
           : {})}
+        focused={focusedSetting === "github-connection"}
+        label="Connection"
         scope="host"
         settingId="github-connection"
       >
@@ -374,7 +371,7 @@ export function GitHubConnectionSettings({
       </SettingRow>
 
       {/* Advanced facts stay folded until asked for. */}
-      <SettingsFold state="Git protocol and granted scopes" title="Diagnostics">
+      <SettingsFold title="Diagnostics">
         <SettingRow label="Git protocol" scope="host" settingId="github-git-protocol">
           <span className="oct-meta--mono">{account?.gitProtocol ?? "Unknown"}</span>
         </SettingRow>

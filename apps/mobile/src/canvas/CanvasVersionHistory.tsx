@@ -73,9 +73,7 @@ export function CanvasVersionHistory(props: Props) {
             {current.definition.title}
           </Text>
           <Text style={[styles.note, { color: colors.textSecondary }]}>
-            {entries.length === 0
-              ? t`Version ${current.sequence}`
-              : t`Viewing version ${current.sequence}. Open an earlier version to see what changed.`}
+            {t`Version ${current.sequence}`}
           </Text>
           {history.kind === "loading" ? (
             <ActivityIndicator color={colors.accent} />

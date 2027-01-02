@@ -4,12 +4,18 @@ import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
 import { expect, it } from "vitest";
 import {
   decodeProject,
+  decodeProviderInstanceId,
   decodeWorkArtifactMutationFrame,
   type FolderProject,
+  type ThreadId,
 } from "@octant/contracts";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
 import { WorkArtifactProjection } from "../folder/workArtifactProjection";
-import { workArtifactPreviewSource } from "./workFiles";
+import { workArtifactPreviewSource, workerHarnessRefusal } from "./workFiles";
 
 const now = "2026-11-06T12:00:00.000Z";
 const actor = { kind: "local-user", actorId: "11111111-1111-4111-8111-111111111111" };
@@ -156,4 +162,38 @@ it("binds ordinary Work files to the listed folder addition and the complete tar
   expect(refs.resolveFile(project(1, 2), main)).toBeUndefined();
   expect(refs.resolveFile(current, { ...extra, targetId: main.targetId })).toBeUndefined();
   expect(mint(project(2), "/approved/notes/brief.docx").opaqueRef).not.toBe(extra.opaqueRef);
+});
+
+it("refuses a spoken follow-up to a helper that Octant Harness runs, only while the harness is off", () => {
+  const endpoint = decodeProviderInstanceId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  const codex = decodeProviderInstanceId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  const onEndpoint = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const onCodex = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const accountOf = (id: ThreadId) =>
+    String(id) === onEndpoint
+      ? { providerInstanceId: endpoint }
+      : String(id) === onCodex
+        ? { providerInstanceId: codex }
+        : undefined;
+  const refusal = (enabled: boolean, mode: "checkout" | "folder", workerId: string) =>
+    workerHarnessRefusal(
+      {
+        readShellSettings: () => ({
+          settings: { octantHarness: defaultOctantHarnessSettings(enabled) },
+        }),
+        // A helper is known only among the threads of its own mode.
+        readThreadWithCheckout: (id) => (mode === "checkout" ? accountOf(id) : undefined),
+        readProviderInstance: (id) => ({
+          driverKind: id === endpoint ? "openai-compatible" : "codex",
+        }),
+      },
+      { read: (id) => (mode === "folder" ? accountOf(id) : undefined) },
+      mode,
+      workerId,
+    );
+  for (const mode of ["checkout", "folder"] as const) {
+    expect(refusal(false, mode, onEndpoint)).toBe(OCTANT_HARNESS_OFF_MESSAGE);
+    expect(refusal(false, mode, onCodex)).toBeUndefined();
+    expect(refusal(true, mode, onEndpoint)).toBeUndefined();
+  }
 });

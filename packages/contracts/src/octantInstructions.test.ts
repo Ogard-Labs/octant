@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PERSON_INSTRUCTIONS_MAX_CHARACTERS,
   PROJECT_INSTRUCTIONS_MAX_CHARACTERS,
+  decodeHarnessInstructionsChanged,
   decodeOctantInstructionsCommand,
   decodeOrchestrationInstructionsChanged,
   decodePersonInstructionsChanged,
@@ -29,6 +30,19 @@ describe("Octant instructions contracts", () => {
     ).toThrow();
     expect(() =>
       decodePersonInstructionsChanged({ instructions: "", orchestration: "Split." }),
+    ).toThrow();
+  });
+
+  it("carries the text for Octant Harness on its own event, held to 4,000 characters", () => {
+    expect(decodeHarnessInstructionsChanged({ instructions: "Keep answers short." })).toEqual({
+      instructions: "Keep answers short.",
+    });
+    expect(() => decodeHarnessInstructionsChanged({ instructions: "a".repeat(4_001) })).toThrow();
+    expect(decodeOctantInstructionsCommand({ kind: "read-harness-instructions" })).toEqual({
+      kind: "read-harness-instructions",
+    });
+    expect(() =>
+      decodeOctantInstructionsCommand({ kind: "change-harness-instructions", instructions: "x" }),
     ).toThrow();
   });
 

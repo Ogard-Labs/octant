@@ -1,6 +1,7 @@
 import {
   contrastRatio,
   hexToOklch,
+  luminanceContrast,
   oklchToHex,
   parseHexColor,
   relativeLuminance,
@@ -78,7 +79,6 @@ export function workspaceSurfaces(
     popupRow: mixHex(popup, tokens["text-strong"] ?? ink, 0.04),
     selected: options.increasedContrast ? (tokens.selection ?? base) : mixHex(base, ink, 0.11),
     card: raised ?? step(light ? 0.55 : 0.4),
-    decision: popup,
     composer: light ? mixHex(base, "#ffffff", 0.9) : step(0.4),
   } as const;
 }
@@ -89,7 +89,7 @@ export type WorkspaceSurfaces = ReturnType<typeof workspaceSurfaces>;
 const PAGE_ROLES = ["app-background", "chrome", "workspace"] as const;
 
 /** Inks that speak in words, with the hue they must keep while they deepen. */
-const HUED_TEXT_ROLES = [
+export const HUED_TEXT_ROLES = [
   "accent-text",
   "success-text",
   "danger-text",
@@ -134,12 +134,7 @@ export function paintedRoles(
   const ink = painted["text-primary"] ?? getDefaultToken("text-primary", mode);
   const grounds = (...roles: ReadonlyArray<string>): ReadonlyArray<string> =>
     roles.flatMap((role) => painted[role] ?? []);
-  const quiet = [
-    surfaces.base,
-    surfaces.card,
-    surfaces.decision,
-    ...grounds("sidebar", "floating"),
-  ];
+  const quiet = [surfaces.base, surfaces.card, surfaces.popup, ...grounds("sidebar", "floating")];
   const spoken = [
     ...labelSurfaces(surfaces),
     ...grounds("sidebar", "floating", "control", "selection"),
@@ -152,10 +147,14 @@ export function paintedRoles(
     if (color === undefined || overrides?.has(role)) continue;
     painted[role] = readableText(color, ink, under);
   }
-  for (const role of HUED_TEXT_ROLES) {
+  for (const [role, under] of [
+    ...HUED_TEXT_ROLES.map((role) => [role, quiet] as const),
+    // A thread at work says so on the open row too.
+    ["progress-text", spoken] as const,
+  ]) {
     const color = tokens[role];
     if (color === undefined || overrides?.has(role)) continue;
-    painted[role] = readableAccent(color, mode, quiet);
+    painted[role] = readableAccent(color, mode, under);
   }
   return painted;
 }
@@ -163,19 +162,38 @@ export function paintedRoles(
 /**
  * The two quiet inks over the window's glass. A bright desktop behind a dark
  * window, or a dark one behind a light window, moves the ground toward the ink,
- * so both inks move toward the reading ink by one share: as far as the muted
- * ink needs to read on the page and on the sidebar at this density, over the
- * worst desktop. One share keeps the two a step apart however thin the glass
- * is, and a dense window keeps them close to the theme's own.
+ * so both inks move toward the reading ink as far as the muted one needs to read
+ * on the page and on the sidebar at this density, over the worst desktop. A
+ * dense window keeps them close to the theme's own.
  */
 export function inksOverGlass(
   tokens: Readonly<Record<string, string>>,
   mode: "light" | "dark",
   density: number,
-): { readonly secondary: string; readonly muted: string } {
-  const own = (role: string): string => tokens[role] ?? getDefaultToken(role, mode);
+): QuietInks {
   const desktop = mode === "light" ? "#000000" : "#ffffff";
-  const grounds = ["workspace", "sidebar"].map((role) => mixHex(desktop, own(role), density / 100));
+  const grounds = ["workspace", "sidebar"].map((role) =>
+    mixHex(desktop, tokens[role] ?? getDefaultToken(role, mode), density / 100),
+  );
+  return quietInksOn(tokens, mode, grounds);
+}
+
+export interface QuietInks {
+  readonly secondary: string;
+  readonly muted: string;
+}
+
+/**
+ * The two quiet inks moved toward the reading ink by one share, as far as the
+ * muted one needs to read on every one of these grounds. One share keeps the two
+ * a step apart however thin the glass under them is.
+ */
+export function quietInksOn(
+  tokens: Readonly<Record<string, string>>,
+  mode: "light" | "dark",
+  grounds: ReadonlyArray<string>,
+): QuietInks {
+  const own = (role: string): string => tokens[role] ?? getDefaultToken(role, mode);
   const ink = own("text-primary");
   const muted = own("text-muted");
   const share = inkShare((amount) => mixHex(muted, ink, amount), grounds) ?? 1;
@@ -186,15 +204,7 @@ export function inksOverGlass(
 }
 
 export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
-  return [
-    paint.base,
-    paint.card,
-    paint.decision,
-    paint.composer,
-    paint.selected,
-    paint.popup,
-    paint.popupRow,
-  ];
+  return [paint.base, paint.card, paint.composer, paint.selected, paint.popup, paint.popupRow];
 }
 
 /**
@@ -205,9 +215,16 @@ export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
 function inkShare(
   strengthen: (amount: number) => string,
   surfaces: ReadonlyArray<string>,
+  level: ContrastLevel = "normal-text",
 ): number | undefined {
-  const passes = (amount: number) =>
-    surfaces.every((surface) => contrastRatio(strengthen(amount), surface) >= 4.55);
+  const luminance = (color: string) => relativeLuminance(parseHexColor(color));
+  const grounds = surfaces.map(luminance);
+  const passes = (amount: number) => {
+    const ink = luminance(strengthen(amount));
+    return grounds.every(
+      (ground) => luminanceContrast(ink, ground) >= MINIMUM_CONTRAST[level] + 0.05,
+    );
+  };
   if (passes(0)) return 0;
   if (!passes(1)) return undefined;
   let low = 0;
@@ -224,8 +241,13 @@ function readableInk(
   candidate: string,
   surfaces: ReadonlyArray<string>,
   strengthen: (amount: number) => string,
+  level?: ContrastLevel,
 ): string {
-  const share = inkShare((amount) => (amount === 0 ? candidate : strengthen(amount)), surfaces);
+  const share = inkShare(
+    (amount) => (amount === 0 ? candidate : strengthen(amount)),
+    surfaces,
+    level,
+  );
   return share === undefined || share === 0 ? candidate : strengthen(share);
 }
 
@@ -241,11 +263,15 @@ export function readableAccent(
   fill: string,
   mode: "light" | "dark",
   surfaces: ReadonlyArray<string>,
+  level?: ContrastLevel,
 ): string {
   const colour = hexToOklch(fill);
   const target = mode === "light" ? 0 : 1;
-  return readableInk(fill, surfaces, (amount) =>
-    oklchToHex({ ...colour, l: colour.l + (target - colour.l) * amount }),
+  return readableInk(
+    fill,
+    surfaces,
+    (amount) => oklchToHex({ ...colour, l: colour.l + (target - colour.l) * amount }),
+    level,
   );
 }
 

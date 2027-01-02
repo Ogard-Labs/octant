@@ -1,9 +1,8 @@
 /*
- * Follow-up suggestions are cards at the foot of the thread, just above the
- * composer, so the next task reads as the last thing the agent offered rather
- * than as a row of chips inside what the person types. A card is always
- * narrower than the composer: over it the card stands in the middle, and in a
- * transcript it starts where the replies do.
+ * Follow-up suggestions stand at the foot of the thread, so the next task reads
+ * as the last thing the agent offered rather than as a row of chips inside what
+ * the person types. Over a message box each is a row of the drawer there
+ * (octant.css); in a transcript it is a card that starts where the replies do.
  */
 .follow-up-cards {
   display: grid;
@@ -21,14 +20,20 @@
   justify-items: center;
 }
 
+.thread-composer .follow-up-cards {
+  gap: 0;
+  margin-bottom: calc(-1 * var(--oct-space-1) - 1px);
+}
+
+.thread-composer .follow-up-card + .follow-up-card {
+  margin-top: -1px;
+}
+
 .follow-up-card {
   display: grid;
   box-sizing: border-box;
   gap: var(--oct-space-1);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-decision-surface);
 }
 
 .follow-up-card__head {
@@ -39,7 +44,7 @@
 }
 
 .follow-up-card__kind {
-  color: var(--octant-text-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
@@ -79,50 +84,34 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .side-task {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  max-width: 72ch;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-  font-size: var(--oct-text-sm);
+  margin-top: 0;
   animation: composer-notice-reveal var(--oct-motion-fast) ease-out;
 }
 
-.side-task__head {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--octant-text-secondary);
+/* Its cross stands in the head's corner, level with the first line. */
+.side-task__dismiss {
+  margin: calc(-1 * var(--oct-space-1)) calc(-1 * var(--oct-space-1)) calc(-1 * var(--oct-space-1))
+    0;
 }
 
-.side-task__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--octant-text-primary);
-  font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.side-task__reason,
 .side-task__prompt,
 .side-task__hint {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
 }
 
 .side-task__prompt summary {
+  gap: var(--oct-space-1);
   color: var(--octant-text-secondary);
   cursor: default;
+}
+
+/* The arrow's drawing has air on its left; its point starts at the text's edge. */
+.side-task__prompt [data-slot="collapsible-chevron"] {
+  margin-inline-start: calc(-1 * var(--oct-space-1));
 }
 
 .side-task__prompt p {
@@ -130,41 +119,54 @@
   white-space: pre-wrap;
 }
 
-.side-task__question {
-  margin: var(--oct-space-1) 0 0;
-  color: var(--octant-text-primary);
-}
-
-.side-task__context,
-.side-task__actions {
-  display: flex;
+/* Two answers to one question: the switch is as wide as its words, and wraps
+   inside a narrow card. */
+.side-task__context {
+  max-width: 100%;
   flex-wrap: wrap;
-  gap: var(--oct-space-1);
 }
 
-.side-task__actions {
-  padding-top: var(--oct-space-1);
-}
-
+/* An answered one is one line, in the form of a message from another thread. */
 .side-task-receipt {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  min-width: 0;
+  justify-items: start;
   gap: var(--oct-space-1);
-  max-width: 72ch;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
 }
 
 .side-task-receipt__line {
-  margin: 0;
+  display: flex;
+  max-width: 100%;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
+  background: var(--octant-card);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  overflow-wrap: anywhere;
+}
+
+/* As tall as a button in the line, so the mark is level with the first words. */
+.side-task-receipt__line > svg {
+  height: 24px;
+  flex: none;
+}
+
+.side-task-receipt__said {
+  display: flex;
+  min-width: 0;
+  min-height: 24px;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 0 var(--oct-space-2);
+  padding-inline-end: var(--oct-space-1);
 }
 
 .side-task-receipt__title {
-  color: var(--octant-text-primary);
-}
-
-.side-task-receipt__open {
-  font-size: inherit;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -8,5 +8,7 @@ import type { SceneMeta } from "./sceneList";
  */
 export const DAY_PAGE_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "todos-page", narrow: true, waitFor: ".todo-row" },
+  { id: "notes-page", narrow: true, waitFor: ".note-list__row" },
+  { id: "prompts-page", narrow: true, waitFor: ".note-list__row" },
   { id: "archive-page", waitFor: ".archive-view__list .page-row" },
 ];

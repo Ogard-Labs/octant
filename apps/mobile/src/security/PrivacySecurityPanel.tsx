@@ -114,7 +114,7 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
       >
         {integrityView !== undefined ? (
           <ListNote
-            // A caution that asks nothing: the warning glyph sets it apart, not amber.
+            // A caution that asks nothing: the warning glyph sets it apart, not ember.
             {...(integrityView.severity === "soft-warn"
               ? { icon: "warning-outline" as const }
               : {})}
@@ -156,7 +156,7 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
         footer={
           props.screenshotPrivacy.available && applied && mode !== "hide-in-recents"
             ? privacyDecision === undefined
-              ? MOBILE_COPY.screenshotPrivacyHint
+              ? undefined
               : tShared(privacyDecision.summary)
             : undefined
         }

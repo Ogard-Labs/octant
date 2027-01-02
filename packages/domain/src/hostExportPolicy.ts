@@ -12,6 +12,7 @@ import {
   decodeHostExportBundle,
   decodeHostExportCanvas,
   decodeHostExportPage,
+  decodeHostExportPageAnswer,
   decodeHostExportProject,
   decodeHostExportSettingsSummary,
   type HostExportBundle,
@@ -68,6 +69,10 @@ const OMISSIONS: ReadonlyArray<HostExportOmission> = [
   {
     subject: "composer-drafts",
     reason: "Unsent composer drafts are not journaled and are not part of this export.",
+  },
+  {
+    subject: "personal-lists",
+    reason: "To-dos, notes, and prompts stay on the computer that keeps the list.",
   },
   {
     subject: "paired-device-keys",
@@ -224,7 +229,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
       return { kind: "refused", reason: "unrepresentable" };
     let decoded: HostExportPage;
     try {
-      decoded = decodeHostExportPage(page);
+      decoded = decodeHostExportPageAnswer(page);
     } catch {
       return { kind: "refused", reason: "incomplete" };
     }

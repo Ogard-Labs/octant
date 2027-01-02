@@ -346,13 +346,11 @@ describe("CommandPalette", () => {
 
     expect(screen.queryByRole("listbox", { name: "Command results" })).not.toBeInTheDocument();
     expect(screen.getByText(/^Nothing matches\./, { selector: "p:not([role])" })).toBeVisible();
-    expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Move");
 
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
     expect(screen.getByRole("option", { name: /Inbox/ })).toBeVisible();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("↑↓Move");
   });
 
   it("ends every search on the same words in every message, and hands them to the full search", async () => {
@@ -493,7 +491,7 @@ describe("CommandPalette", () => {
     expect(rows("Go to")).toEqual(["Home", "Inbox"]);
 
     const running = screen.getByRole("option", { name: /Round prices/ });
-    expect(running.querySelector(".project-mark")).toHaveTextContent("LI");
+    expect(running.querySelector(".project-mark[data-scene]")).not.toBeNull();
     expect(running).toHaveTextContent("Library · Working");
     expect(running.querySelector(".command-palette__age")).toHaveTextContent("2h");
     expect(screen.getByRole("option", { name: /Import addresses/ })).toHaveTextContent(
@@ -562,7 +560,7 @@ describe("CommandPalette", () => {
     const touch = palette.slice(palette.indexOf("@media (pointer: coarse), (max-width: 560px)"));
     expect(touch).toContain("--oct-menu-row-h: var(--oct-control-height)");
     expect(touch).toMatch(
-      /command-palette__shortcut, \.command-palette__result-hint\),\s*\.command-palette__footer \{\s*display: none;/,
+      /command-palette__shortcut, \.command-palette__result-hint\) \{\s*display: none;/,
     );
   });
 
@@ -576,17 +574,14 @@ describe("CommandPalette", () => {
     );
   });
 
-  it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {
+  it("omits obvious key-legend footer and mechanism words", async () => {
     const user = userEvent.setup();
     harness(hostCommands());
 
     await openPalette(user);
 
-    const footer = screen.getByRole("contentinfo");
-    expect(footer).toHaveTextContent("↑↓Move");
-    expect(footer).not.toHaveTextContent(/authority|from this computer/);
-    expect(footer).toHaveTextContent("Esc");
-    expect(footer).toHaveTextContent("Close");
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/authority|from this computer/);
   });
 
   it("stays inert when this host offers no runnable command", async () => {
@@ -643,7 +638,7 @@ describe("CommandPalette", () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     const onAnswerApproval = vi.fn();
-    const request = codeApproval();
+    const request = { ...codeApproval(), text: "Bash · bun test" };
     harness(hostCommands(), {
       requests: [request],
       refresh: vi.fn(),
@@ -654,10 +649,39 @@ describe("CommandPalette", () => {
     });
 
     await openPalette(user);
-    await user.keyboard("approve{Enter}");
+    await user.keyboard("approve");
+    // Enter allows what this row says, so the row wraps it and never cuts it.
+    const approve = screen.getByRole("option", { name: /^Approve: Fix the parser/ });
+    expect(approve).toHaveTextContent("Library · Bash · bun test");
+    expect(approve).toHaveAttribute("data-whole-detail");
+    const palette = readFileSync(join(import.meta.dirname, "..", "styles", "palette.css"), "utf8");
+    expect(palette).toMatch(
+      /\[data-whole-detail\] \.command-palette__result-detail \{[^}]*overflow: visible;[^}]*white-space: normal;/,
+    );
+    await user.keyboard("{Enter}");
 
     expect(onAnswerApproval).toHaveBeenCalledWith(request, "approved");
     expect(onOpenThread).not.toHaveBeenCalled();
+  });
+
+  it("opens the thread and approves nothing on approve and Enter when the ask does not fit its row", async () => {
+    const user = userEvent.setup();
+    const onOpenThread = vi.fn();
+    const onAnswerApproval = vi.fn();
+    harness(hostCommands(), {
+      requests: [{ ...codeApproval(), text: "Bash · # tidy\nrm -rf dist" }],
+      refresh: vi.fn(),
+      onOpenThread,
+      onAnswerApproval,
+      onAnswerDecision: vi.fn(),
+      onOpenSubagentRequest: vi.fn(),
+    });
+
+    await openPalette(user);
+    await user.keyboard("approve{Enter}");
+
+    expect(onOpenThread).toHaveBeenCalledOnce();
+    expect(onAnswerApproval).not.toHaveBeenCalled();
   });
 
   it("lists a decision's row, opens its thread on Enter, and finds an option by its words", async () => {

@@ -50,7 +50,9 @@ export interface CodeFileListingClient {
    * keeps the signal open. A watch the host drops ends the stream, so a caller
    * treats its end as "no longer live" and may open another one; it never
    * means the checkout is empty. A watch the host refuses or cannot open
-   * throws instead, because reopening it would only fail the same way.
+   * throws instead, because reopening it would only fail the same way. So does
+   * one the host is not ready for, which may open later: see
+   * `isRefusedCodeFileWatch`.
    */
   watch(query: CodeFileWatchQuery, signal: AbortSignal): AsyncGenerator<CodeFileChangeNotice>;
   /** Bounded search of the checkout by path or by content. */
@@ -62,19 +64,28 @@ const REFUSED_WATCH_STATUSES: ReadonlySet<number> = new Set([401, 403, 503]);
 
 /**
  * Whether a failure from `watch` means the host refused it or cannot open it,
- * so reopening the watch would only fail the same way.
+ * so reopening the watch would only fail the same way. A host that has not
+ * looked at the checkout since it started, or cannot read its folder just now,
+ * says it is waiting, with the status of one that can never watch.
  */
 export function isRefusedCodeFileWatch(error: unknown): boolean {
-  return error instanceof CodeFileListingClientFailure && REFUSED_WATCH_STATUSES.has(error.status);
+  return (
+    error instanceof CodeFileListingClientFailure &&
+    REFUSED_WATCH_STATUSES.has(error.status) &&
+    error.category !== "waiting"
+  );
 }
 
 export class CodeFileListingClientFailure extends Error {
   readonly status: number;
+  /** The host's own word for why, where its answer had one. */
+  readonly category: string | undefined;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, category?: string) {
     super(message);
     this.name = "CodeFileListingClientFailure";
     this.status = status;
+    this.category = category;
   }
 }
 
@@ -202,7 +213,8 @@ export function createCodeFileListingClient(
  *
  * A refused or unavailable watch is told apart from a dropped one, because
  * they call for opposite responses: a drop is reopened, a refusal never
- * becomes allowed by asking again.
+ * becomes allowed by asking again. The host's reason goes along, since one
+ * that is only waiting is neither.
  */
 async function* readNoticeStream(
   responsePromise: Promise<Response>,
@@ -221,6 +233,7 @@ async function* readNoticeStream(
       throw new CodeFileListingClientFailure(
         "File watching is unauthorized or unavailable.",
         response.status,
+        categoryFrom(await response.json().catch(() => undefined)),
       );
     }
     return;
@@ -255,6 +268,15 @@ async function* readNoticeStream(
   } catch {
     // A dropped connection is an ordinary end of a live stream.
   }
+}
+
+function categoryFrom(body: unknown): string | undefined {
+  return typeof body === "object" &&
+    body !== null &&
+    "category" in body &&
+    typeof body.category === "string"
+    ? body.category
+    : undefined;
 }
 
 function messageFrom(body: unknown, fallback: string): string {

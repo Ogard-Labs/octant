@@ -5,6 +5,10 @@ import { join } from "node:path";
 import type { BrowserProfileChoice } from "@octant/contracts/project-browser";
 import { decodeBrowserThreadId } from "@octant/contracts";
 import { browserAgentAvailability } from "@octant/domain";
+import {
+  FORGE_SHELL_TOOL_REQUIRED_MESSAGE,
+  forgeShellHardLineMessage,
+} from "@octant/domain/forge-shell-change-policy";
 import type { BrowserModelBinding } from "../browser/browserAppManagedTools";
 import type {
   BrowserAutomationSnapshot,
@@ -5351,15 +5355,23 @@ describe("the pull request as an agent tool", () => {
       readonly head?:
         | { readonly kind: "branch"; readonly name: string }
         | { readonly kind: "detached" };
-      readonly remote?: "current" | "behind" | "absent";
+      readonly remote?: "current" | "behind" | "absent" | "unavailable";
       readonly push?: "completed" | "rejected";
+      readonly pushReason?: string;
       /** Git's stderr for a push that failed. */
       readonly pushFailed?: string;
       readonly labels?: "added" | "label-not-found";
       readonly template?: PullRequestTemplateRead;
       readonly strict?: boolean;
       /** A named head this repository holds in another worktree. */
-      readonly namedHead?: { readonly defaultBranch: boolean };
+      readonly namedHead?: {
+        readonly defaultBranch: boolean;
+        readonly defaultBranchUnknown?: true;
+      };
+      /** Where the remote's name leads once the card is answered. */
+      readonly movedRemote?: string;
+      /** The Project lets agents replace their own branch. */
+      readonly ownBranchReplace?: boolean;
     } = {},
   ) {
     const updateExtended = vi.fn(async () => ({
@@ -5387,9 +5399,12 @@ describe("the pull request as an agent tool", () => {
       git.remote === "current"
         ? ({ status: "found", oid: headOid } as const)
         : git.remote === "behind"
-          ? ({ status: "found", oid: "c".repeat(40) } as const)
-          : ({ status: "absent" } as const),
+          ? ({ status: "found", oid: remoteOid } as const)
+          : ({ status: git.remote === "unavailable" ? "unavailable" : "absent" } as const),
     );
+    const remotes = ["https://forge.example/octant.git", git.movedRemote].map((url) => [
+      { name: "origin", push: { kind: "network", url } },
+    ]);
     const executeOperation = vi.fn(
       async (_windowId: WindowId, command: CodeOperationCommand): Promise<CodeOperationResult> =>
         command.kind === "observe-git"
@@ -5397,6 +5412,7 @@ describe("the pull request as an agent tool", () => {
               kind: "git-observed",
               operationId: command.operationId,
               gitOperationId: command.gitOperationId,
+              remotes: git.movedRemote === undefined ? remotes[0] : remotes.shift(),
               head:
                 git.head?.kind === "detached"
                   ? { kind: "detached", oid: headOid }
@@ -5410,7 +5426,7 @@ describe("the pull request as an agent tool", () => {
                 gitOperationId: command.gitOperationId,
                 mutation: "push",
                 state: git.pushFailed === undefined ? (git.push ?? "completed") : "failed",
-                ...(git.push === "rejected" ? { reason: "index-locked" } : {}),
+                ...(git.push === "rejected" ? { reason: git.pushReason ?? "index-locked" } : {}),
                 ...(git.pushFailed === undefined ? {} : { detail: git.pushFailed }),
               } as never)
             : command.kind === "update-pull-request" && git.labels === "label-not-found"
@@ -5457,12 +5473,18 @@ describe("the pull request as an agent tool", () => {
               oid: headOid,
               worktreeRoot: "/worktrees/other",
               defaultBranch: git.namedHead?.defaultBranch === true,
+              ...(git.namedHead?.defaultBranchUnknown === true
+                ? { defaultBranchUnknown: true as const }
+                : {}),
             }),
             pullRequestExtended: { updateExtended } as never,
           }),
       ...(git.strict === undefined ? {} : { strict: () => git.strict === true }),
       ...(standingMerge === undefined ? {} : { standingMerge }),
       ...(projectAllowsComments === undefined ? {} : { projectAllowsComments }),
+      ...(git.ownBranchReplace === undefined
+        ? {}
+        : { projectAllowsOwnBranchReplace: () => git.ownBranchReplace === true }),
       ...(threadReadOutsideContent === undefined ? {} : { threadReadOutsideContent }),
       ...(linkedIssues === undefined ? {} : { linkedIssues }),
     });
@@ -5470,6 +5492,8 @@ describe("the pull request as an agent tool", () => {
   }
 
   const headOid = "a".repeat(40);
+  /** What the remote holds for the branch when it is behind this checkout. */
+  const remoteOid = "c".repeat(40);
   const pushApprovalId = "d0000000-0000-4000-8000-000000000002";
   const labelsApprovalId = "d0000000-0000-4000-8000-000000000003";
   const delivery = {
@@ -5481,6 +5505,313 @@ describe("the pull request as an agent tool", () => {
   const sent = (executeOperation: {
     mock: { calls: ReadonlyArray<readonly [unknown, unknown]> };
   }) => executeOperation.mock.calls.map(([, command]) => (command as CodeOperationCommand).kind);
+
+  const forcePush = async (
+    input: {
+      readonly thread?: Partial<ThreadWithCheckout>;
+      readonly answer?: "approved" | "denied";
+      readonly toolInput?: Readonly<Record<string, unknown>>;
+      readonly git?: Parameters<typeof pullRequestTools>[6];
+    } = {},
+  ) => {
+    const set = pullRequestTools(
+      { ...delivery, ...input.thread },
+      input.answer,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { remote: "behind", strict: false, ...input.git },
+    );
+    const result = await set.tools.execute({
+      name: CODE_PULL_REQUEST_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "force-push",
+        expectedHeadSha: remoteOid,
+        ...input.toolInput,
+      }),
+    });
+    return { ...set, result };
+  };
+
+  /** A thread started in the Project's own checkout: its branch is its base too. */
+  const inOwnCheckout = {
+    deliveryTarget: {
+      ...thread().deliveryTarget,
+      branchIntent: "feature/found",
+      proposedBaseBranch: "feature/found",
+    },
+  } as Partial<ThreadWithCheckout>;
+
+  it("names in both shell refusals an operation the tool has", () => {
+    const { tools } = pullRequestTools(delivery);
+    const schema = tools.definitions.find((tool) => tool.name === CODE_PULL_REQUEST_TOOL_NAME)
+      ?.inputSchema as { properties: { operation: { enum: ReadonlyArray<string> } } };
+    for (const [message, operations] of [
+      [forgeShellHardLineMessage("force-push-not-asked"), ["force-push"]],
+      [FORGE_SHELL_TOOL_REQUIRED_MESSAGE, ["create", "force-push"]],
+    ] as const) {
+      expect(message).toContain(CODE_PULL_REQUEST_TOOL_NAME);
+      for (const operation of operations) {
+        expect(message).toContain(operation);
+        expect(schema.properties.operation.enum).toContain(operation);
+      }
+    }
+  });
+
+  it.each(["full-access", "auto-accept-edits", "approval-gated"] as const)(
+    "force-push asks once at %s, then replaces the commit it named with a lease",
+    async (executionPolicy) => {
+      const { request, executeOperation, result } = await forcePush({
+        thread: { executionPolicy } as Partial<ThreadWithCheckout>,
+      });
+      expect(request).toHaveBeenCalledOnce();
+      expect(sent(executeOperation)).toEqual(["observe-git", "observe-git", "push-git"]);
+      const asked = (request.mock.calls as unknown as ReadonlyArray<[CodeOperationCommand]>)[0]![0];
+      // The approval is bound to this command, so the one sent is the one asked about.
+      expect(executeOperation.mock.calls[2]?.[1]).toEqual({
+        ...asked,
+        authorization: { kind: "approved", approvalId },
+      });
+      expect(asked).toMatchObject({
+        kind: "push-git",
+        localRef: "refs/heads/feature/tools",
+        remoteRef: "refs/heads/feature/tools",
+        expectedHeadOid: headOid,
+        force: { mode: "with-lease", expectedRemoteOid: remoteOid },
+      });
+      expect(result).toEqual({
+        result: {
+          status: "force-pushed",
+          branch: "feature/tools",
+          replaced: remoteOid,
+          head: headOid,
+        },
+        isError: false,
+      });
+    },
+  );
+
+  it.each([
+    { executionPolicy: "full-access", strict: false },
+    { executionPolicy: "full-access", strict: true },
+    { executionPolicy: "auto-accept-edits", strict: false },
+    { executionPolicy: "approval-gated", strict: false },
+  ] as const)(
+    "force-push asks nothing at $executionPolicy, Strict $strict, where the Project lets agents replace their own branch",
+    async ({ executionPolicy, strict }) => {
+      const { request, executeOperation, result } = await forcePush({
+        thread: { executionPolicy } as Partial<ThreadWithCheckout>,
+        git: { ownBranchReplace: true, strict, namedHead: { defaultBranch: false } },
+      });
+      expect(request).not.toHaveBeenCalled();
+      expect(sent(executeOperation)).toEqual(["observe-git", "push-git"]);
+      expect(executeOperation.mock.calls[1]?.[1]).toMatchObject({
+        localRef: "refs/heads/feature/tools",
+        remoteRef: "refs/heads/feature/tools",
+        force: { mode: "with-lease", expectedRemoteOid: remoteOid },
+        authorization: { kind: "standing", allowedBy: "project" },
+      });
+      expect(result).toMatchObject({
+        result: { status: "force-pushed", replaced: remoteOid, allowedBy: "project" },
+        isError: false,
+      });
+    },
+  );
+
+  it.each([
+    {
+      name: "under Strict below Full access",
+      thread: { executionPolicy: "approval-gated" } as Partial<ThreadWithCheckout>,
+      git: { strict: true, namedHead: { defaultBranch: false } },
+    },
+    {
+      name: "when nobody can name the default branch",
+      git: { namedHead: { defaultBranch: true, defaultBranchUnknown: true as const } },
+    },
+    { name: "when Git cannot say where the branch is checked out" },
+    {
+      name: "when the thread's branch is its base too",
+      thread: inOwnCheckout,
+      git: {
+        namedHead: { defaultBranch: false },
+        head: { kind: "branch", name: "feature/found" } as const,
+      },
+    },
+    { name: "with the choice off", git: { ownBranchReplace: false } },
+  ])("force-push still asks $name", async (row) => {
+    const { request, result } = await forcePush({
+      ...(row.thread === undefined ? {} : { thread: row.thread }),
+      git: { ownBranchReplace: true, ...row.git },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ result: { status: "force-pushed" }, isError: false });
+    expect(JSON.stringify(result)).not.toContain("allowedBy");
+  });
+
+  it.each([
+    { name: "the default branch", git: { namedHead: { defaultBranch: true } } },
+    {
+      name: "a commit the remote does not hold",
+      toolInput: { expectedHeadSha: "e".repeat(40) },
+      git: { namedHead: { defaultBranch: false } },
+    },
+    {
+      name: "any branch in Plan",
+      thread: { executionPolicy: "plan" } as Partial<ThreadWithCheckout>,
+      git: { namedHead: { defaultBranch: false } },
+    },
+  ])("force-push never replaces $name on the Project's choice", async (row) => {
+    const { request, executeOperation, result } = await forcePush({
+      ...row,
+      git: { ownBranchReplace: true, ...row.git },
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(sent(executeOperation)).not.toContain("push-git");
+    expect(result).toMatchObject({ isError: true });
+  });
+
+  it("force-push sends nothing when the person declines", async () => {
+    const { executeOperation, result } = await forcePush({ answer: "denied" });
+    expect(sent(executeOperation)).toEqual(["observe-git"]);
+    expect(result).toMatchObject({
+      result: { error: "pull-request-approval-denied" },
+      isError: true,
+    });
+  });
+
+  it.each([
+    {
+      name: "the remote holds another commit",
+      toolInput: { expectedHeadSha: "e".repeat(40) },
+      says: "does not hold that commit",
+    },
+    {
+      name: "the remote has no such branch",
+      git: { remote: "absent" },
+      says: "nothing to replace",
+    },
+    {
+      name: "the remote cannot be read",
+      git: { remote: "unavailable" },
+      says: "could not be read",
+    },
+    {
+      name: "the checkout is on another branch",
+      git: { head: { kind: "branch", name: "feature/other" } },
+      says: "not on this thread's branch",
+    },
+    {
+      name: "the thread's branch is its base and may be the default one",
+      thread: inOwnCheckout,
+      says: "never force-pushes",
+    },
+    {
+      name: "the thread's branch is its base and the default one",
+      thread: inOwnCheckout,
+      git: { namedHead: { defaultBranch: true } },
+      says: "never force-pushes",
+    },
+    {
+      name: "the thread's branch is the default one and its base another",
+      git: { namedHead: { defaultBranch: true } },
+      says: "never force-pushes",
+    },
+  ] as const)("force-push asks nothing and pushes nothing when $name", async (row) => {
+    const { request, executeOperation, result } = await forcePush(row);
+    expect(request).not.toHaveBeenCalled();
+    expect(sent(executeOperation)).not.toContain("push-git");
+    expect(result).toMatchObject({
+      result: { error: "force-push-refused", message: expect.stringContaining(row.says) },
+      isError: true,
+    });
+  });
+
+  it("force-push asks in a thread on the Project's own checkout, whose branch is its base too", async () => {
+    const { request, result } = await forcePush({
+      thread: inOwnCheckout,
+      git: {
+        namedHead: { defaultBranch: false },
+        head: { kind: "branch", name: "feature/found" },
+      },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({
+      result: { status: "force-pushed", branch: "feature/found" },
+      isError: false,
+    });
+  });
+
+  it("force-push asks for a branch of the thread's own when nobody can name the default one", async () => {
+    const { request, result } = await forcePush({
+      git: { namedHead: { defaultBranch: true, defaultBranchUnknown: true } },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ result: { status: "force-pushed" }, isError: false });
+  });
+
+  it("force-push sends nothing when the remote's name leads elsewhere once the person answered", async () => {
+    const { request, executeOperation, result } = await forcePush({
+      git: { movedRemote: "https://forge.example/mirror.git" },
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(sent(executeOperation)).not.toContain("push-git");
+    expect(result).toMatchObject({
+      result: {
+        error: "force-push-refused",
+        message: expect.stringContaining("address of origin changed"),
+      },
+      isError: true,
+    });
+  });
+
+  it("force-push says what to do when the branch moved while the person decided", async () => {
+    const { result } = await forcePush({ git: { push: "rejected", pushReason: "stale-state" } });
+    expect(result).toMatchObject({
+      result: { error: "push-failed", message: expect.stringContaining("force-push again") },
+      isError: true,
+    });
+  });
+
+  it("force-push says so when the remote already holds this commit", async () => {
+    const { request, executeOperation, result } = await forcePush({ git: { remote: "current" } });
+    expect(request).not.toHaveBeenCalled();
+    expect(sent(executeOperation)).toEqual(["observe-git"]);
+    expect(result).toMatchObject({ result: { status: "up-to-date" }, isError: false });
+  });
+
+  it("force-push is refused in Plan", async () => {
+    const { request, executeOperation, result } = await forcePush({
+      thread: { executionPolicy: "plan" } as Partial<ThreadWithCheckout>,
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(executeOperation).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ result: { error: "plan-mode-read-only" }, isError: true });
+  });
+
+  it.each([
+    { expectedHeadSha: undefined },
+    { expectedHeadSha: "c".repeat(12) },
+    { expectedHeadSha: "C".repeat(40) },
+    { head: "feature/other" },
+    { base: "development" },
+  ])("force-push takes only the full commit it replaces: %o", async (toolInput) => {
+    const { request, result } = await forcePush({ toolInput });
+    expect(request).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      result: { error: "invalid-pull-request-input" },
+      isError: true,
+    });
+  });
+
+  it("a failed force-push sends the agent to compare, never to push in the shell", async () => {
+    const { result } = await forcePush({
+      git: { pushFailed: "push status: rejected\n! [rejected] (stale info)" },
+    });
+    expect(result).toMatchObject({ result: { error: "push-failed" }, isError: true });
+    expect(JSON.stringify(result)).toContain("Fetch the branch and compare it");
+    expect(JSON.stringify(result)).not.toContain("in the shell");
+  });
 
   it("create pushes the thread's unpushed branch, then opens the pull request", async () => {
     const { tools, executeOperation } = pullRequestTools(

@@ -517,6 +517,11 @@ submission returns the stored turn. Ordinary thread commands, retries, resume,
 automatic restart, moves and forks cannot continue the conversation. Use a
 new thread for a different choice.
 
+These accounts are Octant Harness's endpoints, so while
+[its switch](native-harness.md#the-switch) is off the host refuses to create or
+send. An answer already on its way is finished and stored, and a repeated
+submission still returns it.
+
 The host accepts `thread.text.createToolsOff` and `thread.text.sendToolsOffTurn`
 through the command route for threads without a folder. Older hosts reject these commands. The
 ordinary command decoder never accepts them, and omitting the choice on a
@@ -678,27 +683,22 @@ Forgetting retires the marker and leaves it readable.
 - **On the phone.** The Android and iOS client offers Fork from here and
   Rewind to here on every message of a thread it can open,
   through the same host routes and commands, and gains no authority from it.
-  A paired device's checkout operation is to be the person's, as a local window's is
+  A paired device's checkout operation is the person's, as a local window's is
   (maintainer decision, 2026-11-12): a fork, a conversation-only rewind, and a
   rewind that puts files back all offered, with the device answering the
   in-place restore approval the host asks under Ask first and Accept
-  edits. That is not built yet. **Today** a checkout operation from a paired
-  device is gated as an agent's and approvals are taken only at a window on the
-  computer (`/api/desktop/*` never reaches a phone), so the phone offers files
-  only for a checkout thread with Full access whose preview says files can come
-  back, and otherwise offers the conversation only and says why. Without a
+  edits. A phone paired at Full or at Approve and steer confirms that restore on
+  its own screen
+  ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing));
+  at Full access the host asks nothing. An unproved phone, Plan
+  access, a server Project and changes no checkpoint recorded leave the
+  conversation only, and the phone says why. The host refuses every rewind from
+  a Read only phone. Without a
   checkout the phone explains that a rewind only changes
   the conversation. The client hides these actions while a turn starts, runs
   or waits, or while the host is stale. The host refuses the same cases. The
   removed message returns to the phone's composer and keeps
   any draft.
-
-  Rationale for today's narrower choice: it keeps the existing boundary. Giving
-  a phone
-  its own way to approve a file restore would be a new approval path for a
-  destructive effect, and the phone cannot know the host's session grants, so
-  it offers files only where the thread's own posture asks nothing and shows
-  the host's refusal as it is when the host disagrees.
 
 - **Without a folder.** The thread has no filesystem or shell authority.
   The rewind dialog explains this
@@ -807,7 +807,10 @@ defines when a thread returns. There is no separate Done action.
 Clients can still reopen old manual marks. Old commands keep their person-only
 authority checks and journal format, including any recorded evidence.
 A coordinator or workflow waiting for settlement reads the recorded time
-or a legacy mark. Require an explicit pull request condition for a merge.
+or a legacy mark. A coordinator's
+[done-when condition](coordinator-threads.md#host-checked-done-when-condition)
+is to leave out a settle an agent asked for; that is not built. Require an
+explicit pull request condition for a merge.
 
 A checkout stores the branch, remote and base repository for Git operations.
 The host never interprets a prompt as permission to merge. It never treats a
@@ -977,7 +980,9 @@ the source thread and a finished folder turn, and copies the source's turns
 through that point as carried turns in one journal unit with its creation,
 each with the messages the person sent into it while it ran.
 The host checks, as for a checkout fork, that the source's Project is readable by
-the confirming window and that every carried turn exists and has settled. The
+the confirming window and that every carried turn exists and has settled. It
+refuses a fork on an account that may start no new thread, as an endpoint while
+[Octant Harness is off](native-harness.md#the-switch). The
 fork's first own turn on a provider that keeps its own session starts a new
 one with the carried conversation as a text handoff (the turn's `handoff`,
 reason `fork`), built by the same selector and bounds as a provider switch's
@@ -1068,13 +1073,12 @@ step's run, and only the run continues it:
   Projects. The authority stays the same. New threads start at the level the person picked at
   first run (or later set in Settings › Threads › Access), and Plan access is always
   read-only. Below Full access, Octant's
-  own tool launches are OS-confined; one provider runtime is not yet
-  (Claude outside Plan) and relies on the runtime's own sandbox, per the confinement matrix in
-  [Security and authority](../architecture.md#security-and-authority). A provider with a
-  sandbox of its own is to run in it below Full access, with Octant's sandbox
-  as the opt-in Strict setting and the fallback (the Strict setting is
-  built; the provider's own sandbox outside Strict is designed, not built;
-  [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)). Every driver applies
+  own tool launches are OS-confined, per
+  [Security and authority](../architecture.md#security-and-authority). Outside Strict a
+  provider's own sandbox, permission modes and approvals hold the level, with
+  Octant's sandbox as the opt-in Strict setting and the fallback
+  ([Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)).
+  Every driver applies
   the thread’s access level to shell and Git in folders and checkouts, including
   Full access. See [One thread and its bindings](../architecture.md#one-thread-and-its-bindings)
   for the driver requirements.

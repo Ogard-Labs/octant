@@ -1,4 +1,5 @@
 import {
+  CodeFileListingClientFailure,
   createCodeFileListingClient,
   isRefusedCodeFileWatch,
   type CodeFileListingClient,
@@ -8,6 +9,8 @@ import { useEffect, useMemo, useRef } from "react";
 
 /** How long a dropped watch waits before asking the host for another one. */
 const WATCH_RETRY_MS = 2_000;
+/** The longest wait between two tries while the host is not ready to watch. */
+const WATCH_NOT_READY_RETRY_MS = 30_000;
 
 export interface CodeFileChangeWatchOptions {
   /** Injected in tests; otherwise built from the server URL and capability. */
@@ -34,7 +37,9 @@ export interface CodeFileChangeWatchOptions {
  *
  * A watch the host refuses or cannot open is the one end that is not
  * reopened: the answer to asking again is the same refusal, so retrying would
- * be an endless request loop rather than a recovery.
+ * be an endless request loop rather than a recovery. A host that is not ready
+ * is asked again, less and less often: after a start it has looked at the
+ * checkout within seconds, and a folder that is away can come back.
  */
 export function useCodeFileChangeWatch(options: CodeFileChangeWatchOptions): void {
   const { enabled, threadId, checkoutId, folder, rootOnly, serverUrl, windowCapability } = options;
@@ -61,7 +66,9 @@ export function useCodeFileChangeWatch(options: CodeFileChangeWatchOptions): voi
     const signal = controller.signal;
 
     const follow = async (): Promise<void> => {
+      let wait = WATCH_RETRY_MS;
       while (!signal.aborted) {
+        let ready = true;
         try {
           for await (const notice of client.watch(
             { threadId, checkoutId, folder, ...(rootOnly ? { rootOnly } : {}) },
@@ -73,9 +80,12 @@ export function useCodeFileChangeWatch(options: CodeFileChangeWatchOptions): voi
         } catch (error) {
           if (isRefusedCodeFileWatch(error)) return;
           // Any other failure is an ordinary broken stream, and is reopened.
+          ready = !(error instanceof CodeFileListingClientFailure && error.category === "waiting");
         }
         if (signal.aborted) return;
-        await pause(WATCH_RETRY_MS, signal);
+        if (ready) wait = WATCH_RETRY_MS;
+        await pause(wait, signal);
+        wait = Math.min(wait * 2, WATCH_NOT_READY_RETRY_MS);
       }
     };
     void follow();

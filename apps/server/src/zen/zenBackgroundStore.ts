@@ -12,6 +12,7 @@ import {
   type ZenBackgroundMediaType,
   type ZenSpaceId,
 } from "@octant/contracts";
+import { misnamedPicture } from "../image/misnamedPicture";
 import {
   extractZenBackgroundStillFrame,
   inspectZenBackgroundMedia,
@@ -19,12 +20,13 @@ import {
   validateZenBackgroundDimensions,
   ZenBackgroundMediaError,
   MAX_ZEN_BACKGROUND_HEIGHT,
-  MAX_ZEN_BACKGROUND_PIXELS,
   MAX_ZEN_BACKGROUND_WIDTH,
 } from "./zenBackgroundMedia";
 
 export { MAX_ZEN_BACKGROUND_BYTES, ZEN_BACKGROUND_MEDIA_TYPES };
-export { MAX_ZEN_BACKGROUND_HEIGHT, MAX_ZEN_BACKGROUND_PIXELS, MAX_ZEN_BACKGROUND_WIDTH };
+export { MAX_ZEN_BACKGROUND_HEIGHT, MAX_ZEN_BACKGROUND_WIDTH };
+
+export const ZEN_BACKGROUND_TOO_LARGE = `That picture is too large. It can be up to ${MAX_ZEN_BACKGROUND_BYTES / 1_048_576} MB.`;
 
 export class ZenBackgroundStoreError extends Error {
   override readonly name = "ZenBackgroundStoreError";
@@ -70,7 +72,7 @@ export class ZenBackgroundStore {
     readonly spaceId: ZenSpaceId;
   }): Promise<ZenBackgroundMetadata> {
     await this.#ensureDirectory();
-    if (input.bytes.byteLength === 0) throw invalid("Zen background must not be empty.");
+    if (input.bytes.byteLength === 0) throw invalid("That file is empty.");
     if (input.bytes.byteLength > MAX_ZEN_BACKGROUND_BYTES) throw tooLarge();
     let inspection;
     try {
@@ -81,10 +83,10 @@ export class ZenBackgroundStore {
       throw error;
     }
     if (inspection.mediaType !== input.mediaType)
-      throw invalid("Zen background format is invalid.");
+      throw invalid(misnamedPicture(inspection.mediaType));
     const displayName = input.displayName.trim();
     if (displayName.length === 0 || displayName.length > 200)
-      throw invalid("Zen background name is invalid.");
+      throw invalid("That picture's name is missing or too long.");
     const metadata = await this.#writeAsset({
       bytes: input.bytes,
       mediaType: inspection.mediaType,
@@ -296,7 +298,7 @@ function invalid(message: string): ZenBackgroundStoreError {
 }
 
 function tooLarge(): ZenBackgroundStoreError {
-  return new ZenBackgroundStoreError("too-large", "Zen background is too large.");
+  return new ZenBackgroundStoreError("too-large", ZEN_BACKGROUND_TOO_LARGE);
 }
 
 function unavailable(): ZenBackgroundStoreError {

@@ -23,7 +23,6 @@ it("keeps the document in the order the line shows, and the controls as the line
   render(
     <div className="composer-frame">
       <ComposerStartChoices
-        access={<button type="button">Level</button>}
         details={<button type="button">Limits</button>}
         options={<button type="button">Coordinator</button>}
       />
@@ -31,10 +30,10 @@ it("keeps the document in the order the line shows, and the controls as the line
   );
   const names = () => screen.getAllByRole("button").map((button) => button.textContent);
   const limits = screen.getByRole("button", { name: "Limits" });
-  expect(names()).toEqual(["Limits", "Coordinator", "Level"]);
+  expect(names()).toEqual(["Limits", "Coordinator"]);
   resize(600);
-  expect(names()).toEqual(["Coordinator", "Level", "Limits"]);
+  expect(names()).toEqual(["Coordinator", "Limits"]);
   resize(601);
-  expect(names()).toEqual(["Limits", "Coordinator", "Level"]);
+  expect(names()).toEqual(["Limits", "Coordinator"]);
   expect(screen.getByRole("button", { name: "Limits" })).toBe(limits);
 });

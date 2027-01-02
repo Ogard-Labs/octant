@@ -83,7 +83,6 @@ import type {
 } from "@octant/contracts/canvas-share-snapshot";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import {
-  BookOpen,
   ChevronDown,
   Ellipsis,
   GitBranch,
@@ -92,6 +91,7 @@ import {
   ListTree,
   MessageSquare,
   Paperclip,
+  ReadingView,
   Share2,
   X,
 } from "../ui/icons";
@@ -147,6 +147,7 @@ import { CanvasWordDownloadDialog, type CanvasWordDownload } from "./CanvasWordD
 import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
+import { ArtifactLine } from "./ArtifactParts";
 import { CanvasSharePanel } from "./CanvasSharePanel";
 import {
   CanvasRefreshPanel,
@@ -154,7 +155,6 @@ import {
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
 import {
-  CANVAS_REFINE_DESCRIPTION_ID,
   CANVAS_REFINE_TITLE_ID,
   CanvasVersionHistoryPanel,
   ReviseCanvasDraft,
@@ -326,6 +326,8 @@ export interface CanvasWorkspaceTabProps {
   readonly connectHub?: HubAdministrationBridge | undefined;
   /** Opens Settings › Computers & devices › Octant Connect. */
   readonly onOpenConnectSettings?: (() => void) | undefined;
+  /** Opens Settings › Computers & devices › Public links. */
+  readonly onOpenPublicLinkSettings?: (() => void) | undefined;
   /**
    * The pictures the Canvas's thread generated, which `/` in the text editor
    * may place as an image block. Absent, the editor offers no picture.
@@ -3698,19 +3700,37 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           className="canvas-workspace-tab__compare"
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Compare with v{previousEntry.sequence}
         </OctantButton>
       )}
     </OctantPopover>
   );
+  const shareWithPeople =
+    props.connectHub === undefined ? undefined : (
+      <ArtifactLine
+        detail={
+          ownConnectShare === undefined
+            ? "Invite named people on Octant Connect to view or edit this artifact."
+            : ownConnectShare.people === 0
+              ? "Invitation open on Octant Connect."
+              : `Shared with ${String(ownConnectShare.people)} ${ownConnectShare.people === 1 ? "person" : "people"} on Octant Connect.`
+        }
+        title="Share with a person"
+      >
+        <OctantButton onClick={() => setDialog("share-person")} type="button" variant="secondary">
+          {ownConnectShare === undefined ? "With a person…" : "Manage people…"}
+        </OctantButton>
+      </ArtifactLine>
+    );
   const publicLinks =
     publicShares !== undefined && props.client !== undefined ? (
       <CanvasPublicLinksSection
         canvasId={props.tab.canvasId}
         headSequence={headSequence}
         onList={publicShares}
+        onOpenSettings={props.onOpenPublicLinkSettings}
         {...(props.client.revokePublicShare === undefined
           ? {}
           : { onRevoke: props.client.revokePublicShare })}
@@ -3773,6 +3793,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         These later changes leave the artifact. They stay in the version history, so you can bring
         them back.
       </OctantConfirmDialog>
+    );
+  // What reaches other people, in one part of Share; nothing where neither is offered.
+  const waysToShare =
+    shareWithPeople === undefined && publicLinks === null ? undefined : (
+      <>
+        {shareWithPeople}
+        {publicLinks}
+      </>
     );
   // A Canvas's tools for what it holds sit in the one toolbar beside its
   // version: the preview width (with the rarer stress tests behind it) and the
@@ -4087,7 +4115,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             type="button"
             variant={readingView ? "secondary" : "ghost"}
           >
-            <BookOpen aria-hidden="true" size={16} />
+            <ReadingView aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
       ) : null}
@@ -4345,6 +4373,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       )}
       <div
         className="canvas-workspace-tab__body"
+        data-drawer={commentsAvailable && commentsOpen ? "open" : undefined}
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
         data-reading={readingView && !isStudioDocument ? "true" : undefined}
         data-column={
@@ -4598,7 +4627,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <OctantDialogPresence>
         {dialog === "refine" ? (
           <OctantDialog
-            describedBy={CANVAS_REFINE_DESCRIPTION_ID}
             label="Refine artifact"
             labelledBy={CANVAS_REFINE_TITLE_ID}
             onClose={() => setDialog(undefined)}
@@ -4804,6 +4832,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               <CanvasRefreshPanel
                 recipe={refreshRecipe}
                 requestBase={refreshBase}
+                onClose={() => setDialog(undefined)}
                 onRefresh={handleRefresh}
                 skillOptions={refreshSkills}
                 {...(cancelRefresh === undefined ? {} : { onCancel: handleCancelRefresh })}
@@ -4818,38 +4847,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             className="canvas-workspace-tab__share-dialog"
             label="Share artifact"
             labelledBy="canvas-share-title"
-            // The panel's sentence describes the dialog only while the panel
-            // stands.
-            {...(snapshotOverview !== undefined && selectedVersionId !== undefined
-              ? { describedBy: "canvas-share-description" }
-              : {})}
             onClose={() => setDialog(undefined)}
             open
           >
-            {props.connectHub === undefined ? null : (
-              <div className="canvas-share-person-entry">
-                <div className="canvas-share-person-entry__row">
-                  <div>
-                    <h3 className="canvas-share-person-entry__title">Share with a person</h3>
-                    <p className="canvas-share-person-entry__detail">
-                      {ownConnectShare === undefined
-                        ? "Invite named people on Octant Connect to view or edit this artifact."
-                        : ownConnectShare.people === 0
-                          ? "Invitation open on Octant Connect."
-                          : `Shared with ${String(ownConnectShare.people)} ${ownConnectShare.people === 1 ? "person" : "people"} on Octant Connect.`}
-                    </p>
-                  </div>
-                  <OctantButton
-                    onClick={() => setDialog("share-person")}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    {ownConnectShare === undefined ? "With a person…" : "Manage people…"}
-                  </OctantButton>
-                </div>
-              </div>
-            )}
             {snapshotOverview !== undefined && selectedVersionId !== undefined ? (
               <CanvasSharePanel
                 canvasId={props.tab.canvasId}
@@ -4873,20 +4873,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   ? {}
                   : { resolveDesignPage: props.client.sharedDesignPageUrl })}
               >
-                {publicLinks}
+                {waysToShare}
               </CanvasSharePanel>
             ) : (
               // With only the public links drawn the panel's title is not
               // there, so the dialog draws it: the name it is called by is
               // one a person can see.
-              <>
+              <div className="artifact-panel">
                 <OctantDialogHeader
                   onClose={() => setDialog(undefined)}
                   title="Share"
                   titleId="canvas-share-title"
                 />
-                {publicLinks}
-              </>
+                {waysToShare}
+              </div>
             )}
           </OctantDialog>
         ) : null}
@@ -5008,6 +5008,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 {...(updateLink === undefined ? {} : { updateLink })}
                 {...(exportTarget === undefined ? {} : { startTarget: exportTarget })}
                 publicLinks={publicShares !== undefined}
+                onOpenPublicLinkSettings={props.onOpenPublicLinkSettings}
                 offers={exportOffers}
                 refreshing={exportRefresh === "loading"}
                 {...(exportRefresh === "failed"
@@ -5023,13 +5024,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 onPrepare={prepareExportInTheme}
               />
             ) : (
-              <div className="canvas-export">
+              <div className="artifact-panel">
                 <OctantDialogHeader
                   onClose={() => setDialog(undefined)}
                   title="Export"
                   titleId="canvas-export-title"
                 />
-                <p id="canvas-export-description" className="canvas-export__note" role="status">
+                <p id="canvas-export-description" className="artifact-panel__note" role="status">
                   {exportRefresh === "loading"
                     ? "Checking destinations…"
                     : "Octant couldn’t read where this artifact can go."}
@@ -5043,6 +5044,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {compare !== undefined ? (
           <OctantDialog
             label="Compare versions"
+            className="canvas-compare"
             labelledBy="canvas-compare-title"
             onClose={() => setCompare(undefined)}
             open
@@ -5060,7 +5062,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 onPickVersions={(earlierId, laterId) => void openComparePair(earlierId, laterId)}
               />
             ) : compare?.kind === "unavailable" ? (
-              <p className="canvas-compare__note">The earlier version is unavailable.</p>
+              <p className="artifact-panel__note">The earlier version is unavailable.</p>
             ) : null}
           </OctantDialog>
         ) : null}

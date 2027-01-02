@@ -15,6 +15,7 @@ import {
   decodeThreadMessageQueueScope,
   decodeThreadRetentionThreadPurged,
   THREAD_RETENTION_EVENT_NAMES,
+  type CodeOperationId,
   type CommittedAppend,
   type EventActor,
   type MessageSender,
@@ -138,6 +139,8 @@ export class ThreadMessageQueueService {
    * each open queue panel read unchanged data every second.
    */
   readonly #asking = new Set<string>();
+  /** The snapshot's `taken`, by queue. */
+  readonly #taken = new Map<string, NonNullable<ThreadMessageQueueSnapshot["taken"]>>();
   #disposed = false;
   constructor(options: ThreadMessageQueueServiceOptions) {
     this.#clock = options.clock ?? (() => new Date().toISOString());
@@ -150,14 +153,22 @@ export class ThreadMessageQueueService {
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
     this.#admitPrompt = options.admitPrompt;
   }
-  /** The queue as stored, with each message a running turn's runtime is still considering marked. */
+  /**
+   * The queue as stored, with what only the host's memory holds: each message a
+   * running turn's runtime is still considering, and those turns have taken.
+   */
   #snapshot(scope: ThreadMessageQueueScope, provider?: string): ThreadMessageQueueSnapshot {
     const queue = this.#store.snapshot(scope);
     const question =
       provider === undefined
         ? undefined
         : this.#questions?.question(String(scope.threadId), scope.mode, provider);
-    const stored = question === undefined ? queue : { ...queue, question };
+    const taken = this.#taken.get(queueId(scope));
+    const stored = {
+      ...queue,
+      ...(question === undefined ? {} : { question }),
+      ...(taken === undefined ? {} : { taken }),
+    };
     if (!stored.items.some((item) => this.#asking.has(item.messageId))) return stored;
     return {
       ...stored,
@@ -777,6 +788,8 @@ export class ThreadMessageQueueService {
         this.#hold(state, "delivery-unknown");
         return;
       }
+      if (reconciled.status !== "not-admitted")
+        this.#noteTaken(scope, head.messageId, head.codeOperationId);
       if (reconciled.status === "accepted") {
         if (head.status !== "accepted")
           this.#store.write({
@@ -947,6 +960,7 @@ export class ThreadMessageQueueService {
     if (this.#disposed) return;
     state = this.#store.state(scope);
     if (admission.status === "accepted") {
+      this.#noteTaken(scope, content.messageId, codeOperationId);
       this.#store.write({
         ...state,
         items: state.items.map((item) =>
@@ -968,6 +982,18 @@ export class ThreadMessageQueueService {
         ),
       });
     } else this.#hold(state, "delivery-unknown");
+  }
+  /** Goes before the write it belongs to, which is what tells a window to read the queue again. */
+  #noteTaken(
+    scope: ThreadMessageQueueScope,
+    messageId: ThreadQueueMessageId,
+    operationId?: CodeOperationId,
+  ): void {
+    const id = queueId(scope);
+    const earlier = this.#taken.get(id) ?? [];
+    if (earlier.some((entry) => String(entry.messageId) === String(messageId))) return;
+    const entry = { messageId, ...(operationId === undefined ? {} : { operationId }) };
+    this.#taken.set(id, [...earlier, entry].slice(-MAX_THREAD_MESSAGE_QUEUE_ITEMS));
   }
   /**
    * Offers one message to the running turn: the first from `from` on that
@@ -1083,6 +1109,7 @@ export class ThreadMessageQueueService {
     // the recovery pass runs every second and would otherwise ask each time.
     if (outcome === "refused") this.#unsteerable.add(messageId);
     if (outcome === "steered") {
+      this.#noteTaken(scope, messageId);
       const state = this.#store.state(scope);
       // Edits and removal wait while the runtime is asked, so the message is
       // still queued unless the thread was purged meanwhile.
@@ -1214,6 +1241,7 @@ export class ThreadMessageQueueService {
         threadId: deleted.threadId,
       });
       this.#questions?.forgetQuestions(String(scope.threadId));
+      this.#taken.delete(queueId(scope));
       for (const [messageId, auth] of this.#authorized)
         if (queueId(auth.scope) === queueId(scope)) {
           this.#authorized.delete(messageId);

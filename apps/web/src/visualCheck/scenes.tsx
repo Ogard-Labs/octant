@@ -22,17 +22,22 @@ import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScen
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
+import { HARNESS_RENDERERS } from "./harnessScenes";
 import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
+import { REVIEW_RENDERERS } from "./reviewScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { EMPTY_PAGE_RENDERERS } from "./emptyPageScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
+import { FIRST_RUN_RENDERERS } from "./firstRunScenes";
 import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { ZEN_RENDERERS } from "./zenScenes";
 import { HOST_SETTINGS_RENDERERS } from "./hostSettingsScenes";
+import { SavedNotesContext } from "../todos/savedNotes";
+import { SAVED_NOTES } from "./savedNotesFixture";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -49,7 +54,7 @@ import { composerRenderers } from "./composerScenes";
 import { OctantConnectQuestionScene, OctantConnectScene } from "./octantConnectScene";
 import { PhoneNotificationScene } from "./phoneNotificationScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { GitBranch, Monitor } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 import {
   browserFallbackNotice,
   ThreadNoticeProvider,
@@ -65,9 +70,7 @@ import { ChildResultCards } from "../agents/ChildResultCards";
 import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
 import { TurnSubagentRows, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { AgentsCenter } from "../agents/AgentsCenter";
-import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
 import { ArtifactDockList } from "../dockModules/ArtifactsModule";
-import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
@@ -85,8 +88,12 @@ import {
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
-import { ComposerPlace } from "../composer/ComposerPlace";
-import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
+import { ServerThreadPlace } from "../checkout/ServerThreadPlace";
+import {
+  ThreadComposer,
+  type ComposerPendingHandoff,
+  type ThreadComposerRow,
+} from "../composer/ThreadComposer";
 import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
@@ -105,9 +112,12 @@ import { ShellSidebar } from "../shell/ShellSidebar";
 import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { SidebarRail } from "../shell/SidebarRail";
 import { WindowControls } from "../shell/WindowControls";
+import {
+  LinkedPullRequestsDialog,
+  type PullRequestLinking,
+} from "../environment/LinkedPullRequestsDialog";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
-import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { PAGE_RENDERERS } from "./pageScenes";
@@ -137,10 +147,6 @@ import {
   CODE_TOUCHED_ISSUES,
   CODE_TRACKER_PORTS,
   FIELD_NOTES,
-  FIRST_RUN_READINESS,
-  FIRST_RUN_READINESS_WITHOUT_PROVIDER,
-  FIRST_RUN_SETUP,
-  FIRST_RUN_SETUP_WITHOUT_PROVIDER,
   codeProjectClient,
   localUsageHistoryFixture,
   unpricedUsageHistoryFixture,
@@ -186,8 +192,11 @@ import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
+import { turnHealthClient } from "./turnHealthFixture";
+import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
+import { splitRenderers } from "./splitScenes";
 import { BusyHome, drawn, EmptyHome, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
@@ -260,6 +269,7 @@ function themeController(settings: ThemeSettings = DEFAULT_THEME_SETTINGS): Them
     status: "ready",
     settings,
     draft: settings,
+    latest: () => settings,
     version: 1,
     error: undefined,
     hasDraftChanges: false,
@@ -353,14 +363,16 @@ function WebhookConditionsScene(props: {
     if (props.asked === true) setSaveAttempts(1);
   }, [props.asked]);
   return (
-    <Pane padded>
+    <Pane>
       <form className="automation-editor" aria-label="Webhook routine" noValidate>
-        <RoutineEventFields
-          onChange={setTrigger}
-          saveAttempts={saveAttempts}
-          sources={[WEBHOOK_SOURCE]}
-          trigger={trigger}
-        />
+        <div className="automation-editor__fields">
+          <RoutineEventFields
+            onChange={setTrigger}
+            saveAttempts={saveAttempts}
+            sources={[WEBHOOK_SOURCE]}
+            trigger={trigger}
+          />
+        </div>
       </form>
     </Pane>
   );
@@ -613,6 +625,13 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
   ],
 };
 
+const THREAD_FINISHED_ACTIVITY: TurnActivity = {
+  ...THREAD_TURN_ACTIVITY,
+  rows: THREAD_TURN_ACTIVITY.rows.map((row) =>
+    row.kind === "tool" ? { ...row, state: "completed" } : row,
+  ),
+};
+
 /**
  * A thread as it reads over a ground: a message, a reply with the turn's steps,
  * the approval it waits on, and the composer, all in the thread's one column.
@@ -662,11 +681,11 @@ const COMPOSER_MESSAGES: ReadonlyArray<ComposerNoticeItem> = [
     text: "The last command tried to write to ~/Library/Caches, outside this thread's folder.",
     more: (
       <>
-        <OctantButton onClick={noop} size="sm" type="button" variant="outline">
-          Allow for this session
-        </OctantButton>
-        <OctantButton onClick={noop} size="sm" type="button" variant="outline">
+        <OctantButton onClick={noop} size="sm" type="button" variant="secondary">
           Keep blocked
+        </OctantButton>
+        <OctantButton onClick={noop} size="sm" type="button" variant="secondary">
+          Allow for this session
         </OctantButton>
       </>
     ),
@@ -693,13 +712,15 @@ function ThreadScene(props: {
   readonly prompt?: string;
   /** The reply's suggested next message, in the empty prompt. */
   readonly suggestion?: ComposerSuggestionOffer;
+  /** The boundary the next message will cross. */
+  readonly handoff?: ComposerPendingHandoff;
   /** What the composer holds above its prompt: an attachment strip. */
   readonly chips?: ReactNode;
   /** What the sent message carried under its words. */
   readonly sent?: ReactNode;
   /** What this thread said about itself, above its composer. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
-  /** Where the thread runs, leading its composer's strip. */
+  /** The server the thread runs on, leading its composer's row. */
   readonly place?: ReactNode;
   /** What the strip holds in place of the scene's own controls. */
   readonly strip?: Partial<ThreadComposerRow>;
@@ -707,6 +728,8 @@ function ThreadScene(props: {
   readonly long?: boolean;
   /** A few words each way, with nothing in it as wide as the column. */
   readonly brief?: boolean;
+  /** The turn is over, so none of its calls runs. */
+  readonly finished?: boolean;
 }) {
   const brief = props.brief === true;
   return (
@@ -734,7 +757,13 @@ function ThreadScene(props: {
             </div>
           </article>
           <article className="checkout-workspace__message turn-agent">
-            {brief ? null : <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />}
+            {brief ? null : (
+              <TurnActivityRows
+                activity={props.finished === true ? THREAD_FINISHED_ACTIVITY : THREAD_TURN_ACTIVITY}
+                heldOn={props.asks === null ? undefined : "approval"}
+                running={props.finished !== true}
+              />
+            )}
             <p>
               {brief
                 ? "Hi. What are we making?"
@@ -760,9 +789,9 @@ function ThreadScene(props: {
       <ThreadComposer
         className="thread-composer checkout-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
-        {...(props.place === undefined
-          ? {}
-          : { context: props.place, presentation: "follow-up" as const })}
+        {...(props.handoff === undefined ? {} : { pendingHandoff: props.handoff })}
+        presentation="follow-up"
+        {...(props.place === undefined ? {} : { context: props.place })}
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -859,7 +888,7 @@ function CatalogModelPicker(props: { readonly count: number }) {
 
 /**
  * The picker on a thread a person started while Settings lets a thread choose
- * its agents' model: the Agents row stands above the model's own settings and
+ * its agents' model: the Agents row stands under the model's own settings and
  * names the one model this thread's agents run on, with its reasoning level.
  * The check opens the row's menu.
  */
@@ -899,9 +928,8 @@ function AgentsModelPicker() {
 
 /**
  * The picker on a thread's composer over three Claude accounts' plan readings
- * and Codex, which reports none, so each standing draws its ring round a logo.
- * Seven models open the full frame, so the rail shows every account; the one
- * with room is chosen.
+ * and Codex, which reports none, so the names running out say what is left.
+ * The account with room is chosen, and its window stands under its models.
  */
 function UsageModelPicker() {
   const groups = modelPickerCatalog(7, PICKER_USAGE_ACCOUNTS);
@@ -957,7 +985,7 @@ function RailScene() {
           destinations={[
             { id: "inbox", label: "Inbox", onSelect: noop, active: false, count: 3 },
             { id: "thread-board", label: "Board", onSelect: noop, active: false },
-            { id: "todos", label: "To-dos", onSelect: noop, active: false, count: 2 },
+            { id: "todos", label: "Notebook", onSelect: noop, active: false, count: 2 },
             { id: "pull-requests", label: "Pull requests", onSelect: noop, active: false },
           ]}
           home={{ onOpen: noop, active: true }}
@@ -1131,6 +1159,59 @@ async function caretAfterComposerText(text: string): Promise<void> {
   window.getSelection()?.addRange(caret);
 }
 
+/** Opens the plus menu's Draft rows, once the drafts have loaded and put them there. */
+async function openDraftMenu(): Promise<void> {
+  const plus = '[aria-label="Add attachment or thread action"]';
+  const draftRow = '[role="menuitem"][aria-haspopup="menu"]';
+  await drawn(plus)();
+  if (document.querySelector('[role="menu"]') === null) {
+    document.querySelector<HTMLElement>(plus)?.click();
+  }
+  await drawn(draftRow)();
+  const row = document.querySelector<HTMLElement>(draftRow);
+  if (row?.hasAttribute("data-popup-open") === false) {
+    row?.focus();
+    row?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  }
+  await drawn(`${draftRow}[data-popup-open]`)();
+}
+
+/** The Project's other pull requests, for the one a person links by hand; GitHub answers no read. */
+const SCENE_PULL_REQUEST_LINKING: PullRequestLinking = {
+  projectId: CODE_PROJECT.id,
+  repository: "octant-labs/octant",
+  host: "github.com",
+  client: {
+    queryProjectPullRequests: async () =>
+      ({
+        rows: [
+          [51, "Remember the width of the side panel", "kim-larsen", "open"],
+          [50, "Say when a server last answered", "sam-ito", "open"],
+          [48, "Move the usage rings into the rail and keep their order", "ada", "draft"],
+          [47, "Shorter names in the branch menu", "kim-larsen", "open"],
+          [43, "Close a tab with the middle button", "ada", "open"],
+          [41, "Read long logs without a pause", "sam-ito", "open"],
+          [38, "Keep the caret in view while a list grows", "ada", "open"],
+          [36, "Sort Projects by last use", "kim-larsen", "open"],
+        ].map(([number, title, author, state]) => ({
+          projectId: CODE_PROJECT.id,
+          repositoryOwner: "octant-labs",
+          repositoryName: "octant",
+          number,
+          title,
+          author,
+          state: "open",
+          draft: state === "draft",
+          headBranch: `feature/${String(number)}`,
+        })),
+      }) as never,
+    refreshProjectPullRequestDetail: async () =>
+      ({ detail: { state: "unavailable" }, freshness: { status: "stale" } }) as never,
+  },
+  onLink: async () => undefined,
+  onUnlink: async () => undefined,
+};
+
 const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...ACCESS_LEVEL_RENDERERS,
   {
@@ -1189,14 +1270,26 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: () => caretAfterComposerText("/de"),
   },
   {
-    // A usable provider opens a draft with no required folder.
-    id: "first-run",
-    render: () => <FirstRunScene />,
+    // The person's saved prompts under the commands a bare "/" lists.
+    id: "new-thread-prompts",
+    render: () => (
+      <SavedNotesContext value={SAVED_NOTES}>
+        <ComposerArtifactHostContext value={SCENE_ARTIFACT_HOST}>
+          <NewThreadScene prompt="/" />
+        </ComposerArtifactHostContext>
+      </SavedNotesContext>
+    ),
+    settled: () => caretAfterComposerText("/"),
   },
   {
-    // A new person whose computer has no provider that can answer yet.
-    id: "first-run-no-provider",
-    render: () => <FirstRunScene withProvider={false} />,
+    // What the plus menu does with the words written now, Save as prompt among it.
+    id: "new-thread-draft-menu",
+    render: () => (
+      <SavedNotesContext value={SAVED_NOTES}>
+        <NewThreadScene prompt="Review this branch as a careful reader." />
+      </SavedNotesContext>
+    ),
+    settled: openDraftMenu,
   },
   {
     // The side panel is the dock's Environment tool. The panel renders in place
@@ -1258,9 +1351,22 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     },
   },
   {
+    // Linking a pull request to a thread by hand: what it lists, and the
+    // Project's others under the field.
+    id: "code-link-pull-request",
+    render: () => (
+      <LinkedPullRequestsDialog
+        linking={SCENE_PULL_REQUEST_LINKING}
+        listed={(CHECKOUT_THREAD_PULL_REQUESTS?.items ?? []).slice(0, 2)}
+        onClose={noop}
+      />
+    ),
+  },
+  {
     id: "settings-appearance",
     render: () => (
       <SettingsView
+        glassOffNote="Glass is off because macOS Reduce transparency is on."
         initialDeepLink={{ section: "appearance" }}
         nativeBoundsAvailable
         onResetLayout={noop}
@@ -1306,11 +1412,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // A dark picture behind the preview's question, and the neutral desktop its
-    // sidebar lets through.
+    // One of Octant's own photographs in use: Background opens on the kind it
+    // is of, and the theme cards show it in both schemes.
     id: "settings-background-picture",
     render: () => (
       <SettingsView
+        glassOffNote="Glass is off because macOS Reduce transparency is on."
         initialDeepLink={{ section: "appearance", setting: "app-background" }}
         nativeBoundsAvailable
         onResetLayout={noop}
@@ -1333,10 +1440,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // The character field's Adjust fold, open, with a set of its own.
+    // A drawn scene in use, with its Effect fold open.
     id: "settings-background-custom",
     render: () => (
       <SettingsView
+        glassOffNote="Glass is off because macOS Reduce transparency is on."
         initialDeepLink={{ section: "appearance", setting: "app-background" }}
         nativeBoundsAvailable
         onResetLayout={noop}
@@ -1350,10 +1458,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           ...DEFAULT_THEME_SETTINGS,
           appBackground: {
             ...DEFAULT_THEME_SETTINGS.appBackground,
-            kind: "characters",
-            characterSet: "·•●",
-            characterDensity: 70,
-            characterSpeed: 30,
+            kind: "pixels",
+            scene: "drift",
           },
         })}
       />
@@ -1530,25 +1636,47 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-usage",
     render: () => (
-      <SettingsView
-        initialDeepLink={{ section: "usage" }}
-        nativeBoundsAvailable
-        onResetLayout={noop}
-        onResetNativeBounds={noop}
-        onSearchChange={noop}
-        onSettingsChange={noop}
-        search=""
-        settings={defaultShellSettings()}
-        sidebarVibrancySupported
-        usageClient={
-          {
-            query: async () => USAGE_LEDGER,
-            export: noop,
-            reset: noop,
-            retain: noop,
-          } as never
-        }
-      />
+      <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS.slice(0, 1)}>
+        <SettingsView
+          initialDeepLink={{ section: "usage" }}
+          nativeBoundsAvailable
+          onResetLayout={noop}
+          onResetNativeBounds={noop}
+          onSearchChange={noop}
+          onSettingsChange={noop}
+          search=""
+          settings={defaultShellSettings()}
+          sidebarVibrancySupported
+          usageClient={
+            {
+              query: async () => USAGE_LEDGER,
+              export: noop,
+              reset: noop,
+              retain: noop,
+            } as never
+          }
+        />
+      </PlanUsageProvider>
+    ),
+  },
+  {
+    id: "settings-usage-health",
+    render: () => (
+      <div className="visual-check__pane settings-view">
+        <div className="settings-view__content">
+          <div className="settings-view__content-inner">
+            <div className="settings-usage-stack">
+              <TurnDiagnosticsWorkspace
+                client={turnHealthClient}
+                embedded
+                now={() => Date.parse(VISUAL_NOW)}
+                onOpenSubject={noop}
+                timeZone="UTC"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
     ),
   },
   {
@@ -1699,23 +1827,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    id: "artifacts-table",
-    render: () => (
-      <Pane padded>
-        <ArtifactLibraryView
-          busy={false}
-          filters={{ ...INITIAL_ARTIFACT_FILTERS, tab: "all" }}
-          listing={ARTIFACT_LISTING}
-          observedAt={VISUAL_NOW}
-          onFiltersChange={noop}
-          onOpen={noop}
-          onViewChange={noop}
-          view="list"
-        />
-      </Pane>
-    ),
-  },
-  {
     id: "dock-artifacts",
     render: () => (
       <div className="visual-check__dock visual-check__dock--flexible tool-pane">
@@ -1840,19 +1951,21 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     // case with the most to say before it is turned on.
     id: "routine-file-form",
     render: () => (
-      <Pane padded>
+      <Pane>
         <form className="automation-editor" aria-label="File routine" noValidate>
-          <RoutineFileArrivalFields
-            mode={THREAD_ROUTE.checkout}
-            trigger={initialRoutineScheduleState(undefined, {
-              kind: "file-arrival",
-              fileDirectory: "Inbox",
-              fileExtensions: "pdf, txt",
-              fileExclusions: "processed",
-              automaticStartLimit: "8",
-            })}
-            onChange={noop}
-          />
+          <div className="automation-editor__fields">
+            <RoutineFileArrivalFields
+              mode={THREAD_ROUTE.checkout}
+              trigger={initialRoutineScheduleState(undefined, {
+                kind: "file-arrival",
+                fileDirectory: "Inbox",
+                fileExtensions: "pdf, txt",
+                fileExclusions: "processed",
+                automaticStartLimit: "8",
+              })}
+              onChange={noop}
+            />
+          </div>
         </form>
       </Pane>
     ),
@@ -1897,7 +2010,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       await drawn(".automation-row__open")();
       if (document.querySelector(".automation-detail") === null)
         document.querySelector<HTMLElement>(".automation-row__open")?.click();
-      await drawn(".automation-detail .automation-file-source")();
+      await drawn('.automation-detail [aria-label="File input"]')();
     },
   },
   {
@@ -2078,11 +2191,10 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       <ThreadScene
         asks={null}
         place={
-          <ComposerPlace
-            group="branch"
-            icon={<GitBranch aria-hidden="true" size={16} />}
-            kind="Branch"
-            name="feature/composer-focus"
+          <ServerThreadPlace
+            location="devbox:/home/build/service"
+            onCreatePullRequest={noop}
+            onOpenGit={noop}
           />
         }
         strip={{
@@ -2130,6 +2242,25 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   })),
   ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
+  ...splitRenderers(({ running, ...parts }) => (
+    <ThreadScene
+      {...parts}
+      picker={<CatalogModelPicker count={3} />}
+      strip={{
+        attach: <ComposerAttachButton onFileSelected={noop} />,
+        ...(running === true
+          ? {
+              actions: {
+                kind: "send-or-stop",
+                sending: true,
+                send: { ariaLabel: "Queue follow-up", empty: true },
+                stop: { ariaLabel: "Stop turn", onStop: noop },
+              },
+            }
+          : {}),
+      }}
+    />
+  )),
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
@@ -2145,6 +2276,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
+  ...HARNESS_RENDERERS,
   { id: "project-page-folder", render: () => <FolderProjectScene /> },
   { id: "project-page-folder-coordinator", render: () => <FolderProjectScene /> },
   ...WORKFLOW_RUN_RENDERERS,
@@ -2164,6 +2296,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...WORKFLOW_QUESTION_RENDERERS,
   ...FINISHED_THREAD_RENDERERS,
   ...EMPTY_PAGE_RENDERERS,
+  ...FIRST_RUN_RENDERERS,
+  ...REVIEW_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   ...CLOUD_DOCUMENT_RENDERERS,
   ...OFFICE_EDIT_RENDERERS,
@@ -2245,11 +2379,10 @@ function clickChoice(root: HTMLElement, name: string) {
  */
 function QuestionnaireCardScene() {
   useQuestionnaireLayout("all");
-  const pane = useRef<HTMLDivElement>(null);
   // StrictMode runs the effect twice; a second pass would untick the checks.
   const entered = useRef(false);
   useEffect(() => {
-    const root = pane.current;
+    const root = document.querySelector<HTMLElement>(".questionnaire");
     if (root === null || entered.current) return;
     entered.current = true;
     clickChoice(root, "Two columns");
@@ -2268,14 +2401,16 @@ function QuestionnaireCardScene() {
     });
   }, []);
   return (
-    <div className="visual-check__pane visual-check__pane--padded" ref={pane}>
-      <QuestionnaireCard
-        onAnswer={noop}
-        onDismiss={noop}
-        prompt="Layout · Checks · Approval"
-        questionnaire={SCENE_QUESTIONNAIRE}
-      />
-    </div>
+    <ThreadScene
+      asks={
+        <QuestionnaireCard
+          onAnswer={noop}
+          onDismiss={noop}
+          prompt="Layout · Checks · Approval"
+          questionnaire={SCENE_QUESTIONNAIRE}
+        />
+      }
+    />
   );
 }
 
@@ -2285,23 +2420,24 @@ function QuestionnaireCardScene() {
  */
 function QuestionnaireCardPagedScene() {
   useQuestionnaireLayout("paged");
-  const pane = useRef<HTMLDivElement>(null);
   const entered = useRef(false);
   useEffect(() => {
-    const root = pane.current;
+    const root = document.querySelector<HTMLElement>(".questionnaire");
     if (root === null || entered.current) return;
     entered.current = true;
     clickChoice(root, "Two columns");
   }, []);
   return (
-    <div className="visual-check__pane visual-check__pane--padded" ref={pane}>
-      <QuestionnaireCard
-        onAnswer={noop}
-        onDismiss={noop}
-        prompt="Layout · Checks · Approval"
-        questionnaire={SCENE_QUESTIONNAIRE}
-      />
-    </div>
+    <ThreadScene
+      asks={
+        <QuestionnaireCard
+          onAnswer={noop}
+          onDismiss={noop}
+          prompt="Layout · Checks · Approval"
+          questionnaire={SCENE_QUESTIONNAIRE}
+        />
+      }
+    />
   );
 }
 
@@ -2337,38 +2473,6 @@ function SubagentProgressScene() {
         </div>
       </ThreadSubagentsContext>
     </Pane>
-  );
-}
-
-function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolean }) {
-  return (
-    <FirstRunOnboarding
-      allowNoProject
-      codeModelGroups={withProvider ? modelPickerGroups() : []}
-      controller={{
-        pending: true,
-        visible: true,
-        submitting: undefined,
-        blockedMessage: undefined,
-        refused: false,
-        complete: noop,
-        skip: noop,
-        defer: noop,
-      }}
-      onCreateProject={noop}
-      onOpenProviderSettings={noop}
-      onRescan={async () => undefined}
-      onSelectModel={async () => true}
-      onSetDefaultMode={async () => true}
-      onSetProviderEnabled={async () => true}
-      onStartThread={noop}
-      projects={[]}
-      providerSetup={withProvider ? FIRST_RUN_SETUP : FIRST_RUN_SETUP_WITHOUT_PROVIDER}
-      readiness={withProvider ? FIRST_RUN_READINESS : FIRST_RUN_READINESS_WITHOUT_PROVIDER}
-      scanning={false}
-      folderThreadsEnabled
-      workModelGroups={[]}
-    />
   );
 }
 

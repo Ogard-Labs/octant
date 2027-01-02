@@ -124,8 +124,8 @@ export function StepField(props: {
     () =>
       StyleSheet.create({
         field: {
-          backgroundColor: colors.surfaceElevatedSolid,
-          borderColor: props.problem === undefined ? colors.hairlineStrong : colors.danger,
+          backgroundColor: colors.field,
+          borderColor: props.problem === undefined ? colors.edge : colors.danger,
           borderRadius: radii.md,
           borderWidth: 1,
           color: colors.textPrimary,

@@ -20,7 +20,7 @@ import type { StatusTone } from "@octant/theme/status-presentation";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { PullRequestHandBackSwitch } from "./PullRequestReviewerSettings";
+import { PullRequestHandBackSwitch, usePullRequestHandBack } from "./PullRequestReviewerSettings";
 
 /** What the dock's review and the page's reading pane both say about a pull request. */
 
@@ -75,6 +75,7 @@ export function PullRequestSwitches(props: {
   const { detail, switches } = props;
   const gitlab = props.forge === "gitlab";
   const [pending, setPending] = useState<"merge-when-ready" | "auto-fix">();
+  const [changed, setChanged] = useState<"merge-when-ready" | "auto-fix">();
   const [confirmingMergeWhenReady, setConfirmingMergeWhenReady] = useState(false);
   const [cancelledOptions, setCancelledOptions] =
     useState<CodeProjectPullRequestDetailObserved["mergeOptions"]>();
@@ -100,11 +101,14 @@ export function PullRequestSwitches(props: {
       mergesWhenReady({ detail, freshness: props.freshness, gitlab, switches }));
   // GitLab says who may merge: turning it on needs merge rights, and turning
   // it off is also open to the author, whom only GitLab's own answer names.
+  // Nothing is left to switch on once the request is merged or closed. One that is
+  // still on stays, and one turned off here stays, so focus keeps its place.
   const mergeWhenReadyShown =
-    !gitlab ||
-    (mergeWhenReadyOn
-      ? detail.mergeOptions?.viewerMayCancelAutoMerge !== false
-      : detail.mergeOptions !== undefined && detail.mergeOptions.viewerMayMerge !== false);
+    (open || mergeWhenReadyOn || changed === "merge-when-ready") &&
+    (!gitlab ||
+      (mergeWhenReadyOn
+        ? detail.mergeOptions?.viewerMayCancelAutoMerge !== false
+        : detail.mergeOptions !== undefined && detail.mergeOptions.viewerMayMerge !== false));
   const autoFixOn = switches.autoFix.status === "on";
   const rebaseBeforeAutoMerge =
     gitlab && !mergeWhenReadyOn && detail.mergeOptions?.rebaseNeeded === true
@@ -123,7 +127,8 @@ export function PullRequestSwitches(props: {
             : "Refresh the detail to read the pull request's head first."
           : rebaseBeforeAutoMerge;
   const noun = gitlab ? "merge request" : "pull request";
-  const autoFixShown = !gitlab || props.onAutoFix !== undefined;
+  const autoFixShown =
+    (open || autoFixOn || changed === "auto-fix") && (!gitlab || props.onAutoFix !== undefined);
   const autoFixText = autoFixCopy(
     switches.autoFix,
     autoFixThread?.title,
@@ -144,6 +149,7 @@ export function PullRequestSwitches(props: {
     run: () => Promise<CodeProjectPullRequestSwitchOutcome>,
   ): Promise<void> {
     setPending(which);
+    setChanged(which);
     setRefusal(undefined);
     try {
       const outcome = await run();
@@ -163,7 +169,18 @@ export function PullRequestSwitches(props: {
     }
   }
 
-  if (!mergeWhenReadyShown && !autoFixShown) return null;
+  const handBack = usePullRequestHandBack(
+    gitlab ? undefined : props.pullRequestReviewClient,
+    props.pullRequestTarget,
+    autoFixThread?.threadId,
+  );
+  const handBackShown =
+    !gitlab &&
+    props.pullRequestReviewClient !== undefined &&
+    props.pullRequestTarget !== undefined &&
+    (open || handBack.on);
+
+  if (!mergeWhenReadyShown && !autoFixShown && !handBackShown) return null;
   const mergeWhenReadyText = gitlab
     ? (rebaseBeforeAutoMerge ??
       gitlabMergeWhenReadyCopy(
@@ -298,16 +315,7 @@ export function PullRequestSwitches(props: {
           />
         </div>
       )}
-      {gitlab ||
-      props.pullRequestReviewClient === undefined ||
-      props.pullRequestTarget === undefined ? null : (
-        <PullRequestHandBackSwitch
-          client={props.pullRequestReviewClient}
-          disabled={!open}
-          target={props.pullRequestTarget}
-          threadId={autoFixThread?.threadId}
-        />
-      )}
+      {handBackShown ? <PullRequestHandBackSwitch disabled={!open} handBack={handBack} /> : null}
       {refusal === undefined ? null : (
         /* ui-boundary-exception: compact-status */
         <p

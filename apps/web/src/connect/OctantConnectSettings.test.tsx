@@ -347,7 +347,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       "octant.example.com{Enter}",
     );
     // No passkey can sign in at this address, so none is offered.
-    expect(await screen.findByText("Opens in your browser.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
     const row = await screen.findByRole("group", { name: "Finish in your browser setting" });
@@ -1138,7 +1138,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub });
     expect(await screen.findByText("Settle threads automatically")).toBeVisible();
     expect(screen.getByText("Stalled-turn limit")).toBeVisible();
-    expect(screen.getByText("Compact threads on Octant's agent")).toBeVisible();
+    expect(screen.getByText("Compact threads on Octant Harness")).toBeVisible();
     expect(screen.queryByText("Archive settled threads")).toBeNull();
     expect(screen.queryByText("Marked Done")).toBeNull();
     expect(screen.queryByText("Compact quiet threads")).toBeNull();

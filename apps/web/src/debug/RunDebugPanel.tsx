@@ -490,7 +490,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                 }}
                 size="sm"
                 type="button"
-                variant="outline"
+                variant="secondary"
               >
                 <RotateCw aria-hidden="true" size={16} />
                 Restart {restartConfiguration.name}
@@ -592,7 +592,7 @@ function EndedLine(props: { readonly text: string }) {
 
 /** Why the pane has nothing to run. */
 function Refusal(props: { readonly title: string; readonly text: string }) {
-  return <ToolUnavailable reason={props.text} title={props.title} tool="debug" />;
+  return <ToolUnavailable reason={props.text} title={props.title} />;
 }
 
 function Configurations(props: {
@@ -622,7 +622,7 @@ function Configurations(props: {
       // A checkout out of reach is said as every checkout tool says it, with
       // Try again; the other refusals are this tool's own.
       return listing.reason === "checkout-unavailable" ? (
-        <CheckoutUnreadable onRetry={props.onRefresh} reason={listing.text} tool="debug" />
+        <CheckoutUnreadable onRetry={props.onRefresh} reason={listing.text} />
       ) : (
         <Refusal text={listing.text} title="This thread cannot debug a program" />
       );
@@ -642,7 +642,7 @@ function Configurations(props: {
         action={
           <div className="run-debug__empty-actions">
             {openSettings === undefined ? null : (
-              <OctantButton onClick={openSettings} type="button" variant="outline">
+              <OctantButton onClick={openSettings} type="button" variant="secondary">
                 <Plug aria-hidden="true" size={16} />
                 Open Editor & terminal
               </OctantButton>
@@ -650,7 +650,7 @@ function Configurations(props: {
             <OctantButton
               onClick={props.onRefresh}
               type="button"
-              variant={openSettings === undefined ? "outline" : "ghost"}
+              variant={openSettings === undefined ? "secondary" : "ghost"}
             >
               <RotateCw aria-hidden="true" size={16} />
               Check again
@@ -658,12 +658,9 @@ function Configurations(props: {
           </div>
         }
         className="shell-state outline-0"
-        icon={<Bug aria-hidden="true" size={16} />}
-        message={
-          openSettings === undefined
-            ? "Switch one on in Editor & terminal on this computer to run a program and pause it here."
-            : "Switch one on for your language to run a program and pause it at any line."
-        }
+        {...(openSettings === undefined
+          ? { message: "Switch one on in Editor & terminal on this computer." }
+          : {})}
         role="status"
         title="No debugger switched on"
       />
@@ -757,11 +754,11 @@ function Configurations(props: {
           }
           label="Attach to running process"
         >
-          <p className="tool-part__empty">
-            {canAttach
-              ? "Attach to your own running process in this checkout by PID or loopback port."
-              : "Switch this thread to Full access to attach to a running process."}
-          </p>
+          {canAttach ? null : (
+            <p className="tool-part__empty">
+              Switch this thread to Full access to attach to a running process.
+            </p>
+          )}
         </ToolPart>
       )}
       {launchFile.status === "absent" ? null : (

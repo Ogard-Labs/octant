@@ -10,7 +10,7 @@ import type {
 import { playbookStepAttemptsAllowed } from "@octant/domain/playbook-policy";
 import { useTheme } from "../../design-system/theme";
 import { radii, space, typography } from "../../design-system/tokens";
-import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
+import { AskAnswers, AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
 import { AskSlot } from "../surfaces/AskSlot";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Text, TextInput } from "../ui/Text";
@@ -91,8 +91,8 @@ function PlaybookQuestionBody(props: {
                   style={[
                     styles.choicePill,
                     {
-                      borderColor: active ? colors.accent : colors.hairlineStrong,
-                      backgroundColor: active ? colors.control : colors.surface,
+                      borderColor: active ? colors.accent : "transparent",
+                      backgroundColor: active ? colors.selection : colors.control,
                     },
                   ]}
                   testID={`mobile-playbook-choice-${choice}`}
@@ -120,41 +120,36 @@ function PlaybookQuestionBody(props: {
                 styles.reasonInput,
                 {
                   color: colors.textPrimary,
-                  borderColor: colors.hairlineStrong,
-                  backgroundColor: colors.instrumentWell,
+                  borderColor: colors.edge,
+                  backgroundColor: colors.field,
                 },
               ]}
               testID="mobile-playbook-answer-reason"
               value={tShared(reason)}
             />
           ) : null}
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: props.busy }}
-              disabled={props.busy}
-              onPress={() =>
-                props.onAct({
-                  kind: "withdraw-step",
-                  threadId: ask.run.threadId,
-                  playbookRunId: ask.run.playbookRunId,
-                  step: ask.stepNumber,
-                })
-              }
-              style={[
-                styles.secondaryButton,
-                { borderColor: colors.hairlineStrong, opacity: props.busy ? 0.5 : 1 },
-              ]}
-              testID="mobile-playbook-withdraw"
-            >
-              <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
-                {t("Withdraw")}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: props.busy || selectedChoice === "" }}
+          <AskAnswers
+            wayOut={
+              <ToolButton
+                disabled={props.busy}
+                label={t("Withdraw")}
+                onPress={() =>
+                  props.onAct({
+                    kind: "withdraw-step",
+                    threadId: ask.run.threadId,
+                    playbookRunId: ask.run.playbookRunId,
+                    step: ask.stepNumber,
+                  })
+                }
+                quiet
+                testID="mobile-playbook-withdraw"
+              />
+            }
+          >
+            <ToolButton
+              ask
               disabled={props.busy || selectedChoice === ""}
+              label={t("Answer")}
               onPress={() =>
                 props.onAct({
                   kind: "answer-step",
@@ -165,20 +160,9 @@ function PlaybookQuestionBody(props: {
                   ...(reason.trim() === "" ? {} : { reason: reason.trim() }),
                 })
               }
-              style={[
-                styles.primaryButton,
-                {
-                  backgroundColor: colors.proceedFill,
-                  opacity: props.busy || selectedChoice === "" ? 0.5 : 1,
-                },
-              ]}
               testID="mobile-playbook-answer-submit"
-            >
-              <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                {t("Answer")}
-              </Text>
-            </Pressable>
-          </View>
+            />
+          </AskAnswers>
         </>
       ) : (
         <Text style={[styles.meta, { color: colors.textSecondary }]}>
@@ -242,7 +226,7 @@ export function CoordinatorPlaybooksSheet(props: {
   readonly watchingOnly: boolean;
   readonly allowMutations?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { scope, playbooks } = props;
   const disconnected = props.allowMutations === false || scope?.connected === false;
   const problem =
@@ -307,7 +291,10 @@ export function CoordinatorPlaybooksSheet(props: {
         )}
         {problem === undefined ? null : (
           <View style={styles.section}>
-            <Text style={[styles.meta, { color: colors.warning }]} accessibilityLiveRegion="polite">
+            <Text
+              style={[styles.meta, { color: colors.textSecondary }]}
+              accessibilityLiveRegion="polite"
+            >
               {problem}
             </Text>
             <ToolButton
@@ -323,7 +310,7 @@ export function CoordinatorPlaybooksSheet(props: {
         {props.playbooks.message === undefined ? null : (
           <Text
             accessibilityLiveRegion="polite"
-            style={[styles.message, { color: colors.warning }]}
+            style={[styles.message, { color: colors.textSecondary }]}
             testID="mobile-playbooks-message"
           >
             {tShared(props.playbooks.message)}
@@ -349,10 +336,7 @@ export function CoordinatorPlaybooksSheet(props: {
                 liveRuns.map((run) => (
                   <View
                     key={String(run.playbookRunId)}
-                    style={[
-                      styles.runCard,
-                      { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-                    ]}
+                    style={[styles.runCard, { borderColor: colors.edge }]}
                     testID={`mobile-playbook-run-${String(run.playbookRunId)}`}
                   >
                     <View style={styles.runHeader}>
@@ -365,7 +349,8 @@ export function CoordinatorPlaybooksSheet(props: {
                           style={[
                             styles.compactButton,
                             {
-                              borderColor: colors.hairlineStrong,
+                              backgroundColor: colors.control,
+                              borderColor: colors.edge,
                               opacity: props.playbooks.busy ? 0.5 : 1,
                             },
                           ]}
@@ -390,7 +375,7 @@ export function CoordinatorPlaybooksSheet(props: {
                         return (
                           <View
                             key={stepNumber}
-                            style={[styles.stepRow, { borderTopColor: colors.hairline }]}
+                            style={[styles.stepRow, { borderTopColor: colors.edge }]}
                           >
                             <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
                               {String(stepNumber)}. {step.title}
@@ -421,7 +406,7 @@ export function CoordinatorPlaybooksSheet(props: {
                                   styles.compactButton,
                                   {
                                     alignSelf: "flex-start",
-                                    borderColor: colors.hairlineStrong,
+                                    borderColor: colors.edge,
                                     opacity: props.playbooks.busy ? 0.5 : 1,
                                   },
                                 ]}
@@ -452,10 +437,7 @@ export function CoordinatorPlaybooksSheet(props: {
                   return (
                     <View
                       key={String(run.playbookRunId)}
-                      style={[
-                        styles.savedRow,
-                        { backgroundColor: colors.surface, borderColor: colors.hairline },
-                      ]}
+                      style={[styles.savedRow, { borderColor: colors.edge }]}
                     >
                       <View style={styles.savedBody}>
                         <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
@@ -484,10 +466,7 @@ export function CoordinatorPlaybooksSheet(props: {
                 view.playbooks.map((playbook) => (
                   <View
                     key={String(playbook.id)}
-                    style={[
-                      styles.savedRow,
-                      { backgroundColor: colors.surface, borderColor: colors.hairline },
-                    ]}
+                    style={[styles.savedRow, { borderColor: colors.edge }]}
                     testID={`mobile-playbook-saved-${playbook.name}`}
                   >
                     <View style={styles.savedBody}>
@@ -509,7 +488,8 @@ export function CoordinatorPlaybooksSheet(props: {
                         style={[
                           styles.compactButton,
                           {
-                            borderColor: colors.hairlineStrong,
+                            backgroundColor: colors.control,
+                            borderColor: colors.edge,
                             opacity: props.playbooks.busy ? 0.5 : 1,
                           },
                         ]}
@@ -552,10 +532,17 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   runCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.md,
-    padding: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: space.sm,
     gap: space.sm,
+  },
+  savedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.sm,
+    minHeight: 52,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   runHeader: {
     flexDirection: "row",
@@ -584,15 +571,6 @@ const styles = StyleSheet.create({
     fontSize: typography.caption.fontSize,
     lineHeight: 18,
   },
-  savedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.sm,
-    padding: space.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
-  },
   savedBody: {
     flex: 1,
     gap: 2,
@@ -610,7 +588,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.pill,
+    borderRadius: radii.sm,
     justifyContent: "center",
   },
   choiceLabel: {
@@ -624,38 +602,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radii.sm,
     fontSize: typography.body.fontSize,
-  },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: space.sm,
-  },
-  primaryButton: {
-    minHeight: 44,
-    flexGrow: 1,
-    maxWidth: "100%",
-    paddingHorizontal: space.md,
-    borderRadius: radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryLabel: {
-    fontSize: typography.rowLabel.fontSize,
-    fontWeight: "600",
-  },
-  secondaryButton: {
-    minHeight: 44,
-    flexGrow: 1,
-    maxWidth: "100%",
-    paddingHorizontal: space.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryLabel: {
-    fontSize: typography.rowLabel.fontSize,
-    fontWeight: "500",
   },
   compactButton: {
     minHeight: 34,

@@ -1,4 +1,3 @@
-import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import { ToolUnavailable, type ToolUnavailableProps } from "../shell/ToolUnavailable";
 import { RefreshCw } from "../ui/icons";
 import { CHECKOUT_UNREADABLE_TITLE, checkoutUnreadableReason } from "./checkoutUnreadableReason";
@@ -11,7 +10,6 @@ import { CHECKOUT_UNREADABLE_TITLE, checkoutUnreadableReason } from "./checkoutU
  * said one fact four ways.
  */
 export function CheckoutUnreadable(props: {
-  readonly tool: RightUtilityDockSurfaceId;
   /** The host's sentence, or the tool's own; worded for the person here. */
   readonly reason: string;
   /** Reads the checkout again. */
@@ -30,7 +28,6 @@ export function CheckoutUnreadable(props: {
       reason={checkoutUnreadableReason(props.reason)}
       failed
       title={CHECKOUT_UNREADABLE_TITLE}
-      tool={props.tool}
     />
   );
 }

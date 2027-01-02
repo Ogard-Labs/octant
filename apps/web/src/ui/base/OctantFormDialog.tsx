@@ -52,7 +52,7 @@ export function OctantFormDialog(props: OctantFormDialogProps) {
           disabled={props.pending}
           onClick={props.onCancel}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           {props.cancelLabel ?? "Cancel"}
         </OctantButton>

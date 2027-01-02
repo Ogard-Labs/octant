@@ -14,11 +14,13 @@ import {
   type ScriptedWorkflowTriggerView,
 } from "@octant/contracts/scripted-workflow-triggers";
 import { routineFolderWords } from "@octant/domain/routine-presentation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../../ui/base/OctantButton";
+import { OctantMenu, type OctantMenuAction } from "../../ui/base/OctantMenu";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { Ellipsis, Plus } from "../../ui/icons";
 import {
   automationFinishWaitSummary,
   automationTriggerSummary,
@@ -191,6 +193,7 @@ export function WorkflowTriggerFields(props: {
             props.onRepair === undefined ? undefined : (
               <OctantButton
                 size="sm"
+                variant="secondary"
                 disabled={busy}
                 onClick={() => {
                   if (props.onRepair !== undefined) void act(props.onRepair);
@@ -208,21 +211,46 @@ export function WorkflowTriggerFields(props: {
         props.value.some(
           (choice) => JSON.stringify(choice.trigger) === JSON.stringify(trigger),
         ) ? null : (
-          <div className="workflow-sheet__picker" key={index}>
-            <span>{workflowTriggerLabel(trigger)}</span>
-            <OctantButton variant="outline" size="sm" onClick={() => add(trigger, "skip")}>
-              Use proposed schedule
-            </OctantButton>
+          <div className="workflow-sheet__trigger" key={index}>
+            <TriggerRow
+              name={workflowTriggerLabel(trigger)}
+              next={{ label: "Use proposed schedule", onSelect: () => add(trigger, "skip") }}
+            />
           </div>
         ),
       )}
       {props.value.length === 0 ? (
         <p className="workflow-sheet__note">No triggers configured.</p>
       ) : (
-        <ul className="workflow-sheet__list">
+        <ul className="workflow-sheet__triggers">
           {props.value.map((choice, index) => (
-            <li key={index} className="workflow-sheet__picker">
-              <strong>{selectedLabel(choice)}</strong>
+            <li key={index} className="workflow-sheet__trigger">
+              <TriggerRow
+                name={selectedLabel(choice)}
+                {...(editingInput?.index === index
+                  ? {}
+                  : {
+                      next: {
+                        label: "Fixed input",
+                        onSelect: () =>
+                          setEditingInput({
+                            index,
+                            text: JSON.stringify(
+                              choice.input === undefined ? {} : choice.input,
+                              null,
+                              2,
+                            ),
+                          }),
+                      },
+                      rest: [
+                        {
+                          label: "Remove",
+                          onSelect: () =>
+                            props.onChange(props.value.filter((_, position) => position !== index)),
+                        },
+                      ],
+                    })}
+              />
               {choice.input === undefined ? null : (
                 <details>
                   <summary>Reviewed fixed input</summary>
@@ -239,64 +267,39 @@ export function WorkflowTriggerFields(props: {
                     value={editingInput.text}
                     onChange={(event) => setEditingInput({ index, text: event.target.value })}
                   />
-                  <OctantButton
-                    size="sm"
-                    onClick={() => {
-                      try {
-                        const input: unknown = JSON.parse(editingInput.text);
-                        if (
-                          apply(
-                            props.value.map((entry, position) =>
-                              position === index ? { ...entry, input } : entry,
-                            ),
-                          )
-                        ) {
-                          setEditingInput(undefined);
+                  <div className="workflow-sheet__trigger-actions">
+                    <OctantButton
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        try {
+                          const input: unknown = JSON.parse(editingInput.text);
+                          if (
+                            apply(
+                              props.value.map((entry, position) =>
+                                position === index ? { ...entry, input } : entry,
+                              ),
+                            )
+                          ) {
+                            setEditingInput(undefined);
+                          }
+                        } catch {
+                          setNotice("Fixed input must be valid JSON.");
                         }
-                      } catch {
-                        setNotice("Fixed input must be valid JSON.");
-                      }
-                    }}
-                  >
-                    Set input
-                  </OctantButton>
-                  <OctantButton
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setEditingInput(undefined)}
-                  >
-                    Cancel input edit
-                  </OctantButton>
+                      }}
+                    >
+                      Set input
+                    </OctantButton>
+                    <OctantButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setEditingInput(undefined)}
+                    >
+                      Cancel input edit
+                    </OctantButton>
+                  </div>
                 </>
-              ) : (
-                <span>
-                  <OctantButton
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setEditingInput({
-                        index,
-                        text: JSON.stringify(
-                          choice.input === undefined ? {} : choice.input,
-                          null,
-                          2,
-                        ),
-                      })
-                    }
-                  >
-                    Fixed input
-                  </OctantButton>
-                  <OctantButton
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      props.onChange(props.value.filter((_, position) => position !== index))
-                    }
-                  >
-                    Remove
-                  </OctantButton>
-                </span>
-              )}
+              ) : null}
             </li>
           ))}
         </ul>
@@ -306,19 +309,32 @@ export function WorkflowTriggerFields(props: {
           binding={binding}
           busy={busy}
           key={`${binding.id}:${String(binding.version)}`}
+          threads={targets}
           onControl={
             onControl === undefined ? undefined : (control) => void act(() => onControl(control))
           }
         />
       ))}
       {adding === undefined ? (
-        <div>
-          <OctantButton size="sm" variant="outline" onClick={() => setAdding("routine")}>
-            Add trigger
-          </OctantButton>
-          <OctantButton size="sm" variant="outline" onClick={() => setAdding("finish")}>
-            Add thread-finished trigger
-          </OctantButton>
+        <div className="workflow-sheet__trigger-actions">
+          <OctantMenu
+            actions={[
+              { label: "Schedule, files or events", onSelect: () => setAdding("routine") },
+              { label: "When a thread finishes", onSelect: () => setAdding("finish") },
+            ]}
+            items={[]}
+            onValueChange={() => undefined}
+            selectionMode="action"
+            trigger={
+              <>
+                <Plus aria-hidden="true" size={16} />
+                Add trigger
+              </>
+            }
+            triggerClassName={octantButtonClassName({ variant: "secondary", size: "sm" })}
+            triggerLabel="Add trigger"
+            value=""
+          />
         </div>
       ) : (
         <div className="workflow-sheet__section">
@@ -360,9 +376,10 @@ export function WorkflowTriggerFields(props: {
               />
             </>
           )}
-          <div>
+          <div className="workflow-sheet__trigger-actions">
             <OctantButton
               size="sm"
+              variant="secondary"
               onClick={() => {
                 if (adding === "routine") {
                   // The condition itself says what it lacks.
@@ -387,7 +404,7 @@ export function WorkflowTriggerFields(props: {
             >
               Add to review
             </OctantButton>
-            <OctantButton size="sm" variant="outline" onClick={() => setAdding(undefined)}>
+            <OctantButton size="sm" variant="ghost" onClick={() => setAdding(undefined)}>
               Cancel
             </OctantButton>
           </div>
@@ -397,14 +414,66 @@ export function WorkflowTriggerFields(props: {
   );
 }
 
+/**
+ * One trigger as a row: when it starts a run over what it says of itself, its
+ * next step at the end, and every other thing to do with it in one menu.
+ */
+function TriggerRow(props: {
+  readonly name: string;
+  readonly notes?: ReadonlyArray<string>;
+  readonly next?: OctantMenuAction | undefined;
+  readonly rest?: ReadonlyArray<OctantMenuAction>;
+}) {
+  const { next, rest = [] } = props;
+  return (
+    <div className="workflow-sheet__trigger-row">
+      <div className="workflow-sheet__trigger-words">
+        <span>{props.name}</span>
+        {(props.notes ?? []).map((note) => (
+          <span key={note}>{note}</span>
+        ))}
+      </div>
+      <div className="workflow-sheet__trigger-controls">
+        {next === undefined ? null : (
+          <OctantButton
+            disabled={next.disabled === true}
+            onClick={() => next.onSelect()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {next.label}
+          </OctantButton>
+        )}
+        {rest.length === 0 ? null : (
+          <OctantMenu
+            actions={rest}
+            align="end"
+            items={[]}
+            onValueChange={() => undefined}
+            selectionMode="action"
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
+            triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+            triggerLabel={`More actions for ${props.name}`}
+            triggerTooltip="More actions"
+            value=""
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
 function BoundTriggerControls(props: {
   readonly binding: ScriptedWorkflowTriggerView["bindings"][number];
   readonly busy: boolean;
+  /** The threads this form has read, which name the one a trigger watches. */
+  readonly threads: ReadonlyArray<AutomationFinishWaitTargetCandidate>;
   readonly onControl: ((control: ScriptedWorkflowTriggerControl) => void) | undefined;
 }) {
   const [review, setReview] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const { binding, onControl } = props;
+  const { binding, busy, onControl } = props;
   const base = { automationId: binding.id, expectedVersion: binding.version };
   const file = binding.fileSource;
   const event = binding.eventSource;
@@ -423,209 +492,211 @@ function BoundTriggerControls(props: {
     });
     setReview(false);
   };
-  return (
-    <div className="workflow-sheet__picker">
-      <span>{automationTriggerSummary(binding.trigger)}</span>
-      {event === undefined ? null : (
-        <>
-          <span>{EVENT_SOURCE_PHASES[event.phase].label}</span>
-          {onControl !== undefined && (event.phase === "held" || event.phase === "needs-rearm") ? (
-            <>
+
+  const notes: string[] = [];
+  /** The first is the row's button; the others stand in its menu. */
+  const actions: OctantMenuAction[] = [];
+  const kept: OctantMenuAction[] = [];
+  let opened: ReactNode = null;
+
+  if (event !== undefined) {
+    notes.push(EVENT_SOURCE_PHASES[event.phase].label);
+    if (onControl !== undefined && (event.phase === "held" || event.phase === "needs-rearm")) {
+      actions.push({
+        disabled: busy,
+        label: review ? "Cancel" : "Review event source",
+        onSelect: () => setReview(!review),
+      });
+      if (review)
+        opened = (
+          <>
+            <p>
+              {event.reason === "source-changed"
+                ? "The connection changed. Check the account and source before continuing. "
+                : ""}
+              Turning it on again starts a new count of runs. It skips {event.pendingCount}{" "}
+              {event.pendingCount === 1 ? "event that waits" : "events that wait"} and what is
+              already at the source.
+            </p>
+            <div className="workflow-sheet__trigger-actions">
               <OctantButton
                 size="sm"
-                variant="outline"
-                disabled={props.busy}
-                onClick={() => setReview(!review)}
-              >
-                {review ? "Cancel" : "Review event source"}
-              </OctantButton>
-              {review ? (
-                <>
-                  <p>
-                    {event.reason === "source-changed"
-                      ? "The connection changed. Check the account and source before continuing. "
-                      : ""}
-                    Turning it on again starts a new count of runs. It skips {event.pendingCount}{" "}
-                    {event.pendingCount === 1 ? "event that waits" : "events that wait"} and what is
-                    already at the source.
-                  </p>
-                  <OctantButton
-                    size="sm"
-                    disabled={props.busy}
-                    onClick={() => {
-                      onControl({
-                        ...base,
-                        kind: "repair-trigger-source",
-                        sourceIdentity: event.sourceIdentity,
-                        observationRevision: event.observationRevision,
-                      });
-                      setReview(false);
-                    }}
-                  >
-                    Turn on and skip the events that wait
-                  </OctantButton>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </>
-      )}
-      {file === undefined || onControl === undefined ? null : (
-        <>
-          <span>
-            {repairFolder ? "Folder changed" : routineFileSourceLabel(file)} ·{" "}
-            {file.remainingStarts} {file.remainingStarts === 1 ? "run" : "runs"} left
-          </span>
-          {repairFolder ? (
-            <>
-              <p>
-                The folder or its access changed. Check the current folder before reviewing any new
-                batch.
-              </p>
-              <OctantButton
-                size="sm"
-                disabled={props.busy || file.sourceIdentity === undefined}
+                variant="secondary"
+                disabled={busy}
                 onClick={() => {
-                  if (file.sourceIdentity !== undefined)
-                    onControl({
-                      ...base,
-                      kind: "repair-trigger-source",
-                      sourceIdentity: file.sourceIdentity,
-                      observationRevision: file.observationRevision,
-                    });
+                  onControl({
+                    ...base,
+                    kind: "repair-trigger-source",
+                    sourceIdentity: event.sourceIdentity,
+                    observationRevision: event.observationRevision,
+                  });
+                  setReview(false);
                 }}
               >
-                Repair folder
+                Turn on and skip the events that wait
               </OctantButton>
-            </>
-          ) : file.reviewDigest === undefined || !routineFileSourceAwaitsReview(file) ? null : (
+            </div>
+          </>
+        );
+    }
+  }
+
+  if (file !== undefined && onControl !== undefined) {
+    notes.push(
+      `${repairFolder ? "Folder changed" : routineFileSourceLabel(file)} · ${file.remainingStarts} ${
+        file.remainingStarts === 1 ? "run" : "runs"
+      } left`,
+      `${String(file.activityWindowRuns ?? 0)} of ${limit} runs in activity history`,
+    );
+    if (repairFolder) {
+      actions.push({
+        disabled: busy || file.sourceIdentity === undefined,
+        label: "Repair folder",
+        onSelect: () => {
+          if (file.sourceIdentity !== undefined)
+            onControl({
+              ...base,
+              kind: "repair-trigger-source",
+              sourceIdentity: file.sourceIdentity,
+              observationRevision: file.observationRevision,
+            });
+        },
+      });
+      opened = (
+        <p>
+          The folder or its access changed. Check the current folder before reviewing any new batch.
+        </p>
+      );
+    } else if (file.reviewDigest !== undefined && routineFileSourceAwaitsReview(file)) {
+      actions.push({
+        disabled: busy,
+        label: review ? "Cancel" : "Review and turn on again",
+        onSelect: () => setReview(!review),
+      });
+    }
+    if (review)
+      opened = (
+        <>
+          {opened}
+          <ul className="workflow-sheet__trigger-files">
+            {file.heldFiles.map((path) => (
+              <li key={path}>{path}</li>
+            ))}
+          </ul>
+          {binding.omittedHeldFiles === undefined ? null : (
+            <p>
+              {binding.omittedHeldFiles} more {binding.omittedHeldFiles === 1 ? "file" : "files"} in
+              this batch. Both actions apply to the entire batch.
+            </p>
+          )}
+          <div className="workflow-sheet__trigger-actions">
             <OctantButton
               size="sm"
-              variant="outline"
-              disabled={props.busy}
-              onClick={() => setReview(!review)}
+              variant="secondary"
+              disabled={busy}
+              onClick={() => rearm("skip")}
             >
-              Review and turn on again
+              Skip these changes and turn on
             </OctantButton>
-          )}
-          {review ? (
-            <>
-              <ul>
-                {file.heldFiles.map((path) => (
-                  <li key={path}>{path}</li>
-                ))}
-              </ul>
-              {binding.omittedHeldFiles === undefined ? null : (
-                <p>
-                  {binding.omittedHeldFiles} more{" "}
-                  {binding.omittedHeldFiles === 1 ? "file" : "files"} in this batch. Both actions
-                  apply to the entire batch.
-                </p>
-              )}
-              <OctantButton size="sm" disabled={props.busy} onClick={() => rearm("skip")}>
-                Skip these changes and turn on
-              </OctantButton>
-              <OctantButton
-                size="sm"
-                variant="outline"
-                disabled={props.busy || file.heldFiles.length === 0}
-                onClick={() => rearm("run-once")}
-              >
-                Run once and turn on
-              </OctantButton>
-            </>
-          ) : null}
-          <span>
-            {String(file.activityWindowRuns ?? 0)} of {limit} runs in activity history
-          </span>
-          {limit >= MAX_AUTOMATION_FILE_ACTIVITY_WINDOW ? null : (
             <OctantButton
               size="sm"
-              disabled={props.busy}
-              variant="outline"
-              onClick={() =>
-                onControl({
-                  ...base,
-                  kind: "change-file-automation-activity-window",
-                  change: {
-                    kind: "raise",
-                    activityWindowLimit: Math.min(limit * 2, MAX_AUTOMATION_FILE_ACTIVITY_WINDOW),
-                  },
-                })
-              }
+              variant="secondary"
+              disabled={busy || file.heldFiles.length === 0}
+              onClick={() => rearm("run-once")}
             >
-              Raise activity limit
+              Run once and turn on
             </OctantButton>
-          )}
+          </div>
+        </>
+      );
+    if (limit < MAX_AUTOMATION_FILE_ACTIVITY_WINDOW)
+      kept.push({
+        disabled: busy,
+        label: "Raise activity limit",
+        onSelect: () =>
+          onControl({
+            ...base,
+            kind: "change-file-automation-activity-window",
+            change: {
+              kind: "raise",
+              activityWindowLimit: Math.min(limit * 2, MAX_AUTOMATION_FILE_ACTIVITY_WINDOW),
+            },
+          }),
+      });
+    kept.push({
+      disabled: busy,
+      label: "Clear activity history…",
+      onSelect: () => setClearing(true),
+    });
+  }
+
+  if (wait !== undefined && onControl !== undefined) {
+    notes.push(
+      automationFinishWaitSummary(
+        wait,
+        {},
+        // A thread of another computer can share an id with one here.
+        props.threads.filter((thread) => thread.memberId === undefined),
+      ),
+    );
+    if (wait.state === "missed")
+      actions.push({
+        disabled: busy,
+        label: "Run now",
+        onSelect: () =>
+          onControl({
+            ...base,
+            kind: "run-missed-finish-wait",
+            waitId: wait.waitId,
+            runNowRequestId: decodeAutomationRunNowRequestId(crypto.randomUUID()),
+          }),
+      });
+    if (wait.state === "armed" || wait.state === "missed")
+      actions.push({
+        disabled: busy,
+        label: "Cancel wait",
+        onSelect: () => onControl({ ...base, kind: "cancel-finish-wait", waitId: wait.waitId }),
+      });
+    if (wait.state !== "armed" && binding.trigger.kind === "thread-finished")
+      actions.push({
+        disabled: busy,
+        label: "Wait again",
+        onSelect: () => onControl({ ...base, kind: "arm-finish-wait" }),
+      });
+  }
+
+  const [next, ...others] = actions;
+  return (
+    <div className="workflow-sheet__trigger">
+      <TriggerRow
+        name={automationTriggerSummary(binding.trigger)}
+        next={next}
+        notes={notes}
+        rest={[...others, ...kept]}
+      />
+      {opened}
+      {clearing && onControl !== undefined ? (
+        <div className="workflow-sheet__trigger-actions">
           <OctantButton
             size="sm"
-            variant="outline"
-            disabled={props.busy}
-            onClick={() => setClearing(!clearing)}
+            variant="destructive"
+            disabled={busy}
+            onClick={() => {
+              onControl({
+                ...base,
+                kind: "change-file-automation-activity-window",
+                change: { kind: "clear" },
+              });
+              setClearing(false);
+            }}
           >
-            Clear activity history
+            Confirm clear activity history
           </OctantButton>
-          {clearing ? (
-            <OctantButton
-              size="sm"
-              variant="destructive"
-              onClick={() => {
-                onControl({
-                  ...base,
-                  kind: "change-file-automation-activity-window",
-                  change: { kind: "clear" },
-                });
-                setClearing(false);
-              }}
-            >
-              Confirm clear activity history
-            </OctantButton>
-          ) : null}
-        </>
-      )}
-      {wait === undefined || onControl === undefined ? null : (
-        <>
-          <span>{automationFinishWaitSummary(wait)}</span>
-          {wait.state === "armed" || wait.state === "missed" ? (
-            <OctantButton
-              size="sm"
-              disabled={props.busy}
-              variant="outline"
-              onClick={() =>
-                onControl({ ...base, kind: "cancel-finish-wait", waitId: wait.waitId })
-              }
-            >
-              Cancel wait
-            </OctantButton>
-          ) : null}
-          {wait.state === "missed" ? (
-            <OctantButton
-              size="sm"
-              disabled={props.busy}
-              onClick={() =>
-                onControl({
-                  ...base,
-                  kind: "run-missed-finish-wait",
-                  waitId: wait.waitId,
-                  runNowRequestId: decodeAutomationRunNowRequestId(crypto.randomUUID()),
-                })
-              }
-            >
-              Run now
-            </OctantButton>
-          ) : null}
-          {wait.state === "armed" || binding.trigger.kind !== "thread-finished" ? null : (
-            <OctantButton
-              size="sm"
-              disabled={props.busy}
-              variant="outline"
-              onClick={() => onControl({ ...base, kind: "arm-finish-wait" })}
-            >
-              Wait again
-            </OctantButton>
-          )}
-        </>
-      )}
+          <OctantButton size="sm" variant="ghost" onClick={() => setClearing(false)}>
+            Cancel
+          </OctantButton>
+        </div>
+      ) : null}
     </div>
   );
 }

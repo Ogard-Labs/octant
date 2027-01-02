@@ -16,6 +16,7 @@ import type {
 } from "@octant/contracts/scripted-workflows";
 import { Schema } from "effect";
 import { decodeFolderTurnFailure } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { FolderTurnServiceError } from "../folder/folderTurnService";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientPrincipal } from "../clientPrincipal";
@@ -40,6 +41,7 @@ import {
   setDeviceLevel,
   type RealWorkflowService,
 } from "./scriptedWorkflowRealHost.test-support";
+import { setOctantHarness } from "../localWindow.test-support";
 
 /*
  * The workflow's live authority facts, read from the host's own records. Every
@@ -438,6 +440,23 @@ describe("the live authority facts", () => {
       const runId = await startAgent(host);
 
       await expectRefusedAsAuthority(host, runId);
+    });
+
+    it("pauses in Octant Harness's own words when it was turned off, and keeps the approval", async () => {
+      const host = await realHost();
+      changeBeforeAdmission(host, () => setOctantHarness(host.boot.json, false));
+      const runId = await startAgent(host);
+
+      await vi.waitFor(
+        () =>
+          expect(runOf(host, runId).pause?.payload).toMatchObject({
+            reason: "turn-refused",
+            message: OCTANT_HARNESS_OFF_MESSAGE,
+          }),
+        WAIT,
+      );
+      expect(eventsNamed(host, runId, "launch-refused")).toHaveLength(0);
+      expect(host.provider.requests).toHaveLength(0);
     });
 
     it("refuses as authority when the provider no longer offers the model", async () => {

@@ -5,6 +5,7 @@ import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { AgentEndpoint } from "./agentEndpoints";
 import { useCopy } from "./ConnectAnApp";
+import { absoluteTimeFormatter, absoluteDay, clockTime } from "../lib/relativeTime";
 
 /** A one-time sign-in code for a grant, shown until the person is done with it. */
 export interface SignInCodeShown {
@@ -47,7 +48,7 @@ export function SignInCodePanel(props: {
       <p className="oct-meta">
         {left === undefined
           ? "This code has expired. Make a new one."
-          : `Works once, only for ${props.shown.grantName}, for ${left} more (until ${new Date(props.shown.expiresAt).toLocaleTimeString()}).`}
+          : `Works once, only for ${props.shown.grantName}, for ${left} more (until ${clockTime(props.shown.expiresAt)}).`}
       </p>
       {props.endpoints.map((endpoint) => (
         <div className="host-settings__controls" key={endpoint.id}>
@@ -96,11 +97,11 @@ export function SignedInApps(props: {
           <span className="oct-meta">
             {[
               `Calls itself ${signIn.clientName}`,
-              `signed in ${new Date(signIn.signedInAt).toLocaleString()}`,
+              `signed in ${absoluteTimeFormatter.format(signIn.signedInAt)}`,
               signIn.lastUsedAt === undefined
                 ? "not used yet"
-                : `last used ${new Date(signIn.lastUsedAt).toLocaleString()}${signIn.lastSourceClass === undefined ? "" : ` ${SOURCE_LABELS[signIn.lastSourceClass]}`}`,
-              `ends ${new Date(signIn.expiresAt).toLocaleDateString()}`,
+                : `last used ${absoluteTimeFormatter.format(signIn.lastUsedAt)}${signIn.lastSourceClass === undefined ? "" : ` ${SOURCE_LABELS[signIn.lastSourceClass]}`}`,
+              `ends ${absoluteDay(signIn.expiresAt)}`,
             ].join(" · ")}
           </span>
           {props.onSignOut === undefined ? null : (

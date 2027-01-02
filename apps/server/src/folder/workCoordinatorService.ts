@@ -89,6 +89,11 @@ import { coordinatorSender } from "../messageSender/messageSender";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
+import {
+  CoordinatorVoiceBriefingController,
+  type CoordinatorVoiceDispatchPort,
+} from "../coordinator/coordinatorVoiceBriefing";
+import type { CoordinatorVoiceEvidenceItem } from "@octant/domain";
 import type { WorkCoordinatorProjection } from "./workCoordinatorProjection";
 import type { FolderThreadExecutionContext } from "./folderThreadService";
 
@@ -680,6 +685,85 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       ...linked,
       ...(changes.length === 0 ? [] : ["Changes since your last turn:", ...changes]),
     ].join("\n");
+  }
+
+  /**
+   * Reads live, authoritative voice briefing evidence for a Work coordinator
+   * thread, enforcing Project access, active lifecycle, and real linked-host
+   * reachability.
+   */
+  readVoiceEvidence(
+    coordinatorThreadId: string,
+    authenticatedWindowId: WindowId,
+  ): ReadonlyArray<CoordinatorVoiceEvidenceItem> {
+    const coordinator = this.#readThreadByString(coordinatorThreadId);
+    if (
+      coordinator === undefined ||
+      coordinator.completedAt !== undefined ||
+      !this.#readsAsCoordinator(coordinator) ||
+      !this.#options.canAccessProject(authenticatedWindowId, coordinator.projectId)
+    ) {
+      return [];
+    }
+    const localItems: Array<CoordinatorVoiceEvidenceItem> = this.#rosterOf(coordinator).map(
+      (worker) => {
+        const state = this.#workerState(worker);
+        const latestTurn = this.#options.latestTurn(worker.id);
+        const outcome = workerOutcome(latestTurn, workDoneReason(worker));
+        const status: CoordinatorVoiceEvidenceItem["status"] =
+          worker.completedAt !== undefined
+            ? "done"
+            : state === "waiting-for-person"
+              ? "needs-approval"
+              : state === "working"
+                ? "running"
+                : outcome.latestTurnFailed === true
+                  ? "failed"
+                  : "completed";
+        const project = this.#options.readProject(worker.projectId);
+        const updatedAtMs = Date.parse(worker.updatedAt);
+        const safeUpdatedAt = Number.isFinite(updatedAtMs) ? updatedAtMs : Date.now();
+        const grantActive =
+          worker.lifecycle === "active" && project !== undefined && project.lifecycle === "active";
+        const visibleToCaller = this.#options.canAccessProject(
+          authenticatedWindowId,
+          worker.projectId,
+        );
+        return {
+          workerId: String(worker.id),
+          workerTitle: worker.title,
+          projectId: String(worker.projectId),
+          projectName: project?.name ?? String(worker.projectId),
+          mode: "folder" as const,
+          linked: true,
+          grantActive,
+          visibleToCaller,
+          hostReachable: true,
+          status,
+          summary: describeWorkerOutcome(outcome).trim() || state || status,
+          updatedAtMs: safeUpdatedAt,
+          evidenceKey: `work:${String(worker.id)}:${status}:${String(safeUpdatedAt)}`,
+        };
+      },
+    );
+    const linkedItems =
+      this.#options.linkedWorkers?.()?.voiceEvidence?.(String(coordinator.id), "folder") ?? [];
+    return [...localItems, ...linkedItems];
+  }
+
+  /**
+   * Builds a voice briefing and follow-up controller scoped strictly to this
+   * Work coordinator's authorized, visible linked workers.
+   */
+  createVoiceBriefingController(
+    coordinatorThreadId: string,
+    authenticatedWindowId: WindowId,
+    sendToWorker: CoordinatorVoiceDispatchPort["sendToWorker"],
+  ): CoordinatorVoiceBriefingController {
+    return new CoordinatorVoiceBriefingController({
+      readEvidence: () => this.readVoiceEvidence(coordinatorThreadId, authenticatedWindowId),
+      sendToWorker,
+    });
   }
 
   async start(input: {

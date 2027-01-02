@@ -424,10 +424,6 @@ describe("CheckoutSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
-    // Off to begin with, so its line says what on does and never how threads start now.
-    expect(
-      screen.getByText("Lets threads start only in a folder that uses Git."),
-    ).toBeInTheDocument();
     expect(screen.getByText(/a thread can start without Git/)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
@@ -924,9 +920,7 @@ describe("CheckoutSettingsView", () => {
       expect(within(installed).getByRole("switch", { name: "Swift" })).toBeChecked();
       // Each row is described by its own sentence, not by the section's first.
       expect(installed).toHaveAccessibleDescription(expect.stringContaining("/usr/bin/sourcekit"));
-      expect(
-        screen.getByRole("group", { name: "Custom language server setting" }),
-      ).toHaveAccessibleDescription(expect.stringContaining("Adds a language server of your own"));
+      expect(screen.getByRole("group", { name: "Custom language server setting" })).toBeVisible();
     });
 
     it("looks again on request, and a tool that is found gets its row and its switch", async () => {

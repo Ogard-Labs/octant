@@ -233,6 +233,7 @@ describe("sidebar background routes", () => {
       authedRequest("DELETE", `/api/theme/sidebar-backgrounds/${uploaded.id}`),
     );
     expect(delRes?.status).toBe(409);
+    expect((await delRes!.json()).message).toContain("showing this photo");
     const listRes = await handler(authedRequest("GET", "/api/theme/sidebar-backgrounds"));
     const list = await listRes!.json();
     expect(list.backgrounds).toHaveLength(1);
@@ -242,6 +243,7 @@ describe("sidebar background routes", () => {
     ["a photo", { kind: "photo" }, 409],
     ["pixels that print it", { kind: "pixels", scene: "picture" }, 409],
     ["pixels in another scene", { kind: "pixels", scene: "ridges" }, 204],
+    ["characters that are drawn as pixels now", { kind: "characters", scene: "picture" }, 409],
   ])("keeps a photo the application background shows, with %s", async (_, ground, status) => {
     const png = makePng(2, 2, 48);
     const uploadRes = await handler(
@@ -258,7 +260,12 @@ describe("sidebar background routes", () => {
       store,
       windowAuthorityStore,
       currentSidebarBackground: () => DEFAULT_SIDEBAR_BACKGROUND,
-      currentAppBackground: () => decodeAppBackground({ ...ground, backgroundId: uploaded.id }),
+      currentAppBackground: () =>
+        decodeAppBackground(
+          ground.kind === "characters"
+            ? { ...ground, remembered: { pixels: { backgroundId: uploaded.id, print: {} } } }
+            : { ...ground, backgroundId: uploaded.id },
+        ),
       now: () => 1_000,
     });
     const delRes = await guarded(
@@ -297,6 +304,9 @@ describe("sidebar background routes", () => {
       }),
     );
     expect(res?.status).toBe(413);
+    expect(await res!.json()).toMatchObject({
+      message: "That photo is too large. It can be up to 8 MB.",
+    });
   });
 
   it("rejects invalid media type with 400", async () => {
@@ -310,5 +320,8 @@ describe("sidebar background routes", () => {
       }),
     );
     expect(res?.status).toBe(400);
+    expect(await res!.json()).toMatchObject({
+      message: "That file is not a PNG, JPEG or WebP photo.",
+    });
   });
 });

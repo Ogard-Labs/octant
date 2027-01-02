@@ -153,6 +153,19 @@ describe("first-run provider readiness", () => {
     expect(withoutModels.providers[0]?.label).toBe("No models");
   });
 
+  it("leaves out an endpoint that answers nothing while Octant Harness is off", () => {
+    const off = summarize({
+      instances: [instance()],
+      observedByInstance: new Map([
+        [instance().id, observed({ threadsOff: "octant-harness-off" })],
+      ]),
+    });
+
+    expect(off.providers).toEqual([]);
+    expect(off.usableCount).toBe(0);
+    expect(off.overall).not.toBe("ready");
+  });
+
   it("reports a degraded provider that still offers its models as usable, without hiding the warning", () => {
     const degraded = summarize({
       instances: [instance()],

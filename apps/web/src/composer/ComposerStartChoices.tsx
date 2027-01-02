@@ -4,7 +4,7 @@ import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "rea
 const WRAPS_AT = 600;
 
 /**
- * How a new thread runs, at the end of a start screen's line. What an option
+ * What else a new thread can be made as, at the end of a start screen's line. What an option
  * opens (`details`) stands before the option, so turning it on moves nothing
  * at the line's end. Where the line wraps it starts at the left, and the
  * details stand last for the same reason. They move in the document and not
@@ -13,7 +13,6 @@ const WRAPS_AT = 600;
 export function ComposerStartChoices(props: {
   readonly details: ReactNode;
   readonly options: ReactNode;
-  readonly access: ReactNode;
 }) {
   const line = useRef<HTMLDivElement>(null);
   const [wraps, setWraps] = useState(false);
@@ -34,13 +33,10 @@ export function ComposerStartChoices(props: {
     return () => observer.disconnect();
   }, []);
   const details = <Fragment key="details">{props.details}</Fragment>;
-  const choices = [
-    <Fragment key="options">{props.options}</Fragment>,
-    <Fragment key="access">{props.access}</Fragment>,
-  ];
+  const options = <Fragment key="options">{props.options}</Fragment>;
   return (
     <div className="composer-row__how" ref={line}>
-      {wraps ? [...choices, details] : [details, ...choices]}
+      {wraps ? [options, details] : [details, options]}
     </div>
   );
 }

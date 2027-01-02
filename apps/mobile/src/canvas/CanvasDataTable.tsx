@@ -115,8 +115,8 @@ export function CanvasSheet({ block }: { readonly block: CanvasSpreadsheetBlock 
             <ToolButton
               key={tab.sheetId}
               label={tab.name}
-              tonal={tab === sheet}
               disabled={tab === sheet}
+              quiet={tab !== sheet}
               onPress={() => select(tab.sheetId)}
               testID={`mobile-canvas-sheet-${tab.sheetId}`}
             />
@@ -246,11 +246,7 @@ function TableRow({ grid, index }: { readonly grid: MeasuredGrid; readonly index
         {
           borderColor: colors.hairline,
           backgroundColor:
-            index === undefined
-              ? colors.surfaceElevatedSolid
-              : index % 2
-                ? colors.surface
-                : colors.canvas,
+            index === undefined ? colors.control : index % 2 ? colors.surface : colors.canvas,
         },
       ]}
     >

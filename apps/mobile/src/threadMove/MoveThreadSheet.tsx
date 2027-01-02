@@ -25,6 +25,7 @@ import type { MoveProjectChoice, PersonalMoveResult } from "@octant/contracts/th
 import { radii, space, typography, useTheme } from "../../design-system";
 import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
@@ -560,10 +561,7 @@ function Review(
               onChangeText={setPrompt}
               placeholder={MOVE_COPY.message}
               placeholderTextColor={colors.textTertiary}
-              style={[
-                styles.message,
-                { color: colors.textPrimary, borderTopColor: colors.hairline },
-              ]}
+              style={[styles.message, fieldPaint(colors), { color: colors.textPrimary }]}
               testID="mobile-move-message"
               value={prompt}
             />
@@ -613,7 +611,7 @@ function Entry(props: { readonly entry: MoveReviewEntry; readonly last: boolean 
   const [open, setOpen] = useState(entry.folded !== true);
   const divider = last
     ? null
-    : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline };
+    : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge };
   const items = open ? (entry.items ?? []) : [];
   const text = <Text style={[styles.entryText, { color: colors.textPrimary }]}>{entry.text}</Text>;
   return (
@@ -672,7 +670,7 @@ function FileChoice(props: {
         styles.file,
         props.last
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={`mobile-move-file-${props.path}`}
     >
@@ -771,8 +769,8 @@ const styles = StyleSheet.create({
     ...typography.body,
     minHeight: 96,
     maxHeight: 220,
-    padding: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: space.md,
+    padding: space.sm,
     textAlignVertical: "top",
   },
   waits: {

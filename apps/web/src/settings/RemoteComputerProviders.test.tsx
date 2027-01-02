@@ -402,9 +402,7 @@ describe("SettingsView provider computer switching", () => {
       expect(screen.getByRole("option", { name: "Computer 1 (connecting)" })).toBeVisible();
       await user.click(screen.getByRole("option", { name: "Computer 2 (offline)" }));
       expect(await screen.findByText("Computer 2 is offline")).toBeVisible();
-      expect(
-        screen.getByText("The AI services on Computer 2, and the models each offers."),
-      ).toBeVisible();
+      expect(screen.getByText("Providers & Models on Computer 2.")).toBeVisible();
       expect(screen.getByText("Viewing and changing providers on Computer 2.")).toBeVisible();
       const renamed = { ...second, displayName: "Hazel" };
       view.rerender(pane(true, [renamed, first]));
@@ -413,9 +411,7 @@ describe("SettingsView provider computer switching", () => {
       await user.click(screen.getByRole("button", { name: "Reconnect" }));
       expect(reconnect).toHaveBeenCalledTimes(1);
       view.rerender(pane(false, [renamed, first]));
-      expect(
-        screen.getByText("The AI services on Hazel, and the models each offers."),
-      ).toBeVisible();
+      expect(screen.getByText("Providers & Models on Hazel.")).toBeVisible();
       expect(screen.getByText("Hazel is offline")).toBeVisible();
     } finally {
       bridge.disconnect();
@@ -542,7 +538,7 @@ describe("SettingsView provider computer switching", () => {
       await user.click(access);
       await waitFor(() => expect(remoteSettings.disabledUsageHistoryDrivers).toEqual(["codex"]));
 
-      await user.click(screen.getByRole("tab", { name: "Navigator & background tasks" }));
+      await user.click(screen.getByRole("button", { name: "Navigator & background tasks" }));
       await user.click(await screen.findByRole("button", { name: "Navigator avatar, Robot" }));
       await user.click(await screen.findByRole("option", { name: "Luna" }));
       await waitFor(() => expect(remoteSettings.navigatorAssistant.avatar).toBe("luna"));
@@ -570,14 +566,14 @@ describe("SettingsView provider computer switching", () => {
       await waitFor(() => expect(remoteSettings.stalledTurnLimitMinutes).toBe(240));
 
       await user.click(screen.getByRole("button", { name: "Threads" }));
-      await user.click(screen.getByRole("tab", { name: "Compaction" }));
+      await user.click(screen.getByRole("button", { name: "Compaction" }));
       const compact = await screen.findByRole("switch", { name: "Background compaction" });
       const previous = remoteSettings.backgroundCompaction === true;
       await user.click(compact);
       await waitFor(() => expect(remoteSettings.backgroundCompaction).toBe(!previous));
 
       const beforeThreads = sent.length;
-      await user.click(screen.getByRole("tab", { name: "Threads" }));
+      await user.click(screen.getByRole("button", { name: "Threads" }));
       expect(await screen.findByText("Thread rules on devbox01.")).toBeVisible();
       const mergeRule = await screen.findByRole("switch", { name: "When its pull request merges" });
       expect(mergeRule).not.toBeChecked();

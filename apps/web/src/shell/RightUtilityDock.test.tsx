@@ -360,11 +360,11 @@ describe("RightUtilityDock beside the Environment card", () => {
       // Floating over the thread it asks for no width.
       expect(handle).toHaveAttribute("aria-valuemax", "635");
       act(() => writeEnvironmentPinned(true));
-      expect(handle).toHaveAttribute("aria-valuemax", "450");
-      expect(container.firstElementChild).toHaveStyle({ "--octant-inspection-min": "820px" });
+      expect(handle).toHaveAttribute("aria-valuemax", "458");
+      expect(container.firstElementChild).toHaveStyle({ "--octant-inspection-min": "812px" });
       rerender(view(false));
       expect(handle).toHaveAttribute("aria-valuemax", "635");
-      expect(container.firstElementChild).not.toHaveStyle({ "--octant-inspection-min": "820px" });
+      expect(container.firstElementChild).not.toHaveStyle({ "--octant-inspection-min": "812px" });
     } finally {
       act(() => writeEnvironmentPinned(false));
       client.mockRestore();

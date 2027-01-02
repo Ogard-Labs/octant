@@ -87,14 +87,13 @@ export function strictForNewThreads(
 }
 
 /**
- * The characters of a scope's name that two lines of its 180px list hold.
- * Its list is as wide as the select, so a session named for a long thread
- * wrapped onto a third line. One line held nine characters of a thread's
- * title, and two sessions that began alike read as one ("Session · Fix the…").
+ * The characters of a scope's name that one line of its list holds: the list
+ * grows with its longest choice, up to a menu's width. Fewer, and two sessions
+ * that began alike read as one ("Session · Fix the…").
  */
 const SCOPE_LABEL_CHARACTERS = 40;
 
-/** A scope's name on two lines at most: a long one is cut after its last whole word. */
+/** A scope's name on one line: a long one is cut after its last whole word. */
 export function sandboxScopeLabel(label: string): string {
   if (label.length <= SCOPE_LABEL_CHARACTERS) return label;
   const cut = label.slice(0, SCOPE_LABEL_CHARACTERS - 1);
@@ -357,7 +356,6 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 scope={rowScope}
                 focused={props.focusedSetting === "sandbox-restrictions"}
                 label="Applies to"
-                description="Which threads these protections are for."
                 more="A thread's own choice counts first, then its Project's, then the one for General threads or Folder threads. None of them takes away a question an agent has to ask you."
               >
                 <OctantSelectField
@@ -474,7 +472,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-add-folder"
                     scope={rowScope}
                     label="Add folder"
-                    description="Type the full path of a folder on this computer."
+                    description="Use the full path."
                   >
                     <SettingsAddField
                       addDisabled={held || path.trim() === ""}
@@ -703,7 +701,6 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-denials"
                     scope={rowScope}
                     label="Recently blocked actions"
-                    description="What Strict refused lately, to allow or keep blocked."
                   >
                     {snapshot.denials.length === 0 ? null : (
                       <span className="oct-meta">{`${snapshot.denials.length} waiting`}</span>
@@ -729,21 +726,18 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                             : " Agents can then do whatever that service can do, also outside the Project. Other local services stay blocked."}
                         </p>
                       ) : null}
+                      {/* The refusal first and the widest grant before the narrowest, as on
+                          the notice in the thread. */}
                       <div className="settings-view__actions">
+                        <OctantButton
+                          disabled={busy}
+                          variant="secondary"
+                          onClick={() => void change({ kind: "keep-blocked", denialId: denial.id })}
+                        >
+                          Keep blocked
+                        </OctantButton>
                         {denial.grantable ? (
                           <>
-                            <OctantButton
-                              disabled={busy}
-                              onClick={() =>
-                                void change({
-                                  kind: "grant-denial",
-                                  denialId: denial.id,
-                                  duration: "session",
-                                })
-                              }
-                            >
-                              Allow for this session
-                            </OctantButton>
                             <OctantButton
                               disabled={busy}
                               variant="secondary"
@@ -757,15 +751,21 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                             >
                               Remember for this Project
                             </OctantButton>
+                            <OctantButton
+                              disabled={busy}
+                              variant="secondary"
+                              onClick={() =>
+                                void change({
+                                  kind: "grant-denial",
+                                  denialId: denial.id,
+                                  duration: "session",
+                                })
+                              }
+                            >
+                              Allow for this session
+                            </OctantButton>
                           </>
                         ) : null}
-                        <OctantButton
-                          disabled={busy}
-                          variant="ghost"
-                          onClick={() => void change({ kind: "keep-blocked", denialId: denial.id })}
-                        >
-                          Keep blocked
-                        </OctantButton>
                       </div>
                     </div>
                   ))}

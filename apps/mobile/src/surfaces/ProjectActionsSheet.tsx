@@ -66,7 +66,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
     watchingOnly,
     stale,
   } = props;
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const canRun = actsAsHostPerson && !watchingOnly && !stale;
   const pollMs = props.pollIntervalMs ?? DEFAULT_POLL_MS;
 
@@ -330,7 +330,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
             <View
               style={[
                 styles.codeBox,
-                { backgroundColor: colors.control, borderColor: colors.hairline },
+                { backgroundColor: colors.control, borderColor: colors.edge },
               ]}
             >
               <Text style={[styles.mono, { color: colors.textPrimary }]}>
@@ -409,7 +409,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                 <View
                   style={[
                     styles.codeBox,
-                    { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.hairline },
+                    { backgroundColor: colors.surfaceSolid, borderColor: colors.edge },
                   ]}
                 >
                   <Text

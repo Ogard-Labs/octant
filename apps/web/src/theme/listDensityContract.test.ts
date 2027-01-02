@@ -81,12 +81,6 @@ describe("Density and the list pages", () => {
     ["a to-do", "styles/todos.css", ".todo-row__title", "padding-block"],
     ["a suggested to-do", "styles/todos.css", ".todo-suggestions__row", "padding-block"],
     ["a pull request or an issue", "styles/work-list.css", ".work-list__row", "padding"],
-    [
-      "a pull request's chips",
-      "checkout/pull-request-page.css",
-      ".pr-page__row-controls",
-      "padding",
-    ],
     ["a thread to review", "styles/review.css", ".review-row__face", "padding"],
     ["a Project's memory", "styles/project-memory.css", ".memory-row > .page-row", "padding-block"],
     ["a row of a page's section", "styles/surface.css", ".surface-row", "padding"],
@@ -138,16 +132,6 @@ describe("Density and the list pages", () => {
     expect(least).toBeDefined();
     expect(usual).toBe(least);
     expect(step).toBe(STEP);
-  });
-
-  it("gives a memory Project's thread, which is a button, more room and never less", () => {
-    expect(
-      ends(
-        read("styles/memory-project-overview.css"),
-        ".memory-project-overview__items .project-button",
-        "min-height",
-      ),
-    ).toContain(`+ max(0px, ${STEP}))`);
   });
 
   it("keeps what is pressed as tall as its row, since a title alone is under 28px in Compact", () => {

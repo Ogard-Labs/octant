@@ -60,8 +60,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface);
+  border-bottom: 1px solid var(--octant-pane-line, transparent);
 }
 
 .code-delivery-pane__toolbar > div {
@@ -125,10 +124,14 @@
   flex: none;
   margin: 0;
   padding: 0 var(--oct-space-4) var(--oct-space-1);
-  background: var(--octant-workspace);
-  color: var(--oct-muted);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   opacity: 0;
+}
+
+/* Under a file it stands where the line over the file and its foot begin. */
+.code-editor-pane > .terminal-leave-hint {
+  padding-inline: calc(var(--oct-space-1) * 4.5);
 }
 
 /* Share the reserved exit hint line, so focus never resizes a running shell. */
@@ -139,8 +142,8 @@
   align-items: center;
   gap: 0 var(--oct-space-2);
   min-width: 0;
-  padding: 0 var(--oct-space-4) var(--oct-space-1);
-  color: var(--oct-fg-2);
+  padding: 0 var(--oct-space-2) var(--oct-space-1) var(--oct-surface-gutter);
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-meta);
   background: var(--octant-terminal-well);
@@ -217,8 +220,10 @@
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
   padding: 0;
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background:
+    linear-gradient(var(--oct-fill-2) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
+  border: 0;
   border-radius: var(--oct-radius-sm);
 }
 
@@ -230,15 +235,13 @@
   display: grid;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-delivery-pane__evidence {
   padding: var(--oct-space-2);
   overflow: auto;
   color: var(--oct-fg-2);
-  background: var(--oct-surface);
-  border: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
   border-radius: var(--oct-radius-sm);
   font-family: var(--oct-font-mono);
 }
@@ -261,7 +264,6 @@
   height: 100%;
   flex-direction: column;
   overflow: hidden;
-  background: var(--oct-bg);
 }
 
 .code-provider-file-review {
@@ -270,7 +272,6 @@
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-3);
-  border-block: 1px solid var(--oct-border);
 }
 .code-provider-file-review > header {
   display: flex;
@@ -294,15 +295,29 @@
   margin-block: var(--oct-space-2);
 }
 /* Monaco sizes its own editor to 100% of the mount point. */
-/* Under Transparency the pane is the ground of what is read in it, the editor
-   and the diff as much as the thread. */
-.shell--material-translucent :is(.code-editor-pane, .code-diff-pane) {
-  background: transparent;
+/* The pane is the ground of what is read in it, the editor and the diff as
+   much as the thread. The lines an editor keeps in view at its top lie over the
+   text, so they take the pane's own colour, solid. */
+:is(.code-editor-pane, .code-diff-pane) .monaco-editor {
+  --vscode-editor-background: transparent;
+  --vscode-editorGutter-background: transparent;
+  --vscode-editorStickyScroll-background: var(--octant-panel-opaque);
+  --vscode-editorStickyScrollGutter-background: var(--octant-panel-opaque);
+}
 
-  & .monaco-editor {
-    --vscode-editor-background: transparent;
-    --vscode-editorGutter-background: transparent;
-  }
+/* On a picture's glass each of them is a piece of the pane's own sheet, for the
+   last one slides away under the line above it. */
+html[data-octant-side-glass="true"]
+  :is(.right-utility-dock, .bottom-utility-panel)
+  .monaco-editor
+  .sticky-widget
+  :is(
+    .sticky-widget-line-numbers,
+    .sticky-widget-lines-scrollable,
+    .sticky-line-number,
+    .sticky-line-content:not(:hover)
+  ) {
+  background: var(--octant-pane-cover, var(--octant-panel-opaque));
 }
 
 .code-provider-file-review__comparison > .code-diff-pane__editor {
@@ -326,8 +341,7 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
+  border-bottom: 1px solid var(--octant-pane-line, transparent);
 }
 
 .code-editor-pane__toolbar > div {
@@ -382,23 +396,59 @@
 }
 
 /* What the host's language server says about this file: starting, off,
-   refused, stopped (with Retry), or the problem count. One quiet line that
-   wraps at pane and dock widths rather than pushing the editor down far. */
+   refused, stopped (with Retry), or its problems, which open upwards into the
+   code's room. */
+.code-editor-pane__foot {
+  display: flex;
+  max-height: min(40%, 24rem);
+  flex: none;
+  flex-direction: column;
+  overflow: auto;
+  border-top: 1px solid var(--octant-pane-line, var(--octant-border-soft));
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.code-editor-pane__foot > p {
+  margin: 0;
+  padding: var(--oct-space-2) calc(var(--oct-space-1) * 4.5);
+}
+
 .code-editor-pane__language {
   display: flex;
   min-width: 0;
+  min-height: 36px;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  padding: var(--oct-space-1) calc(var(--oct-space-1) * 4.5);
 }
 
 .code-editor-pane__language p {
   min-width: 0;
   margin: 0;
+}
+
+.code-editor-pane__problems > summary {
+  min-height: 36px;
+  padding-inline: calc(var(--oct-space-1) * 4.5);
+}
+
+.code-editor-pane__problems ul {
+  margin: 0;
+  padding: 0 var(--oct-space-2) var(--oct-space-2);
+  list-style: none;
+}
+
+/* A long message wraps under its own line number. */
+.code-editor-pane__problems button {
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
 }
 
 /* Reference results own their overflow; the editor and sibling panes keep their scrollers. */
@@ -409,7 +459,7 @@
   min-width: 0;
   overflow: auto;
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
+  background: var(--oct-fill-4);
   font-size: var(--oct-text-xs);
 }
 .code-editor-pane__reference-actions {
@@ -434,7 +484,6 @@
   padding: var(--oct-space-3) var(--oct-space-4);
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
-  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-editor-pane__warning p {
@@ -447,9 +496,14 @@
   margin-top: var(--oct-space-2);
 }
 
-.code-editor-pane > [aria-label^="Editor for"] {
+.code-editor-pane > .code-editor-pane__editor {
   min-height: 220px;
   flex: 1;
+}
+
+/* In a low pane the code gives way, so its foot stays in sight. */
+.code-editor-pane[data-foot="true"] > .code-editor-pane__editor {
+  min-height: 0;
 }
 
 /* Changed-file list beside the two-sided comparison of the selected file. */
@@ -470,7 +524,6 @@
   width: 232px;
   flex: none;
   overflow-y: auto;
-  border-right: 1px solid var(--oct-border);
 }
 
 .code-diff-pane__files ul {
@@ -500,8 +553,11 @@
 }
 
 .code-diff-pane__file[aria-current="true"] {
-  background: var(--oct-fg-soft);
-  box-shadow: inset 0 0 0 1px var(--oct-border);
+  background: var(--oct-fill-2);
+}
+
+.code-diff-pane__file > .file-glyph {
+  align-self: center;
 }
 
 /* One line high, with the lines after it out of sight below. A folder with no
@@ -554,12 +610,14 @@
   justify-content: space-between;
   gap: var(--oct-space-3);
   padding: var(--oct-space-2) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-diff-pane__detail-header h2 {
+  display: flex;
   min-width: 0;
   flex: 1 1 18ch;
+  align-items: center;
+  gap: var(--oct-space-2);
   margin: 0;
   overflow: hidden;
   font-size: var(--oct-text-sm);
@@ -594,7 +652,7 @@
 
 /* The unchanged lines between two parts, as the unified list names them. */
 .code-diff-pane__gap {
-  background: var(--oct-surface);
+  background: var(--oct-fill-4);
 }
 
 .monaco-editor .code-diff-pane__gap-label {
@@ -611,8 +669,6 @@
   .code-diff-pane__files {
     width: auto;
     max-height: 168px;
-    border-right: 0;
-    border-bottom: 1px solid var(--oct-border);
   }
 }
 
@@ -652,23 +708,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .project-nav__quiet-head > .sidebar-section {
   padding: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-type-section-head);
-}
-
-.project-nav__quiet-head .code-project-views__filter {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  color: var(--oct-fg-2);
-}
-
-.project-nav__quiet-head .code-project-views__filter-dot {
-  top: 2px;
-  right: 2px;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-type-meta);
 }
 
 .code-project-views__filter {
@@ -809,23 +850,9 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   background: var(--oct-wash-pressed);
 }
 
-/* Keep errors and both actions in reach even with a long Project list. */
-.project-dialog.code-project-views__editor {
-  --octant-dialog-height: 640px;
+.code-project-views__editor {
   container-type: inline-size scroll-state;
-  display: flex;
-  flex-direction: column;
   overflow-wrap: anywhere;
-}
-
-.project-dialog.code-project-views__editor form {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.code-project-views__editor .octant-dialog__actions {
-  flex-shrink: 0;
 }
 
 /* The heading already identifies the view. Keep the verb and Cancel together
@@ -845,44 +872,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-project-views__fields {
   display: grid;
-  min-height: 2lh;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
-  overflow: auto;
-  padding: var(--oct-space-1);
-  margin: calc(-1 * var(--oct-space-1));
-  margin-top: var(--oct-space-2);
-  container-type: scroll-state;
-  scroll-padding-block: var(--oct-space-4);
-}
-
-@container scroll-state(scrollable: top) {
-  .code-project-views__fields::before {
-    content: "";
-    position: sticky;
-    top: calc(-1 * var(--oct-space-1));
-    height: var(--oct-space-4);
-    margin-bottom: calc(-1 * (var(--oct-space-4) + var(--oct-space-2)));
-    background: linear-gradient(var(--octant-float), transparent);
-    pointer-events: none;
-  }
-}
-
-@container scroll-state(scrollable: bottom) {
-  .code-project-views__fields::after {
-    content: "";
-    position: sticky;
-    bottom: calc(-1 * var(--oct-space-1));
-    height: var(--oct-space-4);
-    margin-top: calc(-1 * (var(--oct-space-4) + var(--oct-space-2)));
-    background: linear-gradient(transparent, var(--octant-float));
-    pointer-events: none;
-  }
-}
-
-.code-project-views__editor .callout--row {
-  flex-wrap: nowrap;
-  padding-inline: 0;
+  gap: var(--oct-space-3);
 }
 
 .code-project-views__sharing-hint {
@@ -1036,7 +1027,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   padding: var(--oct-space-3) clamp(20px, 4vw, 48px);
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
-  border-bottom: 1px solid var(--oct-border);
   font-size: var(--oct-text-sm);
 }
 
@@ -1184,7 +1174,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-diff-pane__hunk-selection {
   min-width: 0;
   padding: var(--oct-space-3) var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-border);
 }
 
 .code-diff-pane__hunk-selection > summary {
@@ -1204,7 +1193,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 /* The owned references list shares the pane with the editor. */
-.code-editor-pane:has(> .code-editor-pane__references) > [aria-label^="Editor for"] {
+.code-editor-pane:has(> .code-editor-pane__references) > .code-editor-pane__editor {
   min-height: 0;
 }
 .editor-tools {
@@ -1424,14 +1413,6 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--oct-danger-fg);
 }
 
-.code-where__dot {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border: 1px solid var(--octant-border-strong);
-  border-radius: 50%;
-}
-
 .code-where__tick {
   display: inline-flex;
   width: var(--oct-icon-md);
@@ -1470,68 +1451,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-where-dialog__body {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-/* The editor's own header, drawn only where no dock tile hosts its actions:
-   the path's row with one cluster of icon buttons at its end, on one line at
-   every width; the path gives way first. Save stands at the cluster's left
-   end, so the buttons beside it keep their places when it appears. */
-.code-editor-pane__head {
-  display: flex;
-  min-width: 0;
-  min-height: 32px;
-  flex: none;
-  align-items: center;
-  padding-inline-end: var(--oct-space-2);
-}
-
-.code-editor-pane__head > .code-editor-pane__crumbs {
-  flex: 1 1 auto;
-}
-
-.code-editor-pane__head > .code-editor-pane__actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-/* The path in muted ink, with the checkout and the posture at its end. The row
-   is one line at every width; the path gives way first. */
-.code-editor-pane__crumbs {
-  display: flex;
-  min-width: 0;
-  height: 36px;
-  flex: none;
-  align-items: center;
   gap: var(--oct-space-3);
-  padding: 0 var(--oct-space-4);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-/* The path leads to the file: its name is the one strong word in the line. */
-.code-editor-pane__path > :last-child {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
-}
-
-.code-editor-pane__path {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.code-editor-pane__crumb-note {
-  min-width: 0;
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-inline-start: auto;
-  white-space: nowrap;
 }
 
 /* Review: one toolbar row, one status row, then the changed files beside the
@@ -1598,7 +1518,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-height: 28px;
   flex: none;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-1);
 }
 
 .code-diff-pane__end:empty {
@@ -1631,8 +1551,47 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   text-overflow: ellipsis;
 }
 
-.code-diff-pane__trail > .code-diff-pane__info {
-  flex: none;
+.code-diff-pane__trail:empty {
+  display: none;
+}
+
+/* Too narrow for the checks and findings beside the counts: they take a line
+   of their own under both the counts and Commit, so their words stay whole. */
+@container workspace (max-width: 439px) {
+  .code-diff-pane__status {
+    flex-wrap: wrap;
+    gap: 0 var(--oct-space-2);
+  }
+
+  .code-diff-pane__summary {
+    display: contents;
+  }
+
+  .code-diff-pane .code-diff-pane__summary > .code-diff-pane__totals {
+    min-width: 0;
+    flex: 1 1 0;
+    align-self: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .code-diff-pane__trail {
+    min-height: 24px;
+    flex: 1 0 100%;
+    order: 1;
+  }
+}
+
+/* Narrower still, the lines added and removed say it without the word, which
+   is kept for a reader that speaks. */
+@container workspace (max-width: 339px) {
+  .code-diff-pane__changed {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }
 
 .review-status-chip {
@@ -1663,12 +1622,9 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   color: var(--oct-danger-fg);
 }
 
-.code-diff-pane__file-status[data-change="modified"] {
-  color: var(--octant-warning-text);
-}
-
-.code-diff-pane__file-status[data-change="renamed"] {
-  color: var(--oct-meta);
+/* The usual change is quiet: ember is for what waits for the person. */
+.code-diff-pane__file-status:is([data-change="modified"], [data-change="renamed"]) {
+  color: var(--oct-muted);
 }
 
 /* The path as one left-to-right run, isolated from the box that cuts it. */

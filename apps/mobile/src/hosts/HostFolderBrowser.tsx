@@ -16,6 +16,7 @@ import type {
 import { radii, space, typography, useTheme } from "../../design-system";
 import { FOLDER_BROWSER_COPY } from "../projects/addProjectCopy";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { Icon } from "../ui/Icon";
 import { ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
@@ -46,8 +47,6 @@ interface FolderRequest {
 export function HostFolderBrowser(props: {
   readonly transport: MobileRemoteTransport;
   readonly mode: FolderBrowseMode;
-  /** What Select does with the folder, under the list. */
-  readonly hint: string;
   readonly onSelected: (folder: ChosenHostFolder) => void;
   readonly onSelecting?: ((selecting: boolean) => void) | undefined;
 }) {
@@ -152,9 +151,8 @@ export function HostFolderBrowser(props: {
           gap: space.sm,
           marginHorizontal: space.md,
           marginBottom: space.sm,
-          paddingLeft: space.md,
-          borderRadius: radii.md,
-          backgroundColor: colors.control,
+          ...fieldPaint(colors),
+          paddingLeft: 12,
         },
         searchInput: {
           flex: 1,
@@ -186,7 +184,7 @@ export function HostFolderBrowser(props: {
           paddingLeft: space.md,
           paddingRight: space.sm,
           minHeight: 52,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
           gap: space.sm,
         },
         folder: {
@@ -322,9 +320,7 @@ export function HostFolderBrowser(props: {
           </Text>
         </View>
       ) : (
-        <ListSection
-          footer={result.hasMore ? `${FOLDER_BROWSER_COPY.more} ${props.hint}` : props.hint}
-        >
+        <ListSection footer={result.hasMore ? FOLDER_BROWSER_COPY.more : undefined}>
           {result.candidates.map((candidate, index) => {
             const note = candidate.isSelectable
               ? mode === THREAD_ROUTE.checkout && !candidate.isGitRepository
@@ -390,7 +386,6 @@ export function HostFolderBrowserSheet(props: {
   readonly hostLabel: string;
   readonly transport: MobileRemoteTransport;
   readonly mode: FolderBrowseMode;
-  readonly hint: string;
   readonly testID: string;
   readonly onSelected: (folder: ChosenHostFolder) => void;
   readonly onClose: () => void;
@@ -407,7 +402,6 @@ export function HostFolderBrowserSheet(props: {
     >
       {props.visible ? (
         <HostFolderBrowser
-          hint={props.hint}
           mode={props.mode}
           onSelected={props.onSelected}
           onSelecting={setSelecting}

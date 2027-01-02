@@ -36,6 +36,7 @@ import {
   ProviderInstance,
   ProviderInstanceId,
   ProviderModelId,
+  ProviderModelPrice,
   ProviderProbeResult,
   ProviderProcessDiagnostic,
   RunwayVideoProviderConfiguration,
@@ -143,7 +144,12 @@ export const ProviderAuthenticationCode = Schema.Trimmed.check(
   Schema.isPattern(/^[\x21-\x7e]+$/),
 );
 
-export const ProviderCliInstallDriverKind = Schema.Literals(["claude", "codex", "antigravity"]);
+export const ProviderCliInstallDriverKind = Schema.Literals([
+  "claude",
+  "codex",
+  "antigravity",
+  "grok",
+]);
 export type ProviderCliInstallDriverKind = typeof ProviderCliInstallDriverKind.Type;
 
 /** Why an install did not end with the runtime found; each has its own sentence. */
@@ -429,6 +435,13 @@ export const ProviderRegistryCommand = Schema.Union([
     ...ProviderInstanceCommandFields,
     modelId: ProviderModelId,
     contextWindow: Schema.optional(PositiveInt),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-provider-model-price"),
+    ...ProviderInstanceCommandFields,
+    modelId: ProviderModelId,
+    /** Absent clears the person's price, so Octant's own list decides again. */
+    price: Schema.optional(ProviderModelPrice),
   }),
   Schema.Struct({
     kind: Schema.Literal("remove-provider"),

@@ -1,13 +1,15 @@
-import { useMemo } from "react";
+import { use, useMemo } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { Icon } from "./Icon";
-import type { MobileIconName } from "./symbols";
 import { space, typography, useTheme } from "../../design-system";
+import { PageFootContext } from "../navigation/pageFoot";
 
-/** What a place says when its list has nothing in it, in the middle of the page. */
+/**
+ * What a place says when its list has nothing in it: one line in the middle,
+ * and the way on. Over a landscape it stands in the sky, and the picture has
+ * the rest of the page.
+ */
 export function EmptyPlace(props: {
-  readonly icon: MobileIconName;
   readonly text: string;
   /** Ways on from here, such as clearing what narrows the list. */
   readonly actions?:
@@ -19,15 +21,16 @@ export function EmptyPlace(props: {
     | undefined;
 }) {
   const { colors } = useTheme();
+  const inSky = use(PageFootContext)?.list === true;
   const styles = useMemo(
     () =>
       StyleSheet.create({
         place: {
-          flex: 1,
+          ...(inSky ? {} : { flex: 1 }),
           minHeight: 240,
           alignItems: "center",
           justifyContent: "center",
-          gap: space.md,
+          gap: space.xs,
           paddingHorizontal: 40,
         },
         text: {
@@ -48,11 +51,10 @@ export function EmptyPlace(props: {
           textAlign: "center",
         },
       }),
-    [colors],
+    [colors, inSky],
   );
   return (
     <View style={styles.place}>
-      <Icon color={colors.textTertiary} name={props.icon} size={40} />
       <Text style={styles.text}>{props.text}</Text>
       {props.actions === undefined ? null : (
         <View>

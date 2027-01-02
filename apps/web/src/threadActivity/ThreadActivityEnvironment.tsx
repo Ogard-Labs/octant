@@ -27,7 +27,7 @@ export function ThreadActivityEnvironment() {
             onClick={() => preview.setHidden(!preview.hidden)}
             size="xs"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {action} preview
           </OctantButton>

@@ -218,11 +218,12 @@ describe("UsageDashboard", () => {
     expect(client.query).toHaveBeenCalledTimes(2);
   });
 
-  it("shows a loading state then renders totals and quality badges", async () => {
+  it("shows a loading state then renders totals, and says nothing of figures that are all exact", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    expect(await screen.findByText("Total requests")).toBeInTheDocument();
-    expect(screen.getByText("All measured exactly")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Summary totals" })).toBeInTheDocument();
+    // Only what is not exact is said.
+    expect(screen.queryByText(/measured exactly|not counted|estimated/)).toBeNull();
     expect(screen.getByLabelText("Usage by provider")).toBeInTheDocument();
   });
 
@@ -233,7 +234,7 @@ describe("UsageDashboard", () => {
     const summary = await screen.findByRole("group", { name: "Summary totals" });
     const filters = screen.getByRole("button", { name: "Filters" });
     expect(filters).toHaveAttribute("aria-expanded", "false");
-    expect(filters.closest(".surface-toolbar")).not.toBeNull();
+    expect(filters.closest(".usage-toolbar__end")).not.toBeNull();
     expect(
       filters.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -245,11 +246,11 @@ describe("UsageDashboard", () => {
   it("states in the toolbar when the figures were read, with the full date as its tooltip", async () => {
     render(<UsageDashboard client={createMockClient(seededResponse())} />);
 
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     const updated = screen.getByText(/^Updated /);
     expect(updated).toHaveClass("oct-meta");
     expect(updated).toHaveAttribute("title", absoluteTimeFormatter.format(new Date(queryAt)));
-    expect(updated.closest(".surface-toolbar")).not.toBeNull();
+    expect(updated.closest(".usage-toolbar__end")).not.toBeNull();
   });
 
   it("keeps latency behind Operational details after the primary totals", async () => {
@@ -272,7 +273,7 @@ describe("UsageDashboard", () => {
     const client = createMockClient(response);
     render(<UsageDashboard client={client} />);
 
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     const latency = screen.getByRole("region", { name: "Latency" });
     expect(latency).not.toBeVisible();
     await user.click(screen.getByText("Operational details"));
@@ -298,18 +299,27 @@ describe("UsageDashboard", () => {
     const { container } = render(<UsageDashboard client={createMockClient({ ...base, byDay })} />);
     await screen.findByLabelText("daily activity");
     const chart = container.querySelector(".usage-activity-chart");
-    expect(chart).toHaveTextContent("No report");
-    expect(chart).toHaveTextContent("Jul 23");
-    expect(
-      Array.from(
-        chart?.querySelectorAll<HTMLElement>(".usage-activity-chart__axis > span") ?? [],
-      ).map((tick) => tick.style.left),
-    ).toEqual(["12.5%", "37.5%", "62.5%", "87.5%"]);
-    const bars = Array.from(chart?.querySelectorAll("rect.usage-activity-chart__bar") ?? []);
-    expect(
-      bars.map((bar) => Number(bar.getAttribute("x")) + Number(bar.getAttribute("width")) / 2),
-    ).toEqual([60, 180, 420]);
-    expect(bars[1]).toHaveClass("usage-activity-chart__bar--empty");
+    const texts = (selector: string) => Array.from(chart?.querySelectorAll(selector) ?? []);
+    // Every day has its place, a quarter of the plot each, and the unreported
+    // one says so where the others have their figure.
+    const dates = texts("text").filter((text) => /^Jul \d+$/.test(text.textContent ?? ""));
+    expect(dates.map((date) => date.textContent)).toEqual(["Jul 21", "Jul 22", "Jul 23", "Jul 24"]);
+    const places = dates.map((date) => Number(date.getAttribute("x")));
+    expect(new Set(places.slice(1).map((place, index) => place - places[index]!)).size).toBe(1);
+    const values = texts(".usage-activity-chart__value");
+    expect(values.map((value) => value.getAttribute("data-missing"))).toEqual([
+      null,
+      null,
+      "true",
+      null,
+    ]);
+    expect([values[1]?.textContent, values[2]?.textContent]).toEqual(["0", "No report"]);
+    const bars = texts(".usage-activity-chart__bar");
+    expect(bars.map((bar) => bar.querySelector(".usage-activity-chart__zero") !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("renders daily, weekly, and cumulative activity views with an activity bar chart", async () => {
@@ -318,17 +328,14 @@ describe("UsageDashboard", () => {
     const { container } = render(<UsageDashboard client={client} />);
     expect(await screen.findByLabelText("daily activity")).toBeInTheDocument();
     const chart = container.querySelector(".usage-activity-chart");
-    expect(chart).toHaveAttribute("data-view", "daily");
+    expect(screen.getByRole("heading", { name: "Tokens a day" })).toBeInTheDocument();
     expect(chart?.querySelectorAll(".usage-activity-chart__bar")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Weekly" }));
     expect(screen.getByLabelText("weekly activity")).toBeInTheDocument();
-    expect(container.querySelector(".usage-activity-chart")).toHaveAttribute("data-view", "weekly");
+    expect(screen.getByRole("heading", { name: "Tokens a week" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cumulative" }));
     expect(screen.getByLabelText("cumulative activity")).toBeInTheDocument();
-    expect(container.querySelector(".usage-activity-chart")).toHaveAttribute(
-      "data-view",
-      "cumulative",
-    );
+    expect(screen.getByRole("heading", { name: "Tokens so far" })).toBeInTheDocument();
   });
 
   it("names each top consumer's kind in words rather than its internal type", async () => {
@@ -340,20 +347,10 @@ describe("UsageDashboard", () => {
     expect(within(table).queryByText("thread.text")).not.toBeInTheDocument();
   });
 
-  it("names the Projects it covers instead of saying that nothing was recorded", async () => {
-    const scope = "Requests are not counted here, because this window has no Project open.";
-    render(
-      <UsageDashboard
-        client={createMockClient(emptyResponse())}
-        scope={scope}
-        showHeading={false}
-      />,
-    );
-    expect(
-      await screen.findByText("No usage from the Projects open in this window."),
-    ).toBeVisible();
-    expect(screen.getByText(scope)).toBeVisible();
-    expect(screen.queryByText(/No usage recorded yet/)).toBeNull();
+  it("says in one line that nothing is recorded, on the page that has its own title", async () => {
+    render(<UsageDashboard client={createMockClient(emptyResponse())} showHeading={false} />);
+    expect(await screen.findByText("No usage recorded yet.")).toBeVisible();
+    expect(screen.queryByText(/open in this window/)).toBeNull();
   });
 
   it("shows an empty state when no records match", async () => {
@@ -361,9 +358,6 @@ describe("UsageDashboard", () => {
     render(<UsageDashboard client={client} />);
     const title = await screen.findByText("No usage recorded yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(
-      screen.getByText("Usage appears after an agent completes a provider request."),
-    ).toBeVisible();
     expect(screen.queryByText("Unavailable: 0")).not.toBeInTheDocument();
   });
 
@@ -407,7 +401,7 @@ describe("UsageDashboard", () => {
     });
     render(<UsageDashboard client={client} />);
     const summary = await screen.findByRole("group", { name: "Summary totals" });
-    expect(summary.querySelectorAll(".usage-total")).toHaveLength(3);
+    expect(summary.querySelectorAll(".usage-figure")).toHaveLength(3);
     expect(screen.getByRole("group", { name: "Operational metrics" })).not.toBeVisible();
     fireEvent.click(screen.getByText("Operational details"));
     expect(screen.getByRole("group", { name: "Operational metrics" })).toBeVisible();
@@ -484,7 +478,7 @@ describe("UsageDashboard", () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     await user.click(screen.getByRole("button", { name: "Export usage" }));
     await user.click(await screen.findByRole("menuitem", { name: "Export CSV" }));
     const dialog = await screen.findByRole("dialog");
@@ -520,7 +514,7 @@ describe("UsageDashboard", () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     await user.click(screen.getByRole("button", { name: /Delete all usage data/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Delete all usage data?");
     await user.click(screen.getByRole("button", { name: "Delete all usage data" }));
@@ -532,7 +526,7 @@ describe("UsageDashboard", () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
     await user.click(screen.getByRole("button", { name: /Delete older than 30 days/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
       "Delete usage data older than 30 days?",
@@ -545,10 +539,10 @@ describe("UsageDashboard", () => {
   it("keeps export a quiet toolbar menu and erasure off the old danger class", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
-    await screen.findByText("Total requests");
+    await screen.findByRole("group", { name: "Summary totals" });
 
     const exportMenu = screen.getByRole("button", { name: "Export usage" });
-    expect(exportMenu.closest(".surface-toolbar")).not.toBeNull();
+    expect(exportMenu.closest(".usage-toolbar__end")).not.toBeNull();
     expect(screen.queryByRole("region", { name: "Export" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Delete older than 30 days/ })).not.toHaveClass(
       "usage-dashboard__danger",
@@ -571,19 +565,17 @@ describe("UsageDashboard", () => {
     expect(screen.getByLabelText("Filter by measurement quality")).toBeInTheDocument();
   });
 
-  it("filters by the name of a Project, a thread and a provider, and only by what it may read", async () => {
+  it("filters by the name of any Project, thread and provider", async () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
-    const readable = new Map([
+    const names = new Map([
       ["provider/claude-1", "Claude"],
       ["project/project-1", "Board papers"],
+      ["project/project-2", "harbor"],
       ["thread.checkout/thread-7", "Describe the tag filter"],
     ]);
     render(
-      <UsageNamesProvider
-        filterable={readable}
-        names={new Map([...readable, ["project/project-2", "harbor"]])}
-      >
+      <UsageNamesProvider names={names}>
         <UsageDashboard client={client} />
       </UsageNamesProvider>,
     );
@@ -593,7 +585,7 @@ describe("UsageDashboard", () => {
       [...(document.getElementById(field.getAttribute("list") ?? "")?.children ?? [])].map(
         (option) => option.getAttribute("value"),
       );
-    expect(offered(project)).toEqual(["Board papers"]);
+    expect(offered(project)).toEqual(["Board papers", "harbor"]);
     expect(offered(screen.getByLabelText("Filter by thread id"))).toEqual([
       "Describe the tag filter",
     ]);
@@ -611,9 +603,9 @@ describe("UsageDashboard", () => {
         filter: { projectId: "project-1", subjectAggregateId: "thread-7" },
       }),
     );
-    // The host refuses a Project this window is not in, so it is never asked for.
+    // A name no Project has is said so, and never asked for.
     await user.clear(project);
-    await user.type(project, "harbor{Enter}");
+    await user.type(project, "lighthouse{Enter}");
     expect(project).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("No Project here has that name.");
     expect(client.query).toHaveBeenLastCalledWith({ filter: { subjectAggregateId: "thread-7" } });

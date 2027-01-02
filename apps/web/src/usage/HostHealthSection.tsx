@@ -3,13 +3,14 @@ import type { HostHealthHistory, HostHealthSample } from "@octant/contracts";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { SettingsFold } from "../settings/primitives";
+import { UsageTrendStrip } from "./UsageTrendStrip";
 
 interface Metric {
   readonly id: string;
   readonly label: string;
   readonly value: (sample: HostHealthSample) => number | undefined;
   readonly words: (value: number) => string;
-  readonly note: string;
+  readonly note?: string;
 }
 
 const METRICS: ReadonlyArray<Metric> = [
@@ -18,7 +19,7 @@ const METRICS: ReadonlyArray<Metric> = [
     label: "Memory in use",
     value: (sample) => sample.rssBytes,
     words: megabytes,
-    note: "Octant's memory use. Highest value in each point.",
+    note: "Highest value in each point.",
   },
   {
     id: "stalls",
@@ -32,14 +33,12 @@ const METRICS: ReadonlyArray<Metric> = [
     label: "Longest stall",
     value: (sample) => sample.eventLoopLagWorstMs,
     words: (value) => `${value.toLocaleString("en")} ms`,
-    note: "The longest Octant went without answering in each point.",
   },
   {
     id: "slow-sql",
     label: "Slow database statements",
     value: (sample) => sample.slowStatementCount,
     words: (value) => `${value.toLocaleString("en")}`,
-    note: "Statements slower than the slow-statement threshold.",
   },
   {
     id: "request-p95",
@@ -53,7 +52,6 @@ const METRICS: ReadonlyArray<Metric> = [
     label: "Database size",
     value: (sample) => sample.databaseBytes,
     words: megabytes,
-    note: "The size of the journal database file.",
   },
 ];
 
@@ -152,27 +150,30 @@ export function HostHealthSection(props: {
           </p>
           {/* Six charts are the page's longest part and a reading for when
               something went wrong, so they wait in a fold like the table. */}
-          <SettingsFold
-            className="turn-diagnostics__card turn-diagnostics__fold"
-            title="Show as charts"
-          >
-            <div className="host-health__grid">
+          <SettingsFold className="turn-diagnostics__fold" title="Show as charts">
+            <div className="usage-strips">
               {METRICS.map((metric) => (
-                <MetricStrip
+                <UsageTrendStrip
                   key={metric.id}
-                  metric={metric}
-                  samples={samples}
-                  when={props.shortWhen ?? props.when}
+                  label={metric.label}
+                  {...(metric.note === undefined ? {} : { note: metric.note })}
+                  readings={samples.flatMap((sample) => {
+                    const value = metric.value(sample);
+                    return value === undefined
+                      ? []
+                      : [{ when: (props.shortWhen ?? props.when)(sample.sampledAt), value }];
+                  })}
+                  words={metric.words}
                 />
               ))}
             </div>
           </SettingsFold>
-          <SettingsFold
-            className="turn-diagnostics__card turn-diagnostics__fold"
-            title="Show as a table"
-          >
+          <SettingsFold className="turn-diagnostics__fold" title="Show as a table">
             <div className="usage-table-scroll">
-              <table aria-label="Octant health" className="usage-table host-health__table">
+              <table
+                aria-label="Octant health"
+                className="usage-table usage-table--figures host-health__table"
+              >
                 <thead>
                   <tr>
                     <th scope="col">{history.resolution === "hour" ? "Hour" : "Minute"}</th>
@@ -208,47 +209,6 @@ export function HostHealthSection(props: {
         </>
       )}
     </SurfaceSection>
-  );
-}
-
-function MetricStrip(props: {
-  readonly metric: Metric;
-  readonly samples: ReadonlyArray<HostHealthSample>;
-  readonly when: (timestamp: string) => string;
-}) {
-  const readings = props.samples.flatMap((sample) => {
-    const value = props.metric.value(sample);
-    return value === undefined ? [] : [{ at: sample.sampledAt, value }];
-  });
-  const peak = readings.reduce<{ at: string; value: number } | undefined>(
-    (best, reading) => (best === undefined || reading.value > best.value ? reading : best),
-    undefined,
-  );
-  const maximum = Math.max(1, peak?.value ?? 0);
-  return (
-    <figure className="host-health__metric">
-      <figcaption>
-        <span className="host-health__label">{props.metric.label}</span>
-        <span className="host-health__peak">
-          {peak === undefined
-            ? "Unavailable"
-            : `Peak ${props.metric.words(peak.value)} · ${props.when(peak.at)}`}
-        </span>
-      </figcaption>
-      <ul aria-hidden="true" className="host-health__bars">
-        {readings.map((reading) => (
-          <li
-            className="host-health__bar"
-            key={reading.at}
-            style={{
-              height: `${Math.max(reading.value > 0 ? 4 : 1, (reading.value / maximum) * 100)}%`,
-            }}
-            title={`${props.when(reading.at)} · ${props.metric.words(reading.value)}`}
-          />
-        ))}
-      </ul>
-      <p className="usage-workspace__note">{props.metric.note}</p>
-    </figure>
   );
 }
 

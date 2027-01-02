@@ -113,6 +113,24 @@ it("offers a folder repair before allowing another batch review", async () => {
   });
 });
 
+it("keeps a folder's activity history behind its menu and asks before clearing it", async () => {
+  const { user, onControl } = show({ ...folder, fileSource: heldSource });
+  expect(await choicesBeside(user, /runs in activity history$/)).toEqual([
+    "Review and turn on again",
+    "Raise activity limit",
+    "Clear activity history…",
+  ]);
+  await user.click(screen.getByRole("menuitem", { name: "Clear activity history…" }));
+  expect(onControl).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Confirm clear activity history" }));
+  expect(onControl).toHaveBeenCalledWith({
+    kind: "change-file-automation-activity-window",
+    automationId: id,
+    expectedVersion: 3,
+    change: { kind: "clear" },
+  });
+});
+
 const watched = {
   targetThreadId: "5abe8fa7-a253-40d3-82a3-6e7f80910203",
   targetProjectId: "6bcf90b8-b364-41e4-93b4-7f8091020304",
@@ -121,19 +139,23 @@ const watched = {
   armedAt: "2026-08-17T09:00:00.000Z",
   expiresAt: "2026-08-24T09:00:00.000Z",
 };
-/** The choices beside the sentence that says where a trigger stands. */
-function choicesBeside(words: string | RegExp) {
+/** The row's one button beside the sentence that says where a trigger stands, then what its menu holds. */
+async function choicesBeside(user: ReturnType<typeof userEvent.setup>, words: string | RegExp) {
   const said = screen.getByText(words);
   expect(said).toBeVisible();
-  const row = within(said.parentElement ?? said);
-  return row.queryAllByRole("button").map((button) => button.textContent);
+  const row = within(said.closest<HTMLElement>(".workflow-sheet__trigger-row") ?? said);
+  const menu = row.queryByRole("button", { name: /^More actions/ });
+  const shown = row.queryAllByRole("button").filter((button) => button !== menu);
+  if (menu !== null) await user.click(menu);
+  const kept = menu === null ? [] : await screen.findAllByRole("menuitem");
+  return [...shown, ...kept].map((choice) => choice.textContent);
 }
 it.each([
   ["held", "Held for your review", ["Review event source"]],
   ["needs-rearm", "Stopped until you turn it on again", ["Review event source"]],
   ["arming", "Noting what is there", []],
-])("says where an event source stands in words, while it is %s", (phase, words, choices) => {
-  show({
+])("says where an event source stands in words, while it is %s", async (phase, words, choices) => {
+  const { user } = show({
     id,
     version: 3,
     lifecycle: "enabled",
@@ -146,7 +168,7 @@ it.each([
     },
     eventSource: { phase, observationRevision: 2, sourceIdentity, pendingCount: 0 },
   });
-  expect(choicesBeside(words)).toEqual(choices);
+  expect(await choicesBeside(user, words)).toEqual(choices);
 });
 it.each([
   [{ ...fileSource, phase: "held", remainingStarts: 1 }, "Input held for review · 1 run left"],
@@ -157,24 +179,27 @@ it.each([
   expect(screen.getByText(words)).toBeVisible();
 });
 it.each([
-  ["armed", /^Waiting for thread 5abe8fa7/, ["Cancel wait"]],
-  ["missed", /Choose Run now or Cancel wait\.$/, ["Cancel wait", "Run now", "Wait again"]],
-  ["expired", /^Expired: thread 5abe8fa7/, ["Wait again"]],
-])("says where a wait on another thread stands in words, once %s", (state, words, choices) => {
-  show({
-    id,
-    version: 3,
-    lifecycle: "enabled",
-    trigger: { kind: "thread-finished", ...watched },
-    finishWait: {
-      waitId: "7cd0a1c9-c475-42f5-84c5-809102030405",
-      ...watched,
-      updatedAt: "2026-08-17T18:00:00.000Z",
-      state,
-    },
-  });
-  expect(choicesBeside(words)).toEqual(choices);
-});
+  ["armed", /^Waiting for the chosen thread/, ["Cancel wait"]],
+  ["missed", /Choose Run now or Cancel wait\.$/, ["Run now", "Cancel wait", "Wait again"]],
+  ["expired", /^Expired: the chosen thread/, ["Wait again"]],
+])(
+  "says where a wait on another thread stands in words, once %s",
+  async (state, words, choices) => {
+    const { user } = show({
+      id,
+      version: 3,
+      lifecycle: "enabled",
+      trigger: { kind: "thread-finished", ...watched },
+      finishWait: {
+        waitId: "7cd0a1c9-c475-42f5-84c5-809102030405",
+        ...watched,
+        updatedAt: "2026-08-17T18:00:00.000Z",
+        state,
+      },
+    });
+    expect(await choicesBeside(user, words)).toEqual(choices);
+  },
+);
 
 it("adds a webhook trigger only once its conditions are finished", async () => {
   const user = userEvent.setup();
@@ -202,6 +227,7 @@ it("adds a webhook trigger only once its conditions are finished", async () => {
     />,
   );
   await user.click(screen.getByRole("button", { name: "Add trigger" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Schedule, files or events" }));
   await user.click(screen.getByLabelText("Starts"));
   await user.click(
     await screen.findByRole("option", { name: "When an integration event arrives" }),

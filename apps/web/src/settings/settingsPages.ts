@@ -4,6 +4,7 @@ import {
   Bell,
   Box,
   ChartNoAxesColumn,
+  Cloud,
   Cpu,
   Devices,
   Keyboard,
@@ -21,7 +22,7 @@ import { octantSettingsNavigation } from "./octantSettingsNavigation";
 
 type PartId = keyof typeof octantSettingsNavigation;
 
-/** One row in Settings' list, read in one part or in several behind tabs. */
+/** One row in Settings' list, read in one part or in several with rows under it. */
 export interface SettingsPage {
   readonly label: string;
   readonly icon: IconComponent;
@@ -33,8 +34,8 @@ export interface SettingsPage {
  * Settings' list, in its order. A group is one question a person brings here:
  * how Octant is for them, how threads and their agents work, what an agent may
  * use, and the computer itself with what it is connected to and what it cost.
- * A page of several parts takes a name of its own, and its parts keep theirs
- * on their tabs, since those are the names the app and its links say.
+ * A page of several parts takes a name of its own, and its parts keep theirs,
+ * since those are the names the app and its links say.
  */
 export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
   readonly label: string;
@@ -52,7 +53,7 @@ export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
   {
     label: "Threads",
     pages: [
-      { label: "Models", icon: Cpu, parts: ["providers", "navigator", "voice"] },
+      { label: "Models", icon: Cpu, parts: ["providers", "harness", "navigator", "voice"] },
       { label: "Threads", icon: MessagesSquare, parts: ["threads", "instructions", "compaction"] },
       { label: "Agents & limits", icon: Network, parts: ["orchestration", "limits"] },
       { label: "Code & worktrees", icon: Worktree, parts: ["worktrees", "editor"] },
@@ -75,6 +76,7 @@ export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
     label: "Computers",
     pages: [
       { label: "Computers & devices", icon: Devices, parts: ["remote-access"] },
+      { label: "Storage", icon: Cloud, parts: ["storage"] },
       { label: "This computer", icon: Monitor, parts: ["host", "data", "diagnostics"] },
       { label: "Usage", icon: ChartNoAxesColumn, parts: ["usage"] },
     ],

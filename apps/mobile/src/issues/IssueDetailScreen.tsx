@@ -7,6 +7,7 @@ import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { t } from "../language/translate";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -162,7 +163,7 @@ function IssueDetail(
           paddingTop: space.sm,
           paddingBottom: space.xl,
           width: "100%",
-          maxWidth: 820,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
         },
         lead: {
@@ -187,7 +188,7 @@ function IssueDetail(
         },
         commentRule: {
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.hairline,
+          borderBottomColor: colors.edge,
         },
         who: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
         author: {
@@ -202,13 +203,11 @@ function IssueDetail(
     [colors],
   );
 
-  const stateInk = detail === undefined ? undefined : issueStateInk(detail.state, colors);
   const header =
     props.stageBar === undefined ? (
       <ScreenHeader
         subtitle={issue.forge === "github" ? `${issue.owner}/${issue.name}` : ISSUES_COPY.linear}
         title={number}
-        titleTone={stateInk}
       />
     ) : (
       <StageHeaderBar
@@ -224,7 +223,6 @@ function IssueDetail(
         controls={props.stageBar}
         subtitle={issue.forge === "github" ? `${issue.owner}/${issue.name}` : ISSUES_COPY.linear}
         title={number}
-        titleTone={stateInk}
       />
     );
 
@@ -577,7 +575,6 @@ function IssueDetail(
           {(["completed", "not-planned"] as const).map((reason, index) => (
             <ListRow
               accessory="none"
-              detail={ISSUES_COPY.closeHelp[reason]}
               key={reason}
               label={ISSUES_COPY.closeReasons[reason]}
               last={index === 1}

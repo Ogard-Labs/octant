@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { EnvironmentComputerRow } from "./EnvironmentComputerRow";
@@ -19,19 +19,14 @@ function openIn(count: 0 | 2): OpenInState {
 }
 
 describe("the computer's row", () => {
-  it("names the computer and ends with the application buttons in the desktop app", () => {
+  it("only names the computer in the desktop app, where the folder has its own Open in row", () => {
     render(
       <EnvironmentComputerRow hostName="Studio" isThisComputer openIn={openIn(2)} path={PATH} />,
     );
     const row = screen.getByText("Studio").closest(".environment-item");
     expect(row).toHaveTextContent("Studio, this computer");
-    expect(
-      within(row as HTMLElement)
-        .getAllByRole("button")
-        .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Open in Finder", "Choose the application to open in"]);
     // The name states where the thread runs; it is not a button of its own.
-    expect(screen.queryByRole("button", { name: /Studio/ })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("offers only Copy path in a browser, where no application can be opened", async () => {

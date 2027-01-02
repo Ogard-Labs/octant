@@ -1,8 +1,8 @@
 import { cacheBackoffHolds, extendCacheBackoff, type CacheBackoff } from "./cacheBackoffPolicy";
 
 /**
- * Pacing for the opt-in background refresh of the Project pull-request
- * snapshot.
+ * Pacing for the Project pull-request snapshot: what a person opening the list
+ * reads again, and the opt-in background refresh.
  *
  * The cadence exists so board cards stop reading stale after a restart, but it
  * must never turn one host into a polling storm: observations are floored, a
@@ -23,6 +23,35 @@ export const CODE_PROJECT_PULL_REQUEST_CADENCE_FLOOR_MS = 30_000;
  * competing with the user's own explicit refreshes for rate limit.
  */
 export const CODE_PROJECT_PULL_REQUEST_CADENCE_INTERVAL_MS = 120_000;
+
+/**
+ * How old a Project's last read may be when a person opens a list of pull
+ * requests, as for Issues. An older one may still call a merged pull request open.
+ */
+export const CODE_PROJECT_PULL_REQUEST_OPENED_FRESH_MS = 30_000;
+
+/**
+ * Whether a person opening the list should have this Project read again. The
+ * opening asks, never a timer. A Project that failed waits out its streak, so a
+ * repository that is gone cannot slow every opening; Refresh asks regardless.
+ */
+export function pullRequestReadDueWhenOpened(input: {
+  /** When the Project was last read, and when its rate limit lifts. */
+  readonly freshness: {
+    readonly lastSuccessfulRefreshAt?: string | undefined;
+    readonly retryAfter?: string | undefined;
+  };
+  readonly backoff?: CacheBackoff | undefined;
+  readonly nowMs: number;
+}): boolean {
+  const { backoff, freshness, nowMs } = input;
+  if (cacheBackoffHolds(backoff, nowMs)) return false;
+  if (freshness.retryAfter !== undefined && nowMs < Date.parse(freshness.retryAfter)) return false;
+  const readAt = freshness.lastSuccessfulRefreshAt;
+  return (
+    readAt === undefined || nowMs - Date.parse(readAt) >= CODE_PROJECT_PULL_REQUEST_OPENED_FRESH_MS
+  );
+}
 
 export type PullRequestCadenceStopReason = "gh-unavailable" | "unauthorized";
 

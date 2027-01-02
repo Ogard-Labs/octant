@@ -81,7 +81,8 @@ import {
   canvasChartStoryStates,
 } from "@octant/domain/canvas-chart-story";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
-import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
+import { DEFAULT_ARTIFACT_PALETTE } from "@octant/domain/artifact-picture-palette";
+import { drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
 import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
 import { designDeclaredFamilies } from "@octant/domain/canvas-design-frame-kit";
 import type { DesignFrameThemeValues } from "@octant/domain";

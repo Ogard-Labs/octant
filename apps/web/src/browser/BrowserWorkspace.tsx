@@ -11,12 +11,13 @@ import {
   formatBrowserElementSnapshot,
   originAllowed,
 } from "@octant/domain";
+import { localServerName } from "@octant/domain/local-server-name";
 import { browserProfileLabel } from "./browserProfileCopy";
 import { livePageOf, publishBrowserTabPage } from "./browserTabPages";
 import { noteBrowserPageStart } from "./browserPageStarts";
 import type { BrowserAgentAvailability } from "@octant/contracts";
 import { agentAvailabilityNote } from "./BrowserAgentStatus";
-import { useElementWidth } from "./useElementWidth";
+import { useElementWidth } from "../lib/useElementWidth";
 import { BrowserCredentialBindingControl } from "./BrowserCredentialBindingControl";
 import {
   BrowserAutomationClientFailure,
@@ -77,12 +78,12 @@ import {
   Plus,
   RefreshCw,
   Square,
+  Stop,
   Terminal,
   Type,
   RotateCcw,
   RotateCw,
   Search,
-  ShieldCheck,
   Undo2,
   User,
   Video,
@@ -99,8 +100,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
 import { moveFocusOut } from "../lib/moveFocusOut";
+import { MiddleTruncatedText } from "../lib/MiddleTruncatedText";
+import { ToolPart } from "../surface/ToolParts";
 import { isApplePlatform } from "../platform";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
@@ -155,6 +157,7 @@ import {
   BROWSER_BUTTON_WIDTH,
   BROWSER_COUNTED_BUTTON_WIDTH,
   foldedTrailing,
+  profileNameFits,
   type BrowserToolbarTrailing,
   type BrowserToolbarTrailingItem,
 } from "./browserToolbarFold";
@@ -164,11 +167,11 @@ import {
   webHostnameOf,
   writeRememberedProfileChoice,
 } from "./browserProfileCopy";
+import { BrowserAddressAtRest } from "./BrowserAddressAtRest";
 import { makeBrowserToolAction, normalizeBrowserUrl, openingViewport } from "./browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import { useHeadlessPageWatch } from "./useHeadlessPageWatch";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 
 const BROWSER_REFRESH_INTERVAL_MS = 500;
 const BROWSER_MAX_REFRESH_INTERVAL_MS = 5_000;
@@ -441,6 +444,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const reopenKeyNow = useRef(reopenKey);
   reopenKeyNow.current = reopenKey;
   const addressInput = useRef<HTMLInputElement>(null);
+  const addressTaken = useRef(false);
   // Whichever box the page is, or will be, drawn in; a page opens at its size.
   const pageArea = useRef<HTMLElement | null>(null);
   const holdPageArea = useCallback((element: HTMLElement | null) => {
@@ -1172,7 +1176,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         <ToolUnavailable
           reason="Open it from a thread with folder access. A page is isolated to the thread that owns it."
           title="Browser needs a thread"
-          tool="browser"
         />
       </section>
     );
@@ -2300,7 +2303,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           reason="The thread may have moved to another Project, or this window no longer has access to it."
           failed
           title={WINDOW_REFUSED}
-          tool="browser"
         />
       </section>
     );
@@ -2368,7 +2370,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           personRecording
             ? {
                 disabled: capturing,
-                icon: <Square aria-hidden="true" size={16} />,
+                icon: <Stop aria-hidden="true" size={16} weight="fill" />,
                 label: stopRecordingLabel,
                 value: "record-stop",
               }
@@ -2552,6 +2554,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const canSignOut =
     !taskProfileApplies && props.client.manageProfiles !== undefined && shownProfile !== "private";
   const profilesProjectId = scope?.authority.projectId ?? threadProjectId;
+  const profileNamed = profileNameFits({
+    rowWidth: chromeWidth,
+    others: [
+      ...trailing
+        .filter((item) => item.id !== "profile" && !folded.has(item.id))
+        .map((item) => item.width),
+      ...(baseMoreItems.length > 0 || folded.size > 0 ? [BROWSER_BUTTON_WIDTH] : []),
+    ],
+    name: browserProfileLabel(shownProfile, accounts),
+  });
   const pageProfile = storedProfile ?? storedProfileFor(shownProfile, profilesProjectId);
   const summaryOf = (profile: StoredBrowserProfile): BrowserProfileSummary => ({
     profile,
@@ -2803,7 +2815,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // Two pages side by side share one toolbar and one row: the page in front
   // draws both in the head over the two, and the other draws neither.
   const toolbar = (
-    <>
+    <div
+      className="browser-workspace__head"
+      data-find={findShown && pair === undefined ? "open" : undefined}
+    >
       <header
         className="browser-workspace__chrome"
         ref={chrome}
@@ -2849,7 +2864,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             )}
           </OctantIconButton>
         </div>
-        <div className="browser-workspace__field oct-field">
+        <div className="browser-workspace__field">
           {committedAddress === undefined ? null : (
             <span
               aria-label={addressSecurityLabel}
@@ -2878,6 +2893,18 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 aria-describedby={activeContext ? undefined : startNoteId}
                 ref={addressInput}
                 onChange={(event) => setUrl(event.target.value)}
+                onClick={(event) => {
+                  // The address at rest leaves words out, so a caret put by the
+                  // first click would stand beside the letter that was pressed.
+                  // That click takes the whole address, unless it marked a part.
+                  if (!addressTaken.current) return;
+                  addressTaken.current = false;
+                  const field = event.currentTarget;
+                  if (field.selectionStart === field.selectionEnd) field.select();
+                }}
+                onPointerDown={(event) => {
+                  addressTaken.current = document.activeElement !== event.currentTarget;
+                }}
                 placeholder={
                   chromeWidth !== undefined && chromeWidth < 328 ? "Address" : "Enter an address"
                 }
@@ -2886,11 +2913,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 unstyled
                 value={url}
               />
-              <MiddleTruncatedText
-                ariaHidden
-                className="browser-workspace__address-preview"
-                value={url}
-              />
+              <BrowserAddressAtRest committed={url === committedAddress} value={url} />
             </span>
           </form>
         </div>
@@ -2909,7 +2932,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             }
             type="button"
           >
-            <Square aria-hidden="true" size={16} />
+            <Stop aria-hidden="true" size={16} weight="fill" />
           </OctantIconButton>
         )}
         {!showsTrailing("status") ? null : (
@@ -2965,6 +2988,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           disabled={profileDisabled}
           folded={folded.has("profile")}
           iconOnly
+          named={profileNamed}
           {...(taskProfileApplies ? { label: "Default browser profile for this thread" } : {})}
           onChange={(choice) => void chooseProfile(choice)}
           profile={shownProfile}
@@ -3073,7 +3097,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {takeOverButton}
         </div>
       ) : null}
-    </>
+    </div>
   );
 
   return (
@@ -3195,7 +3219,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </OctantButton>
             ) : undefined
           }
-          className="browser-workspace__message"
           layout="row"
           tone={message === undefined ? captureNoticeTone : "warning"}
         >
@@ -3228,7 +3251,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </OctantButton>
             </>
           }
-          className="browser-workspace__message"
           layout="row"
           tone="neutral"
         >
@@ -3244,20 +3266,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         </OctantAlert>
       ) : null}
       {reopenLine === "notice" ? (
-        <OctantAlert className="browser-workspace__message" layout="row" tone="neutral">
+        <OctantAlert layout="row" tone="neutral">
           {reopenNotice}
         </OctantAlert>
       ) : null}
       {!activeContext ? (
         <div className="browser-workspace__start" ref={holdPageArea}>
           {serverSuggestions.length > 0 || recentSuggestions.length > 0 ? (
-            <div className="browser-workspace__start-column">
+            <div className="browser-workspace__start-list">
               {recentSuggestions.length > 0 ? (
-                <section aria-label="Recent pages" className="browser-workspace__local">
-                  <header className="browser-workspace__local-header">
-                    <h2>Recently used</h2>
-                  </header>
-                  <ul aria-label="Recently opened pages" className="browser-workspace__servers">
+                <ToolPart count={recentSuggestions.length} label="Recent pages">
+                  <ul aria-label="Recently opened pages" className="tool-rows">
                     {recentSuggestions.map((page) => {
                       const address = serverAddressLabel(page.url);
                       const host = new URL(page.url).host;
@@ -3266,55 +3285,47 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                           ? page.title.trim()
                           : host;
                       const age = formatRecentPageAge(page.openedAt);
-                      const showAddress = heading !== address;
                       return (
-                        <li className="browser-workspace__server-row" key={page.url}>
+                        <li key={page.url}>
                           <OctantButton
                             aria-label={`Open ${address}`}
+                            className="browser-workspace__server-row"
                             disabled={starting}
                             title={age === undefined ? address : `${address} · ${age}`}
                             onClick={() => void start(page.url)}
                             type="button"
-                            variant="ghost"
+                            variant="bare"
                           >
-                            <span className="browser-workspace__server">
-                              <span className="browser-workspace__item-icon" aria-hidden="true">
-                                <PageFavicon
-                                  fallback={
-                                    <Globe
-                                      aria-hidden="true"
-                                      className="browser-workspace__recent-icon"
-                                      size={16}
-                                    />
-                                  }
-                                  src={
-                                    faviconProfile === undefined
-                                      ? undefined
-                                      : recallPageFavicon(faviconProfile, page.url)
-                                  }
-                                />
-                              </span>
-                              <span className="browser-workspace__server-text">
-                                <span className="browser-workspace__server-name">{heading}</span>
-                                {showAddress ? (
-                                  <span className="browser-workspace__server-meta">{address}</span>
-                                ) : null}
-                              </span>
-                              {age === undefined ? null : (
-                                <span className="browser-workspace__server-age">{age}</span>
-                              )}
+                            <span className="browser-workspace__recent-icon" aria-hidden="true">
+                              <PageFavicon
+                                fallback={<Globe aria-hidden="true" size={16} />}
+                                src={
+                                  faviconProfile === undefined
+                                    ? undefined
+                                    : recallPageFavicon(faviconProfile, page.url)
+                                }
+                              />
                             </span>
+                            <span className="browser-workspace__server-name">{heading}</span>
+                            {heading === address ? null : (
+                              <MiddleTruncatedText
+                                className="browser-workspace__server-meta"
+                                value={address}
+                              />
+                            )}
+                            {age === undefined ? null : (
+                              <span className="browser-workspace__server-age">{age}</span>
+                            )}
                           </OctantButton>
                         </li>
                       );
                     })}
                   </ul>
-                </section>
+                </ToolPart>
               ) : null}
               {serverSuggestions.length > 0 ? (
-                <section aria-label="Local servers" className="browser-workspace__local">
-                  <header className="browser-workspace__local-header">
-                    <h2>Local servers</h2>
+                <ToolPart
+                  actions={
                     <OctantButton
                       aria-label="Refresh local servers"
                       onClick={() => void localServers.refresh()}
@@ -3324,83 +3335,68 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                     >
                       <RotateCw aria-hidden="true" size={16} />
                     </OctantButton>
-                  </header>
-                  <ul aria-label="Running servers" className="browser-workspace__servers">
+                  }
+                  count={serverSuggestions.length}
+                  label="Local servers"
+                >
+                  <ul aria-label="Running servers" className="tool-rows">
                     {serverSuggestions.map((server) => {
                       const { name, detail } = serverRow(server, serverSuggestions);
                       const address = serverAddressLabel(server.url);
                       return (
-                        <li className="browser-workspace__server-row" key={server.listenerId}>
+                        <li key={server.listenerId}>
                           <OctantButton
                             aria-label={
                               detail === address
                                 ? `Open ${name} at ${address}`
                                 : `Open ${detail} at ${address}`
                             }
-                            {...(detail === address ? {} : { title: address })}
+                            className="browser-workspace__server-row"
+                            title={address}
                             disabled={starting}
                             onClick={() => void openServer(server)}
                             type="button"
-                            variant="ghost"
+                            variant="bare"
                           >
-                            <span className="browser-workspace__server">
-                              <span className="browser-workspace__item-icon" aria-hidden="true">
-                                <Terminal
-                                  aria-hidden="true"
-                                  className="browser-workspace__recent-icon"
-                                  size={16}
-                                />
-                              </span>
-                              <span className="browser-workspace__server-text">
-                                <span className="browser-workspace__server-name">{name}</span>
-                                <span className="browser-workspace__server-meta">{detail}</span>
-                              </span>
-                              {/* Every listed server answered the host's probe, so the
-                                  dot marks it running rather than telling rows apart. */}
-                              <OctantStatusDot tone="success" />
+                            <span className="browser-workspace__recent-icon" aria-hidden="true">
+                              <Terminal aria-hidden="true" size={16} />
                             </span>
+                            <span className="browser-workspace__server-name">{name}</span>
+                            <MiddleTruncatedText
+                              className="browser-workspace__server-meta"
+                              value={detail}
+                            />
                           </OctantButton>
                         </li>
                       );
                     })}
                   </ul>
-                </section>
+                </ToolPart>
               ) : null}
-              <p className="browser-workspace__local-note" id={startNoteId}>
-                <ShieldCheck aria-hidden="true" size={16} />
-                {startNote(props.startFresh === true && threadHasSharedPage)}
-              </p>
             </div>
           ) : (
             // The pane's one empty state, as every tool draws it, its one
-            // action the outline button every tool's state uses. It can always
+            // action the ordinary button every tool's state uses. It can always
             // be pressed: with no address yet it takes the person to the
             // address field, the one thing that helps.
-            <OctantEmpty
-              action={
-                <OctantButton
-                  aria-describedby={startNoteId}
-                  disabled={starting}
-                  onClick={() => {
-                    if (url.trim() === "") addressInput.current?.focus();
-                    else void startFromAddress();
-                  }}
-                  type="button"
-                  variant="outline"
-                >
-                  {starting ? "Starting…" : "Start browser"}
-                </OctantButton>
-              }
-              className="shell-state outline-0 browser-workspace__empty"
-              icon={<Globe aria-hidden="true" size={16} />}
-              message={
-                <span id={startNoteId}>
-                  {startNote(props.startFresh === true && threadHasSharedPage)}
-                </span>
-              }
-              title="Enter an address above to start"
-            />
+            <div className="shell-state outline-0 browser-workspace__empty">
+              <OctantButton
+                aria-describedby={startNoteId}
+                disabled={starting}
+                onClick={() => {
+                  if (url.trim() === "") addressInput.current?.focus();
+                  else void startFromAddress();
+                }}
+                type="button"
+                variant="secondary"
+              >
+                {starting ? "Starting…" : "Start browser"}
+              </OctantButton>
+            </div>
           )}
+          <p className="browser-workspace__start-foot" id={startNoteId}>
+            {startNote(props.startFresh === true && threadHasSharedPage)}
+          </p>
         </div>
       ) : nativeContext ? (
         <div
@@ -3627,13 +3623,13 @@ function openableServers(snapshot: LocalServerSnapshot): LocalServerSnapshot["cu
 }
 
 /**
- * A server by what runs it and where: "vite · web". Named by the folder alone,
+ * A server by what runs it and where: "Vite · web". Named by the folder alone,
  * three servers of one checkout all read "server" and differed only by port.
  */
 type ListedServer = LocalServerSnapshot["currentCheckout"][number];
 
 function baseServerName(server: ListedServer): string {
-  const kind = server.framework ?? server.processName;
+  const kind = localServerName(server);
   const place = server.workspaceLabel ?? server.workingDirectory?.split(/[\\/]/).findLast(Boolean);
   return place === undefined || place === kind ? kind : `${kind} · ${place}`;
 }
@@ -3658,7 +3654,7 @@ function serverRow(
     entry.workingDirectory?.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
   const own = folder(server);
   if (own !== undefined && twins.filter((other) => folder(other) === own).length < 2) {
-    return { name: `${server.framework ?? server.processName} · ${own}`, detail: address };
+    return { name: `${localServerName(server)} · ${own}`, detail: address };
   }
   return { name: `Port ${String(server.port)}`, detail: base };
 }
@@ -3836,7 +3832,7 @@ function failedLoadOf(snapshot: BrowserAutomationSnapshot | undefined): string |
 function toolRowHeight(area: HTMLElement | null, toolsFollow: boolean): number {
   if (!toolsFollow || area === null || !area.classList.contains("browser-workspace__start"))
     return 0;
-  return Number.parseFloat(getComputedStyle(area).getPropertyValue("--oct-pane-header-h")) || 0;
+  return Number.parseFloat(getComputedStyle(area).getPropertyValue("--oct-tool-bar-h")) || 0;
 }
 
 /**

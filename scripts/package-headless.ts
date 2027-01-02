@@ -367,7 +367,12 @@ export function headlessMigrationsMetadata(
  * last MIT-only native package. Review redistribution before upgrading past
  * it because 0.8.1 statically links FFmpeg into the terminal library.
  */
-export const HEADLESS_CLI_RUNTIME_PACKAGES = ["@opentui/core", "effect", "lean-qr"] as const;
+export const HEADLESS_CLI_RUNTIME_PACKAGES = [
+  "@1password/sdk",
+  "@opentui/core",
+  "effect",
+  "lean-qr",
+] as const;
 
 const NATIVE_RUNTIME_FILE = /(?:\.node|\.so|\.dylib|\.exe|\.dll)$|(?:^|\/)spawn-helper$/;
 

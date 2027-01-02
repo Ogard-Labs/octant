@@ -124,6 +124,7 @@ describe("settingsPageScope", () => {
     for (const id of [
       "reset-window-bounds",
       "providers-computer",
+      "harness-computer",
       "browser-computer-address",
       "paired-host-updates-select",
       "cleaned-up-worktrees",

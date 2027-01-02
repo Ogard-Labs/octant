@@ -13032,3 +13032,236 @@ describe("Claude remembered launch checks", () => {
     );
   });
 });
+
+describe("Claude native skills and Project-scoped commands", () => {
+  it("discovers account skills during probe before any turn and scopes Project skills by nativeSetup", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-claude-skills-"));
+    const configDir = join(dir, "claude-config");
+    const root = join(dir, "project");
+    try {
+      await mkdir(join(configDir, "skills", "account-review"), { recursive: true });
+      await writeFile(
+        join(configDir, "skills", "account-review", "SKILL.md"),
+        "---\nname: account-review\ndescription: Account review skill\n---\nReview steps",
+        "utf8",
+      );
+      await mkdir(join(root, ".claude", "skills", "repo-lint"), { recursive: true });
+      await writeFile(
+        join(root, ".claude", "skills", "repo-lint", "SKILL.md"),
+        "---\nname: repo-lint\ndescription: Project lint skill\n---\nLint steps",
+        "utf8",
+      );
+
+      const f = harness("subscription", "current-session", { configDirectory: configDir });
+      const observation = await Effect.runPromise(Effect.scoped(f.driver.probe({ instanceId })));
+      expect(observation.mentions).toEqual([
+        {
+          kind: "skill",
+          name: "account-review",
+          description: "Account review skill",
+          invocation: "/",
+        },
+      ]);
+
+      const baseNativeSetup: ProviderNativeSetup = {
+        subagents: false,
+        webTools: false,
+        skills: false,
+        toolServers: false,
+        hooks: false,
+        projectCode: false,
+      };
+      const skillsOnly = await Effect.runPromise(
+        f.driver.listMentions!({
+          instanceId,
+          projectRoot: root,
+          nativeSetup: { ...baseNativeSetup, skills: true, projectCode: false },
+        }),
+      );
+      expect(skillsOnly.map((mention) => mention.name)).toEqual(["account-review"]);
+
+      const withProject = await Effect.runPromise(
+        f.driver.listMentions!({
+          instanceId,
+          projectRoot: root,
+          nativeSetup: { ...baseNativeSetup, skills: true, projectCode: true },
+        }),
+      );
+      expect(withProject).toEqual([
+        {
+          kind: "skill",
+          name: "account-review",
+          description: "Account review skill",
+          invocation: "/",
+        },
+        {
+          kind: "skill",
+          name: "repo-lint",
+          description: "Project lint skill",
+          scope: "project",
+          invocation: "/",
+        },
+      ]);
+
+      const disabled = await Effect.runPromise(
+        f.driver.listMentions!({
+          instanceId,
+          projectRoot: root,
+          nativeSetup: { ...baseNativeSetup, skills: false, projectCode: true },
+        }),
+      );
+      expect(disabled).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("scopes Work/Code slash commands per Project without clobbering account-wide commands and clears on empty startup list", async () => {
+    const f = harness();
+    const trustedSetup: ProviderNativeSetup = {
+      subagents: true,
+      webTools: true,
+      skills: true,
+      toolServers: true,
+      hooks: true,
+      projectCode: true,
+    };
+    f.runtimeRegistry.setObservedCommands(instanceId, [
+      { name: "compact", description: "Account compact" },
+    ]);
+    let projectACommands: ReadonlyArray<{ name: string; description?: string }> = [
+      { name: "deploy-a", description: "Deploy A" },
+    ];
+    const commandsByRoot = (root: string) =>
+      root === "/tmp/project-a"
+        ? projectACommands
+        : [{ name: "deploy-b", description: "Deploy B" }];
+    const pubsubs = new Map<string, PubSub.PubSub<ClaudeDecodedMessage>>();
+    f.setOpenQuery((input) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          f.opens.push({ ...input, authEnvironment: { ...input.authEnvironment } });
+          const sdkId = `sdk-${input.projectRoot}-${f.opens.length}`;
+          const pubsub = Effect.runSync(PubSub.unbounded<ClaudeDecodedMessage>());
+          pubsubs.set(input.projectRoot, pubsub);
+          const stream = Stream.concat(
+            Stream.make(initialized(sdkId, input.projectRoot, input.model)),
+            Stream.fromPubSub(pubsub),
+          );
+          const query = new FakeQuery(sdkId, stream, input.model);
+          (
+            query as {
+              initialization: ClaudeQueryPort["initialization"];
+            }
+          ).initialization = {
+            ...query.initialization,
+            commands: commandsByRoot(input.projectRoot),
+          };
+          f.queries.push(query);
+          return query;
+        }),
+        (query) => query.close(),
+      ),
+    );
+
+    const scopeA = await Effect.runPromise(Scope.make());
+    const scopeB = await Effect.runPromise(Scope.make());
+    const scopePlan = await Effect.runPromise(Scope.make());
+    try {
+      const connA = await Effect.runPromise(
+        f.driver
+          .acquire({ instanceId, projectRoot: "/tmp/project-a", mode: "code" })
+          .pipe(Effect.provideService(Scope.Scope, scopeA)),
+      );
+      await Effect.runPromise(
+        connA.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          nativeSetup: trustedSetup,
+        }),
+      );
+
+      const connB = await Effect.runPromise(
+        f.driver
+          .acquire({ instanceId, projectRoot: "/tmp/project-b", mode: "code" })
+          .pipe(Effect.provideService(Scope.Scope, scopeB)),
+      );
+      await Effect.runPromise(
+        connB.start({
+          sessionId: otherSessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          nativeSetup: trustedSetup,
+        }),
+      );
+
+      expect(f.runtimeRegistry.observedProjectCommands(instanceId, "/tmp/project-a")).toEqual([
+        { name: "deploy-a", description: "Deploy A" },
+      ]);
+      expect(f.runtimeRegistry.observedProjectCommands(instanceId, "/tmp/project-b")).toEqual([
+        { name: "deploy-b", description: "Deploy B" },
+      ]);
+      // Account-wide commands stay intact and were not overwritten by Project A or B.
+      expect(f.runtimeRegistry.observedCommands(instanceId)).toEqual([
+        { name: "compact", description: "Account compact" },
+      ]);
+
+      // Dynamic commands-changed update stays scoped to Project A as well.
+      await Effect.runPromise(
+        PubSub.publish(pubsubs.get("/tmp/project-a")!, {
+          kind: "commands-changed",
+          sessionId: "sdk-/tmp/project-a-1",
+          commands: [{ name: "deploy-a-v2", description: "Updated deploy A" }],
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(f.runtimeRegistry.observedProjectCommands(instanceId, "/tmp/project-a")).toEqual([
+          { name: "deploy-a-v2", description: "Updated deploy A" },
+        ]),
+      );
+      expect(f.runtimeRegistry.observedProjectCommands(instanceId, "/tmp/project-b")).toEqual([
+        { name: "deploy-b", description: "Deploy B" },
+      ]);
+      expect(f.runtimeRegistry.observedCommands(instanceId)).toEqual([
+        { name: "compact", description: "Account compact" },
+      ]);
+
+      // A Plan session (projectCode: false) must not overwrite the cached trusted Project commands.
+      projectACommands = [];
+      const planSessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000705");
+      const connPlan = await Effect.runPromise(
+        f.driver
+          .acquire({ instanceId, projectRoot: "/tmp/project-a", mode: "code" })
+          .pipe(Effect.provideService(Scope.Scope, scopePlan)),
+      );
+      await Effect.runPromise(
+        connPlan.start({
+          sessionId: planSessionId,
+          modelId,
+          executionPolicy: "plan",
+          nativeSetup: { ...trustedSetup, projectCode: false },
+        }),
+      );
+      expect(f.runtimeRegistry.observedProjectCommands(instanceId, "/tmp/project-a")).toEqual([
+        { name: "deploy-a-v2", description: "Updated deploy A" },
+      ]);
+
+      // A trusted session reporting an explicitly empty list clears stale cached Project commands.
+      const clearSessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000706");
+      await Effect.runPromise(
+        connA.start({
+          sessionId: clearSessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          nativeSetup: trustedSetup,
+        }),
+      );
+      expect(f.runtimeRegistry.observedProjectCommands(instanceId, "/tmp/project-a")).toEqual([]);
+    } finally {
+      await Effect.runPromise(Scope.close(scopeA, Exit.void));
+      await Effect.runPromise(Scope.close(scopeB, Exit.void));
+      await Effect.runPromise(Scope.close(scopePlan, Exit.void));
+    }
+  });
+});

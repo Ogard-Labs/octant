@@ -65,6 +65,7 @@ import {
   type StudioComputedPosition,
   type StudioPrototypeConnect,
 } from "./DesignArtboard";
+import { studioLayerCalled } from "./studioLayerRole";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
 import { useDesignStudioHost, type DesignStudioAgentOutcome } from "./designStudioHost";
@@ -1355,9 +1356,15 @@ export function DesignStudio({
               commitFrameOps(frameId, [{ op: "link", targetId: layerId, frameId: toFrameId }]);
             },
             onDrawing: handleLinkDrawing,
+            // A link is drawn from the open frame's selected layer.
+            calledLayer: (layerId) =>
+              studioLayerCalled(
+                layers.find((layer) => layer.id === layerId),
+                layerId,
+              ),
           }
         : undefined,
-    [commitFrameOps, entrances, handleLinkDrawing, prototypeOpen],
+    [commitFrameOps, entrances, handleLinkDrawing, layers, prototypeOpen],
   );
 
   const agentItems = useMemo(() => {
@@ -1365,7 +1372,6 @@ export function DesignStudio({
     if (host?.ask !== undefined) {
       items.push({
         label: "Ask about a selection",
-        description: "Point, select, or mark, then prompt",
         value: "ask",
       });
     }
@@ -1386,7 +1392,6 @@ export function DesignStudio({
     if (host?.startFrom !== undefined && !readOnly) {
       items.push({
         label: "Start from a picture…",
-        description: "Recreate a screenshot as layers",
         value: "start-from",
       });
     }
@@ -1398,7 +1403,6 @@ export function DesignStudio({
     if (host?.buildInCode !== undefined) {
       items.push({
         label: "Build in a new thread",
-        description: "Use this design in a new thread in this Project",
         value: "build",
       });
     }
@@ -1422,7 +1426,6 @@ export function DesignStudio({
     if (host?.copyFrame !== undefined && !documentSize) {
       items.push({
         label: "Copy as PNG",
-        description: pickedFrameIds.length === 1 ? "The picked frame" : "The open frame",
         value: "copy-png",
       });
     }
@@ -1430,13 +1433,11 @@ export function DesignStudio({
     if (host?.exportFrames !== undefined && !running && !documentSize) {
       items.push({
         label: pickedFrameIds.length > 1 ? "Export chosen frames…" : "Export this frame…",
-        description: "PNGs or one PDF, to an export destination",
         value: "export",
       });
     }
     items.push({
       label: pickedFrameIds.length > 1 ? "Print chosen frames…" : "Print this frame…",
-      description: "Save as one PDF from the print dialog",
       value: "print",
     });
     return items;
@@ -2076,7 +2077,7 @@ export function DesignStudio({
           {stage === "run" ? null : (
             <div
               aria-label="Design Studio tools"
-              className="design-studio__floating-bar"
+              className="design-studio__floating-bar octant-glass"
               data-testid="design-studio-toolbar"
               role="toolbar"
             >
@@ -2212,6 +2213,7 @@ export function DesignStudio({
               <StudioPrototypePanel
                 activeFrameId={activeFrameId}
                 block={block}
+                layers={layers}
                 onLink={handleLinkLayer}
                 onSelectLayer={(frameId, layerId) => setSelection({ frameId, layerId })}
                 {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}

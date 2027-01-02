@@ -34,26 +34,31 @@ export function wireCloudDocuments(
       : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
     createService: (resolve) =>
       createCloudDocumentService({ journal: persistence.journal, broker, resolve }),
-    admit: createCloudDocumentScopeResolver({
-      persistence,
-      canUseWindow: (id) =>
-        windowAuthorityStore.currentAuthority(id) !== undefined &&
-        !isRoutineHostScope(id) &&
-        !input.isPairedDeviceScope(id),
-      canOpen: input.canOpenWorkspaceThread,
-      modeEnabled: (mode) =>
-        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-          mode,
-        ),
-      readWork: (id) => input.folderThreadProjection.read(id),
-      runningWork: (id) => input.folderTurnService.runningTurnAccess(id),
-      verifyCheckout: async (id, thread, checkout, signal) =>
-        input.roots.resolve(id, thread, checkout, input.codeWorkingDirectoryProbePath, signal),
-      effectiveCode: (id, thread) => {
-        const session = input.codeSessionAuthority.effectiveThread(id, thread);
-        return (input.codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session)
-          .executionPolicy;
-      },
-    }),
+    admit: documentScopeResolver(input),
+  });
+}
+
+export function documentScopeResolver(input: Parameters<typeof wireCloudDocuments>[0]) {
+  const { persistence, windowAuthorityStore } = input;
+  return createCloudDocumentScopeResolver({
+    persistence,
+    canUseWindow: (id) =>
+      windowAuthorityStore.currentAuthority(id) !== undefined &&
+      !isRoutineHostScope(id) &&
+      !input.isPairedDeviceScope(id),
+    canOpen: input.canOpenWorkspaceThread,
+    modeEnabled: (mode) =>
+      enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+        mode,
+      ),
+    readWork: (id) => input.folderThreadProjection.read(id),
+    runningWork: (id) => input.folderTurnService.runningTurnAccess(id),
+    verifyCheckout: async (id, thread, checkout, signal) =>
+      input.roots.resolve(id, thread, checkout, input.codeWorkingDirectoryProbePath, signal),
+    effectiveCode: (id, thread) => {
+      const session = input.codeSessionAuthority.effectiveThread(id, thread);
+      return (input.codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session)
+        .executionPolicy;
+    },
   });
 }

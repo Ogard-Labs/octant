@@ -14,6 +14,7 @@ import {
   type WorkspaceLayoutNode,
   type WorkspaceTab,
 } from "@octant/contracts";
+import type { PaneId } from "@octant/contracts/shell";
 import {
   decodePreviewHostId,
   decodePreviewOpaqueRef,
@@ -28,6 +29,7 @@ import {
   reconcileWorkspaceWithSettings,
 } from "@octant/domain/shell-policy";
 import { createShellClient, type ShellClient } from "@octant/client-runtime";
+import { ShellClientFailure } from "@octant/client-runtime/shell-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -3090,6 +3092,101 @@ describe("useShellController", () => {
     expect(result.current.settings?.sidebarWidth).toBe(320);
   });
 
+  it("arranges Home on an older host, which refuses a widget's width", async () => {
+    const server = statefulClient();
+    const carries = (word: string) => (command: ShellCommand) =>
+      JSON.stringify(command).includes(word);
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carries('"width"')(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const { projects, activity } = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    const sidebarRowLayouts = {
+      projects,
+      activity: { ...activity, hiddenDisplays: { environment: "icon-only" } },
+    } as const;
+    await act(async () =>
+      expect(
+        await result.current.updateSettings({
+          sidebarRowLayouts,
+          homeCards: {
+            order: [],
+            visibility: [],
+            sections: [
+              { id: "needs-you", column: "main", width: "half" },
+              { id: "limits", column: "side" },
+            ],
+          },
+        }),
+      ).toBe(true),
+    );
+
+    // It keeps what that host does know: the order, the column, and how a
+    // hidden fact was drawn.
+    expect(result.current.settings?.homeCards?.sections).toEqual([
+      { id: "needs-you", column: "main" },
+      { id: "limits", column: "side" },
+    ]);
+    expect(result.current.settings?.sidebarRowLayouts).toEqual(sidebarRowLayouts);
+    expect(result.current.errorMessage).toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("strips multi-language dictation when saving to an older host that does not know voice.languages", async () => {
+    const server = statefulClient();
+    const carriesVoiceLanguages = (command: ShellCommand) =>
+      JSON.stringify(command).includes('"languages"');
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carriesVoiceLanguages(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const { projects, activity } = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    const hidden = { ...activity, lines: { ...activity.lines, bottom: [] } };
+    const sidebarRowLayouts = {
+      projects,
+      activity: { ...hidden, hiddenDisplays: { environment: "icon-only" } },
+    } as const;
+    await act(async () =>
+      expect(
+        await result.current.updateSettings({
+          sidebarRowLayouts,
+          voice: { language: "no" as never, languages: ["no", "en"] as never },
+        }),
+      ).toBe(true),
+    );
+    expect(result.current.settings?.voice).toEqual({ language: "no" });
+    // Newer field was stripped first, keeping hiddenDisplays intact for a host that understands it.
+    expect(result.current.settings?.sidebarRowLayouts).toEqual(sidebarRowLayouts);
+    expect(result.current.errorMessage).toBeUndefined();
+
+    // The host is known now: the next save strips languages before sending.
+    await act(async () =>
+      result.current.updateSettings({
+        voice: { language: "sv" as never, languages: ["sv", "en"] as never },
+      }),
+    );
+    expect(execute.mock.calls.map(([command]) => carriesVoiceLanguages(command))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(result.current.settings?.voice).toEqual({ language: "sv" });
+  });
+
   it.each([
     ["invalid", "That workspace operation is invalid."],
     ["unsupported", "That workspace operation is unsupported."],
@@ -3301,6 +3398,85 @@ describe("useShellController", () => {
     expect(server.execute.mock.calls.length).toBe(executeCalls);
   });
 
+  describe("presses on panes while the host is slow to answer", () => {
+    /** Two threads side by side, the second in use, and a host that answers the next change late. */
+    async function twoPanes(late?: (command: ShellCommand) => Promise<ShellCommandResult>) {
+      const server = statefulClient();
+      const thread = (n: number) => decodeThreadId(`00000000-0000-4000-8000-00000000089${n}`);
+      const { result } = renderHook(() =>
+        useShellController({
+          client: server.client,
+          serverUrl: "http://127.0.0.1:13773",
+          windowId,
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      await act(async () => result.current.openThread("code", { id: thread(1), title: "First" }));
+      const first = firstPane(result.current.workspace!.layouts.code);
+      await act(async () => result.current.splitPane(first.paneId, "horizontal"));
+      await act(async () => result.current.openThread("code", { id: thread(2), title: "Second" }));
+      const second = panes(result.current.workspace!.layouts.code)[1]!;
+      const inUse = () => String(result.current.workspace!.activePaneIds.code);
+      expect(inUse()).toBe(String(second.paneId));
+
+      const answer = deferred<void>();
+      const execute = server.execute.getMockImplementation()!;
+      server.execute.mockImplementationOnce(async (command) => {
+        await answer.promise;
+        return late === undefined ? execute(command) : late(command);
+      });
+      const before = server.execute.mock.calls.length;
+      return {
+        first: first.paneId,
+        second: second.paneId,
+        inUse,
+        asked: () => server.execute.mock.calls.length - before,
+        /** Presses the panes in turn, then lets the host answer. */
+        press: async (...pressed: ReadonlyArray<PaneId | "split-second">) => {
+          let answers!: Promise<ReadonlyArray<boolean>>;
+          act(() => {
+            answers = Promise.all(
+              pressed.map(async (paneId) =>
+                paneId === "split-second"
+                  ? result.current.splitPane(second.paneId, "vertical").then(() => true)
+                  : result.current.activatePane(paneId),
+              ),
+            );
+          });
+          let said: ReadonlyArray<boolean> = [];
+          await act(async () => {
+            answer.resolve();
+            said = await answers;
+          });
+          return said;
+        },
+      };
+    }
+
+    it("goes back to the pane one just left", async () => {
+      const window = await twoPanes();
+      expect(await window.press(window.first, window.second)).toEqual([true, true]);
+      expect(window.inUse()).toBe(String(window.second));
+      expect(window.asked()).toBe(2);
+    });
+
+    it("goes to the pane pressed last, also after another change took the window elsewhere", async () => {
+      const window = await twoPanes();
+      const said = await window.press(window.first, "split-second", window.first);
+      expect(said).toEqual([true, true, true]);
+      expect(window.inUse()).toBe(String(window.first));
+    });
+
+    it("gives a second press on the same pane the host's own answer", async () => {
+      const window = await twoPanes(async () => {
+        throw new ShellClientFailure({ category: "invalid", message: "Pane activation refused." });
+      });
+      expect(await window.press(window.first, window.first)).toEqual([false, false]);
+      expect(window.inUse()).toBe(String(window.second));
+      expect(window.asked()).toBe(1);
+    });
+  });
+
   it("re-targets the active pane when focus moves to another pane", async () => {
     // The right utility dock and thread controllers resolve against the active
     // pane, so focusing a pane must re-target it in the same committed write —
@@ -3348,6 +3524,33 @@ describe("useShellController", () => {
     const remaining = result.current.workspace!.layouts.code;
     expect(remaining.kind).toBe("pane");
     expect(firstPane(remaining).surface.kind).toBe("welcome");
+  });
+
+  it("splits in halves on an older host, which wants the new pane's share named", async () => {
+    const server = statefulClient();
+    const answer = server.execute.getMockImplementation();
+    const shares: Array<number | undefined> = [];
+    server.execute.mockImplementation(async (command) => {
+      if (command.kind === "apply-workspace-operation" && command.operation.kind === "split-pane") {
+        shares.push(command.operation.ratio);
+        if (command.operation.ratio === undefined)
+          throw new ShellClientFailure({
+            category: "invalid",
+            message: "Shell command is invalid.",
+          });
+      }
+      return answer!(command);
+    });
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const source = firstPane(result.current.workspace!.layouts.code);
+    await act(async () => result.current.splitPane(source.paneId, "horizontal"));
+
+    expect(shares).toEqual([undefined, 0.5]);
+    expect(result.current.workspace!.layouts.code).toMatchObject({ kind: "split", ratio: 0.5 });
+    expect(result.current.errorMessage).toBeUndefined();
   });
 
   it("presents the authoritative active pane at narrow widths without rewriting the split tree", async () => {
@@ -3400,9 +3603,12 @@ describe("useShellController", () => {
           targetPaneId: targetPane.paneId,
           orientation: "vertical",
           placement: "before",
-          ratio: 0.5,
         }),
       }),
+    );
+    // The panes in a row or column share it, so a drop names no share of its own.
+    expect(vi.mocked(server.client.execute).mock.lastCall?.[0]).not.toHaveProperty(
+      "operation.ratio",
     );
     expect(result.current.workspace!.layouts.code).toMatchObject({
       kind: "split",

@@ -60,9 +60,9 @@ export function CompactSessionButton(props: {
             disabled={reason !== undefined || props.starting}
             focusableWhenDisabled
             onClick={props.onRequest}
-            size="xs"
+            size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Compact…
           </OctantButton>
@@ -117,6 +117,19 @@ export function compactionStatusText(compaction: ComposerCompaction): string | u
   if (controller.errorMessage !== undefined) return controller.errorMessage;
   if (controller.refusal !== undefined) return refusalLine(controller.refusal);
   return latest === undefined ? undefined : compactionResultLine(latest, names);
+}
+
+/** Whether a compaction runs, or did not go through. One that did is said in the conversation. */
+export function compactionUnsettled({ controller }: ComposerCompaction): boolean {
+  const latest = controller.state?.latestCompaction?.status;
+  return (
+    latest === "running" ||
+    latest === "failed" ||
+    controller.starting ||
+    controller.stateUnknown ||
+    controller.errorMessage !== undefined ||
+    controller.refusal !== undefined
+  );
 }
 
 /**

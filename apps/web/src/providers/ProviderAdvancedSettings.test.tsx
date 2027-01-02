@@ -1,20 +1,7 @@
-import { decodeProviderInstance, type ProviderInstance } from "@octant/contracts";
+import type { ProviderInstance } from "@octant/contracts";
 import { fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProviderAdvancedSettings } from "./ProviderAdvancedSettings";
-
-const endpoint: ProviderInstance = decodeProviderInstance({
-  id: "80000000-0000-4000-8000-000000000301",
-  driverKind: "ollama",
-  displayName: "Local models",
-  enabled: true,
-  environmentPolicy: "inherit-host",
-  version: 1,
-  configuration: { kind: "ollama-native-http", baseUrl: "http://127.0.0.1:11434" },
-  createdAt: "2026-07-14T12:00:00.000Z",
-  updatedAt: "2026-07-14T12:00:00.000Z",
-});
 
 function base() {
   return {
@@ -66,7 +53,7 @@ describe("ProviderAdvancedSettings", () => {
     );
     // Who follows neither choice, whichever is chosen.
     expect(row).toHaveTextContent(
-      "General threads and Octant's own agent can offer that with either choice.",
+      "General threads and Octant Harness can offer that with either choice.",
     );
     expect(row).toHaveTextContent(
       "OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so.",
@@ -76,22 +63,6 @@ describe("ProviderAdvancedSettings", () => {
     expect(row).toHaveTextContent(
       "What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action.",
     );
-  });
-
-  it("offers the first model endpoint only while there is none", async () => {
-    const onAddEndpoint = vi.fn();
-    const { rerender } = render(
-      <ProviderAdvancedSettings {...base()} onAddEndpoint={onAddEndpoint} />,
-    );
-    fireEvent.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
-    expect(onAddEndpoint).toHaveBeenCalledOnce();
-
-    rerender(
-      <ProviderAdvancedSettings {...base()} instances={[endpoint]} onAddEndpoint={onAddEndpoint} />,
-    );
-    // With one, Model endpoints is a section of its own on the page.
-    expect(screen.queryByRole("button", { name: "Add endpoint" })).toBeNull();
   });
 
   it("shows an opened catalog entry without the rows that lead to it", () => {

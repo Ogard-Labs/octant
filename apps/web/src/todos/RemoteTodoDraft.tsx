@@ -58,6 +58,8 @@ export function RemoteTodoDraft(props: {
   readonly connected: boolean;
   readonly project?: ProjectSummary;
   readonly todo?: Todo;
+  /** A note or prompt to begin with, which the thread keeps no link to. */
+  readonly text?: { readonly id: string; readonly text: string };
   readonly todoListHostId?: string;
   readonly canRestoreTodo?: (source: ComposerStashTodo) => boolean | Promise<boolean>;
   readonly thread?: TodoThreadLink;
@@ -118,7 +120,7 @@ export function RemoteTodoDraft(props: {
     "remote-todo",
     props.ownerWindowId,
     props.hostId,
-    props.todo?.id,
+    props.todo?.id ?? props.text?.id,
   ]);
   const drafts = useContext(NewTaskDraftsContext);
   const windowId = props.ownerWindowId ?? drafts?.windowId;
@@ -130,7 +132,7 @@ export function RemoteTodoDraft(props: {
   );
   const seed =
     props.todo === undefined
-      ? ""
+      ? (props.text?.text ?? "")
       : `${props.todo.title}${props.todo.notes === "" ? "" : `\n\n${props.todo.notes}`}`;
   const project =
     projects.allProjects.find((candidate) => String(candidate.id) === String(props.project?.id)) ??
@@ -433,6 +435,7 @@ export function RemoteTodoDraft(props: {
             (standing.actsAsHostPerson || standing.accessLevel !== undefined)
           }
           extensionClient={extensionClient}
+          {...(props.hostName === undefined ? {} : { hostName: props.hostName })}
           initialThread={thread}
           stashScope={stashScope}
         />

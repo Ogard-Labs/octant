@@ -8,6 +8,7 @@ import {
   ScopeIndicator,
   scopeLabel,
   SettingAnchor,
+  SettingField,
   SettingGroup,
   SettingRow,
   SettingsAddRow,
@@ -17,10 +18,12 @@ import {
   SettingsEmptyRow,
   SettingsFactList,
   SettingsFold,
+  SettingsFormFoot,
   SettingsLinkedSetting,
   SettingsLinkedWhole,
   SettingsOutlineRegistration,
   SettingsOutputWell,
+  SettingsPageScope,
   SettingsSkeletonRows,
   SettingsPanel,
   SettingsSection,
@@ -122,6 +125,48 @@ describe("SettingRow", () => {
     );
 
     expect(screen.getByLabelText("Sidebar width")).toHaveAttribute("id", "sidebar-width-control");
+  });
+
+  it("puts whom a row is about before its words, and none on an ordinary row", () => {
+    render(
+      <>
+        <SettingRow lead={<img alt="Ada" />} settingId="who" label="Ada" scope="app">
+          <button type="button">Edit</button>
+        </SettingRow>
+        <SettingRow settingId="plain" label="Plain" scope="app">
+          <button type="button">Open</button>
+        </SettingRow>
+      </>,
+    );
+    const led = screen.getByRole("group", { name: "Ada setting" });
+    expect(led).toHaveAttribute("data-lead", "true");
+    expect(led.firstElementChild).toHaveClass("setrow-lead");
+    expect(within(led).getByRole("img", { name: "Ada" })).toBeVisible();
+    const plain = screen.getByRole("group", { name: "Plain setting" });
+    expect(plain).not.toHaveAttribute("data-lead");
+    expect(plain.querySelector(".setrow-lead")).toBeNull();
+  });
+
+  it("marks a second line that holds nothing but the row's own scope", () => {
+    render(
+      <SettingsPageScope.Provider value="host">
+        <SettingRow settingId="same" label="Same scope" scope="host">
+          <button type="button">A</button>
+        </SettingRow>
+        <SettingRow settingId="other" label="Other scope" scope="app">
+          <button type="button">B</button>
+        </SettingRow>
+        <SettingRow description="Said." settingId="said" label="Said" scope="app">
+          <button type="button">C</button>
+        </SettingRow>
+      </SettingsPageScope.Provider>,
+    );
+    const hint = (name: string) =>
+      screen.getByRole("group", { name: `${name} setting` }).querySelector(".setrow-hint");
+    expect(hint("Same scope")).toHaveAttribute("data-holds", "nothing");
+    expect(hint("Other scope")).toHaveAttribute("data-holds", "scope");
+    expect(hint("Other scope")).toHaveTextContent("This app");
+    expect(hint("Said")).toHaveAttribute("data-holds", "something");
   });
 
   it("anchors the row by setting id so deep links can target it", () => {
@@ -341,6 +386,37 @@ describe("a SettingRow that keeps the rest behind its details mark", () => {
     expect(note).toContainElement(screen.getByText("Keeps agents out of these files."));
   });
 
+  it("places the details mark beside the label when a row needs no description", async () => {
+    const user = userEvent.setup();
+    render(
+      <SettingsPageScope.Provider value="app">
+        <SettingRow
+          label="Stream replies"
+          more="Off, the answer appears once it is complete."
+          scope="app"
+          settingId="stream-replies"
+        >
+          <button type="button">Toggle</button>
+        </SettingRow>
+      </SettingsPageScope.Provider>,
+    );
+    const more = screen.getByLabelText("More about Stream replies");
+    const control = screen.getByRole("button", { name: "Toggle" });
+    const head = more.closest("details")?.parentElement;
+    expect(head).toHaveClass("setrow-head");
+    expect(head).toContainElement(screen.getByText("Stream replies"));
+    expect(document.getElementById("stream-replies-description")).toHaveAttribute(
+      "data-holds",
+      "nothing",
+    );
+    expect(more.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const detail = screen.getByText("Off, the answer appears once it is complete.");
+    expect(detail).not.toBeVisible();
+    await user.click(more);
+    expect(detail).toBeVisible();
+  });
+
   it("draws no mark on a row that has nothing further to say", () => {
     render(
       <SettingRow description="One sentence." label="Plain" scope="app" settingId="plain">
@@ -456,7 +532,7 @@ describe("shared Settings surfaces", () => {
     expect(within(head as HTMLElement).getByRole("button", { name: "Refresh" })).toBeVisible();
   });
 
-  it("stands on the page unless it asks for a box, which a destructive section always has", () => {
+  it("stands on the page unless it asks for a box, destructive sections included", () => {
     render(
       <>
         <SettingsSection title="Rows" />
@@ -465,9 +541,14 @@ describe("shared Settings surfaces", () => {
       </>,
     );
     expect(screen.getByRole("region", { name: "Rows" })).not.toHaveAttribute("data-boxed");
-    for (const name of ["Set up a provider", "Remove this computer"]) {
-      expect(screen.getByRole("region", { name })).toHaveAttribute("data-boxed", "true");
-    }
+    expect(screen.getByRole("region", { name: "Set up a provider" })).toHaveAttribute(
+      "data-boxed",
+      "true",
+    );
+    // The danger is in the confirm control, whose ink the section's tone holds.
+    const danger = screen.getByRole("region", { name: "Remove this computer" });
+    expect(danger).not.toHaveAttribute("data-boxed");
+    expect(danger).toHaveAttribute("data-tone", "danger");
   });
 
   it("names a section by its title alone when a mark leads it", () => {
@@ -578,6 +659,56 @@ describe("shared Settings surfaces", () => {
     rerender(<SettingsState kind="error">Host is unavailable.</SettingsState>);
     expect(screen.getByRole("alert")).toHaveClass("settings-state", "settings-state--error");
     expect(screen.getByRole("alert")).toHaveAttribute("data-tone", "danger");
+  });
+});
+
+describe("SettingField", () => {
+  it("names its field with a label and says its hint aloud only when there is one", () => {
+    const { rerender } = render(
+      <SettingField htmlFor="folder" label="Folder">
+        <input id="folder" />
+      </SettingField>,
+    );
+    expect(screen.getByLabelText("Folder")).toHaveAttribute("id", "folder");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    rerender(
+      <SettingField hint="Choose a folder." hintRole="alert" htmlFor="folder" label="Folder">
+        <input id="folder" />
+      </SettingField>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a folder.");
+    expect(screen.getByRole("alert")).toHaveAttribute("data-holds", "something");
+  });
+
+  it("names a choice of several buttons by the label's own id", () => {
+    render(
+      <SettingField label="Access" labelId="access-label">
+        <div aria-labelledby="access-label" role="group">
+          <button type="button">Read</button>
+        </div>
+      </SettingField>,
+    );
+    expect(screen.getByRole("group", { name: "Access" })).toBeVisible();
+  });
+
+  it("ends a form with what is wrong and the button that goes on", () => {
+    const { rerender } = render(
+      <SettingsFormFoot>
+        <button type="submit">Add</button>
+      </SettingsFormFoot>,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    rerender(
+      <SettingsFormFoot problem="That name is taken.">
+        <button type="submit">Add</button>
+      </SettingsFormFoot>,
+    );
+    const foot = screen.getByRole("button", { name: "Add" }).parentElement;
+    expect(foot).toHaveClass("setform-foot");
+    expect(within(foot as HTMLElement).getByText("That name is taken.")).toBeVisible();
   });
 });
 

@@ -19,6 +19,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
+import { STAGE_COLUMN_WIDTH } from "../navigation/columns";
 import { inboxRowFromDeepLinkTarget } from "../navigation/deepLinkNavigation";
 import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -29,7 +30,7 @@ import { ActionMenu } from "../ui/ActionMenu";
 import { askFirst } from "../ui/askFirst";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { statusInk } from "../ui/statusPresentation";
+import { stateWordInk } from "../ui/statusPresentation";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { Fact, OutcomeNote } from "./AutomationFields";
@@ -113,7 +114,7 @@ export function AutomationDetail(props: {
         waiting: { flex: 1, minHeight: 200, alignItems: "center", justifyContent: "center" },
         head: {
           width: "100%",
-          maxWidth: 720,
+          maxWidth: STAGE_COLUMN_WIDTH,
           alignSelf: "center",
           paddingHorizontal: space.md,
           marginBottom: space.md,
@@ -163,7 +164,6 @@ export function AutomationDetail(props: {
       ) : (
         <EmptyPlace
           actions={[{ label: AUTOMATIONS_COPY.retry, onPress: () => void reload() }]}
-          icon="alert-circle-outline"
           text={`${AUTOMATIONS_COPY.unavailableTitle} ${AUTOMATIONS_COPY.notRead[problem]}`}
         />
       ),
@@ -253,7 +253,7 @@ export function AutomationDetail(props: {
                 style={[
                   styles.stateText,
                   {
-                    color: statusInk(AUTOMATION_RUN_PRESENTATION[active.lifecycle].tone, colors),
+                    color: stateWordInk(AUTOMATION_RUN_PRESENTATION[active.lifecycle].tone, colors),
                   },
                 ]}
               >
@@ -566,13 +566,13 @@ function RunRow(props: {
         styles.run,
         props.last
           ? null
-          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
+          : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.edge },
       ]}
       testID={`mobile-automation-run-${String(run.id)}`}
     >
       <View style={styles.runHead}>
         <StateMark state={state} />
-        <Text style={[typography.detail, { color: statusInk(state.tone, colors) }]}>
+        <Text style={[typography.detail, { color: stateWordInk(state.tone, colors) }]}>
           {tShared(state.label)}
         </Text>
         <Text style={[typography.meta, styles.when, { color: colors.textTertiary }]}>

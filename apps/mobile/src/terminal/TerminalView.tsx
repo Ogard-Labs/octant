@@ -1,6 +1,6 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import * as Clipboard from "expo-clipboard";
-import { resolveTerminalColorProjection } from "@octant/theme";
+import type { TerminalPalette } from "@octant/theme/terminal-colors";
 import { memo, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -17,8 +17,9 @@ import { IconButton } from "../ui/IconButton";
 import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { Text, TextInput } from "../ui/Text";
 import { fonts, radii, space, typography, useTheme } from "../../design-system";
+import { useTerminalColors } from "../../design-system/theme";
 import { MOBILE_COPY } from "../copy";
-import { terminalRunColours } from "./terminalColours";
+import { terminalHits, terminalRunColours, type TerminalHit } from "./terminalColours";
 import { controlCharacter, pastedText, terminalKeyData, type TerminalKey } from "./terminalInput";
 import {
   extractTerminalLineLinks,
@@ -56,12 +57,9 @@ export interface TerminalViewProps {
  * keyboard; the key row above adds the keys a phone keyboard lacks.
  */
 export function TerminalView(props: TerminalViewProps) {
-  const { scheme } = useTheme();
-  const projection = useMemo(
-    () => resolveTerminalColorProjection({ mode: scheme, tokens: {} }),
-    [scheme],
-  );
-  const { palette, minimumContrastRatio } = projection;
+  const { colors, scheme } = useTheme();
+  const { palette, minimumContrastRatio } = useTerminalColors();
+  const hits = useMemo(() => terminalHits(palette, scheme), [palette, scheme]);
   // An estimate for the mono face until the sample is measured, so the rows
   // draw at once; only a measured size is reported to the host.
   // The size is worked out here and the text drawn as it stands, so the rows,
@@ -153,6 +151,12 @@ export function TerminalView(props: TerminalViewProps) {
       ? undefined
       : matchedRowIndices[Math.min(findMatchPos, matchedRowIndices.length - 1)];
 
+  // The list keeps a row it has drawn until there is output, or this changes.
+  const drawnWith = useMemo(
+    () => ({ activeMatchRowIndex, cellWidth, cursor, hits, matchedRowIndices, palette }),
+    [activeMatchRowIndex, cellWidth, cursor, hits, matchedRowIndices, palette],
+  );
+
   const stepMatch = (delta: number) => {
     if (matchedRowIndices.length === 0) return;
     const next = (findMatchPos + delta + matchedRowIndices.length) % matchedRowIndices.length;
@@ -180,7 +184,7 @@ export function TerminalView(props: TerminalViewProps) {
         <View
           style={[
             styles.findBar,
-            { backgroundColor: palette.background, borderColor: palette.brightBlack },
+            { backgroundColor: colors.instrumentWell, borderColor: colors.edge },
           ]}
           testID="mobile-terminal-find-bar"
         >
@@ -193,12 +197,12 @@ export function TerminalView(props: TerminalViewProps) {
               setFindMatchPos(0);
             }}
             placeholder={t("Find in scrollback…")}
-            placeholderTextColor={palette.brightBlack}
-            style={[styles.findInput, { color: palette.foreground }]}
+            placeholderTextColor={colors.textTertiary}
+            style={[styles.findInput, { color: colors.textPrimary }]}
             testID="mobile-terminal-find-input"
             value={findQuery}
           />
-          <Text style={[styles.findCount, { color: palette.brightBlack }]}>
+          <Text style={[styles.findCount, { color: colors.textTertiary }]}>
             {matchedRowIndices.length === 0
               ? normalizedFind.length > 0
                 ? "0/0"
@@ -211,7 +215,7 @@ export function TerminalView(props: TerminalViewProps) {
             variant="ghost"
             size={MIN_TAP_TARGET}
             iconSize={18}
-            color={palette.foreground}
+            color={colors.textPrimary}
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(-1)}
             testID="mobile-terminal-find-prev"
@@ -222,7 +226,7 @@ export function TerminalView(props: TerminalViewProps) {
             variant="ghost"
             size={MIN_TAP_TARGET}
             iconSize={18}
-            color={palette.foreground}
+            color={colors.textPrimary}
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(1)}
             testID="mobile-terminal-find-next"
@@ -233,7 +237,7 @@ export function TerminalView(props: TerminalViewProps) {
             variant="ghost"
             size={MIN_TAP_TARGET}
             iconSize={18}
-            color={palette.foreground}
+            color={colors.textPrimary}
             onPress={() => {
               setFindOpen(false);
               setFindQuery("");
@@ -247,10 +251,7 @@ export function TerminalView(props: TerminalViewProps) {
         accessibilityLabel={MOBILE_COPY.projectTerminalOutput}
         onLayout={laidOut}
         onPress={() => input.current?.focus()}
-        style={[
-          styles.screen,
-          { backgroundColor: palette.background, borderColor: palette.brightBlack },
-        ]}
+        style={[styles.screen, { backgroundColor: palette.background, borderColor: colors.edge }]}
         testID={props.testID}
       >
         <Text
@@ -268,6 +269,7 @@ export function TerminalView(props: TerminalViewProps) {
             contentContainerStyle={styles.content}
             data={rows}
             estimatedItemSize={lineHeight}
+            extraData={drawnWith}
             // A row is one line of the grid; its height never changes.
             getFixedItemSize={() => lineHeight}
             initialScrollAtEnd
@@ -279,10 +281,15 @@ export function TerminalView(props: TerminalViewProps) {
             ref={listRef}
             renderItem={({ item, index }) => (
               <TerminalLine
-                activeMatch={activeMatchRowIndex === index}
                 cellWidth={cellWidth}
                 cursorColumn={cursor?.row === index ? cursor.column : undefined}
-                matched={matchedRowIndices.includes(index)}
+                hit={
+                  activeMatchRowIndex === index
+                    ? hits.current
+                    : matchedRowIndices.includes(index)
+                      ? hits.match
+                      : undefined
+                }
                 minimumContrast={minimumContrastRatio}
                 onTapLink={handleTapLink}
                 palette={palette}
@@ -338,28 +345,20 @@ export function TerminalView(props: TerminalViewProps) {
 const TerminalLine = memo(
   function TerminalLine(props: {
     readonly row: TerminalRow;
-    readonly palette: ReturnType<typeof resolveTerminalColorProjection>["palette"];
+    readonly palette: TerminalPalette;
     readonly minimumContrast: number;
     readonly cursorColumn: number | undefined;
     readonly cellWidth: number;
     readonly textStyle: object;
-    readonly matched: boolean;
-    readonly activeMatch: boolean;
+    readonly hit: TerminalHit | undefined;
     readonly onTapLink: (link: TerminalDetectedLink) => void;
   }) {
-    const { palette } = props;
+    const { hit, palette } = props;
+    const ground = hit === undefined ? palette : { ...palette, background: hit.fill };
     const links = useMemo(() => extractTerminalLineLinks(props.row), [props.row]);
     const primaryLink = links[0];
     return (
-      <View
-        style={
-          props.activeMatch
-            ? { backgroundColor: palette.yellow, opacity: 0.9 }
-            : props.matched
-              ? { backgroundColor: palette.brightBlack }
-              : undefined
-        }
-      >
+      <View style={hit && { backgroundColor: hit.fill }}>
         <Text
           allowFontScaling={false}
           numberOfLines={1}
@@ -367,7 +366,10 @@ const TerminalLine = memo(
           style={[props.textStyle, { color: palette.foreground }]}
         >
           {props.row.runs.map((run, index) => {
-            const colours = terminalRunColours(run.style, palette, props.minimumContrast);
+            const colours =
+              hit?.ink === undefined
+                ? terminalRunColours(run.style, ground, props.minimumContrast)
+                : { color: hit.ink };
             const runLink = run.style.link;
             return (
               <Text
@@ -422,8 +424,7 @@ const TerminalLine = memo(
     before.cursorColumn === after.cursorColumn &&
     before.palette === after.palette &&
     before.cellWidth === after.cellWidth &&
-    before.matched === after.matched &&
-    before.activeMatch === after.activeMatch,
+    before.hit === after.hit,
 );
 
 const KEYS: ReadonlyArray<{
@@ -452,7 +453,7 @@ function KeyRow(props: {
   readonly onToggleFind: () => void;
 }) {
   const { colors } = useTheme();
-  const keyStyle = [styles.key, { backgroundColor: colors.control, borderColor: colors.hairline }];
+  const keyStyle = [styles.key, { backgroundColor: colors.control, borderColor: colors.edge }];
   const label = [styles.keyLabel, { color: colors.textPrimary }];
   return (
     <ScrollView
@@ -460,6 +461,8 @@ function KeyRow(props: {
       horizontal
       keyboardShouldPersistTaps="always"
       showsHorizontalScrollIndicator={false}
+      // Without this it shares the screen's height with the terminal.
+      style={styles.keyRow}
       testID="mobile-terminal-keys"
     >
       <Pressable
@@ -544,6 +547,7 @@ const styles = StyleSheet.create({
   sample: { position: "absolute", opacity: 0, top: 0, left: 0 },
   cursor: { position: "absolute", top: 0, bottom: 0, opacity: 0.55 },
   hiddenInput: { position: "absolute", width: 1, height: 1, opacity: 0, bottom: 0, left: 0 },
+  keyRow: { flexGrow: 0, flexShrink: 0 },
   keys: { gap: space.xs, paddingVertical: 2 },
   key: {
     minWidth: 44,

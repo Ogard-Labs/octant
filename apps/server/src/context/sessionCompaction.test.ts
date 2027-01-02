@@ -219,6 +219,23 @@ describe("compacting a session on request", () => {
     world.close();
   });
 
+  it("charges the summary at the cost its usage report carried, the provider's own first", async () => {
+    for (const [cost, expected] of [
+      [{ estimatedCostUsd: 0.5 }, { cost_usd_micros: 500_000, cost_kind: "api-estimate" }],
+      [
+        { costUsd: 0.25, estimatedCostUsd: 0.5 },
+        { cost_usd_micros: 250_000, cost_kind: "provider-recorded" },
+      ],
+    ] as const) {
+      const world = createWorld({ cost });
+      planSession(world);
+      world.service.start(command(), "local-window");
+      await world.service.settled();
+      expect(compactionCosts(world.fixture.connection)).toEqual([expected]);
+      world.close();
+    }
+  });
+
   it("enriches host compaction materials through conversationForCompaction while keeping the sources fixed at request time", async () => {
     const world = createWorld();
     planSession(world);
@@ -1502,6 +1519,38 @@ describe("compacting a session a runtime keeps", () => {
     world.close();
   });
 
+  it("adds up what a handover summary and the compaction cost, and takes no half-named charge for the whole", async () => {
+    for (const [usageCost, handoverCost, expected] of [
+      [
+        { estimatedCostUsd: 0.5 },
+        { estimatedCostUsd: 0.25 },
+        { cost_usd_micros: 750_000, cost_kind: "api-estimate" },
+      ],
+      [
+        { costUsd: 0.5, estimatedCostUsd: 0.5 },
+        { estimatedCostUsd: 0.25 },
+        { cost_usd_micros: 750_000, cost_kind: "api-estimate" },
+      ],
+    ] as const) {
+      const world = createRuntimeWorld({
+        answer: { kind: "compacted", tokensBefore: 900, tokensAfter: 300 },
+        usage: { inputTokens: 50, outputTokens: 20, ...usageCost },
+        handover: "Rotate the signing key before the release.",
+        handoverCost,
+      });
+      planSession(world);
+      world.service.start(command(), "host-policy", windowId, {
+        kind: "limit-near",
+        window: "five_hour",
+        usedPercent: 91,
+        thresholdPercent: 90,
+      });
+      await world.service.settled();
+      expect(compactionCosts(world.fixture.connection)).toEqual([expected]);
+      world.close();
+    }
+  });
+
   it("writes no handover summary for a compaction another rule or the person started", async () => {
     const world = createRuntimeWorld({
       answer: { kind: "compacted", tokensBefore: 900, tokensAfter: 300 },
@@ -2019,6 +2068,28 @@ describe("compacting a session a runtime keeps", () => {
       await world.service.settled();
       expect(world.runtime.handoverPrompts).toHaveLength(0);
       expect(world.harness.latestCompaction(codeSubject)?.status).toBe("completed");
+      world.close();
+    });
+
+    it("compacts no session that may not be opened now, and says so before anything is journaled", () => {
+      const world = createRuntimeWorld(
+        { answer: { kind: "compacted" } },
+        "thread.checkout",
+        undefined,
+        { sessionsWithheld: () => true },
+      );
+      world.state.thread = { mode: "code", projectId, providerInstanceId, modelId };
+      const head = world.fixture.journal.headSequence();
+
+      expect(world.service.state(codeSubject, "local-window").compaction).toEqual({
+        status: "refused",
+        reason: "provider-unavailable",
+      });
+      expect(
+        refusalOf(() => world.service.start(command(codeSubject), "local-window", windowId)),
+      ).toBe("provider-unavailable");
+      expect(world.opened).toEqual([]);
+      expect(world.fixture.journal.headSequence()).toBe(head);
       world.close();
     });
 
@@ -2558,6 +2629,22 @@ function command(target: ContextSubjectRef = subject) {
   return { kind: "compact-session", subject: target, compactionId } as const;
 }
 
+/** A usage report's own cost fields, as the harness and some providers send them. */
+interface ReportedCost {
+  readonly costUsd?: number;
+  readonly estimatedCostUsd?: number | null;
+}
+
+/** What the compactions cost, as the ledger holds it. */
+function compactionCosts(connection: ReturnType<typeof createFixture>["connection"]) {
+  return connection
+    .prepare(
+      `SELECT cost_usd_micros, cost_kind FROM usage_record_projection
+       WHERE request_shape = 'context-compaction' ORDER BY last_sequence ASC`,
+    )
+    .all();
+}
+
 function reportedCompactionUsage(
   connection: ReturnType<typeof createFixture>["connection"],
 ): ReadonlyArray<{ readonly input_tokens: number; readonly output_tokens: number }> {
@@ -2661,6 +2748,8 @@ function serviceLimits() {
 
 interface FakeProviderOptions {
   readonly outputTokens?: number;
+  /** What the usage report says the request cost. */
+  readonly cost?: ReportedCost;
   /** Accepts the prompt and never answers. */
   readonly wedge?: boolean;
   readonly failAcquire?: boolean;
@@ -2709,6 +2798,7 @@ function fakeProvider(options: FakeProviderOptions) {
             sessionId: input.sessionId,
             inputTokens: 40,
             outputTokens: options.outputTokens ?? 12,
+            ...options.cost,
           } as never);
           yield* Queue.offer(queue, { kind: "completed", sessionId: input.sessionId } as never);
         });
@@ -2899,11 +2989,13 @@ interface FakeRuntimeOptions {
   /** The connection fails the request instead of answering it. */
   readonly compactFails?: boolean;
   /** Reported on the session before the run that carried the compaction closes. */
-  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number };
+  readonly usage?: { readonly inputTokens: number; readonly outputTokens: number } & ReportedCost;
   /** Runs when the runtime is asked, before it answers. */
   readonly onCompact?: () => void;
   /** What the runtime answers when the host asks it for a handover summary. */
   readonly handover?: string;
+  /** What that request's usage report says it cost. */
+  readonly handoverCost?: ReportedCost;
 }
 
 /** A runtime connection whose session compacts the way its options say. */
@@ -2946,6 +3038,7 @@ function fakeRuntime(options: FakeRuntimeOptions) {
           sessionId: input.sessionId,
           inputTokens: 30,
           outputTokens: 10,
+          ...options.handoverCost,
         } as never);
         yield* Queue.offer(queue, { kind: "completed", sessionId: input.sessionId } as never);
       }),

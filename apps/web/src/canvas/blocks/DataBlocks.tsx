@@ -145,7 +145,7 @@ function ProgressBlock({
  * the tone follows the change, but the arrow and the signed value stay the
  * channel a reader without colour relies on.
  */
-function MetricDelta({
+export function MetricDelta({
   delta,
   direction,
   format,

@@ -6,6 +6,7 @@ import { space, typography, useTheme } from "../../design-system";
 import { t } from "../language/translate";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { BottomSheet } from "../ui/BottomSheet";
+import { fieldPaint } from "../ui/fieldPaint";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
@@ -25,7 +26,7 @@ export function MoveToFolderSheet(props: {
   readonly onClose: () => void;
   readonly onMoved?: (() => void) | undefined;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { current, file } = useThreadFolders();
   const [visible, setVisible] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -112,7 +113,7 @@ export function MoveToFolderSheet(props: {
                       ? null
                       : {
                           borderBottomWidth: StyleSheet.hairlineWidth,
-                          borderBottomColor: colors.hairline,
+                          borderBottomColor: colors.edge,
                         },
                   ]}
                   testID={`mobile-move-to-${folder.key}`}
@@ -149,7 +150,7 @@ export function MoveToFolderSheet(props: {
               placeholder={t("Name")}
               placeholderTextColor={colors.textTertiary}
               returnKeyType="done"
-              style={[styles.input, { color: colors.textPrimary }]}
+              style={[styles.input, fieldPaint(colors), { color: colors.textPrimary }]}
               testID="mobile-new-folder-name"
               value={name ?? ""}
             />
@@ -213,8 +214,10 @@ const styles = StyleSheet.create({
   },
   name: { flex: 1 },
   input: {
-    minHeight: 52,
-    paddingHorizontal: space.md,
+    minHeight: 44,
+    marginHorizontal: space.md,
+    marginBottom: space.sm,
+    paddingHorizontal: space.sm,
     fontSize: typography.rowLabel.fontSize,
   },
   create: { paddingHorizontal: space.md, paddingBottom: space.md },

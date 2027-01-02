@@ -1,5 +1,6 @@
 import { acpAccountHome } from "./acpAccountHome";
 import { stopAccountSignInForInstance } from "./accountSignIn";
+import { invalidateAccountUsageReadings, sharedAccountUsageReadings } from "./accountUsageEndpoint";
 import {
   ActorId,
   CorrelationId,
@@ -116,6 +117,7 @@ import {
   isMediaProfileDriverKind,
   isNativeHarnessDriverKind,
   providerLatestVersionNpmPackage,
+  providerLatestVersionUrl,
   type CapabilityEvidenceChange,
 } from "@octant/domain";
 import {
@@ -277,6 +279,11 @@ export interface ProviderServiceOptions {
   readonly runCliUpdate?: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   /** Installs a missing Claude Code or Codex; absent, nothing installs. */
   readonly cliInstaller?: ProviderCliInstaller;
+  /**
+   * Whether Octant Harness keeps this account from running threads now, for
+   * the report a client reads. Absent, nothing is withheld.
+   */
+  readonly harnessWithholds?: (driverKind: ProviderDriverKind) => boolean;
   /** Newest published release of an npm-distributed CLI; undefined when unknown. */
   readonly latestNpmVersion?: (packageName: string) => Promise<string | undefined>;
   /** Read-only host fact used to refuse enabling a missing local CLI. */
@@ -341,6 +348,7 @@ export class ProviderService implements ProviderServiceApi {
   readonly #latestNpmVersion: (packageName: string) => Promise<string | undefined>;
   readonly #isProviderExecutableAvailable: (instance: ProviderInstance) => boolean;
   readonly #acpAgentInstall: ProviderServiceOptions["acpAgentInstall"];
+  readonly #harnessWithholds: (driverKind: ProviderDriverKind) => boolean;
 
   constructor(options: ProviderServiceOptions) {
     this.#persistence = options.persistence;
@@ -386,6 +394,7 @@ export class ProviderService implements ProviderServiceApi {
     this.#latestNpmVersion = options.latestNpmVersion ?? (async () => undefined);
     this.#isProviderExecutableAvailable = options.isProviderExecutableAvailable ?? (() => true);
     this.#acpAgentInstall = options.acpAgentInstall;
+    this.#harnessWithholds = options.harnessWithholds ?? (() => false);
   }
 
   /**
@@ -588,10 +597,14 @@ export class ProviderService implements ProviderServiceApi {
           (providerIndex.get(String(left.instanceId)) ?? Number.MAX_SAFE_INTEGER) -
           (providerIndex.get(String(right.instanceId)) ?? Number.MAX_SAFE_INTEGER),
       );
+      const threadsOffInstanceIds = orderedInstances
+        .filter(({ driverKind }) => this.#harnessWithholds(driverKind))
+        .map(({ id }) => id);
       return decodeProviderRegistrySnapshot({
         instances: orderedInstances.map((instance) => this.#forSettings(instance)),
         defaults,
         observedStates,
+        ...(threadsOffInstanceIds.length === 0 ? {} : { threadsOffInstanceIds }),
         ...(persistedCatalogs === undefined || persistedCatalogs.length === 0
           ? {}
           : { catalogs: persistedCatalogs }),
@@ -742,9 +755,12 @@ export class ProviderService implements ProviderServiceApi {
       this.#assertReady();
       const instance = this.#persistence.readProviderInstance(command.instanceId);
       if (instance === undefined) throw this.#invalid("Provider instance was not found.");
-      const packageName = providerLatestVersionNpmPackage(instance.driverKind);
+      const observed = this.#runtime.observedState(command.instanceId);
+      const versionSource =
+        providerLatestVersionUrl(instance.driverKind, observed?.detectedVersion) ??
+        providerLatestVersionNpmPackage(instance.driverKind);
       const latestVersion =
-        packageName === undefined ? undefined : await this.#latestNpmVersion(packageName);
+        versionSource === undefined ? undefined : await this.#latestNpmVersion(versionSource);
       return decodeProviderRegistryCommandResult({
         kind: "provider-latest-version",
         instanceId: command.instanceId,
@@ -878,7 +894,11 @@ export class ProviderService implements ProviderServiceApi {
           if (command.kind === "begin-provider-authentication") {
             if (command.expectedVersion !== undefined) {
               this.#assertVersion(instance.version, command.expectedVersion);
-            } else if (separateAccount || instance.driverKind === "antigravity") {
+            } else if (
+              separateAccount ||
+              instance.driverKind === "antigravity" ||
+              instance.driverKind === "grok"
+            ) {
               throw this.#invalid("Refresh Providers before signing in to this account.");
             }
           }
@@ -1312,6 +1332,7 @@ export class ProviderService implements ProviderServiceApi {
               await this.#acpAgentInstall?.remove(current.id).catch(() => undefined);
             }
             this.#invalidateCatalog(current.id, { kind: "all" }, "provider removed", updatedAt);
+            invalidateAccountUsageReadings(sharedAccountUsageReadings, current.id);
             this.#clearRuntimeUsageLimits?.(current.id);
             return decodeProviderRegistryCommandResult({
               kind: "provider-removed",
@@ -1331,6 +1352,19 @@ export class ProviderService implements ProviderServiceApi {
                   command.contextWindow === undefined
                     ? model
                     : { ...model, contextWindowOverride: command.contextWindow },
+              ),
+            });
+          }
+
+          if (command.kind === "set-provider-model-price") {
+            return decodeProviderRegistryCommandResult({
+              kind: "provider-model-updated",
+              snapshot: this.#updateCatalogModel(
+                current.id,
+                command.modelId,
+                updatedAt,
+                ({ priceOverride: _cleared, ...model }) =>
+                  command.price === undefined ? model : { ...model, priceOverride: command.price },
               ),
             });
           }
@@ -1811,6 +1845,7 @@ export class ProviderService implements ProviderServiceApi {
               "provider configuration changed",
               updatedAt,
             );
+            invalidateAccountUsageReadings(sharedAccountUsageReadings, instance.id);
             this.#clearRuntimeUsageLimits?.(instance.id);
           }
           if (
@@ -2124,9 +2159,12 @@ export class ProviderService implements ProviderServiceApi {
     driverKind: ProviderDriverKind,
     observed: ProviderObservedState,
   ): ProviderObservedState {
-    const reported = withRuntimeIntegration(driverKind, observed);
     const checks = this.#toolChecks.get(String(observed.instanceId));
-    return checks === undefined ? reported : { ...reported, toolChecks: [...checks.values()] };
+    return {
+      ...withRuntimeIntegration(driverKind, observed),
+      ...(checks === undefined ? {} : { toolChecks: [...checks.values()] }),
+      ...(this.#harnessWithholds(driverKind) ? { threadsOff: "octant-harness-off" as const } : {}),
+    };
   }
 
   async #verifyModelTools(
@@ -2560,6 +2598,7 @@ export class ProviderService implements ProviderServiceApi {
 
   #invalidateAuthentication(id: ProviderInstanceId, actor?: EventActor): void {
     this.#runtime.clearObservedState(id);
+    invalidateAccountUsageReadings(sharedAccountUsageReadings, id);
     this.#clearRuntimeUsageLimits?.(id);
     this.#invalidateCatalog(
       id,
@@ -2571,16 +2610,35 @@ export class ProviderService implements ProviderServiceApi {
   }
 
   #sharingCliLogin(instance: ProviderInstance): ReadonlyArray<ProviderInstanceId> {
-    // Every personal Google profile on the computer follows the same login.
+    // Every personal Google profile or shared Grok Build account backed by
+    // `~/.grok` follows the same CLI login (a saved login can supersede
+    // `XAI_API_KEY`, so API-key rows on `~/.grok` refresh too; isolated
+    // accounts stay separate).
     const personalGoogle = (account: ProviderInstance) =>
       account.driverKind === "antigravity" &&
       (account.configuration.authentication === undefined ||
         account.configuration.authentication === "provider-owned");
-    if (!personalGoogle(instance)) return [instance.id];
-    return this.#persistence
-      .readProviderInstances()
-      .filter(personalGoogle)
-      .map((peer) => peer.id);
+    if (personalGoogle(instance)) {
+      return this.#persistence
+        .readProviderInstances()
+        .filter(personalGoogle)
+        .map((peer) => peer.id);
+    }
+    const sharedGrokLogin =
+      instance.driverKind === "grok" &&
+      (instance.configuration.authentication === undefined ||
+        instance.configuration.authentication === "subscription");
+    if (sharedGrokLogin) {
+      return this.#persistence
+        .readProviderInstances()
+        .filter(
+          (account) =>
+            account.driverKind === "grok" &&
+            account.configuration.authentication !== "isolated-account",
+        )
+        .map((peer) => peer.id);
+    }
+    return [instance.id];
   }
 
   #instancesSharingExecutable(executableKey: string): ReadonlyArray<ProviderInstance> {

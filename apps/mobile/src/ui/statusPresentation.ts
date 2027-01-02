@@ -8,7 +8,7 @@ import {
   type StatusToneRole,
 } from "@octant/theme/status-presentation";
 import type { ThemeColors } from "../../design-system/tokens";
-import type { MobileIconName } from "./symbols";
+import type { DrawnIconName, MobileIconName } from "./symbols";
 
 /**
  * The phone's side of the shared status table: which of its colours draws a
@@ -18,10 +18,10 @@ import type { MobileIconName } from "./symbols";
  * purple; the desktop reads the same states from one table.
  */
 
-/** Each theme role the table names, as the phone's colour of that role. */
+/** Each theme role the table names, as the phone's colour for that state. */
 const ROLE_COLOR: Readonly<Record<StatusToneRole, keyof ThemeColors>> = {
   "warning-text": "warning",
-  "palette-blue": "paletteBlue",
+  "progress-text": "progress",
   "success-text": "success",
   "danger-text": "danger",
   // The meta ink, which the phone holds at 4.5:1 on its own cards.
@@ -33,7 +33,15 @@ export function statusInk(tone: StatusTone, colors: ThemeColors): string {
   return colors[ROLE_COLOR[STATUS_TONE_ROLE[tone]]];
 }
 
-/** Only the actual merge queue uses amber among repository states. */
+/**
+ * The ink of a state's word. It takes the mark's colour only where something
+ * waits for the person or went wrong; every other word keeps the ink of its
+ * line, so a list of running and finished work stays quiet.
+ */
+export function stateWordInk(tone: StatusTone, colors: ThemeColors): string {
+  return tone === "held" || tone === "negative" ? statusInk(tone, colors) : colors.textSecondary;
+}
+
 export type ForgeStatusTone = StatusTone | "queued";
 
 export function forgeStatusInk(tone: ForgeStatusTone, colors: ThemeColors): string {
@@ -51,6 +59,13 @@ export function forgeStatusInk(tone: ForgeStatusTone, colors: ThemeColors): stri
     case "held":
       return statusInk(tone, colors);
   }
+}
+
+/** `stateWordInk` for the states a pull request or an issue is in at its host. */
+export function forgeWordInk(tone: ForgeStatusTone, colors: ThemeColors): string {
+  return tone === "held" || tone === "negative"
+    ? forgeStatusInk(tone, colors)
+    : colors.textSecondary;
 }
 
 /** The request's lifecycle stays independent of its checks and reviews. */
@@ -135,23 +150,24 @@ export function trackerMentionInk(
 export type StillStatusGlyph = Exclude<StatusGlyph, "spinner">;
 
 /**
- * Each status glyph as the phone's icon; `Icon.ios` draws the system symbol
- * `symbols.ts` names for it. A spinning state draws the system's activity
- * indicator instead. Ionicons has no draft or closed pull request: both draw
- * the pull request, and the row says which in a word.
+ * Each status glyph as the phone draws it: the state work is in is a mark of
+ * dots, the desktop's own, and the facts of a pull request keep their icons.
+ * What spins is `DotSpinner`. Ionicons has no draft or closed pull request:
+ * both draw the pull request, and the row says which in a word.
  */
-export const STATUS_GLYPH_ICONS: Readonly<Record<StillStatusGlyph, MobileIconName>> = {
-  shield: "shield-outline",
-  question: "help-circle-outline",
-  alert: "alert-circle-outline",
-  clock: "time-outline",
-  "clock-fading": "hourglass-outline",
+export const STATUS_GLYPH_ICONS: Readonly<Record<StillStatusGlyph, DrawnIconName>> = {
+  "needs-you": "state-needs-you",
+  shield: "state-needs-you",
+  question: "state-needs-you",
+  alert: "state-limited",
+  clock: "state-later",
+  "clock-fading": "state-waiting",
   check: "checkmark",
-  "check-circle": "checkmark-circle-outline",
-  cross: "close-circle-outline",
-  "x-circle": "close-circle-outline",
-  pause: "pause-circle-outline",
-  dot: "ellipse-outline",
+  "check-circle": "state-finished",
+  cross: "close",
+  "x-circle": "state-failed",
+  pause: "state-paused",
+  dot: "state-idle",
   "pull-request": "git-pull-request-outline",
   "pull-request-draft": "git-pull-request-outline",
   "pull-request-merged": "git-merge-outline",

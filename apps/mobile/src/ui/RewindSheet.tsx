@@ -46,7 +46,7 @@ const SCOPE_LABEL: Readonly<Record<MobileRewindScope, string>> = {
  * the reason beside it.
  */
 export function RewindSheet(props: RewindSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const files = props.files;
   const scopes = files.kind === "loading" ? (["conversation"] as const) : mobileRewindScopes(files);
   const [scope, setScope] = useState<MobileRewindScope>("both");
@@ -100,9 +100,10 @@ export function RewindSheet(props: RewindSheetProps) {
           justifyContent: "center",
           paddingVertical: 8,
           paddingHorizontal: 12,
-          borderRadius: radii.pill,
+          borderRadius: radii.sm,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          borderColor: colors.edge,
+          backgroundColor: colors.control,
         },
         scopeOn: { backgroundColor: colors.send, borderColor: colors.send },
         scopeLabel: {

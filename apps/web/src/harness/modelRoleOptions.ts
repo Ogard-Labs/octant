@@ -34,6 +34,8 @@ export function modelRoleProviderOptions(
  * workers run as ordinary checkout threads; the harness itself steps past the ones
  * it cannot run. Chat's grouping lists every model, Chat-only ones included,
  * because a role may answer without tools and the panel says so beside the choice.
+ * An endpoint Octant Harness keeps from running agents is listed too, and marked:
+ * a saved choice keeps its name, and `roleModelGroups` decides who may pick it.
  */
 export function modelRolePickerGroups(
   controller: ProviderController | undefined,
@@ -45,19 +47,26 @@ export function modelRolePickerGroups(
     providerOrder: controller.defaults.providerOrder,
     hiddenModels: controller.defaults.hiddenModels,
     mode: THREAD_ROUTE.text,
+    withThreadsOff: true,
   });
+}
+
+/** The providers an agent can run on now: an endpoint runs none while Octant Harness is off. */
+export function agentModelGroups(groups: ReadonlyArray<PickerGroup>): ReadonlyArray<PickerGroup> {
+  return groups.filter((group) => group.threadsOff === undefined);
 }
 
 /**
  * The facts a suggestion may use, one per listed model. A group is present
- * only when the provider is signed in and ready, so a role never starts from a
- * model that cannot answer. `atUsageLimit` comes from the usage the window has.
+ * only when the provider is signed in and ready, and runs agents now, so a role
+ * never starts from a model that cannot answer. `atUsageLimit` comes from the
+ * usage the window has.
  */
 export function roleSuggestionModels(
   groups: ReadonlyArray<PickerGroup>,
   atUsageLimit: (providerInstanceId: string) => boolean,
 ): ReadonlyArray<RoleSuggestionModel> {
-  return groups.flatMap((group) =>
+  return agentModelGroups(groups).flatMap((group) =>
     group.sections.flatMap((section) =>
       section.models.map((picker) => {
         const levels = picker.model.options.flatMap((option) =>

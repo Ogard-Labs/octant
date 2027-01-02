@@ -11,7 +11,11 @@ import {
   withoutAbsentContributions,
 } from "./registry";
 
-const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
+const capabilities = {
+  storageAvailable: true,
+  nativeBoundsAvailable: true,
+  sidebarVibrancySupported: true,
+};
 
 describe("octantSettingsRegistry", () => {
   it("says what a row needs where its page may not draw it", () => {
@@ -77,7 +81,7 @@ describe("octantSettingsRegistry", () => {
     ["Default research backend", "Search used for research"],
     ["Add a web search backend", "Add a web search service"],
     ["Tool-call pause limit", "Time allowed for a running tool"],
-    ["Compact Octant threads", "Compact threads on Octant's agent"],
+    ["Compact Octant threads", "Compact threads on Octant Harness"],
     ["Compact runtime threads", "Compact threads on a provider's agent"],
     ["Claude threads after the cache expires", "Compact Claude threads after a break"],
     ["Property reads per picked element", "Properties to look through"],
@@ -102,12 +106,25 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it.each(["show Board", "hide To-dos"])("finds the placement setting for %s", (query) => {
-    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(sections, capabilities, query)).toContainEqual(
-      expect.objectContaining({ settingId: "sidebar-destinations" }),
-    );
-  });
+  it.each(["show Board", "hide Notebook", "hide To-dos"])(
+    "finds the placement setting for %s",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ settingId: "sidebar-destinations" }),
+      );
+    },
+  );
+
+  it.each(["scenery", "signal", "ribbon", "pines", "skyline", "helix", "own photo"])(
+    "finds the background's tiles for %s",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ settingId: "app-background" }),
+      );
+    },
+  );
 
   // Decisions is a tool of the thread's side panel, so its list has no such row.
   it("does not offer the sidebar's list for a place it does not have", () => {
@@ -259,6 +276,7 @@ describe("octantSettingsRegistry", () => {
       "sidebar",
       "keybindings",
       "providers",
+      "harness",
       "navigator",
       "voice",
       "usage",
@@ -268,6 +286,7 @@ describe("octantSettingsRegistry", () => {
       "compaction",
       "worktrees",
       "editor",
+      "storage",
       "connectors",
       "mcp-servers",
       "skills",
@@ -285,7 +304,7 @@ describe("octantSettingsRegistry", () => {
       "diagnostics",
       "experimental",
     ]);
-    expect(settingsCommandPages(() => true).map(({ id, label }) => ({ id, label }))).toEqual(
+    expect(settingsCommandPages(() => true, true).map(({ id, label }) => ({ id, label }))).toEqual(
       octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label })),
     );
   });
@@ -295,12 +314,12 @@ describe("octantSettingsRegistry", () => {
     for (const off of [[], ["github"], ["linear"], ["github", "linear"]]) {
       const present = (section: string) => !off.includes(section);
       expect(
-        settingsCommandPages(present).map((page) => page.id),
+        settingsCommandPages(present, true).map((page) => page.id),
         `with ${off.join(" and ") || "nothing"} off`,
       ).toEqual(withoutAbsentContributions(sections, present).map((section) => section.id));
     }
     const names = (...off: ReadonlyArray<string>) =>
-      settingsCommandPages((section) => !off.includes(section)).find(
+      settingsCommandPages((section) => !off.includes(section), true).find(
         (page) => page.id === "integrations",
       )?.alsoFoundAs;
     expect(names()).toEqual(["Web search", "GitHub", "Linear"]);
@@ -318,6 +337,7 @@ describe("octantSettingsRegistry", () => {
       "keybindings",
       "usage",
       "instructions",
+      "storage",
       // Each is one list on its own tab of Skills & connectors.
       "connectors",
       "mcp-servers",
@@ -334,11 +354,15 @@ describe("octantSettingsRegistry", () => {
     expect(outside).toEqual([]);
   });
 
-  it("counts a row as part of another only on two pages, and only of a row that stands there", () => {
+  it("counts a row as part of another only on three pages, and only of a row that stands there", () => {
     const withParts = octantSettingsRegistry.sections.filter((section) =>
       section.settings.some((setting) => setting.partOf !== undefined),
     );
-    expect(withParts.map((section) => section.id)).toEqual(["orchestration", "remote-access"]);
+    expect(withParts.map((section) => section.id)).toEqual([
+      "appearance",
+      "orchestration",
+      "remote-access",
+    ]);
     const wholes = new Set<string>();
     for (const section of withParts) {
       const standing = new Set(
@@ -351,6 +375,7 @@ describe("octantSettingsRegistry", () => {
       }
     }
     expect([...wholes]).toEqual([
+      "glass-tint",
       "review-flows-limits",
       "remote-setup-checks",
       "paired-computers-code",
@@ -387,24 +412,24 @@ describe("octantSettingsRegistry", () => {
     const ids = (id: string) =>
       octantSettingsRegistry.sections.find((s) => s.id === id)?.settings.map((s) => String(s.id));
     expect(ids("appearance")?.filter((id) => !id.startsWith("app-background"))).toEqual([
-      "sidebar-material",
-      "glass-tint",
       "appearance.scheme.mode",
-      "appearance.scheme.light-preset",
-      "appearance.scheme.dark-preset",
-      "appearance.scheme.contrast",
-      "appearance.custom",
+      "reset-appearance",
+      "glass-tint",
+      "sidebar-material",
+      "appearance.scheme.accent",
       "appearance.density",
       "appearance.depth",
+      "appearance.scheme.light-preset",
+      "appearance.scheme.dark-preset",
+      "appearance.custom",
+      "appearance.scheme.contrast",
       "appearance.scheme.style",
-      "appearance.accessibility.increased-contrast",
       "appearance.theme-import-export",
-      "reset-appearance",
-      "appearance.scheme.accent",
+      "appearance.accessibility.increased-contrast",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);
-    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(13);
+    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(8);
     expect(ids("text")?.filter((id) => !id.startsWith("appearance.typography."))).toEqual([
       "transcript-text-size",
       "transcript-width",
@@ -916,8 +941,6 @@ describe("octantSettingsRegistry", () => {
     const providers = octantSettingsRegistry.sections.find((s) => s.id === "providers");
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
-      "model-endpoints",
-      "advisor",
       "provider-permission-persistence",
       "claude-in-chrome",
       "provider-own-telemetry",
@@ -1018,10 +1041,24 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it("keeps what every provider uses off a page named for the built-in harness", () => {
+  it("keeps what every provider uses off Octant Harness's page", () => {
     const ids = octantSettingsRegistry.sections.map((section) => String(section.id));
     expect(ids).not.toContain("agents");
-    expect(ids).not.toContain("harness");
+    const harness = octantSettingsRegistry.sections.find((s) => s.id === "harness");
+    expect(harness?.label).toBe("Octant Harness");
+    expect(harness?.settings.map((setting) => setting.id)).toEqual([
+      "harness-computer",
+      "octant-harness-enabled",
+      "model-endpoints",
+      "harness-models",
+      "advisor",
+      "harness-instructions",
+      "harness-tools",
+      "harness-model-silence",
+      "harness-request-tries",
+      "harness-command-seconds",
+      "harness-command-output",
+    ]);
     const navigator = octantSettingsRegistry.sections.find((s) => s.id === "navigator");
     expect(navigator?.label).toBe("Navigator & background tasks");
     expect(navigator?.settings.find((row) => row.id === "navigator-avatar")?.scope).toBe("host");
@@ -1147,14 +1184,14 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds the Advisor with the model endpoints, the one role only the harness has", () => {
+  it("finds the Advisor on Octant Harness's page, the one role only the harness has", () => {
     const results = searchSettings(
       listAvailableSections(octantSettingsRegistry, capabilities),
       capabilities,
       "advisor",
     );
     expect(results).toContainEqual(
-      expect.objectContaining({ sectionId: "providers", settingId: "advisor" }),
+      expect.objectContaining({ sectionId: "harness", settingId: "advisor" }),
     );
     expect(results).not.toContainEqual(expect.objectContaining({ settingId: "model-roles" }));
   });
@@ -1175,26 +1212,28 @@ describe("octantSettingsRegistry", () => {
   });
 
   it("holds no more than thirty settings on a page that took settings in", () => {
-    for (const id of ["orchestration", "navigator", "providers"]) {
+    for (const id of ["orchestration", "navigator", "providers", "harness"]) {
       const page = octantSettingsRegistry.sections.find((section) => section.id === id);
       const standing = page?.settings.filter((setting) => setting.partOf === undefined);
       expect(standing?.length, id).toBeLessThanOrEqual(30);
     }
   });
 
-  it("finds API model endpoints on Providers & Models and on no other page of models", () => {
+  it("finds API model endpoints on Octant Harness's page and on no other page of models", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    for (const query of [
-      "openai-compatible",
-      "sign in with chatgpt",
-      "azure ai foundry",
-      "zero data retention",
-      "key refused",
-      "verify tools",
-    ]) {
+    for (const [query, settingId] of [
+      ["openai-compatible", "model-endpoints"],
+      ["sign in with chatgpt", "model-endpoints"],
+      ["azure ai foundry", "model-endpoints"],
+      ["zero data retention", "model-endpoints"],
+      ["key refused", "model-endpoints"],
+      ["verify tools", "harness-models"],
+      ["context window", "harness-models"],
+      ["price per million", "harness-models"],
+    ] as const) {
       const results = searchSettings(sections, capabilities, query);
-      expect(results).toContainEqual(
-        expect.objectContaining({ sectionId: "providers", settingId: "model-endpoints" }),
+      expect(results, query).toContainEqual(
+        expect.objectContaining({ sectionId: "harness", settingId }),
       );
       expect(results.map((result) => result.sectionId)).not.toContain("orchestration");
       expect(results.map((result) => result.sectionId)).not.toContain("navigator");
@@ -1210,15 +1249,17 @@ describe("octantSettingsRegistry", () => {
     expect(results[0]?.sectionId).toBe("voice");
   });
 
-  it("lands an old link to the model endpoints on Providers & Models", () => {
-    for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
-      const resolved = resolveDeepLink(
-        octantSettingsRegistry,
-        capabilities,
-        currentSettingsLink({ section: "harness", setting }),
-      );
-      expect(resolved?.section.id).toBe("providers");
-      expect(resolved?.settingId).toBe("model-endpoints");
+  it("lands an old link to the model endpoints on Octant Harness's page", () => {
+    for (const section of ["harness", "providers"] as const) {
+      for (const setting of ["model-endpoints", "provider-cloud-sessions"]) {
+        const resolved = resolveDeepLink(
+          octantSettingsRegistry,
+          capabilities,
+          currentSettingsLink({ section, setting }),
+        );
+        expect(resolved?.section.id).toBe("harness");
+        expect(resolved?.settingId).toBe("model-endpoints");
+      }
     }
   });
 
@@ -1257,6 +1298,10 @@ describe("octantSettingsRegistry", () => {
     expect(first("sign out github")).toBe("integrations/github-logout");
     expect(first("hide account emails")).toBe("general/hide-account-identities");
     expect(first("to-do")).toBe("data/todo-list-host");
+    // Where it stands in the sidebar, and which computer keeps it.
+    expect(
+      searchSettings(available, capabilities, "notebook").map((result) => result.sectionId),
+    ).toEqual(["sidebar", "data"]);
     expect(first("notif")).toBeDefined();
     expect(first("display name")).toBe("providers/provider-display-name");
   });
@@ -1286,8 +1331,10 @@ describe("octantSettingsRegistry", () => {
  * update row), or sit under a listed row as its choices (the settle rules and
  * the quiet-days window under Settle threads automatically, which Settings
  * search finds through that row's keywords). They carry a setting id so a deep link can land on them, but
- * they are not things a person looks up. Project instructions live on a
- * Project's overview, not in Settings, so Settings search does not list them.
+ * they are not things a person looks up. Project instructions and the pull
+ * request reviewer live on a Project's overview, a thread's own choice of
+ * reviewer in its Environment, and what a paired browser may do about itself on
+ * a page of its own, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
   // Update all computers, in a browser: search lands on the Updates row, whose
@@ -1310,7 +1357,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "remote-listener-key-pem",
   // The Google Cloud account's action row: search lands on the account's own row above it.
   "secret-store-google-cli-review",
-  "app-background-characters-reset",
   "agent-access-code",
   "agent-access-edit",
   "agent-access-sign-in-code",
@@ -1334,6 +1380,16 @@ const UNLISTED_SETTING_ROWS = new Set([
   "keep-with-open-pr",
   "put-away-when-inactive",
   "project-instructions",
+  "project-pr-review",
+  "project-pr-review-model",
+  "project-pr-review-effort",
+  "project-pr-review-comment",
+  "project-pr-review-guide",
+  "thread-pr-review",
+  "thread-pr-review-model",
+  "remote-device-session",
+  "remote-device-key",
+  "remote-device-pairing",
   "sync-ask-again",
   "sync-join-read",
   "sync-leave-replica",
@@ -1460,6 +1516,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "managed-tool-*": "managed-tools-automatic-updates",
   "paired-computer-*": "computers-list",
   "paired-device-*": "computers-list",
+  "storage-location-*": "storage-add",
   "shield-server-*": "shield-servers-list",
   "found-computer-*": "paired-computers-find",
   "placement-*": "placement-enabled",

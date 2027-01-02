@@ -229,25 +229,34 @@ describe("Project read contracts", () => {
     ).toMatchObject({ codeAccessPersistence: "project-default" });
   });
 
-  it("reads a checkout Project stored before agents could be let to comment or push to the default branch", () => {
+  it("reads a checkout Project stored before agents could be let to comment, push to the default branch or replace their own", () => {
     const stored = decodeProject(codeProject);
     expect(stored).not.toHaveProperty("agentPullRequestComments");
     expect(stored).not.toHaveProperty("agentDefaultBranchPush");
+    expect(stored).not.toHaveProperty("agentOwnBranchReplace");
     expect(
       decodeProject({
         ...codeProject,
         agentPullRequestComments: "enabled",
         agentDefaultBranchPush: "disabled",
+        agentOwnBranchReplace: "enabled",
       }),
-    ).toMatchObject({ agentPullRequestComments: "enabled", agentDefaultBranchPush: "disabled" });
+    ).toMatchObject({
+      agentPullRequestComments: "enabled",
+      agentDefaultBranchPush: "disabled",
+      agentOwnBranchReplace: "enabled",
+    });
     expect(() => decodeProject({ ...codeProject, agentPullRequestComments: "always" })).toThrow();
     expect(() => decodeProject({ ...workProject, agentDefaultBranchPush: "enabled" })).toThrow();
+    expect(() => decodeProject({ ...codeProject, agentOwnBranchReplace: true })).toThrow();
+    expect(() => decodeProject({ ...workProject, agentOwnBranchReplace: "enabled" })).toThrow();
     for (const setting of [
       {
         kind: "change-code-project-agent-pull-request-comments",
         agentPullRequestComments: "enabled",
       },
       { kind: "change-code-project-agent-default-branch-push", agentDefaultBranchPush: "enabled" },
+      { kind: "change-code-project-agent-own-branch-replace", agentOwnBranchReplace: "enabled" },
     ] as const) {
       const command = { ...setting, projectId: ids.project, expectedVersion: 1 };
       expect(decodeProjectCommand(command)).toMatchObject(command);

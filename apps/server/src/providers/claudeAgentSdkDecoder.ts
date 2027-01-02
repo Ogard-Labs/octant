@@ -597,8 +597,10 @@ export function decodeInitialization(value: unknown): ClaudeInitialization {
     compactAnnounced: initialized.commands.some(
       (command: unknown) => object(command)?.name === "compact",
     ),
-    // Absent when the runtime announced none, as the initialization says.
-    ...(commands.length === 0 ? {} : { commands }),
+    // Always preserve the decoded array (including `[]`) so downstream Project
+    // command caches distinguish an explicit empty announcement from an absent
+    // initialization field and clear stale entries.
+    commands,
   };
 }
 

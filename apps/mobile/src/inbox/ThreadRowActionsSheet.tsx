@@ -37,7 +37,7 @@ export function ThreadRowActionsSheet(props: {
   /** A swipe on Snooze opens just the time picker. */
   readonly snoozeOnly?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const [message, setMessage] = useState<string | undefined>();
   // Asked away once an action is done or the person closes it; the parent
   // lets go once it has gone.
@@ -73,7 +73,8 @@ export function ThreadRowActionsSheet(props: {
       borderRadius: radii.sm,
       fontSize: typography.body.fontSize,
       color: colors.textPrimary,
-      borderColor: colors.hairlineStrong,
+      borderColor: colors.edge,
+      backgroundColor: colors.field,
     },
   });
   const offers = threadRowActions(props.row, new Date(), { watchOnly });

@@ -11,6 +11,7 @@ import {
 import { readDirectoryOAuthCredential } from "@octant/provider-sdk/directory-oauth";
 import type { ProviderCredentialLease, ProviderCredentialResolver } from "./credentialBrokerClient";
 import { CONTEXT_OVERFLOW_FAILURE_MESSAGE } from "./contextOverflowRefusal";
+import { modelFetch } from "./modelFetch";
 import { acquireProviderCredential, reportKeyRejection } from "./providerApiKeyPool";
 import {
   readReportedInputModalities,
@@ -22,7 +23,9 @@ const MAX_RETRY_AFTER_MS = 3_600_000;
 const DEFAULT_LIMITS: CompatibleHttpLimits = {
   connectionTimeoutMs: 10_000,
   requestBodyBytes: 1_048_576,
-  responseBodyBytes: 1_048_576,
+  // A streamed token comes with a few hundred bytes around it, so an answer is
+  // many times its own text.
+  responseBodyBytes: 16_777_216,
   streamIdleTimeoutMs: 120_000,
 };
 
@@ -57,6 +60,12 @@ export interface OpenAiCompatibleEndpointOptions {
   readonly fetch?: CompatibleFetch;
   readonly limits?: Partial<CompatibleHttpLimits>;
   /**
+   * How long the model may send nothing, before its first byte and between any
+   * two, in place of `limits.streamIdleTimeoutMs`. Read as each request starts,
+   * so a change in Settings needs no restart and never touches a running request.
+   */
+  readonly modelSilenceMs?: (() => number) | undefined;
+  /**
    * Credential header strategy. Defaults to the OpenAI-compatible
    * configuration's authentication mode. Azure AI Foundry reuses this wire
    * adapter with `api-key` so it sends the documented `api-key` header instead
@@ -90,6 +99,7 @@ export interface OpenAiCompatibleEndpoint {
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly requestAuthorization?: CompatibleRequestAuthorization;
   readonly limits: CompatibleHttpLimits;
+  readonly modelSilenceMs?: () => number;
   readonly url: (path: CompatibleEndpointPath) => string;
 }
 
@@ -178,7 +188,7 @@ export function makeOpenAiCompatibleEndpoint(
     ...(openCodeGo === undefined ? {} : { openCodeGo }),
     configuration: options.configuration,
     authStrategy,
-    fetch: options.fetch ?? globalThis.fetch,
+    fetch: options.fetch ?? modelFetch,
     ...(options.credentialResolver === undefined
       ? {}
       : { credentialResolver: options.credentialResolver }),
@@ -186,6 +196,7 @@ export function makeOpenAiCompatibleEndpoint(
       ? {}
       : { requestAuthorization: options.requestAuthorization }),
     limits,
+    ...(options.modelSilenceMs === undefined ? {} : { modelSilenceMs: options.modelSilenceMs }),
     url: (path: CompatibleEndpointPath) => `${baseUrl}/${path}`,
   });
 }
@@ -485,7 +496,19 @@ async function performRequest(
 ): Promise<Response> {
   const callerSignal = init.signal;
   if (isAborted(callerSignal)) throw interrupted();
-  const deadline = makeRequestDeadline(callerSignal, endpoint.limits.connectionTimeoutMs);
+  const silenceMs = endpoint.modelSilenceMs?.();
+  const limits =
+    silenceMs === undefined
+      ? endpoint.limits
+      : { ...endpoint.limits, streamIdleTimeoutMs: silenceMs };
+  const deadline = makeRequestDeadline(callerSignal, limits.connectionTimeoutMs);
+  const send = (headers: Headers) => {
+    // A model may load or think before its first byte, which is the same
+    // silence as in the middle of its answer. The short limit keeps the
+    // credential and the questions about the service itself.
+    if (silenceMs !== undefined && init.method === "POST") deadline.restart(silenceMs);
+    return sendOnce(endpoint, url, init, headers, deadline, callerSignal);
+  };
   const attempt: { lease?: ProviderCredentialLease | undefined } = {};
 
   try {
@@ -499,13 +522,13 @@ async function performRequest(
       const authorized = authorize((authorization) => {
         const headers = new Headers(init.headers);
         for (const [name, value] of Object.entries(authorization)) headers.set(name, value);
-        return sendOnce(endpoint, url, init, headers, deadline, callerSignal);
+        return send(headers);
       });
       // The deadline may win while the broker is still answering; that late
       // rejection has nobody left to read it.
       authorized.catch(() => undefined);
       const response = await Promise.race([authorized, deadline.failure]);
-      return boundResponse(response, endpoint.limits, callerSignal);
+      return boundResponse(response, limits, callerSignal);
     }
     // An organization sign-in sends only the bearer its caller resolves for
     // each request; without one, nothing stored is sent in its place.
@@ -543,9 +566,9 @@ async function performRequest(
         headers.set("authorization", `Bearer ${credential}`);
       }
     }
-    const response = await sendOnce(endpoint, url, init, headers, deadline, callerSignal);
+    const response = await send(headers);
     await reportKeyRejection(attempt.lease, response);
-    return boundResponse(response, endpoint.limits, callerSignal);
+    return boundResponse(response, limits, callerSignal);
   } finally {
     deadline.close();
   }
@@ -810,6 +833,8 @@ function parseContentLength(value: string | null): number | undefined {
 interface RequestDeadline {
   readonly signal: AbortSignal;
   readonly failure: Promise<never>;
+  /** Gives what comes next a limit of its own, counted from now. */
+  readonly restart: (timeoutMs: number) => void;
   readonly close: () => void;
 }
 
@@ -831,15 +856,22 @@ function makeRequestDeadline(
   };
   const abortFromCaller = () => abort(interrupted());
   callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
-  const timeout = setTimeout(
-    () => abort(fail("unavailable", "The provider request timed out.")),
-    timeoutMs,
-  );
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const restart = (limitMs: number) => {
+    clearTimeout(timeout);
+    if (closed) return;
+    timeout = setTimeout(
+      () => abort(fail("unavailable", "The provider request timed out.")),
+      limitMs,
+    );
+  };
+  restart(timeoutMs);
   if (isAborted(callerSignal)) abortFromCaller();
 
   return {
     signal: controller.signal,
     failure,
+    restart,
     close: () => {
       closed = true;
       clearTimeout(timeout);

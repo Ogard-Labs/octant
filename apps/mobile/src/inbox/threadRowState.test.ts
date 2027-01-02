@@ -16,7 +16,6 @@ import {
 } from "./threadRowPresentation";
 import {
   compactAge,
-  projectMonogram,
   pullRequestChip,
   pullRequestSpoken,
   settledThreadNoticeText,
@@ -296,7 +295,7 @@ describe("a settled thread's notice", () => {
 });
 
 describe("a row state's ink", () => {
-  it("takes every row state's ink from the shared status table, amber only where it waits on the person", () => {
+  it("takes every row state's ink from the shared status table, ember only where it waits on the person", () => {
     const tableInk = (colors: typeof lightColors) =>
       ({
         input: colors.warning,
@@ -309,7 +308,7 @@ describe("a row state's ink", () => {
         finished: colors.success,
         "in-review": colors.forgeMuted,
         approved: colors.forgeOpen,
-        working: colors.paletteBlue,
+        working: colors.progress,
         sending: colors.textTertiary,
         idle: colors.textTertiary,
         settled: colors.textTertiary,
@@ -381,14 +380,6 @@ describe("a row's small marks", () => {
     expect(compactAge("not a time", now)).toBe("");
     // A computer whose clock runs ahead never shows a negative age.
     expect(compactAge("2026-11-25T12:00:30.000Z", now)).toBe("now");
-  });
-
-  it("gives a Project two letters", () => {
-    expect(projectMonogram("octant")).toBe("OC");
-    expect(projectMonogram("octant-site")).toBe("OS");
-    expect(projectMonogram("Best Value")).toBe("BV");
-    expect(projectMonogram("x")).toBe("X");
-    expect(projectMonogram("  ")).toBe("");
   });
 
   it("shows one pull request's number, and only a count of several", () => {

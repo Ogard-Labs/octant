@@ -1329,6 +1329,7 @@ describe("desktop preload bridge", () => {
       "selectProjectRoots",
       "selectRuntimeBinary",
       "selectSkillFolder",
+      "selectStorageFolder",
       "selectWorktreeFolder",
       "sendCanvasPrototypeInput",
       "setActiveProviderApiKey",
@@ -1489,6 +1490,7 @@ describe("desktop preload bridge", () => {
     await bridge.selectLocalPluginFolder();
     await bridge.selectSkillFolder();
     await bridge.selectWorktreeFolder();
+    await bridge.selectStorageFolder?.();
     await bridge.selectRuntimeBinary();
     await bridge.openCodeExternalEditor({
       threadId: "20000000-0000-4000-8000-000000000001",
@@ -1541,6 +1543,7 @@ describe("desktop preload bridge", () => {
       [IPC_CHANNELS.selectLocalPluginFolder],
       [IPC_CHANNELS.selectSkillFolder],
       [IPC_CHANNELS.selectWorktreeFolder],
+      [IPC_CHANNELS.selectStorageFolder],
       [IPC_CHANNELS.selectRuntimeBinary],
       [
         IPC_CHANNELS.openCodeExternalEditor,
@@ -1677,6 +1680,21 @@ describe("desktop preload bridge", () => {
       expect(() => bridge.previewHandoff(request as never)).toThrow(TypeError);
     }
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("keeps storage receipts distinct from plugin receipts and rejects raw paths", async () => {
+    const answer = { kind: "selected", displayName: "Reports", receiptId: projectId };
+    const invoke = vi.fn().mockResolvedValue(answer);
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+    expect(await bridge.selectStorageFolder?.()).toEqual(answer);
+    await expect(bridge.selectLocalPluginFolder()).rejects.toThrow(TypeError);
+    invoke.mockResolvedValueOnce({ ...answer, receiptId: "S".repeat(43) });
+    await expect(bridge.selectStorageFolder?.()).rejects.toThrow(TypeError);
+    invoke.mockResolvedValueOnce({ ...answer, path: "/raw/path" });
+    await expect(bridge.selectStorageFolder?.()).rejects.toThrow(TypeError);
   });
 
   it("validates Project type and strictly decodes a frozen receipt-only result", async () => {

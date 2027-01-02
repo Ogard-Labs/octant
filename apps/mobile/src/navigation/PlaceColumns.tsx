@@ -286,7 +286,6 @@ function OpenThreadColumn(props: {
 function NothingOpen() {
   return (
     <StageEmptyState
-      body={MOBILE_COPY.selectThreadBody}
       icon="browsers-outline"
       testID="mobile-place-columns-empty"
       title={MOBILE_COPY.selectThreadTitle}

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   addSidebarRowSpacer,
   copySidebarRowLayout,
+  groupedSidebarRowLayout,
   hiddenSidebarRowFields,
   hiddenSidebarRowSlotItem,
   isDefaultActivityRow,
@@ -534,5 +535,33 @@ describe("sidebarRowLayoutPolicy", () => {
     );
     expect(shown.lines.bottom[0]).toMatchObject({ field: "pull-request", display: "icon-only" });
     expect(shown.hiddenDisplays).not.toHaveProperty("pull-request");
+  });
+
+  it("draws a thread in a group on two lines, from the fields the person's layout keeps", () => {
+    const fields = (line: SidebarRowLayout["lines"]["top"]) =>
+      line.map((item) => (item.kind === "spacer" ? "|" : item.field));
+    const grouped = groupedSidebarRowLayout(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity);
+    expect(fields(grouped.lines.top)).toEqual(["project-icon", "title", "|", "time-and-status"]);
+    expect(fields(grouped.lines.middle)).toEqual([
+      "environment",
+      "|",
+      "running-subagents",
+      "pull-request",
+      "linked-issues",
+      "provider",
+    ]);
+    expect(grouped.lines.bottom).toEqual([]);
+
+    // A field the person took off the row stays off here.
+    const bare = groupedSidebarRowLayout({
+      lines: {
+        top: [{ kind: "field", field: "title", display: "one-line" }],
+        middle: [],
+        bottom: [],
+      },
+      rowHeight: "fit",
+    });
+    expect(fields(bare.lines.top)).toEqual(["title", "|"]);
+    expect(fields(bare.lines.middle)).toEqual(["|"]);
   });
 });

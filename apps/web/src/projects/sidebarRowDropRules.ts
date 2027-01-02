@@ -48,9 +48,13 @@ function undoRest(row: SidebarRowDropState): SidebarRowDropAction | null {
   return row.fromPinned === true && row.pinned === true ? "unpin" : null;
 }
 
-/** Among groups, a pinned thread is listed under Pinned and nowhere else. */
+/**
+ * What a drop in or out of a group lifts first. Groups draws a pinned thread
+ * among the pinned ones and nowhere else; the list draws it in its group, pin
+ * and all.
+ */
 const undoRestAmongGroups = (row: SidebarRowDropState): SidebarRowDropAction | null =>
-  undoRest({ ...row, fromPinned: true });
+  undoRest({ ...row, fromPinned: row.pinStays !== true });
 
 const groupThread = ({ mode, threadId }: DragRow): GroupThread | undefined =>
   mode === undefined ? undefined : { mode, threadId };
@@ -85,7 +89,7 @@ export function sidebarRowDropAction(input: {
   if (thread === undefined) return null;
   const held = input.groups?.groupOf(thread);
   const undone = undoRestAmongGroups(row);
-  if (zone === "ungrouped") return held === undefined ? undone : "leave-group";
+  if (zone === "ungrouped") return held === undefined ? (undoRest(row) ?? undone) : "leave-group";
   if (zone.startsWith("group:")) {
     const id = zone.slice("group:".length);
     return id === held?.id ? undone : `${TO_GROUP}${id}`;
@@ -243,6 +247,8 @@ export function runSidebarRowDrop(
     "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread" | "onCoordinateThreads"
   >,
   groups?: Pick<ThreadGroupsController, "fileThreads" | "unfileThreads" | "groupThreads">,
+  /** Makes a group while groups are off, which turns them on. */
+  newGroup?: (threads: ReadonlyArray<GroupThread>) => void,
 ): void {
   const { rowId } = row;
   switch (action) {
@@ -262,17 +268,18 @@ export function runSidebarRowDrop(
     return actions.onCoordinateThreads?.([rowId], action.slice(UNDER.length));
   }
   const thread = groupThread(row);
-  // Groups can be turned off while a row is held.
-  if (groups === undefined || thread === undefined) return;
+  const makeGroup = groups?.groupThreads ?? newGroup;
+  if (thread === undefined || makeGroup === undefined) return;
   // A pinned or put-away thread is not drawn in its group, so a drop there
   // lifts that too: it lands where the person let go of it.
   const rest = undoRestAmongGroups(row);
   if (rest !== null) runSidebarRowDrop(rest, row, actions);
-  if (action === "leave-group") return void groups.unfileThreads([thread]);
+  // Groups can be turned off while a row is held.
+  if (action === "leave-group") return void groups?.unfileThreads([thread]);
   if (action.startsWith(TO_GROUP)) {
-    return void groups.fileThreads([thread], action.slice(TO_GROUP.length));
+    return void groups?.fileThreads([thread], action.slice(TO_GROUP.length));
   }
   const [, mode, target] = /^group-with:([^:]+):(.+)$/.exec(action) ?? [];
   if (!isThreadRoute(mode) || target === undefined) return;
-  void groups.groupThreads([{ mode, threadId: target }, thread]);
+  void makeGroup([{ mode, threadId: target }, thread]);
 }

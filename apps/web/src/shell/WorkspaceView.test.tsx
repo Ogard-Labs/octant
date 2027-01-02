@@ -32,9 +32,7 @@ import { requestInlineMove } from "./environmentCardHost";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { threadUtilityDockKey } from "./rightUtilityDockSelection";
 import type { ThreadBrowserPages } from "./threadBrowserPages";
-// The page cards load with a thread's first Browser card. Loaded here, a test
-// waits for the cards and never for the module.
-import "../threadActivity/ThreadBrowserCards";
+import { loadedBrowserCard } from "../threadActivity/threadBrowserCards.test-support";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { noticePill } from "../composer/composerNotices.test-support";
@@ -681,8 +679,6 @@ describe("WorkspaceView Code tab registration", () => {
 
   it("renders a live Browser picture-in-picture preview while hidden and opens the Browser tab on request", async () => {
     const user = userEvent.setup();
-    // The cards' own code replaces the plain card as it arrives; have it first.
-    await import("../threadActivity/ThreadBrowserCards");
     const base = propsFor(codeTab("thread", "Browser owner"));
     const onRevealBrowserActivity = vi.fn();
     const onOpenSurface = vi.fn();
@@ -722,12 +718,9 @@ describe("WorkspaceView Code tab registration", () => {
         "30000000-0000-4000-8000-000000000001",
       ),
     );
-    // Asked for anew each time: the first card is replaced as the code arrives.
-    await waitFor(() => {
-      const preview = screen.getByRole("group", { name: "Browser preview" });
-      expect(preview).toBeVisible();
-      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
-    });
+    const preview = await loadedBrowserCard();
+    expect(preview).toBeVisible();
+    expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
     await waitFor(() =>
       expect(onRevealBrowserActivity).toHaveBeenCalledWith({
         paneId: ids.pane,
@@ -739,7 +732,7 @@ describe("WorkspaceView Code tab registration", () => {
     expect(onOpenSurface).not.toHaveBeenCalled();
     expect(onOpenThreadBrowser).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Open in side panel" }));
+    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
     expect(onOpenThreadBrowser).toHaveBeenCalledWith({
       paneId: ids.pane,
       threadId: String(codeIds.thread),
@@ -789,7 +782,7 @@ describe("WorkspaceView Code tab registration", () => {
       />,
     );
 
-    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    const preview = await loadedBrowserCard();
     await user.click(within(preview).getByRole("button", { name: "Dismiss Browser preview" }));
     expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
 
@@ -1222,12 +1215,33 @@ describe("WorkspaceView Local servers wiring", () => {
   });
 });
 
+it("opens Review at a file Environment lists, in the thread's own checkout", async () => {
+  const wired = localServersWiring({
+    changedFiles: [{ path: "src/ranking.ts", change: "modified" }],
+  });
+  const onOpenReview = vi.fn();
+  render(<WorkspaceView {...wired.props} onOpenReview={onOpenReview} />);
+  // The list shows once Environment is pinned; a card says how many files there are.
+  fireEvent.click(
+    await screen.findByRole(
+      "button",
+      { name: "src/ranking.ts, changed. Open in Review", hidden: true },
+      { timeout: 5_000 },
+    ),
+  );
+  expect(onOpenReview).toHaveBeenCalledExactlyOnceWith(codeIds.thread, {
+    checkoutId: codeIds.checkout,
+    path: "src/ranking.ts",
+  });
+});
+
 function localServersWiring(
   options: {
     readonly second?: boolean;
     readonly https?: boolean;
     readonly navigationFailure?: Error;
     readonly stopFailure?: Error;
+    readonly changedFiles?: ReadonlyArray<{ readonly path: string; readonly change: "modified" }>;
   } = {},
 ) {
   const base = propsFor(codeTab("thread", "Local servers owner"));
@@ -1239,7 +1253,13 @@ function localServersWiring(
     repositoryRoot: "/Users/example/code/octant",
     worktreeRoot: "/Users/example/code/octant",
     branch: { kind: "named", name: "feature/local-servers" },
-    changes: "clean",
+    ...(options.changedFiles === undefined
+      ? { changes: "clean" }
+      : {
+          changes: "dirty",
+          changedFileCount: options.changedFiles.length,
+          changedFiles: options.changedFiles,
+        }),
     observedAt: now,
   };
   const projectClient = {
@@ -1445,11 +1465,9 @@ describe("WorkspaceView pane title facts", () => {
     const chip = within(header).getByText("#917");
     expect(chip).toHaveAttribute("data-pr-state", "open");
     expect(chip).toHaveAttribute("data-checks", "failing");
-    // The Project and the branch ride in the title row as two chips.
     expect(within(header).getByText("Octant")).toBeVisible();
-    // The branch lives in the composer's strip, not repeated in the header.
+    // The branch is in the thread's Environment, not repeated in the header.
     expect(within(header).queryByText("fix/validation")).not.toBeInTheDocument();
-    expect(within(header).getByText("/")).toHaveClass("workspace-pane__crumb");
 
     // The pane tab's mention is a control, not a mark: it hands the shell the
     // request's full identity so the dock can open it.
@@ -1925,7 +1943,8 @@ describe("WorkspaceView subagent tray", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Release plan" });
     // Subagents live in Environment rather than a composer tray.
-    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+    const agents = screen.queryByRole("group", { name: "Agents" });
+    expect(agents?.closest(".composer") ?? null).toBeNull();
     expect(onOpenSubagent).not.toHaveBeenCalled();
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });
@@ -2029,7 +2048,7 @@ describe("WorkspaceView subagent tray", () => {
       />,
     );
 
-    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    const preview = await loadedBrowserCard();
     await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
     expect(onOpenThreadBrowser).toHaveBeenCalledWith({
       paneId: ids.pane,

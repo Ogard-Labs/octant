@@ -1,49 +1,14 @@
-import { useSyncExternalStore } from "react";
+import { elementSlot } from "./elementSlot";
 
 /**
  * Where a thread's Browser picture-in-picture cards dock: a place at the foot
  * of Environment's column, offered while Environment stands beside the focused
  * thread in its pane, pinned or not. The card hands the place over when it
  * mounts. The thread pane draws its cards into it when the place stands in
- * that pane, and floats them over the thread otherwise. Like the card's own
- * host (`environmentCardHost.ts`) this is a place in the page, not shared
- * state: the Environment is drawn by the dock and the cards by the thread.
+ * that pane, and floats them over the thread otherwise: the Environment is
+ * drawn by the dock and the cards by the thread.
  */
-let slot: HTMLElement | null = null;
-const listeners = new Set<() => void>();
+const pictures = elementSlot();
 
-function changed(): void {
-  for (const listener of listeners) listener();
-}
-
-/**
- * Environment's ref callback for the place. Its cleanup lets go
- * only of its own element: a card mounting in another pane may hold the place
- * already.
- */
-export function holdEnvironmentPictureSlot(element: HTMLElement | null): (() => void) | undefined {
-  if (element === null) return undefined;
-  slot = element;
-  changed();
-  return () => {
-    if (slot !== element) return;
-    slot = null;
-    changed();
-  };
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/** The place Environment's column offers, else null. */
-export function useEnvironmentPictureSlot(): HTMLElement | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => slot,
-    () => null,
-  );
-}
+export const holdEnvironmentPictureSlot = pictures.hold;
+export const useEnvironmentPictureSlot = pictures.useSlot;

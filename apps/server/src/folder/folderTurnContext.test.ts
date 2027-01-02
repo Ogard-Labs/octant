@@ -188,6 +188,85 @@ describe("planFolderTurnContext", () => {
     expect(planned.context[0]).toMatchObject({ kind: "instructions" });
   });
 
+  it("gives up the earlier conversation before a folder's instruction files, and always names them", () => {
+    let n = 0;
+    const uuid = () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++n).padStart(12, "0")}`;
+    const named = { kind: "repository-instructions", text: "The files: AGENTS.md." } as const;
+    const files = { kind: "repository-instructions", text: "f".repeat(4_000) } as const;
+    const plan = (prompt: string) => {
+      const planned = planFolderTurnContext({
+        threadId,
+        providerInstanceId: provider,
+        modelId: model,
+        uuid,
+        createdAt: "2026-08-11T12:00:00.000Z",
+        safeInputBudget: 2_000,
+        contributions: [
+          {
+            text: named.text,
+            sourceKind: "file",
+            referenceId: "named",
+            category: "workspace-context",
+            label: "Repository instructions",
+            posture: "required",
+            block: named,
+          },
+          {
+            text: files.text,
+            sourceKind: "file",
+            referenceId: "files",
+            category: "workspace-context",
+            label: "Repository instructions",
+            posture: "compressible-last",
+            block: files,
+          },
+          ...["first", "second", "third"].map((id) => ({
+            text: id.repeat(200),
+            sourceKind: "message" as const,
+            referenceId: id,
+            category: "conversation" as const,
+            posture: "compressible" as const,
+            block: { kind: "user-message" as const, text: id.repeat(200) },
+          })),
+          {
+            text: prompt,
+            sourceKind: "message",
+            referenceId: "prompt",
+            category: "current-request",
+            posture: "required",
+            block: { kind: "user-message", text: prompt },
+          },
+        ],
+      });
+      if (planned.kind !== "ok") throw new Error(planned.message);
+      return planned;
+    };
+    const left = (planned: ReturnType<typeof plan>) =>
+      planned.manifest.entries
+        .filter((entry) => entry.state === "omitted")
+        .map((entry) => entry.source.referenceId);
+
+    const fits = plan("Go on.");
+    expect(left(fits)).toEqual([]);
+    expect(fits.manifest.entries.find((entry) => entry.source.referenceId === "files")).toEqual(
+      expect.objectContaining({ category: "workspace-context", label: "Repository instructions" }),
+    );
+    // The tools join later and take their room from the conversation too.
+    const withTools = includeWorkToolDefinitions({
+      plan: fits,
+      tools: [{ name: "octant_a", description: "d".repeat(900), inputSchema: { type: "object" } }],
+      uuid,
+      safeInputBudget: 2_000,
+    });
+    if (withTools.kind !== "ok") throw new Error(withTools.message);
+    expect(left(withTools)).toEqual(["first"]);
+    expect(withTools.context).toContainEqual(files);
+
+    const full = plan("p".repeat(6_000));
+    expect(left(full)).toEqual(["files", "first", "second", "third"]);
+    expect(full.context).toContainEqual(named);
+  });
+
   it("makes room for required tools by omitting optional history without sending schemas as text", () => {
     let n = 0;
     const uuid = () => `aaaaaaaa-aaaa-4aaa-8aaa-${String(++n).padStart(12, "0")}`;

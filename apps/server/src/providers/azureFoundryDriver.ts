@@ -25,6 +25,8 @@ export interface AzureFoundryDriverOptions {
   readonly credentialResolver?: ProviderCredentialResolver;
   readonly fetch?: CompatibleFetch;
   readonly clock?: () => string;
+  /** How long a model may send nothing before its request is given up, read as each request starts. */
+  readonly modelSilenceMs?: (() => number) | undefined;
   /**
    * The broker as an organization sign-in reaches it. Absent means a
    * directory instance reads `unavailable`; a stored value is never sent in
@@ -70,6 +72,7 @@ export function makeAzureFoundryDriver(options: AzureFoundryDriverOptions): Harn
       : { credentialResolver: options.credentialResolver }),
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.clock === undefined ? {} : { clock: options.clock }),
+    modelSilenceMs: options.modelSilenceMs,
     ...(directory === undefined ? {} : { directorySignIn: directory }),
     profile: FOUNDRY_PROFILE,
   });

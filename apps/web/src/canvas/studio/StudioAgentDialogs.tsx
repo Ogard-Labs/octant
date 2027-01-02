@@ -5,10 +5,11 @@ import type { PickerGroup } from "@octant/domain";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
-import { OctantField, OctantFieldGroup, OctantFieldLabel } from "../../ui/base/OctantField";
+import { OctantFieldGroup } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { ArtifactField } from "../ArtifactParts";
 import type {
   DesignStudioAgentOutcome,
   DesignStudioExploreBrief,
@@ -149,6 +150,27 @@ export function StudioExploreDialog({
   ]);
   const { busy, problem, run } = useSend();
   const checked = studioExploreBriefs(drafts, options);
+  const nonEmptyError = useMemo(() => {
+    if (drafts.length < STUDIO_EXPLORE_MIN_DIRECTIONS) {
+      return "Explore needs at least two directions.";
+    }
+    const seen = new Set<string>();
+    for (const draft of drafts) {
+      const name = draft.name.trim();
+      if (name !== "") {
+        if (seen.has(name.toLowerCase())) return "Give each direction its own name.";
+        seen.add(name.toLowerCase());
+      }
+      const option = options.find((entry) => entry.id === draft.model);
+      const [providerInstanceId, modelId] =
+        draft.model === ROUTING || option === undefined ? [] : draft.model.split("\u0000");
+      if (draft.model !== ROUTING && (providerInstanceId === undefined || modelId === undefined)) {
+        return `Pick a model for ${name || "each direction"} again.`;
+      }
+    }
+    return undefined;
+  }, [drafts, options]);
+  const shownReason = checked.ok ? undefined : nonEmptyError;
   const update = (key: string, patch: Partial<Omit<BriefDraft, "key">>) =>
     setDrafts((current) =>
       current.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)),
@@ -174,7 +196,7 @@ export function StudioExploreDialog({
         }}
       >
         <OctantDialogHeader
-          description="Each direction runs as its own agent from this thread, with the model you pick, and is drawn as a named direction you can compare and adopt."
+          description="Each direction starts a separate agent using its selected model."
           descriptionId={descriptionId}
           title="Explore directions"
           titleId={titleId}
@@ -224,9 +246,10 @@ export function StudioExploreDialog({
           ))}
           <OctantButton
             disabled={drafts.length >= STUDIO_EXPLORE_MAX_DIRECTIONS}
+            className="design-studio-agent-dialog__add"
             onClick={() => setDrafts((current) => [...current, starterDraft(current.length)])}
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Add a direction
           </OctantButton>
@@ -234,12 +257,14 @@ export function StudioExploreDialog({
         <p aria-live="polite" className="design-studio-agent-dialog__problem">
           {problem}
         </p>
-        <OctantDialogFooter {...(checked.ok ? {} : { reason: checked.reason, reasonId })}>
-          <OctantButton disabled={busy} onClick={onClose} type="button" variant="outline">
+        <OctantDialogFooter
+          {...(shownReason === undefined ? {} : { reason: shownReason, reasonId })}
+        >
+          <OctantButton disabled={busy} onClick={onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
-            {...(checked.ok ? {} : { "aria-describedby": reasonId })}
+            {...(shownReason === undefined ? {} : { "aria-describedby": reasonId })}
             data-testid="design-studio-explore-start"
             disabled={busy || !checked.ok}
             type="submit"
@@ -278,14 +303,12 @@ export function StudioStartFromDialog({
   const [note, setNote] = useState("");
   const { busy, problem, run } = useSend();
   const trimmed = reference.trim();
-  const reason =
-    trimmed === ""
-      ? kind === "project-file"
-        ? "Name a picture in the Project."
-        : "Give the capture id from the Browser."
-      : kind === "project-file" && (trimmed.startsWith("/") || trimmed.split("/").includes(".."))
-        ? "Name the picture by its path inside the Project."
-        : undefined;
+  const invalidPath =
+    trimmed !== "" &&
+    kind === "project-file" &&
+    (trimmed.startsWith("/") || trimmed.split("/").includes(".."));
+  const canStart = trimmed !== "" && !invalidPath;
+  const reason = invalidPath ? "Name the picture by its path inside the Project." : undefined;
   return (
     <OctantDialog
       className="design-studio-agent-dialog"
@@ -302,7 +325,7 @@ export function StudioStartFromDialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (reason !== undefined || busy) return;
+          if (!canStart || busy) return;
           const source: DesignStudioStartSource =
             kind === "project-file"
               ? { kind: "project-file", path: trimmed }
@@ -316,53 +339,53 @@ export function StudioStartFromDialog({
           title="Start from a picture"
           titleId={titleId}
         />
-        <OctantFieldGroup className="design-studio-agent-dialog__fields">
-          <OctantField>
-            <OctantFieldLabel htmlFor={`${pathId}-kind`}>Picture</OctantFieldLabel>
-            <OctantSelectField
-              id={`${pathId}-kind`}
-              onValueChange={(value) =>
-                setKind(value === "browser-capture" ? "browser-capture" : "project-file")
-              }
-              options={[
-                { id: "project-file", label: "A picture in the Project" },
-                { id: "browser-capture", label: "A screenshot from this thread's Browser" },
-              ]}
-              value={kind}
-            />
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={pathId}>
-              {kind === "project-file" ? "Path in the Project" : "Capture id"}
-            </OctantFieldLabel>
-            <OctantInput
-              id={pathId}
-              onChange={(event) => setReference(event.target.value)}
-              placeholder={kind === "project-file" ? "screens/home.png" : "capture id"}
-              value={reference}
-            />
-          </OctantField>
-          <OctantField>
-            <OctantFieldLabel htmlFor={noteId}>Note (optional)</OctantFieldLabel>
-            <OctantTextarea
-              id={noteId}
-              maxLength={BRIEF_MAX_CHARS}
-              onChange={(event) => setNote(event.target.value)}
-              rows={2}
-              value={note}
-            />
-          </OctantField>
-        </OctantFieldGroup>
+        <div className="artifact-panel">
+          <div className="artifact-fields">
+            <ArtifactField htmlFor={`${pathId}-kind`} label="Picture">
+              <OctantSelectField
+                id={`${pathId}-kind`}
+                onValueChange={(value) =>
+                  setKind(value === "browser-capture" ? "browser-capture" : "project-file")
+                }
+                options={[
+                  { id: "project-file", label: "A picture in the Project" },
+                  { id: "browser-capture", label: "A screenshot from this thread's Browser" },
+                ]}
+                value={kind}
+              />
+            </ArtifactField>
+            <ArtifactField
+              htmlFor={pathId}
+              label={kind === "project-file" ? "Path in the Project" : "Capture id"}
+            >
+              <OctantInput
+                id={pathId}
+                onChange={(event) => setReference(event.target.value)}
+                placeholder={kind === "project-file" ? "screens/home.png" : "capture id"}
+                value={reference}
+              />
+            </ArtifactField>
+            <ArtifactField htmlFor={noteId} label="Note (optional)">
+              <OctantTextarea
+                id={noteId}
+                maxLength={BRIEF_MAX_CHARS}
+                onChange={(event) => setNote(event.target.value)}
+                rows={2}
+                value={note}
+              />
+            </ArtifactField>
+          </div>
+        </div>
         <p aria-live="polite" className="design-studio-agent-dialog__problem">
           {problem}
         </p>
         <OctantDialogFooter {...(reason === undefined ? {} : { reason, reasonId })}>
-          <OctantButton disabled={busy} onClick={onClose} type="button" variant="outline">
+          <OctantButton disabled={busy} onClick={onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton
             {...(reason === undefined ? {} : { "aria-describedby": reasonId })}
-            disabled={busy || reason !== undefined}
+            disabled={busy || !canStart}
             type="submit"
           >
             {busy ? "Sending…" : "Recreate"}
@@ -449,7 +472,7 @@ export function StudioPhoneDialog({
             );
           }}
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Copy address
         </OctantButton>

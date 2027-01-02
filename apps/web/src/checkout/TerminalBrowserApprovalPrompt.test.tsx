@@ -229,10 +229,10 @@ describe("TerminalBrowserApprovalPrompt", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Deny", "ghost"],
+      ["Deny", "secondary"],
       ["Always allow", "secondary"],
       ["Allow all sites in this profile", "secondary"],
-      ["Approve once", "solid"],
+      ["Approve once", "ask"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Allow all sites in this profile" }));
     await waitFor(() =>

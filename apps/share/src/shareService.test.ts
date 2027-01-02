@@ -21,7 +21,9 @@ import {
   CANVAS_PUBLIC_SHARE_MAX_DOCUMENT_BYTES,
   CANVAS_SHARE_SCHEMA_VERSION,
   decodeCanvasPublicShareDocument,
+  defaultWorkspaceFrameTheme,
 } from "./shareKit.ts";
+import { VIEWER_CSS } from "./viewerStyles.ts";
 import { readShareConfig, type ShareConfig } from "./config.ts";
 import { RateLimiter, clientAddress } from "./rateLimit.ts";
 import { startShareService, type ShareService } from "./server.ts";
@@ -2321,7 +2323,26 @@ describe("design frame pages", () => {
     expect(page).toContain("/* url(octant-asset:hero) */");
   });
 
-  test("draws a design's chart series in the app's colours, blue first, and none in amber", () => {
+  test("draws a design and the page round it in the app's default theme, light and dark", () => {
+    const page = renderDesignFramePage(
+      design({
+        schemaVersion: 30,
+        theme: "workspace",
+        frames: [{ frameId: "home", title: "Home", html: "<p>Sales</p>" }],
+      }) as never,
+      [],
+      () => "",
+    );
+    for (const scheme of ["light", "dark"] as const) {
+      const tokens = new Map<string, string>(defaultWorkspaceFrameTheme(scheme).tokens);
+      expect(page).toContain(`--oct-bg: ${tokens.get("--oct-bg")};`);
+      expect(VIEWER_CSS).toContain(`--bg: ${tokens.get("--oct-bg")};`);
+      expect(VIEWER_CSS).toContain(`--fg: ${tokens.get("--oct-fg")};`);
+    }
+    expect(VIEWER_CSS).not.toMatch(/@import|url\(|@font-face/);
+  });
+
+  test("draws a design's chart series in the app's colours, blue first, and none in the held orange", () => {
     const page = renderDesignFramePage(
       design({
         schemaVersion: 30,
@@ -2333,9 +2354,9 @@ describe("design frame pages", () => {
     );
     // Light, then dark under the scheme query.
     expect(page).toContain("--oct-series-1: #1e5fae;");
-    expect(page).toContain("--oct-series-2: #b2511e;");
+    expect(page).toContain("--oct-series-2: #8a6d0f;");
     expect(page).toContain("--oct-series-1: #74b0f3;");
-    expect(page).toContain("--oct-series-2: #ee8f63;");
+    expect(page).toContain("--oct-series-2: #d9bd54;");
     expect(page).not.toMatch(/--oct-series-\d: (?:#a86400|#e0a23c);/);
   });
 

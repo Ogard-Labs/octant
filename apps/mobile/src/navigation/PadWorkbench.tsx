@@ -6,10 +6,11 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hasActiveGroundPicture, ScreenCanvas, useTheme } from "../../design-system";
+import { sheetGround } from "../../design-system/landscape";
 import { MOBILE_COPY } from "../copy";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { InboxScreen } from "../inbox/InboxScreen";
@@ -27,7 +28,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import type { MoreMenuSection } from "../ui/MoreMenu";
 import type { SidebarWidth } from "./SidebarWidth";
 import { SidebarBar, type SidebarBarState } from "./SidebarHeader";
-import { workbenchTopInset } from "./columns";
+import { headRoom, SIDEBAR_LINE_HEIGHT } from "./columns";
 import { PadControls } from "./PadControls";
 import { livePlaceListState, usePlaceList } from "./placeListState";
 import { hiddenPlaces, type Destination, type MobilePlaceId } from "./places";
@@ -41,6 +42,8 @@ const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
 
 export interface PadWorkbenchProps {
   readonly width: number;
+  /** Where the columns' head line starts, from the window's top edge (`workbenchTopInset`). */
+  readonly topInset: number;
   readonly activePlace: MobilePlaceId;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly page: string | undefined;
@@ -84,12 +87,12 @@ export interface PadWorkbenchProps {
  * and Settings.
  */
 export function PadWorkbench(props: PadWorkbenchProps) {
-  const { colors, increasedContrast } = useTheme();
+  const { colors, increasedContrast, sheet } = useTheme();
   const appearance = useAppearance();
   const rail = appearance.preferences.navigation?.rail;
   const baseNavigationTheme = useNavigationTheme();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { topInset } = props;
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
@@ -185,7 +188,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         entry.kind === "incompatible",
     );
     if (attention.length > 0) {
-      // Amber only while a computer waits on the person: one that refused this
+      // Ember only while a computer waits on the person: one that refused this
       // phone must be paired again, and one too old or too new for it must be
       // updated. One out of reach is a failure; a stale one reconnects itself.
       const held = attention.some(
@@ -303,29 +306,18 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     customImageUri: appearance.preferences.customImageUri,
     increasedContrast,
   });
-  // Docked over a picture the sidebar lets the unified workbench ground flow
-  // seamlessly through PlaceSplitHost's calibrated veil; overlaid drawers stay
-  // opaque so stage text cannot bleed behind them.
-  const translucentSidebar = hasPicture && !props.sidebar.overlays;
-  // The sidebar and trailing controls always start at y = 0 behind the status
-  // bar (any demo/mock banner sits inside the stage column), so they always
-  // clear the top safe area directly.
-  const topInset = workbenchTopInset({
-    insetsTop: insets.top,
-    height,
-    isMock: false,
-    isIos: Platform.OS === "ios",
-  });
+  // PlaceSplitHost paints the sidebar: a veil where it is docked over a
+  // picture, and its own opaque ground otherwise.
   const sidebarTheme = useMemo(
     () => ({
       ...baseNavigationTheme,
       colors: {
         ...baseNavigationTheme.colors,
-        background: translucentSidebar ? "transparent" : colors.sidebar,
-        card: translucentSidebar ? "transparent" : colors.sidebar,
+        background: "transparent",
+        card: "transparent",
       },
     }),
-    [baseNavigationTheme, colors.sidebar, translucentSidebar],
+    [baseNavigationTheme],
   );
 
   const sidebarWidth = props.sidebar.width;
@@ -335,13 +327,12 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         workbench: {
           flex: 1,
           flexDirection: "row",
-          backgroundColor: hasPicture ? "transparent" : colors.canvas,
+          ...(hasPicture ? null : sheetGround(sheet)),
         },
         splitHost: { flex: 1 },
         sidebar: {
           flex: 1,
-          backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
-          paddingTop: topInset + 4,
+          paddingTop: headRoom(topInset, SIDEBAR_LINE_HEIGHT),
           paddingLeft: insets.left,
         },
         listWrap: {
@@ -349,7 +340,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           backgroundColor: "transparent",
         },
       }),
-    [colors, hasPicture, insets.left, topInset, translucentSidebar],
+    [hasPicture, insets.left, sheet, topInset],
   );
 
   const sidebarBar: SidebarBarState = {
@@ -376,9 +367,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         <SidebarStack.Navigator
           screenOptions={{
             headerShown: false,
-            contentStyle: {
-              backgroundColor: translucentSidebar ? "transparent" : colors.sidebar,
-            },
+            contentStyle: { backgroundColor: "transparent" },
           }}
         >
           <SidebarStack.Screen name="list">
@@ -476,6 +465,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <PadControls
             activePlace={selected}
             backgroundVisible={hasPicture}
+            besideInspector={props.showInspector}
             inboxCount={inboxCount}
             insets={insets}
             moreSections={moreSections()}

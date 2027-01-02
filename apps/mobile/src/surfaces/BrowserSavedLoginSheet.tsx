@@ -65,7 +65,7 @@ const sameItem = (left: BrowserCredentialItem, right: BrowserCredentialItem) =>
  * item holds comes to the phone, and the live frame is paused while it fills.
  */
 export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
-  const { colors } = useTheme();
+  const { colors } = useTheme("sheet");
   const { transport } = props;
   // The panel builds the page anew with every streamed frame; keyed on its ids,
   // a frame never restarts the listing or clears a review the person is reading.
@@ -195,7 +195,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
         heading: { ...typography.caption, color: colors.textTertiary },
         row: {
           borderWidth: 1,
-          borderColor: colors.border,
+          borderColor: colors.edge,
           borderRadius: radii.md,
           padding: space.sm,
           gap: 2,

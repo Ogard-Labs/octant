@@ -8,7 +8,7 @@ import { railUsageReadings, readingAgePhrase, resetPhrase, windowHours } from ".
 export interface AccountUsageWindow extends ComposerLimitWindow {
   /**
    * What a person can still use of it, in the start screen line's words: "60%
-   * left", or "limit reached". A provider can call a window exhausted below
+   * left", or "Limit reached". A provider can call a window exhausted below
    * full use, and its unused share is then nothing left to spend.
    */
   readonly standing: string;
@@ -53,11 +53,16 @@ export function tightestUsageLine(
   );
 }
 
+/** A phrase as it stands inside a sentence. */
+function inline(phrase: string): string {
+  return `${phrase.charAt(0).toLowerCase()}${phrase.slice(1)}`;
+}
+
 /** One account's standing in words: "Claude Max, 5h 60% left, Week 80% left". */
 export function usageStandingWords(line: AccountUsageLine): string {
   const windows = line.windows
     .map((window) =>
-      [`${window.short} ${window.standing}`, window.reset].filter(Boolean).join(", "),
+      [`${window.short} ${inline(window.standing)}`, window.reset].filter(Boolean).join(", "),
     )
     .join(", ");
   return `${line.instance.displayName}, ${windows}`;
@@ -65,20 +70,14 @@ export function usageStandingWords(line: AccountUsageLine): string {
 
 /**
  * One account's windows a line each, as the start screen's pills say them:
- * "5h · 60% left · resets in 2h 52m". Two windows of one length (a week per
- * model) each take their full name, as the pills do.
+ * "5h · 60% left · resets in 2h 52m".
  */
 export function usageWindowLines(line: AccountUsageLine): ReadonlyArray<string> {
-  return line.windows.map((window) => {
-    const shared = line.windows.some((other) => other !== window && other.short === window.short);
-    const reset =
-      window.reset === undefined
-        ? undefined
-        : `${window.reset.charAt(0).toLowerCase()}${window.reset.slice(1)}`;
-    return [shared ? window.name : window.short, window.standing, reset]
-      .filter((part): part is string => part !== undefined)
-      .join(" · ");
-  });
+  return line.windows.map((window) =>
+    [window.short, inline(window.standing), window.reset && inline(window.reset)]
+      .filter(Boolean)
+      .join(" · "),
+  );
 }
 
 /**
@@ -120,7 +119,7 @@ export function accountUsageLines(
             : undefined;
         return {
           ...window,
-          standing: window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`,
+          standing: window.level === "spent" ? "Limit reached" : `${String(window.percent)}% left`,
           reset: resetPhrase(resetsAt, now),
           paceRemaining,
         };

@@ -1,8 +1,16 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import { useRegisterVoiceCallTarget } from "../voice/useRegisterVoiceCallTarget";
+import type { VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { checkoutVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -57,6 +65,7 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
+import { sendFollowUpFromOutside } from "./followUpFromOutside";
 import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
@@ -89,6 +98,7 @@ import {
   threadAccessOf,
   showsStrictNotice,
   strictKeptSentence,
+  withModelOptionValue,
   type PickerGroup,
 } from "@octant/domain";
 import {
@@ -189,7 +199,7 @@ import type { TurnSubagentWindow } from "../agents/threadSubagents";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
 import type { CitedFile } from "../markdown/citedFile";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
-import { CodeCheckoutBar } from "./CodeCheckoutBar";
+import { ServerThreadPlace } from "./ServerThreadPlace";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { serverCheckoutThreadProviderGroups } from "./composer/serverCheckoutComposer";
@@ -282,8 +292,8 @@ import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { PendingRequests } from "../transcript/PendingRequests";
+import { ThreadFoot } from "../transcript/ThreadFoot";
 import { useThreadHarnessAsk, useThreadRestartOwner } from "../harness/ThreadHarnessCards";
-import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
 import {
@@ -295,12 +305,14 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOffWords";
+import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import {
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
   forkMergeBackOutcomeMessage,
 } from "./providerSwitchHandoff";
-import { TurnActions } from "../transcript/TurnActions";
+import { FINISHED_OUTCOMES, TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
@@ -868,6 +880,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     !serverCheckout &&
     checkoutThreadClient?.queryProjectPullRequestSwitches !== undefined &&
     checkoutThreadClient.setProjectPullRequestAutoFix !== undefined;
+  const providerMentions = useThreadProviderMentions(props.providerGroups, {
+    kind: "thread",
+    mode: THREAD_ROUTE.checkout,
+    threadId: String(props.threadId),
+    projectId: view?.thread.projectId,
+    providerInstanceId: view?.thread.providerInstanceId,
+    executionPolicy: view?.thread.executionPolicy,
+  });
   const slash = useComposerSlashCommands({
     threadCommands: canBabysit
       ? [
@@ -889,7 +909,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       setDraft(next);
       props.controller.setPendingDraft?.(next);
     },
+    onResolveExtensionReference: extensionDraft.resolveReference,
     provider: composerProviderCommands(props.providerGroups, view?.thread.providerInstanceId),
+    providerMentions,
+    serverReach,
   });
   const activeThreadKeyRef = useRef(String(props.threadId));
   activeThreadKeyRef.current = String(props.threadId);
@@ -1201,14 +1224,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const pathMentionListId = `code-path-mentions-${String(props.threadId)}`;
   const pathMentionOpen = pathMentions.open && !mention.open;
-  const providerMentions = useThreadProviderMentions(props.providerGroups, {
-    kind: "thread",
-    mode: THREAD_ROUTE.checkout,
-    threadId: String(props.threadId),
-    projectId: view?.thread.projectId,
-    providerInstanceId: view?.thread.providerInstanceId,
-    executionPolicy: view?.thread.executionPolicy,
-  });
   const atMenu = useComposerAtMenu({
     agentScope: serverCheckout
       ? undefined
@@ -1262,6 +1277,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     providerInstanceId: view?.thread.providerInstanceId,
     strict: threadStrict,
   });
+  const harnessOff = useThreadHarnessOff(
+    view?.thread.providerInstanceId,
+    !readOnly && view?.thread.lifecycle === "active",
+  );
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
     mode: THREAD_ROUTE.checkout,
@@ -1507,6 +1526,139 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     },
   });
   const harnessAsk = useThreadHarnessAsk();
+  const voiceQueueFollowUpRef = useRef(false);
+  const voiceThread = view?.thread;
+  // The host stated that this thread's saved provider session cannot be
+  // resumed — the observed case is Mistral Vibe's "resume identity does not
+  // match this Project" — and the refused turn's operation has already ended.
+  // Keyed on the journaled failure category, not on the absence of a request
+  // or a limit, which a future provider could park without refusing a resume.
+  const parkedTurn =
+    props.controller.turnStatus === "waiting" &&
+    (props.controller.turnErrorCategory === "stale" ||
+      props.controller.turnErrorCategory === "tools-changed");
+  const voiceCallThread = useVoiceCallThread(
+    useMemo(
+      () =>
+        checkoutVoiceThread(
+          voiceThread,
+          props.controller.conversation,
+          messageQueue.snapshot,
+          parkedTurn,
+        ),
+      [voiceThread, props.controller.conversation, messageQueue.snapshot, parkedTurn],
+    ),
+  );
+  const voiceThreadOpen =
+    !readOnly &&
+    !serverCheckout &&
+    voiceThread !== undefined &&
+    voiceThread.lifecycle === "active" &&
+    voiceThread.completedAt === undefined;
+  // What holds Send over the message box holds a spoken message too.
+  const voiceHeldReason = voiceThreadOpen ? harnessOff : undefined;
+  const voiceCanSubmit = voiceThreadOpen && voiceHeldReason === undefined;
+  const voiceAgentLabel =
+    voiceThread === undefined
+      ? "Code agent"
+      : providerInstanceLabel(
+          props.providerGroups ?? [],
+          hostAccounts,
+          voiceThread.providerInstanceId,
+        ) || "Code agent";
+  const voiceIsCoordinator =
+    voiceThread?.coordinator === true || props.coordinatorWorkers !== undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
+    if (voiceThread === undefined) return undefined;
+    return {
+      target: {
+        mode: THREAD_ROUTE.checkout,
+        threadId: String(props.threadId),
+        projectId: String(voiceThread.projectId),
+        title: voiceThread.title,
+        agentLabel: voiceAgentLabel,
+        hostLabel: onAnotherComputer(props.hostId) ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      heldReason: voiceHeldReason,
+      isCoordinator: voiceIsCoordinator,
+      pendingDecisions: props.controller.providerRequests.length,
+      thread: voiceCallThread,
+      ...(props.onOpenCheckoutThread === undefined
+        ? {}
+        : {
+            onInspectThread: (inspectMode: string, inspectThreadId: string) => {
+              if (inspectMode === "code" || inspectMode === THREAD_ROUTE.checkout) {
+                props.onOpenCheckoutThread?.(
+                  inspectThreadId as typeof props.threadId,
+                  "",
+                  voiceThread.projectId,
+                );
+              }
+            },
+          }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (!voiceCanSubmit) {
+          return {
+            ok: false,
+            message: voiceHeldReason ?? "This thread cannot accept voice turns right now.",
+          };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          if (voiceQueueFollowUpRef.current) {
+            let messageId: string | undefined;
+            const outcome = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.checkout,
+                prompt: trimmedText,
+                attachmentIds: [],
+                threadMentionIds: [],
+                fileMentionPaths: [],
+                extensionSelections: [],
+              },
+              (queued) => {
+                messageId = queued;
+              },
+              () => undefined,
+            );
+            return outcome === "accepted"
+              ? { ok: true, messageId }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          const outcome = await sendFollowUpFromOutside(props.controller, trimmedText);
+          return outcome.status === "sent"
+            ? { ok: true, messageId: outcome.operationId }
+            : {
+                ok: false,
+                message: outcome.message ?? "This thread did not accept that spoken turn.",
+              };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    };
+  }, [
+    props.threadId,
+    voiceThread,
+    voiceAgentLabel,
+    props.hostId,
+    voiceCanSubmit,
+    voiceHeldReason,
+    voiceIsCoordinator,
+    props.controller,
+    props.onOpenCheckoutThread,
+    voiceCallThread,
+    messageQueue,
+  ]);
+  useRegisterVoiceCallTarget(voiceCallBridge);
+
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Thread conversation" className="checkout-workspace">
@@ -1566,15 +1718,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             threadId: String(thread.id),
             title: thread.title,
           });
-  // The host stated that this thread's saved provider session cannot be
-  // resumed — the observed case is Mistral Vibe's "resume identity does not
-  // match this Project" — and the refused turn's operation has already ended.
-  // Keyed on the journaled failure category, not on the absence of a request
-  // or a limit, which a future provider could park without refusing a resume.
-  const parkedTurn =
-    props.controller.turnStatus === "waiting" &&
-    (props.controller.turnErrorCategory === "stale" ||
-      props.controller.turnErrorCategory === "tools-changed");
   // A turn parked on a usage limit stops holding the composer once the thread
   // has moved off that account: the host records the released stop on the
   // move, and the queue reads the same record.
@@ -1602,7 +1745,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const waitingState =
     openAsk === undefined
       ? THREAD_STATUS_PRESENTATION[parkedTurn ? "failed" : "waiting"]
-      : NEEDS_YOU_PRESENTATION[openAsk];
+      : NEEDS_YOU_PRESENTATION;
   const newestMessage = props.controller.conversation.at(-1);
   const waitingLine =
     props.controller.providerRequests.length === 0 &&
@@ -1622,6 +1765,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     turnSendPreference,
   };
   const queueFollowUp = shouldQueueFollowUp(followUpRoute);
+  voiceQueueFollowUpRef.current = queueFollowUp;
   const providerTurnOperationId = props.controller.latestProviderTurnOperationId;
 
   // A waiting turn tells its error in its own status row. A terminal turn is
@@ -1689,7 +1833,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? undefined
       : usageLimitStripNotice({
           limit: currentStop.limit,
-          provider: providerInstanceLabel(props.providerGroups ?? [], thread.providerInstanceId),
+          provider: providerInstanceLabel(
+            props.providerGroups ?? [],
+            hostAccounts,
+            thread.providerInstanceId,
+          ),
           usageResume: currentStop.resume,
           ...(turnOwner.status === "loading" ? { ownerPending: true } : {}),
           ...(openOwnedRun !== undefined
@@ -1725,15 +1873,21 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     cutOff && harnessAsk !== "approval" && openOwnedRun !== undefined && ownedWorkflow !== undefined
       ? workflowRunNotice({ workflow: ownedWorkflow, onOpenRun: openOwnedRun })
       : undefined;
+  // Octant Harness is off, so no message reaches this thread's model. A message
+  // that asks to move the thread goes to no model, and an archived thread says
+  // only that it is archived.
+  const harnessHoldsSend = archived || atMenu.askingToMove ? undefined : harnessOff;
   // The host owns follow-ups while a turn or queue is active, and refuses a
   // turn while the session compacts. Draft editing remains available while
   // the queue's acknowledgment is pending.
   const canSend =
     !archived &&
+    harnessHoldsSend === undefined &&
     worktreeCleanup === undefined &&
     trimmed.length > 0 &&
     !attachments.busy &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !queuePreparing &&
     canSubmitFollowUpState(followUpRoute);
   // The account must allow Claude artifacts for the thread to choose them; a
@@ -2287,6 +2441,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       releaseCaptured();
       return false;
     }
+    let cancelLinks: CancelStorageLinks;
+    const linkCaptured = () =>
+      bindStorageFiles(
+        captured.map((entry) => entry.file),
+        originThreadKey,
+        captured.map((entry) => entry.reference.attachmentId),
+        thread,
+      );
     if (plan.kind === "enqueue") {
       let accepted = false;
       queuePreparingRef.current = true;
@@ -2298,6 +2460,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           return false;
         }
         const computerUseDestination = desktopDestination.selectionForSend;
+        if (captured.length) cancelLinks = await linkCaptured();
+        if (cancelLinks && (!mountedRef.current || activeOriginRef.current !== originKey)) {
+          releaseCaptured();
+          return false;
+        }
         await messageQueue.enqueue(
           {
             mode: THREAD_ROUTE.checkout,
@@ -2340,10 +2507,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           { text: written, revision: draftRevision },
           plan.timing,
         );
-      } catch {
+      } catch (error) {
         releaseCaptured();
-        setSendNotice("This message could not be queued. Your draft is kept.");
+        setSendNotice(
+          error instanceof StorageSelectionError
+            ? error.message
+            : "This message could not be queued. Your draft is kept.",
+        );
       } finally {
+        if (!accepted && cancelLinks) await cancelLinks();
         queuePreparingRef.current = false;
         if (mountedRef.current) setQueuePreparing(false);
       }
@@ -2375,6 +2547,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
       const computerUseDestination = desktopDestination.selectionForSend;
       if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
+      if (captured.length) cancelLinks = await linkCaptured();
+      if (cancelLinks && (!mountedRef.current || activeOriginRef.current !== originKey)) {
+        releaseCaptured();
+        return false;
+      }
       sent = (await props.controller.sendFollowUp(...sendArguments)) === true;
       if (sent) {
         retireStashRecovery?.();
@@ -2406,7 +2583,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       }
     } catch (error) {
       releaseCaptured();
+      if (error instanceof StorageSelectionError) {
+        setSendNotice(error.message);
+        return false;
+      }
       throw error;
+    } finally {
+      if (!sent && cancelLinks) await cancelLinks();
     }
     return sent;
   }
@@ -2422,7 +2605,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     if (others.length < files.length) {
       attachments.refuse(
         seesImages.refusal ??
-          `${providerModelLabel(providerGroups, thread)} does not support images. Choose a vision model to attach one.`,
+          `${handoffEndpointLabel(providerGroups, hostAccounts, thread)} does not support images. Choose a vision model to attach one.`,
       );
     }
     return others.length === 0 ? Promise.resolve(undefined) : attachments.attach(others);
@@ -3033,7 +3216,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             <div className="thread-column">
               <UsageLimitNotice
                 limit={props.controller.turnUsageLimit}
-                provider={providerModelLabel(providerGroups, thread)}
+                provider={handoffEndpointLabel(providerGroups, hostAccounts, thread)}
                 {...(thread.usageResume === undefined ||
                 String(thread.usageResume.record.turnId) !== String(providerTurnOperationId)
                   ? {}
@@ -3454,7 +3637,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                             ? waitingState
                             : THREAD_STATUS_PRESENTATION.waiting
                           : message.status === "incomplete" && heldOn !== undefined
-                            ? NEEDS_YOU_PRESENTATION[heldOn]
+                            ? NEEDS_YOU_PRESENTATION
                             : undefined;
                       const workedFor =
                         message.role === "assistant" &&
@@ -3637,6 +3820,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   void copyText(message.text);
                                 }
                               }}
+                              words={
+                                message.role === "user"
+                                  ? hostDelivered || sentBy !== undefined
+                                    ? undefined
+                                    : { kind: "prompt", text: message.text }
+                                  : FINISHED_OUTCOMES.has(turnHeaderOutcome(message.status))
+                                    ? { kind: "note", text: replyText, steps: activity?.rows }
+                                    : undefined
+                              }
                             >
                               {delivered ? (
                                 <ChildResultCards
@@ -3691,6 +3883,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                           : turnHeaderOutcome(message.status)
                                     }
                                     held={stopped ? undefined : held}
+                                    askedByCard={!readOnly && held === NEEDS_YOU_PRESENTATION}
                                     {...(message.startedAt === undefined
                                       ? {}
                                       : { startedAt: message.startedAt })}
@@ -3872,7 +4065,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       onResend={() => {
                                         const next = composerAfterRewind(
                                           turnUserMessage.text,
-                                          draft,
+                                          draftRef.current,
                                         );
                                         draftRevisionRef.current += 1;
                                         setDraft(next);
@@ -4108,6 +4301,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   copyValue={message.text}
                                   forkDisabled={forking}
                                   latest={message === lastReply}
+                                  readAloudOrigin={{
+                                    id: `code:${String(message.id)}`,
+                                    label: thread.title,
+                                  }}
                                   onFork={
                                     !readOnly &&
                                     message.operationId !== undefined &&
@@ -4235,7 +4432,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined || view === undefined ? null : (
-            <div className="thread-column thread-foot">
+            <ThreadFoot>
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4243,7 +4440,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 error={threadCanvases.error}
                 {...(props.onOpenCanvas === undefined ? {} : { onOpen: props.onOpenCanvas })}
               />
-            </div>
+            </ThreadFoot>
           )}
 
           <InlineThreadPlan
@@ -4255,7 +4452,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           {!displayReady ||
           imageClient === undefined ||
           props.imageGenerationProfiles === undefined ? null : (
-            <div className="thread-column thread-foot thread-foot--images">
+            <ThreadFoot images>
               <GeneratedImageJobs
                 canSaveToProject
                 client={imageClient}
@@ -4267,9 +4464,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 scopeId={decodeImageGenerationScopeId(String(thread.id))}
                 threadKind="thread.checkout"
               />
-            </div>
+            </ThreadFoot>
           )}
-          <div className="thread-column thread-foot">
+          <ThreadFoot>
             {!displayReady || props.browserAutomationClient === undefined ? null : (
               <BrowserCaptureList
                 client={props.browserAutomationClient}
@@ -4280,7 +4477,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               scopeId={decodeImageGenerationScopeId(String(props.threadId))}
               threadKind="thread.checkout"
             />
-          </div>
+          </ThreadFoot>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}
@@ -4502,7 +4699,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       ?.stoppedByPerson === true
                   }
                   connectionLost={connectionLost}
-                  foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
                   showUnavailable={queueFollowUp}
@@ -4672,17 +4868,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 </ThreadInfoGroup>
               </ThreadInfo>
             }
-            context={
-              <CodeCheckoutBar
-                serverLocation={serverProject?.location}
-                {...(serverProject === undefined
-                  ? {}
-                  : {
-                      onCreatePullRequest: props.onCreatePullRequest,
-                      onOpenServerGit: props.onOpenGit,
-                    })}
-              />
-            }
+            {...(serverProject === undefined || props.pairedDevice !== true
+              ? {}
+              : {
+                  context: (
+                    <ServerThreadPlace
+                      location={serverProject.location}
+                      onCreatePullRequest={props.onCreatePullRequest}
+                      onOpenGit={props.onOpenGit}
+                    />
+                  ),
+                })}
             className="thread-composer checkout-workspace__composer thread-column"
             chips={
               <>
@@ -4716,6 +4912,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 <AttachmentStrip
                   attachments={attachments.staged.map(({ file, previewUrl, reference }) => ({
                     id: String(reference.attachmentId),
+                    stagedFile: file,
                     name: reference.displayName,
                     mediaType: reference.mediaType,
                     ...(previewUrl === "" ? {} : { url: previewUrl }),
@@ -4857,6 +5054,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={
+                    anotherComputer || serverCheckout || readOnly
+                      ? undefined
+                      : {
+                          threadId: thread.id,
+                          groups: props.providerGroups,
+                          projectId: thread.projectId,
+                          model: thread.modelId,
+                          provider: thread.providerInstanceId,
+                        }
+                  }
                   busy={attachments.busy}
                   refusedReason={
                     props.attachmentClient === undefined
@@ -4941,11 +5149,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     ? {}
                     : { modelOptionValues: thread.modelOptionValues })}
                   onModelOptionChange={(id, value) => {
-                    const remaining = Object.fromEntries(
-                      Object.entries(thread.modelOptionValues ?? {}).filter(([key]) => key !== id),
-                    );
+                    const driverKind = threadModelGroups.find(
+                      (group) => String(group.instance.id) === String(thread.providerInstanceId),
+                    )?.instance.driverKind;
                     void changeModelOptions(
-                      value === undefined ? remaining : { ...remaining, [id]: value },
+                      withModelOptionValue(thread.modelOptionValues, id, value, driverKind),
                     );
                   }}
                   onSelect={changeProvider}
@@ -4998,6 +5206,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             }
             notices={[
               ...paneNotices,
+              ...octantHarnessOffNotices(readOnly ? undefined : harnessHoldsSend),
               ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
                 ? [
                     toolCatalogContinuationNotice({
