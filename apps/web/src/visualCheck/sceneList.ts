@@ -466,6 +466,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-pixels-lighthouse-waits", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-undersea", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-undersea-waits", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-pines", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-snowfall", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-skyline", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-clouds", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-orbit", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-signal", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-signal-everywhere", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-dunes-everywhere", tolerance: GROUND_TOLERANCE },
@@ -503,6 +508,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "cards-ground-pixels-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
+  // Zen's desk over a scenery of its own.
+  {
+    id: "zen-ground-scenery",
+    waitFor: '.app-backdrop[data-placement="zen"] canvas[data-ready="true"]',
+    full: true,
+    tolerance: GROUND_TOLERANCE,
+  },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   // The composer's Outside content mark at rest in the plain window, under
