@@ -248,7 +248,7 @@ import type {
 } from "../checkout/CoordinatorWorkerRequests";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { useWorkResearchController } from "../folder/useWorkResearchController";
+import { hasResearchToShow, useWorkResearchController } from "../folder/useWorkResearchController";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import { isScratchProject, projectNamesWithNoProject } from "../projects/scratchProject";
@@ -4143,9 +4143,6 @@ function renderNonCodeTab(
                     {...(props.workResearchClient === undefined
                       ? {}
                       : { researchClient: props.workResearchClient })}
-                    {...(props.workMutationClient === undefined
-                      ? {}
-                      : { mutationClient: props.workMutationClient })}
                     onReloadPromotion={props.workPromotionController.reload}
                     onOpenThread={(threadId) => {
                       props.onOpenFolderThread?.(threadId as ThreadId, project.id);
@@ -5133,7 +5130,6 @@ function WorkProjectOverviewSlot(props: {
   readonly hostId?: import("@octant/contracts/host").HostId;
   readonly onRefreshThreads?: () => void;
   readonly researchClient?: WorkResearchClient;
-  readonly mutationClient?: WorkMutationClient;
   readonly onReloadPromotion: () => Promise<void>;
   readonly onOpenThread?: (threadId: string) => void;
   readonly overviewModel?: WorkOverviewModel;
@@ -5144,10 +5140,6 @@ function WorkProjectOverviewSlot(props: {
     client: props.researchClient,
     enabled: props.researchClient !== undefined,
     projectId: props.projectId,
-    // Finalizing a report writes the deliverable through the ordinary Work
-    // artifact workflow; without that authority the panel omits the affordance
-    // instead of offering a control the host would refuse.
-    ...(props.mutationClient === undefined ? {} : { mutationClient: props.mutationClient }),
   });
   const controller = useWorkOverviewController({
     ...(props.availability === undefined ? {} : { availability: props.availability }),
@@ -5209,7 +5201,7 @@ function WorkProjectOverviewSlot(props: {
                 </Suspense>
               ),
             })}
-        {...(props.researchClient === undefined
+        {...(!hasResearchToShow(researchController)
           ? {}
           : {
               research: (
@@ -5217,14 +5209,6 @@ function WorkProjectOverviewSlot(props: {
                   briefs={researchController.briefs}
                   status={researchController.status}
                   onRetry={researchController.reload}
-                  onCreateBrief={researchController.createBrief}
-                  onAddSource={researchController.addSource}
-                  onRevokeSource={researchController.revokeSource}
-                  onRecordEvidence={researchController.recordEvidence}
-                  onRecordClaim={researchController.recordClaim}
-                  {...(props.mutationClient === undefined
-                    ? {}
-                    : { onFinalizeReport: researchController.finalizeReport })}
                 />
               ),
             })}

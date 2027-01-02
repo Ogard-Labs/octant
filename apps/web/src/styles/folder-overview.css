@@ -32,16 +32,3 @@
 .work-status__date:is([data-state="overdue"], [data-state="due-soon"]) {
   color: var(--oct-fg);
 }
-
-.work-research__new-brief {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-}
-
-.work-research__new-brief-label,
-.work-research__new-brief-error {
-  grid-column: 1 / -1;
-}

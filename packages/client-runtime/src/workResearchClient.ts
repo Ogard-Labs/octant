@@ -2,13 +2,10 @@ import {
   decodeProjectId,
   type WorkResearchBrief,
   type WorkResearchClaim,
-  type WorkResearchCommand,
-  WorkResearchCommandResult,
   type WorkResearchEvidence,
   type WorkResearchReport,
   type WorkSourceRecord,
   type ProjectId,
-  decodeHostAnswer,
 } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
 
@@ -34,7 +31,6 @@ export interface WorkResearchClient {
     projectId: ProjectId,
     signal?: AbortSignal,
   ): Promise<ReadonlyArray<WorkResearchBriefView>>;
-  execute(command: WorkResearchCommand, signal?: AbortSignal): Promise<WorkResearchCommandResult>;
 }
 
 export class WorkResearchClientFailure extends Error {
@@ -47,14 +43,7 @@ export class WorkResearchClientFailure extends Error {
   }
 }
 
-/**
- * Client for the authoritative Work research surface.
- *
- * The host owns provenance, source policy, and citation authority; this client
- * only carries the window capability and returns the server's typed result.
- * Command results are decoded so a denial keeps its typed shape rather than
- * arriving as an untyped body.
- */
+/** Reads the research briefs saved on a folder Project. */
 export function createWorkResearchClient(options: WorkResearchClientOptions): WorkResearchClient {
   validateLoopbackBaseUrl(options.baseUrl);
   const fetch = bindFetchPort(options.fetch);
@@ -75,25 +64,6 @@ export function createWorkResearchClient(options: WorkResearchClientOptions): Wo
       );
       const briefs = (body as { briefs?: unknown }).briefs;
       return Array.isArray(briefs) ? (briefs as ReadonlyArray<WorkResearchBriefView>) : [];
-    },
-
-    async execute(command, signal) {
-      const url = new URL("/api/work/research/commands", options.baseUrl);
-      const body = await send(
-        fetch,
-        url.toString(),
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-octant-window-capability": options.windowCapability,
-          },
-          body: JSON.stringify(command),
-          ...(signal === undefined ? {} : { signal }),
-        },
-        "Research command failed.",
-      );
-      return decodeHostAnswer(WorkResearchCommandResult)(body);
     },
   };
 }

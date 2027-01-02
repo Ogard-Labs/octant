@@ -294,7 +294,7 @@ checks never change registry/configuration or journal state.
   they are not run on a server.
   - The runtime's program starts in the Project's folder on the server through
     the Project's connection as a stream to a long-running program (`codex
-    app-server --listen stdio://` after `codex --version` there; for Claude Code,
+app-server --listen stdio://` after `codex --version` there; for Claude Code,
     the Agent SDK's own launch of `claude` after `claude --version` there), and
     speaks its protocol over that stream. Octant's own tools travel inside that
     protocol (Claude Code's in-process MCP server, `canUseTool` and the SDK's
@@ -1034,8 +1034,8 @@ the person's cloud account.
 
 ## Not built yet
 
-- Folder file previews and editing, research sources, the status file and due
-  dates for a folder Project on a server; its threads and person-operated Project
+- Folder file previews and editing, the status file and due dates for a folder
+  Project on a server; its threads and person-operated Project
   terminal are built. A local folder Project shows its terminal whatever its
   Developer tools switch says, and a server folder Project's terminal needs it
   only under Strict. A server folder Project uses the
@@ -1404,8 +1404,7 @@ Harness with file tools and commands on the server under the same rules, opened 
 folder sidebar and composer. A local window's folder-thread Files panel lists names and
 sizes on the server with explicit Refresh and inert rows, without previews,
 editing, watching, or output attribution. Not built: Folder file previews and
-editing, research sources, the status
-file and due dates for a folder Project on a server;
+editing, the status file and due dates for a folder Project on a server;
 extra folders; a Project-level guardrail level or
 reviewer. It is tested only against a throwaway local `sshd`, never a real
 server. Octant has no sandbox on the server,

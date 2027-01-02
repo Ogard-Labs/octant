@@ -6,21 +6,6 @@ const baseUrl = "http://127.0.0.1:7777";
 const windowCapability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000902");
 
-const actor = { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000907" } as const;
-
-const brief = {
-  briefId: "00000000-0000-4000-8000-000000000905",
-  projectId,
-  questions: ["What changed?"],
-  sourcePolicy: { allowedKinds: ["file"], maxSources: 4, excerptByteBudget: 1024 },
-  notes: [],
-  deliverables: ["report"],
-  status: "draft",
-  createdBy: actor,
-  createdAt: "2026-08-15T00:00:00.000Z",
-  version: 1,
-};
-
 function client(fetch: typeof globalThis.fetch) {
   return createWorkResearchClient({ baseUrl, fetch, windowCapability });
 }
@@ -62,28 +47,6 @@ describe("createWorkResearchClient", () => {
     const briefs = await client(fetch as unknown as typeof globalThis.fetch).listBriefs(projectId);
 
     expect(briefs).toEqual([]);
-  });
-
-  it("decodes a typed command result", async () => {
-    const fetch = vi.fn().mockResolvedValue(
-      jsonResponse({
-        kind: "brief-created",
-        requestId: "00000000-0000-4000-8000-000000000904",
-        brief,
-      }),
-    );
-
-    const result = await client(fetch as unknown as typeof globalThis.fetch).execute({
-      kind: "create-brief",
-      requestId: "00000000-0000-4000-8000-000000000904",
-      projectId,
-      briefId: "00000000-0000-4000-8000-000000000905",
-      questions: ["What changed?"],
-      sourcePolicy: { allowedKinds: ["file"], maxSources: 4, excerptByteBudget: 1024 },
-      deliverables: ["report"],
-    } as never);
-
-    expect(result.kind).toBe("brief-created");
   });
 
   it("surfaces the host message and status on a failure", async () => {

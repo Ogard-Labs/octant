@@ -420,9 +420,10 @@ The page has three tabs, each as wide as the pane:
   folder Project's tab goes on with what its `STATUS.md` and its folder say: one
   section each for what is in the folder, what Octant produced, approvals,
   versions, validation and exports, drawn only when it holds something or could
-  not be read. It also holds **Research** and **Continue in another Project** (a
-  proposed thread there that starts from an artifact made here); a proposal that
-  waits stands open.
+  not be read. It also holds **Continue in another Project** (a proposed thread
+  there that starts from an artifact made here); a proposal that waits stands
+  open. A Project with research briefs from an earlier version also shows
+  **Research**, to read: nothing makes or changes a brief any more.
 - **Memory & instructions**: what agents remember, the Project's instructions,
   and the switch that lets agents write memory without asking.
 - **Settings**: its name and colour, and every other choice, in a few named parts. A part with nothing in
@@ -5336,7 +5337,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   host) uses `<data directory>/scratch-folders` instead, so it never writes
   into the person's home; the desktop passes `OCTANT_DATA_DIR` to every host,
   so the test is the directory, not the variable. Never `<data
-  directory>/scratch`, which text threads empty. Windows is designed, not built (see
+directory>/scratch`, which text threads empty. Windows is designed, not built (see
   [Windows](windows-platform.md)).
 - **Names.** `<date>` is the host's local date, `<slug>` is the title folded to
   ASCII letters and digits joined by `-` (at most 32, else `thread`), `<id>` is
@@ -5685,7 +5686,7 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
 
   In a Git checkout the host takes the candidates from Git's own view, the files
   Git tracks plus the untracked files it does not ignore (`git ls-files --cached
-  --others --exclude-standard`), so ignored build output and nested managed
+--others --exclude-standard`), so ignored build output and nested managed
   worktrees never spend the `@file` listing or the search budgets. Content
   search is run there by `git grep` in a child process, literal and
   case-insensitive, stopped at the match cap and labelled incomplete when it

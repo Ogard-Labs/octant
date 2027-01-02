@@ -374,10 +374,8 @@ governed by external stacks.
 - Tool evidence is recorded as bounded opaque references (`ToolEvidence.reference` rejects paths),
   and journaled events are versioned data with actor and correlation identity — the journal never
   replays content as commands.
-- Folder research already classifies source freshness and evidence leakage
-  (`packages/domain/src/workResearchPolicy.ts`), and skill/plugin content contributes zero
-  context unless explicitly selected and effectively enabled
-  (`packages/plugin-host/src/activation.ts`, composer reference rules).
+- Skill/plugin content contributes zero context unless explicitly selected and effectively
+  enabled (`packages/plugin-host/src/activation.ts`, composer reference rules).
 
 ### Newly specified
 
@@ -445,7 +443,7 @@ governed by external stacks.
   cleared source labels, and the ingestion count, never content). It names the aggregate version the
   person was shown, so an ingestion they have not seen refuses it, and it is refused while the
   thread's turn is running, queued, or of unknown state. Only the person's `POST
-  /api/thread-external-content` clears, from a local window or a device the
+/api/thread-external-content` clears, from a local window or a device the
   host's own person paired, which the journal names (maintainer decision,
   2026-11-12); every other device session is refused at the handler, and
   the host's own scope, a tool, a command, model output, a structured

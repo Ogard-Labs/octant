@@ -10,6 +10,11 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
 
 /**
+ * Research briefs a folder Project saved. Nothing records research any more;
+ * these schemas stay so that journaled briefs replay and stay readable.
+ */
+
+/**
  * Branded identity for a bounded Work research brief. One brief owns one
  * folder Project, a bounded source set, captured evidence, generated claims,
  * and a target deliverable. Stable across revisions; the brief `version`
@@ -98,8 +103,7 @@ export type WorkSourceAvailability = typeof WorkSourceAvailability.Type;
  * common URL schemes so absolute paths, source snippets, credentials, or
  * authority tokens cannot leak through the excerpt. Mirrors
  * `WorkSafeDiagnostic` so the renderer reuses one sanitized-text
- * presentation across Work surfaces. Capped at `MAX_WORK_RESEARCH_EXCERPT`
- * bytes by the server before recording.
+ * presentation across Work surfaces.
  */
 const WorkResearchExcerpt = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -288,220 +292,6 @@ export const WorkResearchReport = Schema.Struct({
 });
 export type WorkResearchReport = typeof WorkResearchReport.Type;
 
-const RequestCommon = {
-  requestId: WorkResearchRequestId,
-  projectId: ProjectId,
-} as const;
-
-const BriefTransitionCommon = {
-  briefId: WorkResearchBriefId,
-  expectedVersion: AggregateVersion,
-} as const;
-
-/**
- * Authoritative Work research command. The renderer emits one variant per
- * research action; the server validates against the pure provenance policy,
- * enforces source-policy budgets, retrieves sources read-only, journals a
- * versioned event, and replies with a typed result. `expectedVersion` backs
- * optimistic concurrency on brief transitions so a stale client cannot clobber
- * a newer brief silently. No command carries a host path, credential, mailbox
- * body, or authority token.
- */
-export const WorkResearchCommand = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("create-brief"),
-    ...RequestCommon,
-    briefId: WorkResearchBriefId,
-    questions: Schema.Array(WorkResearchQuestion).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(16),
-    ),
-    sourcePolicy: WorkResearchSourcePolicy,
-    deliverables: Schema.Array(WorkResearchDeliverableKind).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(8),
-    ),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("add-source"),
-    ...RequestCommon,
-    ...BriefTransitionCommon,
-    sourceId: WorkSourceId,
-    sourceKind: WorkSourceKind,
-    sourceRef: WorkSourceRef,
-    displayName: WorkSourceDisplayName,
-    excerpt: WorkResearchExcerpt,
-    citationAnchor: WorkCitationAnchor,
-    sourceVersion: PreviewSourceVersion,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("revoke-source"),
-    ...RequestCommon,
-    ...BriefTransitionCommon,
-    sourceId: WorkSourceId,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("record-evidence"),
-    ...RequestCommon,
-    ...BriefTransitionCommon,
-    evidenceId: brandedUuid("WorkResearchEvidenceId"),
-    sourceId: WorkSourceId,
-    citationAnchor: WorkCitationAnchor,
-    excerpt: WorkResearchExcerpt,
-    retrievedAt: UtcTimestamp,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("record-claim"),
-    ...RequestCommon,
-    ...BriefTransitionCommon,
-    claimId: brandedUuid("WorkResearchClaimId"),
-    text: WorkResearchClaimText,
-    citationAnchors: Schema.Array(WorkCitationAnchor).check(Schema.isMaxLength(64)),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("finalize-report"),
-    ...RequestCommon,
-    ...BriefTransitionCommon,
-    reportId: WorkResearchReportId,
-    producedArtifactRef: WorkArtifactRef,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("cancel-retrieval"),
-    ...RequestCommon,
-    ...BriefTransitionCommon,
-    sourceId: WorkSourceId,
-  }),
-]);
-export type WorkResearchCommand = typeof WorkResearchCommand.Type;
-
-export const WorkResearchFailureCode = Schema.Literals([
-  "invalid",
-  "unauthorized",
-  "stale",
-  "unsupported",
-  "not-found",
-  "conflict",
-  "interrupted",
-  "failed",
-]);
-export type WorkResearchFailureCode = typeof WorkResearchFailureCode.Type;
-
-/**
- * Sanitized renderer-facing diagnostic text for `failed` results. Rejects path
- * separators and common URL schemes so absolute paths, source snippets,
- * credentials, or authority tokens cannot leak. Mirrors
- * `WorkSafeDiagnostic`.
- */
-const WorkResearchSafeDiagnostic = Schema.Trimmed.check(
-  Schema.isNonEmpty(),
-  Schema.makeFilter((value) => !/[\\/]/.test(value) && !/^(file|https?):/i.test(value)),
-);
-
-/**
- * Typed Work research command result. Success variants carry the updated
- * brief and the typed transition payload; failure variants mirror existing
- * Work outcome shapes (`unauthorized`, `stale`, `unsupported`, `not-found`,
- * `conflict`, `interrupted`, `failed`) so the renderer reuses one typed-failure
- * presentation. `unauthorized` exposes only optional opaque ids; never
- * content-derived metadata, display name, or source kind.
- */
-export const WorkResearchCommandResult = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("brief-created"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-  }).check(Schema.makeFilter((r) => r.brief.status === "draft", { jsonSchema: {} })),
-  Schema.Struct({
-    kind: Schema.Literal("source-added"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-    source: WorkSourceRecord,
-  }).check(
-    Schema.makeFilter(
-      (r) => r.source.briefId === r.brief.briefId && r.source.projectId === r.brief.projectId,
-      { jsonSchema: {} },
-    ),
-  ),
-  Schema.Struct({
-    kind: Schema.Literal("source-revoked"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-    sourceId: WorkSourceId,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("evidence-recorded"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-    evidence: WorkResearchEvidence,
-  }).check(Schema.makeFilter((r) => r.evidence.briefId === r.brief.briefId, { jsonSchema: {} })),
-  Schema.Struct({
-    kind: Schema.Literal("claim-recorded"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-    claim: WorkResearchClaim,
-  }).check(Schema.makeFilter((r) => r.claim.briefId === r.brief.briefId, { jsonSchema: {} })),
-  Schema.Struct({
-    kind: Schema.Literal("report-finalized"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-    report: WorkResearchReport,
-  }).check(
-    Schema.makeFilter(
-      (r) => r.report.briefId === r.brief.briefId && r.report.projectId === r.brief.projectId,
-      { jsonSchema: {} },
-    ),
-  ),
-  Schema.Struct({
-    kind: Schema.Literal("retrieval-cancelled"),
-    requestId: WorkResearchRequestId,
-    brief: WorkResearchBrief,
-    sourceId: WorkSourceId,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("unauthorized"),
-    requestId: WorkResearchRequestId,
-    briefId: Schema.optional(WorkResearchBriefId),
-    sourceId: Schema.optional(WorkSourceId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("stale"),
-    requestId: WorkResearchRequestId,
-    briefId: WorkResearchBriefId,
-    sourceId: WorkSourceId,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("unsupported"),
-    requestId: WorkResearchRequestId,
-    sourceKind: Schema.optional(WorkSourceKind),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("not-found"),
-    requestId: WorkResearchRequestId,
-    briefId: Schema.optional(WorkResearchBriefId),
-    sourceId: Schema.optional(WorkSourceId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("conflict"),
-    requestId: WorkResearchRequestId,
-    briefId: Schema.optional(WorkResearchBriefId),
-    sourceId: Schema.optional(WorkSourceId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("interrupted"),
-    requestId: WorkResearchRequestId,
-    briefId: Schema.optional(WorkResearchBriefId),
-    sourceId: Schema.optional(WorkSourceId),
-    canRetry: Schema.Boolean,
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("failed"),
-    requestId: WorkResearchRequestId,
-    reason: WorkResearchFailureCode,
-    message: Schema.optional(WorkResearchSafeDiagnostic),
-  }),
-]);
-export type WorkResearchCommandResult = typeof WorkResearchCommandResult.Type;
-
 /**
  * Success-only research transition subset. The server journals only
  * successful transitions as versioned events; failure results never change
@@ -622,14 +412,6 @@ export const decodeWorkResearchReport = Schema.decodeUnknownSync(
   WorkResearchReport,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeWorkResearchCommand = Schema.decodeUnknownSync(
-  WorkResearchCommand,
-  STRICT_DECODE_OPTIONS,
-);
-export const decodeWorkResearchCommandResult = Schema.decodeUnknownSync(
-  WorkResearchCommandResult,
-  STRICT_DECODE_OPTIONS,
-);
 export const decodeWorkResearchFrame = Schema.decodeUnknownSync(
   WorkResearchFrame,
   STRICT_DECODE_OPTIONS,
@@ -646,18 +428,3 @@ export function decodeWorkResearchEventPayload(
       throw new Error("Unknown Work research persistence event");
   }
 }
-
-/**
- * Maximum total excerpt bytes the server records across all sources for one
- * brief before rejecting new evidence with `conflict`. Enforced against the
- * brief's `excerptByteBudget`.
- */
-export const MAX_WORK_RESEARCH_EXCERPT_BYTES = 64_000;
-
-/**
- * Maximum bytes of a file the host will observe as a research source. A larger
- * file is unobservable, so `add-source` can only fail for it. The bound is
- * shared rather than restated so a renderer can refuse an oversized pick before
- * reading it, and cannot drift from the size the host actually enforces.
- */
-export const MAX_WORK_RESEARCH_SOURCE_BYTES = 8 * 1024 * 1024;

@@ -658,8 +658,8 @@ flowchart LR
     applying them, keep a 100,000-row cap, and refuse to start the host past
     it. The workflow store loads its released-turn records with the rest,
     before the restart continuation paths ask who owns a turn.
-  - Folder research keeps a 100,000-row cap; past it the host starts and
-    research reports unavailable.
+  - Folder research, which only old history holds, keeps a 100,000-row cap; past
+    it the host starts and research reports unavailable.
   - Automations apply rows one batch at a time under the 1,000,000-row cap.
     Past it the host still starts, but the Automation list reports that
     history could not be loaded (the Automation Center says so and that
@@ -841,7 +841,7 @@ flowchart LR
 - **Support bundle.** The maintainer approved a diagnostics file the person
   saves and sends themselves (2026-10-31); Octant never sends it. Host ›
   Maintenance › Save diagnostics and `octant diagnostics export --out <folder
-  or .zip>` write the same files, built by one host command
+or .zip>` write the same files, built by one host command
   (`/api/diagnostics/bundle`, with a plain-list read at
   `/api/diagnostics/bundle/preview`). A local window, the CLI on this machine,
   and a device the host's own person paired at Full take a bundle alike
@@ -1243,7 +1243,7 @@ flowchart LR
   no longer resolves is skipped. An unreachable remote, a read that times out,
   or any failure leaves the step unconfirmed; nothing is marked failed without
   the remote's answer. It reaches no destination the tabs do not: `git
-  ls-remote` against the thread's remote and the GitHub reads they already
+ls-remote` against the thread's remote and the GitHub reads they already
   make. A person's look at the Git or pull request tab, and a push or comment
   retried on the thread, waits for the host's pass on that thread first, so
   the same comments are never counted around a new post.
