@@ -163,7 +163,7 @@ describe("paired and mobile credential request clients", () => {
     const bindingId = "00000000-0000-4000-8000-0000000000aa";
     const managedCard = {
       ...card,
-      threadRoute: "text" as const,
+      threadRoute: "chat" as const,
       hostLabel: "Studio Mac",
       managedBindings: [
         {
@@ -208,11 +208,11 @@ describe("paired and mobile credential request clients", () => {
       baseUrl: "http://127.0.0.1",
       fetch: pairedFetch,
     });
-    await expect(paired.actions(card.threadId, "text")).resolves.toEqual(actionsPayload);
+    await expect(paired.actions(card.threadId, "chat")).resolves.toEqual(actionsPayload);
     await expect(
       paired.start({
         threadId: card.threadId,
-        threadRoute: "text",
+        threadRoute: "chat",
         operationId: "linear-account-check",
       }),
     ).resolves.toEqual({ status: "started", card: managedCard });
@@ -242,7 +242,7 @@ describe("paired and mobile credential request clients", () => {
       listMobileCredentialRequestActions({
         transport,
         threadId: card.threadId,
-        threadRoute: "text",
+        threadRoute: "chat",
       }),
     ).resolves.toEqual(actionsPayload);
     await expect(
@@ -250,7 +250,7 @@ describe("paired and mobile credential request clients", () => {
         transport,
         request: {
           threadId: card.threadId,
-          threadRoute: "text",
+          threadRoute: "chat",
           operationId: "linear-account-check",
         },
       }),

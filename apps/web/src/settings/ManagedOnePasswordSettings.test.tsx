@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import type { ManagedOnePasswordClient } from "@octant/client-runtime/secret-stores-client";
 import type {
   ManagedOnePasswordCommand,
@@ -12,7 +13,7 @@ import { ManagedOnePasswordSettings } from "./ManagedOnePasswordSettings";
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111";
 const BINDING_ID = "22222222-2222-4222-8222-222222222222";
-const NOW = "2027-01-02T10:00:00.000Z";
+const NOW = decodeUtcTimestamp("2027-01-02T10:00:00.000Z");
 
 function unconfiguredStatus(): ManagedOnePasswordStatusView {
   return {
@@ -75,7 +76,7 @@ function makeClient(
   const commands: ManagedOnePasswordCommand[] = [];
   const client: ManagedOnePasswordClient = {
     status: vi.fn(async () => ({
-      kind: "managed-onepassword-status",
+      kind: "managed-onepassword-status" as const,
       status: readStatus(),
     })),
     execute: vi.fn(async (command) => {

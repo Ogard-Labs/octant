@@ -342,7 +342,7 @@ describe("managed 1Password cards, Broadcast masking, and person-initiated threa
     render(
       <OnePasswordThreadAction
         threadId="thread-chat"
-        threadRoute="text"
+        threadRoute="chat"
         serverUrl="http://127.0.0.1:1"
         windowCapability="cap"
       />,
@@ -361,7 +361,7 @@ describe("managed 1Password cards, Broadcast masking, and person-initiated threa
           method: "POST",
           body: JSON.stringify({
             threadId: "thread-chat",
-            threadRoute: "text",
+            threadRoute: "chat",
             operationId: "linear-account-check",
           }),
         }),

@@ -274,7 +274,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
           <SettingsState kind="loading">Checking 1Password vault connection…</SettingsState>
         )
       ) : !status.available ? (
-        <SettingsState kind="info">
+        <SettingsState kind="empty">
           Dedicated read-only 1Password connections are unavailable on this computer.
         </SettingsState>
       ) : status.configured && status.account !== undefined ? (
@@ -310,6 +310,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
               description="Named accounts that appear on one-use approval cards for matching actions. Cards never show vault addresses or secret values."
               label="Saved action bindings"
               scope="host"
+              settingId="managed-onepassword-bindings"
             >
               <OctantButton
                 disabled={disabled || loadingItems}
@@ -322,7 +323,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
               </OctantButton>
             </SettingRow>
             {status.bindings.length === 0 ? (
-              <SettingsState kind="info">
+              <SettingsState kind="empty">
                 No action bindings saved yet. Load items from the dedicated vault to bind an account
                 name to an approved action.
               </SettingsState>
@@ -339,6 +340,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                   key={binding.bindingId}
                   label={display.enabled ? "Saved 1Password account" : binding.displayName}
                   scope="host"
+                  settingId={`managed-onepassword-binding-${binding.bindingId}`}
                 >
                   <OctantButton
                     disabled={disabled}
@@ -362,7 +364,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
               onSubmit={(event) => void handleSaveBinding(event)}
             >
               {items.length === 0 ? (
-                <SettingsState kind="info">
+                <SettingsState kind="empty">
                   The dedicated vault has no items yet. Add a credential item in 1Password, then
                   reload items.
                 </SettingsState>
@@ -372,6 +374,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                     description="Short name shown on approval cards (never a vault path)."
                     label="Account name"
                     scope="host"
+                    settingId="managed-onepassword-binding-name"
                   >
                     <OctantInput
                       aria-label="Binding account name"
@@ -392,6 +395,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                     }
                     label="Vault item"
                     scope="host"
+                    settingId="managed-onepassword-binding-item"
                   >
                     <OctantSelectField
                       aria-label="1Password vault item"
@@ -411,6 +415,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                     description="Field name or ID Octant reads after you click Allow once (for example, credential or password)."
                     label="Item field"
                     scope="host"
+                    settingId="managed-onepassword-binding-field"
                   >
                     <div className="voice-settings__choice">
                       <OctantInput
@@ -437,6 +442,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                     description="Choose which registered actions may use this account after in-thread approval."
                     label="Allowed actions"
                     scope="host"
+                    settingId="managed-onepassword-binding-operations"
                   >
                     {status.availableOperations.length === 0 ? (
                       <span>No actions are registered on this computer yet.</span>
@@ -455,7 +461,11 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                       </div>
                     )}
                   </SettingRow>
-                  <SettingRow label="Save binding" scope="host">
+                  <SettingRow
+                    label="Save binding"
+                    scope="host"
+                    settingId="managed-onepassword-binding-save"
+                  >
                     <OctantButton
                       disabled={
                         disabled ||
@@ -504,6 +514,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
             description="Stored only in this computer's credential storage. Cleared right after submitting and never written to conversation history or logs."
             label="Service account token"
             scope="host"
+            settingId="managed-onepassword-token"
           >
             <OctantInput
               aria-label="1Password service account token"
@@ -521,6 +532,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
             description="Octant checks that the token sees one custom vault, and rejects write access when reported. Confirm the service account's read-only scope and that no Environments are attached in 1Password before connecting."
             label="Confirm read-only scope"
             scope="host"
+            settingId="managed-onepassword-scope"
           >
             <div className="voice-settings__choice">
               <label className="managed-onepassword__checkbox">
@@ -547,6 +559,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
             description="Each action still requires a fresh in-thread Allow once confirmation before reading a field."
             label="Connect"
             scope="host"
+            settingId="managed-onepassword-connect"
           >
             <OctantButton
               disabled={

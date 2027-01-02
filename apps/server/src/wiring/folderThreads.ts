@@ -2451,46 +2451,52 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                         !isRoutineHostScope(input.windowId)
                       : computer !== undefined),
               }),
-              ...(deps.credentialRequests === undefined ||
-              deps.credentialOperations === undefined ||
-              deps.credentialScopeCurrent === undefined
-                ? {}
-                : {
-                    registered: registeredCredentialOperations({
-                      service: deps.credentialRequests,
-                      windowId: String(input.windowId),
-                      authority: {
-                        mode: THREAD_ROUTE.folder,
-                        threadId: String(input.thread.id),
-                        projectId: String(input.thread.projectId),
-                        ...(input.thread.bindingRevisionId === undefined
-                          ? {}
-                          : { bindingRevisionId: String(input.thread.bindingRevisionId) }),
-                        providerInstanceId: String(input.thread.providerInstanceId),
-                        modelId: input.thread.modelId,
-                        readThread: () => {
-                          const currentThread = folderThreadProjection.read(input.thread.id);
-                          if (currentThread === undefined) return undefined;
-                          const effectiveAccess =
-                            runningFolderTurns.get(String(input.thread.id))?.access ??
-                            currentThread.access;
-                          return {
-                            lifecycle: currentThread.lifecycle,
-                            projectId: String(currentThread.projectId),
-                            ...(currentThread.bindingRevisionId === undefined
-                              ? {}
-                              : { bindingRevisionId: String(currentThread.bindingRevisionId) }),
-                            providerInstanceId: String(currentThread.providerInstanceId),
-                            modelId: currentThread.modelId,
-                            executionPolicy: folderAccessOf(effectiveAccess).executionPolicy,
-                          };
-                        },
+              ...(() => {
+                const { credentialRequests, credentialOperations, credentialScopeCurrent } = deps;
+                if (
+                  credentialRequests === undefined ||
+                  credentialOperations === undefined ||
+                  credentialScopeCurrent === undefined
+                ) {
+                  return {};
+                }
+                return {
+                  registered: registeredCredentialOperations({
+                    service: credentialRequests,
+                    windowId: String(input.windowId),
+                    authority: {
+                      mode: THREAD_ROUTE.folder,
+                      threadId: String(input.thread.id),
+                      projectId: String(input.thread.projectId),
+                      ...(input.thread.bindingRevisionId === undefined
+                        ? {}
+                        : { bindingRevisionId: String(input.thread.bindingRevisionId) }),
+                      providerInstanceId: String(input.thread.providerInstanceId),
+                      modelId: input.thread.modelId,
+                      readThread: () => {
+                        const currentThread = folderThreadProjection.read(input.thread.id);
+                        if (currentThread === undefined) return undefined;
+                        const effectiveAccess =
+                          runningFolderTurns.get(String(input.thread.id))?.access ??
+                          currentThread.access;
+                        return {
+                          lifecycle: currentThread.lifecycle,
+                          projectId: String(currentThread.projectId),
+                          ...(currentThread.bindingRevisionId === undefined
+                            ? {}
+                            : { bindingRevisionId: String(currentThread.bindingRevisionId) }),
+                          providerInstanceId: String(currentThread.providerInstanceId),
+                          modelId: currentThread.modelId,
+                          executionPolicy: folderAccessOf(effectiveAccess).executionPolicy,
+                        };
                       },
-                      operations: deps.credentialOperations,
-                      windowCurrent: () => deps.credentialScopeCurrent!(input.windowId),
-                      ownerVisible: true,
-                    }),
+                    },
+                    operations: credentialOperations,
+                    windowCurrent: () => credentialScopeCurrent(input.windowId),
+                    ownerVisible: true,
                   }),
+                };
+              })(),
             });
         const planProposalTools =
           !browserSupported ||

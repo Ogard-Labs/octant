@@ -410,7 +410,7 @@ describe("paired-device one-use credential routes", () => {
     // Unauthorized paired principals get 403 and learn zero binding aliases.
     for (const denied of [restrictedPrincipal, agentPrincipal]) {
       const actionsDenied = await route(
-        pairedRequest(denied, "/api/credential-requests/actions?threadId=t-chat&threadRoute=text"),
+        pairedRequest(denied, "/api/credential-requests/actions?threadId=t-chat&threadRoute=chat"),
       );
       expect(actionsDenied?.status).toBe(403);
       expect(await actionsDenied?.text()).not.toContain("Work Linear");
@@ -426,7 +426,7 @@ describe("paired-device one-use credential routes", () => {
 
     // Plan thread is refused on both listing and starting.
     const planActions = await route(
-      localRequest("/api/credential-requests/actions?threadId=plan-thread&threadRoute=checkout"),
+      localRequest("/api/credential-requests/actions?threadId=plan-thread&threadRoute=code"),
     );
     expect(planActions?.status).toBe(200);
     expect(await planActions?.json()).toMatchObject({
@@ -445,7 +445,7 @@ describe("paired-device one-use credential routes", () => {
 
     // Owner lists actions on a text thread and starts a card without a model turn.
     const listed = await route(
-      localRequest("/api/credential-requests/actions?threadId=t-chat&threadRoute=text"),
+      localRequest("/api/credential-requests/actions?threadId=t-chat&threadRoute=chat"),
     );
     expect(listed?.status).toBe(200);
     expect(await listed?.json()).toMatchObject({
@@ -494,9 +494,12 @@ describe("paired-device one-use credential routes", () => {
     );
     lookupGate.resolve({ status: "read", value: "single-dispatch-token" });
     const [desktopReply, phoneReply] = await Promise.all([desktopApprove, phoneApprove]);
+    if (desktopReply === undefined || phoneReply === undefined) {
+      throw new Error("Expected both approval replies");
+    }
     const outcomes = [
-      ((await desktopReply?.json()) as { status: string }).status,
-      ((await phoneReply?.json()) as { status: string }).status,
+      ((await desktopReply.json()) as { status: string }).status,
+      ((await phoneReply.json()) as { status: string }).status,
     ].sort();
     expect(outcomes).toEqual(["accepted", "refused"]);
     expect(resolveManaged).toHaveBeenCalledTimes(1);

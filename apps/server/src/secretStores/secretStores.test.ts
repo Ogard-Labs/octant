@@ -16,6 +16,7 @@ import { join } from "node:path";
 import {
   decodeProviderInstance,
   decodeProviderInstanceId,
+  decodeUtcTimestamp,
   decodeWindowId,
   type ProviderInstance,
 } from "@octant/contracts";
@@ -1030,6 +1031,7 @@ describe("secret store routes", () => {
 describe("managed 1Password service journaling and callbacks", () => {
   it("journals redacted configure, binding, and remove records without leaking tokens or vault paths", async () => {
     const h = await host();
+    const nowTs = decodeUtcTimestamp(NOW);
     const accountId = "11111111-1111-4111-8111-111111111111";
     const bindingId = "22222222-2222-4222-8222-222222222222";
     const changes: Array<{ readonly accountChanged: boolean }> = [];
@@ -1047,7 +1049,7 @@ describe("managed 1Password service journaling and callbacks", () => {
             vaultTitle: "Octant Read-Only",
             signInHost: "my.1password.com",
             activeItemCount: 2,
-            configuredAt: NOW,
+            configuredAt: nowTs,
             revision: "rev-1",
             ownerConfirmedReadOnlyScope: true,
           },
@@ -1062,7 +1064,7 @@ describe("managed 1Password service journaling and callbacks", () => {
             vaultTitle: "Octant Read-Only",
             signInHost: "my.1password.com",
             activeItemCount: 2,
-            configuredAt: NOW,
+            configuredAt: nowTs,
             revision: "rev-1",
             ownerConfirmedReadOnlyScope: true,
           },
@@ -1076,7 +1078,7 @@ describe("managed 1Password service journaling and callbacks", () => {
             displayName: "Work Linear",
             allowedOperationIds: ["linear-account-check"],
             revision: "brev-1",
-            updatedAt: NOW,
+            updatedAt: nowTs,
           },
         }),
         managedOnePasswordRemoveBinding: async () => ({ status: "removed" }),

@@ -193,7 +193,7 @@ describe("One-use credential card on the phone", () => {
     const card = {
       id: requestId,
       threadId,
-      threadRoute: "text" as const,
+      threadRoute: "chat" as const,
       hostLabel: "Office Mac",
       label: "Linear API key",
       reason: "Verify Linear access",
@@ -274,7 +274,7 @@ describe("One-use credential card on the phone", () => {
     const card = {
       id: requestId,
       threadId,
-      threadRoute: "text" as const,
+      threadRoute: "chat" as const,
       hostLabel: "Office Mac",
       label: "Linear API key",
       reason: "Verify Linear access",
@@ -328,7 +328,7 @@ describe("One-use credential card on the phone", () => {
       createElement(CredentialRequestCards, {
         transport,
         threadId,
-        threadRoute: "text",
+        threadRoute: "chat",
         allowStartActions: true,
         authenticator: confirming(),
         refreshIntervalMs: 60_000,
@@ -352,7 +352,7 @@ describe("One-use credential card on the phone", () => {
       path: "/api/credential-requests/start",
       body: {
         threadId,
-        threadRoute: "text",
+        threadRoute: "chat",
         operationId: "linear-account-check",
       },
     });

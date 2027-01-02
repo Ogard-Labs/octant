@@ -172,7 +172,7 @@ export function OnePasswordThreadAction(props: OnePasswordThreadActionProps) {
         type="button"
         variant="ghost"
       >
-        <KeyRound aria-hidden="true" size={14} />
+        <KeyRound aria-hidden="true" size={16} />
         <span>1Password</span>
       </OctantButton>
       {!open ? null : (

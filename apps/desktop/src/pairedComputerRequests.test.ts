@@ -540,6 +540,8 @@ describe("a window's request to a paired computer", () => {
         "POST /api/projects/memory/proposals/decide",
         "GET /api/credential-requests",
         "POST /api/credential-requests",
+        "GET /api/credential-requests/actions",
+        "POST /api/credential-requests/start",
         "GET /api/secret-stores/command-bindings",
         "POST /api/secret-stores/command-bindings",
         "GET /api/shell/settings",
@@ -1824,14 +1826,14 @@ describe("reaching a paired computer when away", () => {
     for (const allowed of [
       {
         method: "GET" as const,
-        path: `/api/credential-requests/actions?threadId=${threadId}&threadRoute=text`,
+        path: `/api/credential-requests/actions?threadId=${threadId}&threadRoute=chat`,
       },
       {
         method: "POST" as const,
         path: "/api/credential-requests/start",
         body: JSON.stringify({
           threadId,
-          threadRoute: "text",
+          threadRoute: "chat",
           operationId: "linear-account-check",
         }),
       },
