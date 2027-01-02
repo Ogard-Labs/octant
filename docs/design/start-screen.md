@@ -836,11 +836,11 @@ offers **Open**.
 and four at most, and is on Home only while the provider reports one. Each names
 the provider, the window, what is left of it, and its reset when reported. A
 window that meters one group of a provider's models names the group too ("Week,
-Gemini"), so two weeks of one account read apart. The drawn and the announced
-value both measure what is left. An exhausted window
-says **Limit reached**. It reads the window's one plan reading, which the rail
-already holds, so it asks the host nothing more and always agrees with it. The
-heading opens Settings › Usage.
+Gemini"), so two weeks of one account read apart, and a name too long for its
+line wraps. The drawn and the announced value both measure what is left. An
+exhausted window says **Limit reached**. It reads the window's one plan reading,
+which the rail already holds, so it asks the host nothing more and always agrees
+with it. The heading opens Settings › Usage.
 
 #### Pull requests
 
