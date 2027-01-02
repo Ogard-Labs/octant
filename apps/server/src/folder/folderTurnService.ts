@@ -335,7 +335,8 @@ export class FolderTurnServiceError extends Error {
 /**
  * A folder turn's admission as the host sees it: the person's own start reads
  * a drain as an unavailable failure, while a host caller that retries (a due
- * wake-up) waits for the drain to lift instead of ending its schedule.
+ * wake-up) waits for the drain to lift instead of ending its schedule. Octant
+ * Harness turned off while the turn was prepared answers the same way.
  */
 export type FolderTurnAdmission =
   | FolderTurnLookupResult
@@ -3258,6 +3259,17 @@ export class FolderTurnService {
       // From this check through spend admission and journal append there is
       // no await. A competing turn cannot claim the first send in between.
       this.#requireFirstTurn(command, thread);
+
+      // Octant Harness turned off while the turn was prepared refuses it here,
+      // as a drain does, so what the turn carries stays owed to the thread.
+      const harnessOffNow =
+        thread === undefined ? undefined : harnessOffRefusal(this.#persistence, provider);
+      if (harnessOffNow !== undefined) {
+        return {
+          kind: "draining",
+          failure: decodeFolderTurnFailure({ category: "unavailable", message: harnessOffNow }),
+        };
+      }
 
       // A drain that began while the turn was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.

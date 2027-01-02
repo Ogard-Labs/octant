@@ -28655,6 +28655,43 @@ describe("continuing a checkout turn a restart cut off", () => {
     }
   });
 
+  it("refuses a turn before taking it when Octant Harness goes off while the turn is prepared", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let goesOff = true;
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        resolve: async () => {
+          if (goesOff) octantHarness.current = false;
+          return "credential-value";
+        },
+      },
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(76))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "failed",
+        admission: "refused",
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.start).not.toHaveBeenCalled();
+
+      goesOff = false;
+      octantHarness.current = true;
+      await expect(host.runtime.execute(windowId, start(77))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
   it("starts a turn the host begins on an Antigravity instance signed in with a Gemini API key", async () => {
     const antigravity = provider();
     const host = runtimeFixture({

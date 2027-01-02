@@ -406,7 +406,9 @@ export class ThreadWakeupService {
     if (outcome === "busy") {
       return {
         kind: "thread-wakeup-refused",
-        message: "A turn is running in this thread; run the wake-up once it ends.",
+        message:
+          this.#accountRefusal(held) ??
+          "A turn is running in this thread; run the wake-up once it ends.",
       };
     }
     return { kind: "thread-wakeup-updated", wakeup: held.wakeup };
@@ -865,9 +867,13 @@ export class ThreadWakeupService {
       // Cancelled or closed while the turn was being started.
       return "ended";
     }
-    if (result.status === "busy") {
+    if (
+      result.status === "busy" ||
+      (result.status === "refused" && this.#accountRefusal(held) !== undefined)
+    ) {
       // A missed wake-up the person ran stays missed; a pending one keeps
-      // its on-time standing and is offered again after the thread's turn.
+      // its on-time standing and is offered again after the thread's turn. So
+      // does one refused because Octant Harness went off since it was asked.
       if (held.wakeup.status === "missed") held.firing = false;
       return "busy";
     }

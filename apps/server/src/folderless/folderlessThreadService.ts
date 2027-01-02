@@ -4043,19 +4043,25 @@ export class FolderlessThreadService {
    * Checked again right before a prepared attempt is journaled: a drain that
    * began while the attempt prepared refuses it here, and an accepted attempt
    * counts as running from here until its provider reports a start or the
-   * journal write fails.
+   * journal write fails. Octant Harness turned off meanwhile refuses it too,
+   * read for the account the attempt runs on, which a pool or the fallback
+   * may have made another than the thread's.
    */
   async #acceptHarnessTurn(
     thread: ThreadWithoutFolder,
-    prepared: { readonly appManagedTools?: { readonly close?: () => Promise<void> } },
+    prepared: Pick<PreparedFolderlessTurn, "executionThread" | "appManagedTools">,
   ): Promise<() => void> {
-    const acceptance = this.#nativeHarness?.acceptTurn?.({
-      threadId: String(thread.id),
-      mode: THREAD_ROUTE.text,
-      providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
-      modelId: decodeProviderModelId(thread.modelId),
-      ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-    });
+    const harnessOff = this.#harnessOffRefusal(prepared.executionThread.providerInstanceId);
+    const acceptance =
+      harnessOff === undefined
+        ? this.#nativeHarness?.acceptTurn?.({
+            threadId: String(thread.id),
+            mode: THREAD_ROUTE.text,
+            providerInstanceId: decodeProviderInstanceId(thread.providerInstanceId),
+            modelId: decodeProviderModelId(thread.modelId),
+            ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+          })
+        : { status: "refused" as const, message: harnessOff };
     if (acceptance?.status === "refused") {
       await prepared.appManagedTools?.close?.().catch(() => undefined);
       throw new FolderlessThreadServiceError(

@@ -285,6 +285,40 @@ describe("FolderTurnService", () => {
     expect(fixture.projection.listForThread(ids.thread)).toHaveLength(1);
   });
 
+  it("keeps a child result and a due wake-up owed when Octant Harness goes off while their turn is prepared", async () => {
+    const child = workRunFor(ids.thread);
+    const octantHarness = { current: true };
+    const run = vi.fn<FolderTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      octantHarness,
+      agentRuns: { getById: (id) => (id === child.id ? child : undefined) },
+      turnRuntime: { run },
+      // Read while a turn is prepared, after the turn first asked the switch.
+      repositoryInstructions: async () => {
+        octantHarness.current = false;
+        return [];
+      },
+    });
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        delivery: { kind: "agent-result", runId: child.id },
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+
+    octantHarness.current = true;
+    await expect(
+      wakeupTurnOutcome(
+        fixture.service.startHostTurn(ids.window, startCommand()),
+        String(ids.turn),
+      ),
+    ).resolves.toEqual({ status: "busy" });
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+  });
+
   it("refuses a Windows turn on a Full access thread that keeps the sandbox, naming the kept sandbox", async () => {
     const fixture = serviceFixture({
       threadAccess: "full-access",

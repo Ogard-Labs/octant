@@ -15257,6 +15257,48 @@ describe("agent result delivery", () => {
     await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
   });
 
+  it("keeps a child's result owed when Octant Harness goes off while its Chat turn is prepared", async () => {
+    const runs = new Map<string, AgentRun>();
+    const octantHarness = { current: true };
+    const fixture = openFixture({
+      octantHarness,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = holdWhileHarnessOff(
+      createFolderlessAgentResultDeliveryPort({
+        readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+        chat: fixture.service,
+      }),
+    );
+    // Planned after the turn's endpoint was probed, which asked the switch.
+    const planTurn = fixture.contextHarness.planTurn.bind(fixture.contextHarness);
+    vi.spyOn(fixture.contextHarness, "planTurn").mockImplementationOnce((input) => {
+      octantHarness.current = false;
+      return planTurn(input);
+    });
+
+    await expect(port.dispatch([run])).resolves.toEqual({
+      kind: "deferred",
+      detail: OCTANT_HARNESS_OFF_MESSAGE,
+    });
+    expect(fixture.service.read(created.thread.id).turns).toHaveLength(0);
+    expect(fixture.fakeDriver.sentTurns).toHaveLength(0);
+
+    octantHarness.current = true;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+  });
+
   it("delivers a child's result on Chat's fallback while Octant Harness keeps the parent's own account back", async () => {
     const fallbackProvider = "84000000-0000-4000-8000-000000000007";
     const runs = new Map<string, AgentRun>();

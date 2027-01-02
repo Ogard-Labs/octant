@@ -722,6 +722,46 @@ describe("thread wake-ups", () => {
       expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
     });
 
+    it("keeps a wake-up whose turn was refused because the harness went off as it started", async () => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      let off = false;
+      const code = port({
+        startTurn: vi
+          .fn<ThreadWakeupModePort["startTurn"]>()
+          .mockImplementationOnce(async () => {
+            off = true;
+            return { status: "refused", message: sentence };
+          })
+          .mockResolvedValue({ status: "started", turnId: "turn-1" }),
+      });
+      const wakeups = service(
+        time,
+        journal,
+        code,
+        new Date(time.now()),
+        undefined,
+        undefined,
+        undefined,
+        () => (off ? sentence : undefined),
+      );
+      wakeups.start();
+      await wakeups.forSession("code", threadId).schedule({
+        kind: "delay",
+        providerToolName: "ScheduleWakeup",
+        delaySeconds: 60,
+        prompt: "Check again.",
+      });
+      await time.advanceTo(START + 60_000);
+      expect(code.startTurn).toHaveBeenCalledOnce();
+      expect(wakeups.list("code", threadId)).toMatchObject([{ status: "pending" }]);
+
+      off = false;
+      await time.advanceTo(START + 60_000 + 15_000);
+      expect(code.startTurn).toHaveBeenCalledTimes(2);
+      expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+    });
+
     it("asks nothing about a merge it waits for, then resumes the thread for one that came meanwhile", async () => {
       const time = fakeTime();
       const { journal } = openJournal(time.now);

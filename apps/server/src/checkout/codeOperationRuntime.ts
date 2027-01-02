@@ -6087,14 +6087,22 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // A drain that began while the turn was prepared refuses it here, before
     // connector history, feedback, or provenance is taken; from here the drain
-    // counts it, before its provider reports a start.
-    const acceptance = this.#options.nativeHarness?.acceptTurn?.({
-      threadId: String(input.thread.id),
-      mode: THREAD_ROUTE.checkout,
-      providerInstanceId: input.thread.providerInstanceId,
-      modelId: input.thread.modelId,
-      projectId: input.thread.projectId,
-    });
+    // counts it, before its provider reports a start. Octant Harness turned off
+    // meanwhile refuses it too, so what the turn carries stays owed.
+    const harnessOff = harnessOffRefusal(
+      this.#options.persistence,
+      this.#options.readProviderInstance?.(input.thread.providerInstanceId),
+    );
+    const acceptance =
+      harnessOff === undefined
+        ? this.#options.nativeHarness?.acceptTurn?.({
+            threadId: String(input.thread.id),
+            mode: THREAD_ROUTE.checkout,
+            providerInstanceId: input.thread.providerInstanceId,
+            modelId: input.thread.modelId,
+            projectId: input.thread.projectId,
+          })
+        : { status: "refused" as const, message: harnessOff };
     if (acceptance?.status === "refused") {
       this.settleSpendReservation(input.operationId);
       await serverTools?.close?.().catch(() => undefined);
