@@ -4786,12 +4786,12 @@ The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
 entry is at most 1,551,242 B, the initial CSS at most 664,204 B, and the initial
-JavaScript and CSS at most 1,187,000 B after gzip level 6. A change that grows
+JavaScript and CSS at most 1,196,000 B after gzip level 6. A change that grows
 any measure past its budget fails. The budgets are a fixed ceiling: a change
 that shrinks a measure leaves the recorded budget as it is, and the bytes it
 frees stay as headroom any later change may use (maintainer decision,
 2026-12-09). Raising or lowering a budget is a maintainer decision (maintainer
-decisions, 2026-11-23 to 2026-12-25). Features load their own views on first use
+decisions, 2026-11-23 to 2027-01-02). Features load their own views on first use
 before a raise is asked for. The budgets are exact bytes with no margin for
 measurement noise, because the same source measures identically on macOS and
 Linux with Bun 1.4.4.
