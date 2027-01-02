@@ -141,11 +141,11 @@ title, one sentence and the button that starts it.
 ## Groups and pages
 
 **Appearance** is chosen by eye, and what is chosen first stands first: the
-theme, the scenery, the glass and the accent, then density and depth, then
+theme, the background, the glass and the accent, then density and depth, then
 **Colors** and accessibility (maintainer decision, 2026-12-30).
 
 - **The theme** is three pictures of a small window, **System**, **Light** and
-  **Dark**, each in the colours its own preset paints, over the scenery in use
+  **Dark**, each in the colours its own preset paints, over the background in use
   and with as much glass as the window has. They show what every choice below
   them makes, so the page needs no sample of its own.
 - **Background** is a tile for each background, a kind at a time: **Scenery**,
@@ -162,7 +162,7 @@ theme, the scenery, the glass and the accent, then density and depth, then
 - **Glass** is one slider, from none to the thinnest coat the text on it can
   stand, and its sentence says what shows through now or why nothing can.
   **Glass area** is the sidebar or the whole window, and is there while there
-  is glass over the desktop. With scenery behind the whole window the slider
+  is glass over the desktop. With a background behind the whole window the slider
   says how much of it the side panels let through, in a browser too, and there
   is no area to choose ([Behind everything](application-ground.md#behind-everything)).
 - **Accent** keeps the selected colour in view, also one that is not among the
@@ -266,7 +266,7 @@ focus itself.
   running and opens at login and what the quit shortcut asks, the default
   folder, app updates and the built-in workspaces. The background service is on
   This computer.
-- **Appearance** holds the theme, the scenery (what it is, how it is drawn and
+- **Appearance** holds the theme, the background (what it is, how it is drawn and
   where it shows), the window's glass, the accent, density and depth, the colors
   (presets, contrast, style and the theme file), and accessibility.
 - **Text** holds Typography (the interface, code and terminal fonts) and Reading
@@ -803,7 +803,7 @@ row says who is signed in, its detail page offers sign out and sign in again,
 and its configuration fixes the base URL and asks for no key. The instances,
 commands, and credentials are the same on every page. A setting lives on the
 page of the thing it changes, and a moved setting keeps answering links to its
-old page. Appearance holds the look (theme, scenery, glass, colors and
+old page. Appearance holds the look (theme, background, glass, colors and
 accessibility), Text typography and reading, and Sidebar five groups: **Layout**
 (width, the icon rail and plan usage at its foot), **Thread list** (Headings in
 the thread list, off by default; **Thread groups** ([Thread

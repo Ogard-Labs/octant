@@ -326,7 +326,7 @@ One indicator, declared once in `octant.css`: a 2px inset edge in the ink on `:f
 
 ### Appearance
 
-What a person can change is in [Settings: Appearance](docs/design/settings.md): mode, preset, a custom theme from three seeds and a contrast step, accent, style, depth, glass, density, faces and sizes, scenery, and the accessibility switches. Everything above is computed from those choices.
+What a person can change is in [Settings: Appearance](docs/design/settings.md): mode, preset, a custom theme from three seeds and a contrast step, accent, style, depth, glass, density, faces and sizes, background, and the accessibility switches. Everything above is computed from those choices.
 
 **Density** is Comfortable, Compact or Spacious and reaches every list (maintainer decision, 2026-12-28). It changes a row's height and padding from one place (`octant-bridge.css`), never a control's size or a type role. Under a finger, Compact keeps the Comfortable height. When it changes, the first thread in view in the sidebar stays where it stood.
 
