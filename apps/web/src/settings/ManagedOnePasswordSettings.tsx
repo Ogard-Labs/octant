@@ -379,280 +379,286 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                 </SettingRow>
               </div>
 
-          <div className="setgroup">
-            <SettingRow
-              description="Named accounts that appear on one-use approval cards for matching actions. Cards never show vault addresses or secret values."
-              label="Saved action bindings"
-              scope="host"
-              settingId="managed-onepassword-bindings"
-            >
-              <OctantButton
-                disabled={disabled || loadingItems}
-                onClick={() => void handleLoadItems()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {loadingItems ? "Loading items…" : "Load vault items"}
-              </OctantButton>
-            </SettingRow>
-            {status.bindings.length === 0 ? (
-              <SettingsState kind="empty">
-                No action bindings saved yet. Load items from the dedicated vault to bind an account
-                name to an approved action.
-              </SettingsState>
-            ) : (
-              status.bindings.map((binding: ManagedOnePasswordBindingSummary) => (
+              <div className="setgroup">
                 <SettingRow
-                  description={
-                    display.enabled
-                      ? "Allowed actions hidden while Broadcast is on."
-                      : `Allowed for: ${binding.allowedOperationIds
-                          .map((id) => operationLabel(id, status.availableOperations))
-                          .join(", ")}`
-                  }
-                  key={binding.bindingId}
-                  label={display.enabled ? "Saved 1Password account" : binding.displayName}
+                  description="Named accounts that appear on one-use approval cards for matching actions. Cards never show vault addresses or secret values."
+                  label="Saved action bindings"
                   scope="host"
-                  settingId={`managed-onepassword-binding-${binding.bindingId}`}
+                  settingId="managed-onepassword-bindings"
                 >
                   <OctantButton
-                    disabled={disabled}
-                    onClick={() => void handleRemoveBinding(binding.bindingId)}
+                    disabled={disabled || loadingItems}
+                    onClick={() => void handleLoadItems()}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="secondary"
                   >
-                    Remove
+                    {loadingItems ? "Loading items…" : "Load vault items"}
                   </OctantButton>
                 </SettingRow>
-              ))
-            )}
-          </div>
+                {status.bindings.length === 0 ? (
+                  <SettingsState kind="empty">
+                    No action bindings saved yet. Load items from the dedicated vault to bind an
+                    account name to an approved action.
+                  </SettingsState>
+                ) : (
+                  status.bindings.map((binding: ManagedOnePasswordBindingSummary) => (
+                    <SettingRow
+                      description={
+                        display.enabled
+                          ? "Allowed actions hidden while Broadcast is on."
+                          : `Allowed for: ${binding.allowedOperationIds
+                              .map((id) => operationLabel(id, status.availableOperations))
+                              .join(", ")}`
+                      }
+                      key={binding.bindingId}
+                      label={display.enabled ? "Saved 1Password account" : binding.displayName}
+                      scope="host"
+                      settingId={`managed-onepassword-binding-${binding.bindingId}`}
+                    >
+                      <OctantButton
+                        disabled={disabled}
+                        onClick={() => void handleRemoveBinding(binding.bindingId)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Remove
+                      </OctantButton>
+                    </SettingRow>
+                  ))
+                )}
+              </div>
 
-          {items === undefined ? null : (
+              {items === undefined ? null : (
+                <form
+                  aria-label="Add 1Password action binding"
+                  className="setgroup"
+                  noValidate
+                  onSubmit={(event) => void handleSaveBinding(event)}
+                >
+                  {items.length === 0 ? (
+                    <SettingsState kind="empty">
+                      The dedicated vault has no items yet. Add a credential item in 1Password, then
+                      reload items.
+                    </SettingsState>
+                  ) : (
+                    <>
+                      <SettingRow
+                        description="Short name shown on approval cards (never a vault path)."
+                        label="Account name"
+                        scope="host"
+                        settingId="managed-onepassword-binding-name"
+                      >
+                        <OctantInput
+                          aria-label="Binding account name"
+                          autoComplete="off"
+                          className="settings-view__text-input"
+                          disabled={busy}
+                          id={`${fieldId}-binding-name`}
+                          maxLength={80}
+                          {...display.field(bindingName, setBindingName, "secret")}
+                          placeholder={display.enabled ? undefined : "Work account"}
+                        />
+                      </SettingRow>
+                      <SettingRow
+                        description={
+                          itemsTruncated
+                            ? "Showing the first items in the dedicated vault."
+                            : "Pick the item in the dedicated vault."
+                        }
+                        label="Vault item"
+                        scope="host"
+                        settingId="managed-onepassword-binding-item"
+                      >
+                        <OctantSelectField
+                          aria-label="1Password vault item"
+                          className="settings-view__select"
+                          disabled={disabled}
+                          onValueChange={(value) => {
+                            setSelectedItemId(value);
+                            const picked = items.find((item) => item.id === value);
+                            if (picked !== undefined && bindingName.trim() === "") {
+                              setBindingName(picked.title.slice(0, 80));
+                            }
+                            setProblem(undefined);
+                          }}
+                          options={[
+                            ...(selectedItemId === ""
+                              ? [{ id: "", label: "Choose a vault item…" }]
+                              : []),
+                            ...items.map((item, index) => ({
+                              id: item.id,
+                              label: display.enabled
+                                ? `Vault item ${String(index + 1)}`
+                                : item.title,
+                            })),
+                          ]}
+                          value={selectedItemId}
+                        />
+                      </SettingRow>
+                      <SettingRow
+                        description="Field ID Octant reads after you click Allow once (for example, credential or password)."
+                        label="Item field"
+                        scope="host"
+                        settingId="managed-onepassword-binding-field"
+                      >
+                        <div className="voice-settings__choice">
+                          <OctantInput
+                            aria-label="1Password item field"
+                            autoComplete="off"
+                            className="settings-view__text-input"
+                            disabled={busy}
+                            maxLength={128}
+                            {...display.field(selectedFieldId, setSelectedFieldId, "secret")}
+                            placeholder={display.enabled ? undefined : "credential"}
+                            spellCheck={false}
+                          />
+                          <label className="managed-onepassword__checkbox">
+                            <OctantCheckbox
+                              checked={fieldOtp}
+                              disabled={disabled}
+                              onChange={(event) => setFieldOtp(event.currentTarget.checked)}
+                            />
+                            <span>Read as a one-time code (OTP)</span>
+                          </label>
+                        </div>
+                      </SettingRow>
+                      <SettingRow
+                        description="Choose which registered actions may use this account after in-thread approval."
+                        label="Allowed actions"
+                        scope="host"
+                        settingId="managed-onepassword-binding-operations"
+                      >
+                        {status.availableOperations.length === 0 ? (
+                          <span>No actions are registered on this computer yet.</span>
+                        ) : (
+                          <div className="voice-settings__choice">
+                            {status.availableOperations.map((operation) => (
+                              <label className="managed-onepassword__checkbox" key={operation.id}>
+                                <OctantCheckbox
+                                  checked={selectedOps.includes(operation.id)}
+                                  disabled={disabled}
+                                  onChange={() => toggleOperation(operation.id)}
+                                />
+                                <span>{`${operation.label} (${operation.consumer})`}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </SettingRow>
+                      <SettingRow
+                        label="Save binding"
+                        scope="host"
+                        settingId="managed-onepassword-binding-save"
+                      >
+                        <OctantButton
+                          disabled={
+                            disabled ||
+                            bindingName.trim() === "" ||
+                            selectedItemId === "" ||
+                            selectedFieldId.trim() === "" ||
+                            selectedOps.length === 0
+                          }
+                          size="sm"
+                          type="submit"
+                          variant="default"
+                        >
+                          Save binding
+                        </OctantButton>
+                      </SettingRow>
+                    </>
+                  )}
+                </form>
+              )}
+            </>
+          ) : (
             <form
-              aria-label="Add 1Password action binding"
+              aria-label="Connect dedicated 1Password vault"
               className="setgroup"
               noValidate
-              onSubmit={(event) => void handleSaveBinding(event)}
+              onSubmit={(event) => void handleConfigure(event)}
             >
-              {items.length === 0 ? (
-                <SettingsState kind="empty">
-                  The dedicated vault has no items yet. Add a credential item in 1Password, then
-                  reload items.
-                </SettingsState>
-              ) : (
-                <>
-                  <SettingRow
-                    description="Short name shown on approval cards (never a vault path)."
-                    label="Account name"
-                    scope="host"
-                    settingId="managed-onepassword-binding-name"
-                  >
-                    <OctantInput
-                      aria-label="Binding account name"
-                      autoComplete="off"
-                      className="settings-view__text-input"
-                      disabled={busy}
-                      id={`${fieldId}-binding-name`}
-                      maxLength={80}
-                      {...display.field(bindingName, setBindingName, "secret")}
-                      placeholder={display.enabled ? undefined : "Work account"}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    description={
-                      itemsTruncated
-                        ? "Showing the first items in the dedicated vault."
-                        : "Pick the item in the dedicated vault."
-                    }
-                    label="Vault item"
-                    scope="host"
-                    settingId="managed-onepassword-binding-item"
-                  >
-                    <OctantSelectField
-                      aria-label="1Password vault item"
-                      className="settings-view__select"
-                      disabled={disabled}
-                      onValueChange={(value) => {
-                        setSelectedItemId(value);
-                        const picked = items.find((item) => item.id === value);
-                        if (picked !== undefined && bindingName.trim() === "") {
-                          setBindingName(picked.title.slice(0, 80));
-                        }
-                        setProblem(undefined);
-                      }}
-                      options={[
-                        ...(selectedItemId === ""
-                          ? [{ id: "", label: "Choose a vault item…" }]
-                          : []),
-                        ...items.map((item, index) => ({
-                          id: item.id,
-                          label: display.enabled ? `Vault item ${String(index + 1)}` : item.title,
-                        })),
-                      ]}
-                      value={selectedItemId}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    description="Field ID Octant reads after you click Allow once (for example, credential or password)."
-                    label="Item field"
-                    scope="host"
-                    settingId="managed-onepassword-binding-field"
-                  >
-                    <div className="voice-settings__choice">
-                      <OctantInput
-                        aria-label="1Password item field"
-                        autoComplete="off"
-                        className="settings-view__text-input"
-                        disabled={busy}
-                        maxLength={128}
-                        {...display.field(selectedFieldId, setSelectedFieldId, "secret")}
-                        placeholder={display.enabled ? undefined : "credential"}
-                        spellCheck={false}
-                      />
-                      <label className="managed-onepassword__checkbox">
-                        <OctantCheckbox
-                          checked={fieldOtp}
-                          disabled={disabled}
-                          onChange={(event) => setFieldOtp(event.currentTarget.checked)}
-                        />
-                        <span>Read as a one-time code (OTP)</span>
-                      </label>
-                    </div>
-                  </SettingRow>
-                  <SettingRow
-                    description="Choose which registered actions may use this account after in-thread approval."
-                    label="Allowed actions"
-                    scope="host"
-                    settingId="managed-onepassword-binding-operations"
-                  >
-                    {status.availableOperations.length === 0 ? (
-                      <span>No actions are registered on this computer yet.</span>
-                    ) : (
-                      <div className="voice-settings__choice">
-                        {status.availableOperations.map((operation) => (
-                          <label className="managed-onepassword__checkbox" key={operation.id}>
-                            <OctantCheckbox
-                              checked={selectedOps.includes(operation.id)}
-                              disabled={disabled}
-                              onChange={() => toggleOperation(operation.id)}
-                            />
-                            <span>{`${operation.label} (${operation.consumer})`}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </SettingRow>
-                  <SettingRow
-                    label="Save binding"
-                    scope="host"
-                    settingId="managed-onepassword-binding-save"
-                  >
-                    <OctantButton
-                      disabled={
-                        disabled ||
-                        bindingName.trim() === "" ||
-                        selectedItemId === "" ||
-                        selectedFieldId.trim() === "" ||
-                        selectedOps.length === 0
-                      }
-                      size="sm"
-                      type="submit"
-                      variant="default"
-                    >
-                      Save binding
-                    </OctantButton>
-                  </SettingRow>
-                </>
-              )}
-            </form>
-          )}
-        </>
-      ) : (
-        <form
-          aria-label="Connect dedicated 1Password vault"
-          className="setgroup"
-          noValidate
-          onSubmit={(event) => void handleConfigure(event)}
-        >
-          <SettingRow
-            description="Label for this computer's dedicated read-only 1Password connection."
-            focused={props.focusedSetting === "managed-onepassword"}
-            label="Connection name"
-            scope="host"
-            settingId="managed-onepassword"
-          >
-            <OctantInput
-              aria-label="1Password connection name"
-              autoComplete="off"
-              className="settings-view__text-input"
-              disabled={busy}
-              maxLength={80}
-              {...display.field(displayName, setDisplayName, "secret")}
-              placeholder={display.enabled ? undefined : "Octant dedicated vault"}
-            />
-          </SettingRow>
-          <SettingRow
-            description="Stored only in this computer's credential storage. Cleared right after submitting and never written to conversation history or logs."
-            label="Service account token"
-            scope="host"
-            settingId="managed-onepassword-token"
-          >
-            <OctantInput
-              aria-label="1Password service account token"
-              autoComplete="off"
-              className="settings-view__text-input"
-              disabled={busy}
-              maxLength={4096}
-              {...display.field(token, setToken, "secret")}
-              placeholder={display.enabled ? undefined : "ops_…"}
-              spellCheck={false}
-              type="password"
-            />
-          </SettingRow>
-          <SettingRow
-            description="Octant checks that the token sees one custom vault, and rejects write access when reported. Confirm the service account's read-only scope and that no Environments are attached in 1Password before connecting."
-            label="Confirm read-only scope"
-            scope="host"
-            settingId="managed-onepassword-scope"
-          >
-            <div className="voice-settings__choice">
-              <label className="managed-onepassword__checkbox">
-                <OctantCheckbox
-                  checked={confirmedScope}
-                  disabled={disabled}
-                  onChange={(event) => setConfirmedScope(event.currentTarget.checked)}
+              <SettingRow
+                description="Label for this computer's dedicated read-only 1Password connection."
+                focused={props.focusedSetting === "managed-onepassword"}
+                label="Connection name"
+                scope="host"
+                settingId="managed-onepassword"
+              >
+                <OctantInput
+                  aria-label="1Password connection name"
+                  autoComplete="off"
+                  className="settings-view__text-input"
+                  disabled={busy}
+                  maxLength={80}
+                  {...display.field(displayName, setDisplayName, "secret")}
+                  placeholder={display.enabled ? undefined : "Octant dedicated vault"}
                 />
-                <span>
-                  I verified in 1Password that this service account has read-only access to one
-                  dedicated custom vault and no Environments.
-                </span>
-              </label>
-              <a href={ONE_PASSWORD_SERVICE_ACCOUNT_DOCS} rel="noopener noreferrer" target="_blank">
-                Open 1Password service account settings guide
-              </a>
-            </div>
-          </SettingRow>
-          <SettingRow
-            description="Each action still requires a fresh in-thread Allow once confirmation before reading a field."
-            label="Connect"
-            scope="host"
-            settingId="managed-onepassword-connect"
-          >
-            <OctantButton
-              disabled={
-                disabled || displayName.trim() === "" || token.trim() === "" || !confirmedScope
-              }
-              size="sm"
-              type="submit"
-              variant="default"
-            >
-              Connect dedicated vault
-            </OctantButton>
-          </SettingRow>
-        </form>
+              </SettingRow>
+              <SettingRow
+                description="Stored only in this computer's credential storage. Cleared right after submitting and never written to conversation history or logs."
+                label="Service account token"
+                scope="host"
+                settingId="managed-onepassword-token"
+              >
+                <OctantInput
+                  aria-label="1Password service account token"
+                  autoComplete="off"
+                  className="settings-view__text-input"
+                  disabled={busy}
+                  maxLength={4096}
+                  {...display.field(token, setToken, "secret")}
+                  placeholder={display.enabled ? undefined : "ops_…"}
+                  spellCheck={false}
+                  type="password"
+                />
+              </SettingRow>
+              <SettingRow
+                description="Octant checks that the token sees one custom vault, and rejects write access when reported. Confirm the service account's read-only scope and that no Environments are attached in 1Password before connecting."
+                label="Confirm read-only scope"
+                scope="host"
+                settingId="managed-onepassword-scope"
+              >
+                <div className="voice-settings__choice">
+                  <label className="managed-onepassword__checkbox">
+                    <OctantCheckbox
+                      checked={confirmedScope}
+                      disabled={disabled}
+                      onChange={(event) => setConfirmedScope(event.currentTarget.checked)}
+                    />
+                    <span>
+                      I verified in 1Password that this service account has read-only access to one
+                      dedicated custom vault and no Environments.
+                    </span>
+                  </label>
+                  <a
+                    href={ONE_PASSWORD_SERVICE_ACCOUNT_DOCS}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Open 1Password service account settings guide
+                  </a>
+                </div>
+              </SettingRow>
+              <SettingRow
+                description="Each action still requires a fresh in-thread Allow once confirmation before reading a field."
+                label="Connect"
+                scope="host"
+                settingId="managed-onepassword-connect"
+              >
+                <OctantButton
+                  disabled={
+                    disabled || displayName.trim() === "" || token.trim() === "" || !confirmedScope
+                  }
+                  size="sm"
+                  type="submit"
+                  variant="default"
+                >
+                  Connect dedicated vault
+                </OctantButton>
+              </SettingRow>
+            </form>
           )}
         </>
       )}
