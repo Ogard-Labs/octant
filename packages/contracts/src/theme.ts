@@ -8,7 +8,7 @@ import {
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { AppBackgroundLandscape, ZenBuiltinBackgroundId } from "./backgroundCatalog";
 
-export { AppBackgroundLandscape } from "./backgroundCatalog";
+export { AppBackgroundLandscape, LATER_BACKGROUNDS_MEDIA_TYPE } from "./backgroundCatalog";
 
 const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty()), Schema.brand<B>(brand));

@@ -4,6 +4,7 @@ import {
   DEFAULT_THEME_SETTINGS,
   type AppBackground,
   type AppBackgroundEffect,
+  type AppBackgroundPresetId,
   type AppBackgroundScene,
   type ThemeSettings,
   type ThemeTypography,
@@ -121,6 +122,102 @@ function withDrawnPrint(saved: AppBackground): CurrentAppBackground {
     effect: "dither",
     effectCell: saved.effectCell < RETIRED_CHARACTER_CELL ? saved.effectCell : effectCell,
   };
+}
+
+/** The backgrounds an Octant from before them refuses the whole theme over. */
+const LATER_SCENES: ReadonlyArray<AppBackgroundScene> = [
+  "signal",
+  "pines",
+  "clouds",
+  "orbit",
+  "skyline",
+  "snowfall",
+];
+const LATER_PICTURES: ReadonlyArray<AppBackgroundPresetId> = [
+  "tide",
+  "relief",
+  "helix",
+  "halo",
+  "bloom",
+];
+
+const earlierScene = (scene: AppBackgroundScene): AppBackgroundScene =>
+  LATER_SCENES.includes(scene) ? "ridges" : scene;
+const earlierPicture = (picture: AppBackgroundPresetId): AppBackgroundPresetId =>
+  LATER_PICTURES.includes(picture) ? "soft-glow" : picture;
+
+/** A new name for each one a background holds. `drawn` is false for one it only remembers. */
+interface Renames {
+  readonly scene: (scene: AppBackgroundScene, drawn: boolean) => AppBackgroundScene;
+  readonly picture: (picture: AppBackgroundPresetId, drawn: boolean) => AppBackgroundPresetId;
+}
+
+function renamed(background: AppBackground, names: Renames): AppBackground {
+  const { remembered, scene } = background;
+  const left = remembered?.builtin;
+  const kept = {
+    ...background,
+    ...(scene === undefined ? {} : { scene: names.scene(scene, background.kind === "pixels") }),
+    ...(left === undefined
+      ? {}
+      : {
+          remembered: {
+            ...remembered,
+            builtin: { ...left, presetId: names.picture(left.presetId, false) },
+          },
+        }),
+  };
+  if (kept.kind === "builtin") return { ...kept, presetId: names.picture(kept.presetId, true) };
+  if (kept.kind !== "none" || kept.previous?.kind !== "builtin") return kept;
+  const { presetId } = kept.previous;
+  return { ...kept, previous: { kind: "builtin", presetId: names.picture(presetId, false) } };
+}
+
+/**
+ * A saved ground for an Octant that may be from before the later backgrounds:
+ * Ridges for a landscape it does not know, Soft glow for a picture.
+ */
+export function earlierBackground(saved: AppBackground): AppBackground {
+  return renamed(saved, { scene: earlierScene, picture: earlierPicture });
+}
+
+/** The same for what it only remembers. The one it draws stays, since that is the person's choice. */
+export function rememberingEarlier(saved: AppBackground): AppBackground {
+  return renamed(saved, {
+    scene: (scene, drawn) => (drawn ? scene : earlierScene(scene)),
+    picture: (picture, drawn) => (drawn ? picture : earlierPicture(picture)),
+  });
+}
+
+/**
+ * What an Octant that was answered with `earlierBackground` saves. Where it
+ * sends back a name it was given for a later one, `saved` keeps the later one.
+ * A background the person chose there is theirs.
+ */
+export function keepingLater(sent: AppBackground, saved: AppBackground): AppBackground {
+  const shown = pictureOf(saved);
+  return renamed(sent, {
+    scene: (scene, drawn) =>
+      saved.scene !== undefined &&
+      scene === earlierScene(saved.scene) &&
+      (!drawn || saved.kind === "pixels")
+        ? saved.scene
+        : scene,
+    picture: (picture, drawn) =>
+      shown !== undefined &&
+      picture === earlierPicture(shown) &&
+      (!drawn || saved.kind === "builtin")
+        ? shown
+        : picture,
+  });
+}
+
+/** The picture of ours a ground draws, or drew last. */
+function pictureOf(background: AppBackground): AppBackgroundPresetId | undefined {
+  if (background.kind === "builtin") return background.presetId;
+  if (background.kind === "none" && background.previous?.kind === "builtin")
+    return background.previous.presetId;
+  return background.remembered?.builtin?.presetId;
 }
 
 export interface ResolvedAppBackground {

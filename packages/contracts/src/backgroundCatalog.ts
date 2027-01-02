@@ -57,6 +57,14 @@ export const RETIRED_BUILTIN_BACKGROUND_IDS = [
   "curling-dash-wave-light-animated",
 ] as const;
 
+/**
+ * Named in the Accept header by a reader of the theme that knows every name
+ * above. Any other reader is given names it knows (`earlierBackground` in the
+ * theme policy), since it refuses the whole theme over one it does not. The next
+ * background gets a type of its own.
+ */
+export const LATER_BACKGROUNDS_MEDIA_TYPE = "application/vnd.octant.backgrounds-2+json";
+
 export const ZenBuiltinBackgroundId = Schema.Literals([
   ...ZEN_BUILTIN_BACKGROUND_IDS,
   ...RETIRED_BUILTIN_BACKGROUND_IDS,

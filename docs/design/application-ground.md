@@ -133,7 +133,7 @@ The calmer choice. A landscape is part of the stage and never under the sidebar 
 The rows are only the ones the chosen ground can use.
 
 - **Dots**, for a landscape: Fine, Medium or Coarse, 3, 4 and 6 pixels from one dot to the next. They are saved as 2, 3 and 5, from when no gap parted them.
-- **Strength**, for a landscape and a photo, from 30% to 100%, the picture as designed. Fainter than 30% there was nothing to see in a light window. A value saved lower keeps its place.
+- **Strength**, for a landscape and a photo, up to 100%, the picture as it is. A photo goes down to nothing. A landscape stops at 30%, since fainter than that there was nothing to see in a light window, and a value saved lower keeps its place.
 - **Motion**: Still, or Moving for a landscape and Wave for a drawn field and Flowing. The words under it say where a landscape moves.
 - **Show behind**, as above.
 - **Effect**, for a picture, a photo and a field in the theme's ink: **Pixelate** or **Dither**, **Off** for what is no field, and **Two tones** for a person's own photo.
@@ -167,6 +167,11 @@ A Zen space has a ground of its own choosing, drawn whole from edge to edge, sin
 - A space keeps a picture of its own, which may be a GIF, and it is no part of the photo library. How dark the ground is, how a picture fills the desk and its effect are the space's too.
 
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a two-tone photo is dropped (the ground then draws Drift), and a sidebar photo gives way to the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is.
+
+An Octant from before a background does not know its name, and refuses a whole theme that holds one. So the two meet on what both know:
+
+- **An older window or phone** that reads this computer's theme is given Ridges for a landscape that came after it and Soft glow for a picture, and keeps its colours (`earlierBackground`). What it saves then leaves the background as the person had it, unless they chose another one there. A window that knows them all says so when it asks.
+- **A newer window** says so when a person chooses a background its computer does not have, and the one before it stays. That never stops the next choice, and a background the theme only remembers never stops one either.
 
 ## On the phone
 
