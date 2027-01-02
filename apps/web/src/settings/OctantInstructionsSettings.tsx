@@ -71,6 +71,8 @@ export interface InstructionsFieldProps {
   readonly focused?: boolean;
   readonly scope: "host" | "project";
   readonly onSave: (value: string) => void;
+  /** The host is changing this text for the person, so typing would only be lost. */
+  readonly changing?: boolean;
   /** Told whenever the field starts or stops holding something not yet saved. */
   readonly onUnsavedChange?: (unsaved: boolean) => void;
 }
@@ -135,7 +137,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
             onChange={(event) => setDraft(event.target.value)}
             // An example in a field nobody here can write in would read as its text.
             placeholder={props.canChange ? props.example : undefined}
-            readOnly={!props.canChange}
+            readOnly={!props.canChange || props.changing === true}
             rows={6}
             value={draft}
           />
@@ -206,6 +208,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<{
     readonly field: "instructions" | "orchestration";
     readonly message: string;
@@ -260,6 +263,13 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
     return false;
   }
 
+  async function addSaved(instructions: string): Promise<boolean> {
+    setAdding(true);
+    const added = await save("instructions", instructions);
+    setAdding(false);
+    return added;
+  }
+
   if (client === undefined || view === undefined) {
     return (
       <InstructionsSection title="For every thread">
@@ -287,6 +297,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
         <InstructionsField
           busy={busy}
           canChange={view.canChange}
+          changing={adding}
           example={YOUR_INSTRUCTIONS_EXAMPLE}
           focused={props.focusedSetting === "your-instructions"}
           label="Your instructions"
@@ -303,7 +314,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
         {saved === undefined || !view.canChange ? null : (
           <SavedForTextThreadsRow
             busy={busy}
-            onAdd={(instructions) => save("instructions", instructions)}
+            onAdd={addSaved}
             saved={saved}
             unsaved={unsaved}
             yours={view.instructions}
@@ -350,7 +361,13 @@ function SavedForTextThreadsRow(props: {
   const noteId = useId();
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const { text, onRemove } = props.saved;
+  const { text } = props.saved;
+  // Removing saves every text default as the window last read it, and Add takes
+  // a request first, so it uses what the window has read by then.
+  const latest = useRef(props.saved);
+  useEffect(() => {
+    latest.current = props.saved;
+  }, [props.saved]);
   const joined = props.yours.trim() === "" ? text : `${props.yours}\n\n${text}`;
   const added = props.yours.includes(text) && !working;
   const fits = added || working || octantInstructionsWithinLimit("person", joined);
@@ -358,7 +375,7 @@ function SavedForTextThreadsRow(props: {
     setWorking(true);
     setProblem(undefined);
     try {
-      if (!(await onRemove())) setProblem(failure);
+      if (!(await latest.current.onRemove())) setProblem(failure);
     } catch {
       setProblem(failure);
     } finally {

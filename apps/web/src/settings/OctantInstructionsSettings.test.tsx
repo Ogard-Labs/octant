@@ -173,6 +173,40 @@ describe("Your instructions in Settings", () => {
     expect(onRemove).not.toHaveBeenCalled();
   });
 
+  it("takes no typing while it adds, and removes the copy the page shows by then", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    let answer: (result: OctantInstructionsResult) => void = () => undefined;
+    change.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const before = vi.fn(async () => true);
+    const after = vi.fn(async () => true);
+    const page = (onRemove: () => Promise<boolean>) => (
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove }}
+      />
+    );
+    const { rerender } = render(page(before));
+
+    await user.click(await screen.findByRole("button", { name: "Add to your instructions" }));
+    const field = screen.getByRole("textbox", { name: "Your instructions" });
+    await user.type(field, " More.");
+    expect(field).toHaveValue("Use Work for research.");
+
+    rerender(page(after));
+    const joined = "Use Work for research.\n\nKeep answers short.";
+    answer(view({ instructions: joined, version: 4 }));
+    await waitFor(() => expect(after).toHaveBeenCalledOnce());
+    expect(before).not.toHaveBeenCalled();
+    expect(field).toHaveValue(joined);
+    await waitFor(() => expect(field).not.toHaveAttribute("readonly"));
+  });
+
   it("waits with adding while your instructions hold changes that are not saved", async () => {
     const user = userEvent.setup();
     const { client } = fakeClient(view());
