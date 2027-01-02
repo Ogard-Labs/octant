@@ -365,7 +365,8 @@ export async function capturePairedClientTraffic(options?: {
         do {
           await stream(cursor++);
           await wait(Math.min(sidebarMs / 15, Math.max(0, end - performance.now())));
-        } while (performance.now() < end);
+          // One frame can outlast a short window on a busy machine. One is no stream.
+        } while (cursor < 2 || performance.now() < end);
       });
       // Drop and resume the same session. The owner must discard the old
       // navigation reader and the two subscribers must join a single fresh read.

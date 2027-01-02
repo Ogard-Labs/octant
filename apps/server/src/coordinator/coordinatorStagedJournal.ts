@@ -52,12 +52,13 @@ const BoundedText = (max: number) =>
 
 export const CoordinatorStagedStartQueued = Schema.Struct({
   stagedStartId: Schema.String.check(Schema.isGUID()),
+  /** Where the worker goes: the coordinator's own Project, or one in its scope. */
   projectId: Id,
+  /** The scope entry the work was queued under, in another Project. */
+  scopeEntryId: Schema.optional(Id),
   windowId: Id,
-  after: Schema.Array(Id).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
-  ),
+  /** Empty for a worker made at once, which waits only for its first turn. */
+  after: Schema.Array(Id).check(Schema.isMaxLength(MAX_COORDINATOR_START_AFTER)),
   baseFromDependency: Schema.optional(Schema.Literal(true)),
   profileAllowsStart: Schema.Boolean,
   assignmentId: Schema.optional(Id),
@@ -76,6 +77,8 @@ export const CoordinatorStagedStartQueued = Schema.Struct({
   approvedModelOptionValues: Schema.optional(ProviderModelOptionValues),
   approvedChoice: Schema.optional(CoordinatorWorkerChoice),
   approvedModelName: Schema.optional(BoundedText(256)),
+  /** The base branch the proposal showed the person. */
+  approvedBranchBase: Schema.optional(BoundedText(256)),
   approvedNeedsImages: Schema.optional(Schema.Literal(true)),
   approvedReviewedProviderKind: Schema.optional(BoundedText(128)),
 });
@@ -126,6 +129,7 @@ export interface QueuedCoordinatorStart {
   readonly stagedStartId: string;
   readonly coordinatorThreadId: string;
   readonly projectId: string;
+  readonly scopeEntryId?: string;
   readonly windowId: string;
   readonly after: ReadonlyArray<string>;
   readonly baseFromDependency?: true;
@@ -140,6 +144,7 @@ export interface QueuedCoordinatorStart {
   readonly approvedModelOptionValues?: ProviderModelOptionValuesType;
   readonly approvedChoice?: CoordinatorWorkerChoiceType;
   readonly approvedModelName?: string;
+  readonly approvedBranchBase?: string;
   readonly approvedNeedsImages?: true;
   readonly approvedReviewedProviderKind?: string;
 }
@@ -288,6 +293,7 @@ export function createCoordinatorStagedStartJournal(options: {
             stagedStartId: item.stagedStartId,
             coordinatorThreadId: frame.aggregateId,
             projectId: item.projectId,
+            ...(item.scopeEntryId === undefined ? {} : { scopeEntryId: item.scopeEntryId }),
             windowId: item.windowId,
             after: item.after,
             ...(item.baseFromDependency === undefined
@@ -316,6 +322,9 @@ export function createCoordinatorStagedStartJournal(options: {
             ...(item.approvedModelName === undefined
               ? {}
               : { approvedModelName: item.approvedModelName }),
+            ...(item.approvedBranchBase === undefined
+              ? {}
+              : { approvedBranchBase: item.approvedBranchBase }),
             ...(item.approvedNeedsImages === undefined
               ? {}
               : { approvedNeedsImages: item.approvedNeedsImages }),

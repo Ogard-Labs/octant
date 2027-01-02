@@ -726,9 +726,32 @@ export interface AgentModelChoice {
   readonly displayName: string;
   readonly contextLimit: number | undefined;
   readonly options?: import("@octant/contracts").ProviderModel["options"];
+  /** The host starts nothing on this endpoint now, because Octant Harness is off. */
+  readonly threadsOff?: true;
 }
 
-/** Models offered by enabled providers, including native coding runtimes. */
+/** The models a thread can start on now, which is what a list offers. */
+export function startableAgentModels<T extends { readonly threadsOff?: true }>(
+  models: ReadonlyArray<T>,
+): ReadonlyArray<T> {
+  return models.filter((model) => model.threadsOff === undefined);
+}
+
+/** The models a person can name, as a refusal lists them. */
+export function agentModelsHere(models: ReadonlyArray<AgentModelChoice>): string {
+  return (
+    startableAgentModels(models)
+      .map((entry) => `${entry.endpoint}/${entry.modelId}`)
+      .join(", ") || "none"
+  );
+}
+
+/**
+ * Models offered by enabled providers, including native coding runtimes. An
+ * endpoint Octant Harness keeps back is marked rather than left out: a thread
+ * already on one still shows its model, and naming one reaches the host, which
+ * says why it is refused.
+ */
 export async function listAgentModels(
   session: OpenedLocalControlSession,
   scope: "harness" | typeof THREAD_ROUTE.text | "coding" | typeof THREAD_ROUTE.folder = "coding",
@@ -780,6 +803,7 @@ export async function listAgentModels(
         displayName: model.displayName ?? String(model.id),
         contextLimit: model.contextLimit,
         options: model.options,
+        ...(observed?.threadsOff === undefined ? {} : { threadsOff: true as const }),
       });
     }
   }

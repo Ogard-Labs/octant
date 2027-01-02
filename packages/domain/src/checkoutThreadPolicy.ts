@@ -252,7 +252,7 @@ export function decidesCodeEffectsByApproval(posture: ProviderExecutionPolicy): 
  *
  * A session-only grant of Full access lives in the window's memory; the
  * journaled thread stays approval-gated. Provider runtimes receive the
- * window's grant with each turn, but Octant's own agent decides every tool
+ * window's grant with each turn, but Octant Harness decides every tool
  * call from the journaled thread, so under a session-only grant it still
  * asks before it writes or runs a command. A remembered grant is journaled
  * as Full access and is honoured. Surfaces that print the posture read this

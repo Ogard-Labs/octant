@@ -108,7 +108,19 @@ export interface SiblingThreadFacts {
    * on for the target Project, as {@link crossProjectThreadsOpen} reads it.
    */
   readonly crossProjectThreadReadsEnabled?: boolean;
+  /** Present only between a coordinator and a worker it started. */
+  readonly coordinatorReach?: CoordinatorReach;
 }
+
+/**
+ * What the caller may do with a thread it is joined to as coordinator and
+ * worker. The scope the person recorded stands in for the wider view and for
+ * the window's reach here, and for no other thread. `directs` is a coordinator
+ * and its own worker in another Project. `answers` is that worker looking back:
+ * it may message its coordinator, and anything more follows the rule for every
+ * thread. `closed` is a pair that may not exchange a message now.
+ */
+export type CoordinatorReach = "directs" | "answers" | "closed";
 
 /**
  * Whether agents in other Projects on this host may read and act on the
@@ -168,7 +180,8 @@ export function siblingThreadAccessible(
     return target.providerRuleAdmitsCaller !== false;
   }
 
-  if (caller.widerView !== true) return false;
+  if (caller.widerView !== true || target.coordinatorReach === "closed") return false;
+  if (target.coordinatorReach === "directs") return true;
   if (target.windowCanReachProject !== true) return false;
   if (target.providerRuleAdmitsCaller !== true) return false;
   return target.crossProjectThreadReadsEnabled === true;
@@ -193,6 +206,7 @@ export function siblingThreadActionable(
     | "windowCanReachProject"
     | "providerRuleAdmitsCaller"
     | "crossProjectThreadReadsEnabled"
+    | "coordinatorReach"
   >,
 ): boolean {
   if (caller.hostConversation === true) return false;
@@ -202,7 +216,8 @@ export function siblingThreadActionable(
   if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
     return target.providerRuleAdmitsCaller !== false;
   }
-  if (caller.widerView !== true) return false;
+  if (caller.widerView !== true || target.coordinatorReach === "closed") return false;
+  if (target.coordinatorReach === "directs") return true;
   return (
     target.windowCanReachProject === true &&
     target.providerRuleAdmitsCaller === true &&
@@ -216,8 +231,17 @@ export interface OfferedProviderModels {
   readonly displayName?: string | undefined;
   readonly driverKind?: string | undefined;
   readonly enabled?: boolean | undefined;
+  /** Why the provider runs no threads now though it is on, in words for whoever named it. */
+  readonly threadsRefused?: string | undefined;
   readonly ready: boolean;
   readonly modelIds: ReadonlyArray<string>;
+}
+
+/** Why a listed provider starts no thread now, or undefined when nothing keeps it back. */
+function offeredProviderRefusal(entry: OfferedProviderModels): string | undefined {
+  return entry.enabled === false
+    ? `Provider "${entry.displayName ?? entry.providerInstanceId}" is disabled on this host.`
+    : entry.threadsRefused;
 }
 
 /**
@@ -288,12 +312,8 @@ export function launchModelPair(input: {
         message: `No provider "${providerInstanceId}" is set up on this host; name one it lists.`,
       };
     }
-    if (resolved.enabled === false) {
-      return {
-        status: "refused",
-        message: `Provider "${resolved.displayName ?? resolved.providerInstanceId}" is disabled on this host.`,
-      };
-    }
+    const off = offeredProviderRefusal(resolved);
+    if (off !== undefined) return { status: "refused", message: off };
     // A provider still listing nothing (its models not yet read) says nothing against the pair.
     if (resolved.modelIds.length > 0 && !resolved.modelIds.includes(modelId)) {
       return {
@@ -311,12 +331,8 @@ export function launchModelPair(input: {
         message: `Multiple providers match "${providerInstanceId}"; name its exact providerInstanceId.`,
       };
     }
-    if (resolved?.enabled === false) {
-      return {
-        status: "refused",
-        message: `Provider "${resolved.displayName ?? resolved.providerInstanceId}" is disabled on this host.`,
-      };
-    }
+    const off = resolved === undefined ? undefined : offeredProviderRefusal(resolved);
+    if (off !== undefined) return { status: "refused", message: off };
     const targetId = resolved?.providerInstanceId ?? providerInstanceId;
     const own =
       fallback !== undefined &&
@@ -335,7 +351,7 @@ export function launchModelPair(input: {
   }
   if (modelId === undefined) return { status: "unnamed" };
   const named = modelId;
-  const activeOffered = offered.filter((entry) => entry.enabled !== false);
+  const activeOffered = offered.filter((entry) => offeredProviderRefusal(entry) === undefined);
   const pool = activeOffered.some((entry) => entry.modelIds.includes(named))
     ? activeOffered
     : offered;

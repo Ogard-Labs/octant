@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ThreadModelRule } from "../threadModelRule";
 import { NativeHarnessRouter } from "./nativeHarnessRouter";
 import type { OneShotOutcome } from "./nativeHarnessSingleShot";
 import { createNativeHarnessSecondOpinionPort } from "./nativeHarnessSecondOpinion";
@@ -32,6 +33,7 @@ const fixture = (input: {
   readonly route: (failed: number) => unknown;
   readonly outcomes: ReadonlyArray<OneShotOutcome>;
   readonly driver?: boolean;
+  readonly modelRule?: ThreadModelRule;
 }) => {
   let failed = 0;
   let next = 0;
@@ -56,6 +58,7 @@ const fixture = (input: {
       scratchRoot: "/scratch",
       uuid: () => "00000000-0000-4000-8000-000000000042",
       complete: complete as never,
+      ...(input.modelRule === undefined ? {} : { modelRule: input.modelRule }),
     },
     scope,
   );
@@ -77,6 +80,17 @@ describe("second opinion", () => {
       }),
     );
     expect(journal).toEqual([expect.objectContaining({ kind: "primary", candidate: primary })]);
+  });
+
+  it("asks no advisor a Project in the coordinator's scope refuses", async () => {
+    const modelRule = vi.fn<ThreadModelRule>(() => ({
+      message: "Not there.",
+      assignment: "Not there.",
+    }));
+    const { ask, complete } = fixture({ route: () => selected(primary), outcomes: [], modelRule });
+    expect(await ask({ question: "Is this safe?" })).toBeUndefined();
+    expect(modelRule).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000031", primary);
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it("journals a refusal when no advisor model is chosen", async () => {

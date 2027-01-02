@@ -94,7 +94,7 @@ Where everyday work starts from. Each file that owns a screen marks its own.
 - **Answering.** Every card that asks looks the same and comes out of the message box as its drawer, a little narrower than the box, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27, 2026-12-31). One button denies, with an optional reason (2026-12-30).
 - **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
 - **Pages** fill their pane. A page's name, its state, search, one Filter and its actions stand in the window's own row, and one line at its foot says how things stand (2026-12-23, 2026-12-31). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
-- **The look.** Glass is one slider, and the scenery is one of seven pictures drawn in dots, with a strength (2026-12-30, 2027-01-01). It lies behind the whole window from the start (2026-12-27, 2026-12-31). One table gives every state its word, mark and colour (2026-12-23). Only the primary button is filled with the accent, and the icons are Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
+- **The look.** Glass is one slider, and the scenery is one of twelve pictures drawn in dots, with a strength (2026-12-30, 2027-01-01, 2027-01-02). It lies behind the whole window from the start (2026-12-27, 2026-12-31). One table gives every state its word, mark and colour (2026-12-23). Only the primary button is filled with the accent, and the icons are Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
 
 ## Voice and words
 
@@ -326,7 +326,7 @@ One indicator, declared once in `octant.css`: a 2px inset edge in the ink on `:f
 
 ### Appearance
 
-What a person can change is in [Settings: Appearance](docs/design/settings.md): mode, preset, a custom theme from three seeds and a contrast step, accent, style, depth, glass, density, faces and sizes, scenery, and the accessibility switches. Everything above is computed from those choices.
+What a person can change is in [Settings: Appearance](docs/design/settings.md): mode, preset, a custom theme from three seeds and a contrast step, accent, style, depth, glass, density, faces and sizes, background, and the accessibility switches. Everything above is computed from those choices.
 
 **Density** is Comfortable, Compact or Spacious and reaches every list (maintainer decision, 2026-12-28). It changes a row's height and padding from one place (`octant-bridge.css`), never a control's size or a type role. Under a finger, Compact keeps the Comfortable height. When it changes, the first thread in view in the sidebar stays where it stood.
 

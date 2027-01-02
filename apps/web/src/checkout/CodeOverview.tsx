@@ -10,7 +10,7 @@ import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostIdentity } from "@octant/contracts/host";
-import type { NewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
+import type { NewThreadWorkspace, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import {
   accessLevelReceiptName,
@@ -74,6 +74,8 @@ export type CodeOverviewProps =
       /** The Project's own access choice, which a new thread here starts at. */
       readonly projectAccess?: ProjectAccess;
       readonly projectRoot?: string;
+      /** Every Project the window lists, to name where a proposal for another one goes. */
+      readonly projects?: ReadonlyArray<ProjectSummary>;
       /** Server-observed credential-free GitHub owner/repository identity. */
       readonly baseRepository?: string;
       readonly hosts?: ReadonlyArray<HostIdentity>;

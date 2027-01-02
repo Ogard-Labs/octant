@@ -31,6 +31,7 @@ import {
   startFixtureProvider,
 } from "../scriptedWorkflows/scriptedWorkflowRealHost.test-support";
 import { startPairedTestHost } from "./pairedTestHost.test-support";
+import { turnOnOctantHarness } from "../localWindow.test-support";
 
 /*
  * The phone's own clients over signed sessions with a running host: the
@@ -84,6 +85,7 @@ it(
             const phone = person.transport;
             try {
               const providerInstanceId = randomUUID();
+              await turnOnOctantHarness(host.json);
               await host.json("/api/providers/commands", "POST", {
                 kind: "create-ollama-provider",
                 instanceId: providerInstanceId,

@@ -219,11 +219,13 @@ route that starts work.
 
 ## Residual risk
 
-- **Messages stay inside one Project.** Code and Work turns are offered the
+- **Messages stay inside one Project or one coordinator's scope.** Code and Work turns are offered the
   messaging operations, and a message that waits for a thread's next turn
-  reaches only another active thread of its own Project. A helper of such a turn
-  sends as its parent thread. No AgentRun receives a message of its own, and
-  Chat threads neither send nor receive.
+  reaches only another active thread of its own Project, or, as a coordinator
+  and its worker, one the scope a person recorded joins it to. The host reads
+  that scope again at delivery. A helper of such a turn sends as its parent
+  thread. No AgentRun receives a message of its own, and Chat threads neither
+  send nor receive.
 - **Thread actions reach further.** Through the same tool a Work or Code turn
   outside Plan, or its helper acting as its parent thread, may start threads,
   send to, steer or stop them, rename, settle or archive them, change their

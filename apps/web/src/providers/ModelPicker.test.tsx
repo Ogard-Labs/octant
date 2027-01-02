@@ -403,15 +403,15 @@ describe("ModelPicker", () => {
   });
 });
 
-describe("ModelPicker with the native harness", () => {
-  it("nests harness endpoints under one Octant heading", () => {
+describe("ModelPicker with Octant Harness", () => {
+  it("nests its endpoints under one heading", () => {
     const a = openAiInstance("10000000-0000-4000-8000-0000000000c1", "My OpenAI key");
     const observedByInstance = new Map([
       [a.id, observed(a.id, [model({ id: "gpt-x", displayName: "GPT X" })])],
     ]);
     render(<ModelPicker groups={groups([a], observedByInstance)} onSelect={vi.fn()} />);
-    expect(screen.getByText("Octant")).toBeVisible();
-    expect(screen.getByText("Native harness")).toBeVisible();
+    expect(screen.getByText("Octant Harness")).toBeVisible();
+    expect(screen.getByText("Experimental")).toBeVisible();
     expect(screen.getByText("My OpenAI key")).toBeVisible();
   });
 });

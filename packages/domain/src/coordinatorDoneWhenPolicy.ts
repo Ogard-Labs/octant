@@ -32,7 +32,14 @@ export type CoordinatorDoneWhenPullRequestFact =
       /** Revision the observed check status belongs to; must match `headSha` to satisfy checks-green. */
       readonly checksHeadSha?: string;
     }
-  | { readonly status: "unavailable" };
+  | {
+      readonly status: "unavailable";
+      /** Set when the pull request's own worker is in a Project that cannot count now. */
+      readonly place?: CoordinatorDoneWhenShutPlace;
+    };
+
+/** Why work of an own worker cannot count toward a condition from where it is. */
+export type CoordinatorDoneWhenShutPlace = "closed" | "outside";
 
 const GIT_REVISION_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 
@@ -166,8 +173,17 @@ export function matchPullRequestCheckEvidence(input: {
   };
 }
 
-/** Closed-set thread Done fact read by the host within the coordinator's Project. */
-export type CoordinatorDoneWhenThreadFact = "done" | "not-done" | "archived" | "missing";
+/**
+ * Closed-set thread Done fact read by the host. `closed` is an own worker in a
+ * Project shut to the coordinator, `outside` one in a Project a person took
+ * out of its scope. Neither ever counts as done.
+ */
+export type CoordinatorDoneWhenThreadFact =
+  | "done"
+  | "not-done"
+  | "archived"
+  | "missing"
+  | CoordinatorDoneWhenShutPlace;
 
 export interface CoordinatorDoneWhenFacts {
   readonly pullRequests: ReadonlyMap<string, CoordinatorDoneWhenPullRequestFact>;
@@ -223,6 +239,11 @@ export function coordinatorDoneWhenEqual(
   });
 }
 
+const SHUT_PLACE: Record<CoordinatorDoneWhenShutPlace, string> = {
+  closed: "that is closed to this coordinator",
+  outside: "outside this coordinator's scope",
+};
+
 /**
  * Evaluates every item of a coordinator's done-when condition against host
  * facts and returns either `met` or only the items that remain unmet.
@@ -239,13 +260,18 @@ export function evaluateCoordinatorDoneWhen(
       if (state === "done") continue;
       if (state === "not-done") unmet.push(`thread ${id} is not settled`);
       else if (state === "archived") unmet.push(`thread ${id} is archived (not settled)`);
-      else unmet.push(`thread ${id} was not found`);
+      else if (state === "missing") unmet.push(`thread ${id} was not found`);
+      else unmet.push(`thread ${id} is in a Project ${SHUT_PLACE[state]}`);
       continue;
     }
     const label = `${item.repositoryOwner}/${item.repositoryName}#${String(item.number)}`;
     const fact = facts.pullRequests.get(
       coordinatorDoneWhenPullRequestKey(item.repositoryOwner, item.repositoryName, item.number),
     );
+    if (fact?.status === "unavailable" && fact.place !== undefined) {
+      unmet.push(`pull request ${label} is from a Project ${SHUT_PLACE[fact.place]}`);
+      continue;
+    }
     if (item.kind === "pull-request-merged") {
       if (fact === undefined || fact.status === "unavailable") {
         unmet.push(`pull request ${label} could not be checked`);

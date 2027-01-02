@@ -1,7 +1,10 @@
 import { OctantCommandProvider } from "../palette/CommandRegistry";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { GATEWAY, GATEWAY_SEEN, harnessProviders } from "../settings/harness/harness.test-support";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
+import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import {
@@ -34,6 +37,7 @@ import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-
 import { setSettingsListPlace } from "./settingsListPlace";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
@@ -101,6 +105,7 @@ function providerControllerFixture(): ProviderController {
     updatingIds: new Set(),
     credentialManagementAvailable: false,
     retry: vi.fn(async () => true),
+    refresh: vi.fn(async () => true),
   } as unknown as ProviderController;
   return { ...controller, readInstances: () => controller.instances } as ProviderController;
 }
@@ -115,6 +120,11 @@ function discoveryControllerFixture(): DiscoveryController {
   } as unknown as DiscoveryController;
 }
 
+/** A new computer's settings. Settings without the harness's switch come from a host older than it. */
+function shellSettings(harnessOn = false) {
+  return { ...defaultShellSettings(), octantHarness: defaultOctantHarnessSettings(harnessOn) };
+}
+
 function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
   const props: SettingsViewProps = {
     nativeBoundsAvailable: true,
@@ -123,7 +133,7 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
     onSearchChange: vi.fn(),
     onSettingsChange: vi.fn(),
     search: "",
-    settings: defaultShellSettings(),
+    settings: shellSettings(),
     sidebarVibrancySupported: true,
     ...overrides,
   };
@@ -399,7 +409,7 @@ describe("SettingsView", () => {
   });
 
   it.each(["orchestration", "coordinators", "harness"] as const)(
-    "puts the helper-agent posture on Orchestration, where a link to it on %s leads too, and offers no Agents or Octant Harness page",
+    "puts the helper-agent posture on Orchestration, where a link to it on %s leads too, and offers no Agents page",
     async (section) => {
       renderSettings({
         agentRunSettingsClient: {
@@ -414,7 +424,7 @@ describe("SettingsView", () => {
       });
       expect(await screen.findByRole("switch", { name: "Let threads start agents" })).toBeChecked();
       expectOpen("Orchestration");
-      for (const name of ["Agents", "Octant Harness", "Agents & coordinators", "Model jobs"]) {
+      for (const name of ["Agents", "Agents & coordinators", "Model jobs"]) {
         expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
       }
     },
@@ -604,7 +614,7 @@ describe("SettingsView", () => {
     const { unmount } = renderSettings(COMPACTION_PAGE);
     const page = screen.getByRole("region", { name: "Compaction" });
     for (const name of [
-      "Compact threads on Octant's agent",
+      "Compact threads on Octant Harness",
       "Compact threads on a provider's agent",
       "Compact quiet threads",
       "Compact Claude threads after a break",
@@ -755,7 +765,7 @@ describe("SettingsView", () => {
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);
-    const octant = screen.getByRole("combobox", { name: "Compact threads on Octant's agent" });
+    const octant = screen.getByRole("combobox", { name: "Compact threads on Octant Harness" });
     const runtime = screen.getByRole("combobox", { name: "Compact threads on a provider's agent" });
     expect(octant).toHaveTextContent("At 85% full");
     expect(runtime).toHaveTextContent("Provider decides");
@@ -1274,7 +1284,6 @@ describe("SettingsView", () => {
     ["github", "Integrations"],
     ["linear", "Integrations"],
     ["todos", "Data & storage"],
-    ["harness", "Orchestration"],
     ["coordinators", "Orchestration"],
   ] as const)(
     "opens a link to the folded %s page on %s, which has no row of its own",
@@ -1288,7 +1297,6 @@ describe("SettingsView", () => {
         "Chat & Work",
         "Instructions & replies",
         "Threads & files",
-        "Octant Harness",
         "Background",
         "Remote access",
         "Sync",
@@ -1420,6 +1428,193 @@ describe("SettingsView", () => {
     const row = screen.getByRole("group", { name: "Claude Code Mode setting" });
     await user.click(within(row).getByRole("button", { name: "Open Providers & Models" }));
     expectOpen("Providers & Models");
+  });
+
+  describe("Octant Harness's page", () => {
+    const listed = () => settingsList().queryByRole("button", { name: "Octant Harness" });
+    const withEndpoint = () => {
+      const { controller } = harnessProviders({ instances: [GATEWAY], seen: [GATEWAY_SEEN] });
+      return { ...controller, readInstances: () => controller.instances } as ProviderController;
+    };
+
+    it("is in the list while the harness is on or the computer keeps an endpoint, and not otherwise", () => {
+      const { props, rerender } = renderSettings({
+        providerController: providerControllerFixture(),
+        discoveryController: discoveryControllerFixture(),
+        // The list opens under Models, where its row would be.
+        initialDeepLink: { section: "providers" },
+      });
+      expect(listed()).toBeNull();
+      rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+      expect(listed()).toBeVisible();
+      // Voice, images and titles go on using an endpoint with the harness off.
+      rerender(<SettingsView {...props} providerController={withEndpoint()} />);
+      expect(listed()).toBeVisible();
+    });
+
+    it("turns on under Experimental, which then opens its page", async () => {
+      const user = userEvent.setup();
+      const { props, rerender } = renderSettings({
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "experimental" },
+      });
+      const row = screen.getByRole("group", { name: "Octant Harness setting" });
+      expect(within(row).queryByRole("button", { name: "Open its settings" })).toBeNull();
+      await user.click(within(row).getByRole("switch", { name: "Octant Harness" }));
+      expect(props.onSettingsChange).toHaveBeenCalledExactlyOnceWith({
+        octantHarness: defaultOctantHarnessSettings(true),
+      });
+
+      rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+      await user.click(within(row).getByRole("button", { name: "Open its settings" }));
+      expectOpen("Octant Harness");
+    });
+
+    it.each([undefined, "advisor", "model-endpoints", "harness-model-silence"])(
+      "answers a link to it (%s) with its switch while there is nothing else to show",
+      async (setting) => {
+        renderSettings({
+          providerController: providerControllerFixture(),
+          initialDeepLink: decodeSettingsDeepLink({
+            section: "harness",
+            ...(setting === undefined ? {} : { setting }),
+          }),
+        });
+        expectOpen("Experimental");
+        await waitFor(() =>
+          expect(screen.getByRole("switch", { name: "Octant Harness" })).toHaveFocus(),
+        );
+      },
+    );
+
+    it.each([
+      "sign in with chatgpt",
+      "verify tools",
+      "price",
+      "ollama",
+      "harness instructions",
+      "system prompt",
+      "bash",
+      "command output",
+      "retry",
+      "silent model",
+    ])(
+      "answers a search for %s with its switch, until the page is in the list and answers alone",
+      (search) => {
+        const found = () =>
+          within(screen.getByRole("listbox", { name: "Settings search results" }))
+            .getAllByRole("option")
+            .map((option) => option.textContent);
+        const { props, rerender } = renderSettings({
+          providerController: providerControllerFixture(),
+          search,
+        });
+        expect(found()).toContainEqual(
+          expect.stringMatching(/^Octant Harness\s*in General › Experimental/),
+        );
+
+        rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+        expect(found()).toContainEqual(expect.stringMatching(/in Models › Octant Harness/));
+        expect(found()).not.toContainEqual(expect.stringMatching(/› Experimental/));
+      },
+    );
+
+    it("says by the limit that a change was not saved, and not again over the page", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        onSettingsChange: vi.fn(async () => false),
+        readSettingsRefusal: () => "This computer does not have that setting.",
+        providerController: providerControllerFixture(),
+        settings: shellSettings(true),
+        initialDeepLink: { section: "harness" },
+      });
+      const tries = screen.getByRole("spinbutton", { name: "Tries when a service is busy" });
+      await user.clear(tries);
+      await user.type(tries, "7{Enter}");
+
+      const row = screen.getByRole("group", { name: "Tries when a service is busy setting" });
+      expect(await within(row).findByRole("alert")).toHaveTextContent(
+        "This change was not saved. This computer does not have that setting.",
+      );
+      expect(tries).toHaveValue(5);
+      expect(screen.getAllByText(/was not saved/)).toHaveLength(1);
+    });
+
+    it("says over the Experimental page that the switch there was not saved", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        onSettingsChange: vi.fn(async () => false),
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "experimental" },
+      });
+      const own = screen.getByRole("switch", { name: "Octant Harness" });
+      await user.click(own);
+      expect(
+        await screen.findByText("Your last change here was not saved. Make it again to save it."),
+      ).toBeVisible();
+      expect(own).not.toBeChecked();
+    });
+
+    it("opens its endpoints from Voice while it is off and not in the list, and stays there", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "voice" },
+      });
+      expect(listed()).toBeNull();
+      await user.click((await screen.findAllByRole("button", { name: "Open Octant Harness" }))[0]!);
+      expectOpen("Octant Harness");
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Add endpoint" })).toHaveFocus(),
+      );
+      expect(screen.getByRole("switch", { name: "Use Octant Harness" })).not.toBeChecked();
+      // Another page takes its row out of the list again.
+      navigateTo("Voice, images & video");
+      expect(listed()).toBeNull();
+    });
+
+    it.each([
+      ["Voice, images & video", "Open Octant Harness"],
+      ["Experimental", "Open its settings"],
+    ])(
+      "opens this computer's from %s, whichever computer Providers was last set to",
+      async (page, action) => {
+        const user = userEvent.setup();
+        renderSettings({
+          hostFederationTransports: {
+            list: () => [
+              {
+                kind: "local",
+                hostId: LOCAL_HOST_ID,
+                displayName: "Linden",
+                state: { kind: "local-ready" },
+              },
+              {
+                kind: "remote",
+                hostId: decodeHostId("70000000-0000-4000-8000-000000000001"),
+                displayName: "Birch",
+                state: { kind: "unavailable", reason: "offline" },
+              },
+            ],
+            get: () => undefined,
+            subscribe: () => () => undefined,
+          } as unknown as HostFederationTransports,
+          providerController: providerControllerFixture(),
+          discoveryController: discoveryControllerFixture(),
+          settings: shellSettings(true),
+          initialDeepLink: { section: "providers" },
+        });
+        await user.click(screen.getByRole("combobox", { name: "Computer" }));
+        await user.click(await screen.findByRole("option", { name: "Birch (offline)" }));
+        expect(await screen.findByText("Birch is offline")).toBeVisible();
+
+        navigateTo(page);
+        await user.click((await screen.findAllByRole("button", { name: action }))[0]!);
+        expectOpen("Octant Harness");
+        expect(screen.getByRole("combobox", { name: "Computer" })).toHaveTextContent("Linden");
+        expect(screen.queryByText("Birch is offline")).toBeNull();
+      },
+    );
   });
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
@@ -2076,7 +2271,7 @@ describe("SettingsView", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("takes the Add a model endpoint button on a model role to Model endpoints on Providers & Models", async () => {
+  it("takes the Add a provider button on a model role to Providers & Models", async () => {
     const user = userEvent.setup();
     const nativeHarnessClient = {
       routing: vi.fn(async () => ({
@@ -2107,14 +2302,14 @@ describe("SettingsView", () => {
       initialDeepLink: { section: "orchestration" },
     });
 
-    const connect = await screen.findAllByRole("button", { name: "Add a model endpoint" });
-    await user.click(connect[0]!);
+    await user.click(await screen.findByRole("button", { name: "Add a provider" }));
 
+    // A role takes any provider's model, so the way on is the list of them all.
     expectOpen("Providers & Models");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Add endpoint" })).toHaveFocus());
+    expect(await screen.findByRole("button", { name: "Add provider" })).toBeVisible();
   });
 
-  it("opens an endpoint as a sub-page under Providers & Models and comes back to its row", async () => {
+  it("opens an endpoint as a sub-page under Octant Harness and comes back to its row", async () => {
     const user = userEvent.setup();
     const endpoint = {
       id: "80000000-0000-4000-8000-0000000000c1",
@@ -2139,23 +2334,69 @@ describe("SettingsView", () => {
       probe: vi.fn(async () => true),
       probeFailures: new Map(),
     } as ProviderController;
-    renderSettings({ providerController, initialDeepLink: { section: "providers" } });
+    renderSettings({ providerController, initialDeepLink: { section: "harness" } });
 
     await user.click(await screen.findByRole("link", { name: /^Team gateway,/ }));
 
     expect(screen.getByRole("heading", { level: 1, name: "Team gateway" })).toBeVisible();
-    expect(screen.queryByRole("heading", { level: 1, name: "Providers & Models" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "Octant Harness" })).toBeNull();
     // The list goes on saying where the endpoint was opened from.
     expect(settingsList().getByRole("button", { current: "page" })).toHaveTextContent(
-      "Providers & Models",
+      "Octant Harness",
     );
 
-    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
-    expectOpen("Providers & Models");
+    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
+    expectOpen("Octant Harness");
     await waitFor(() => expect(screen.getByRole("link", { name: /^Team gateway,/ })).toHaveFocus());
   });
 
-  it("saves a model's context window from Providers & Models › Model endpoints", async () => {
+  it("compares a dictation model's price with the one in use on another OpenAI account", async () => {
+    const openAi = (id: string, displayName: string) =>
+      ({
+        id,
+        displayName,
+        driverKind: "openai-compatible",
+        configuration: {
+          kind: "openai-compatible-http",
+          baseUrl: "https://api.openai.com/v1",
+          authentication: "bearer",
+          protocol: "responses",
+          manualModelIds: [],
+        },
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        version: 1,
+        createdAt: now,
+        updatedAt: now,
+      }) as unknown as ProviderInstance;
+    const inUse = openAi("80000000-0000-4000-8000-0000000000c2", "Old OpenAI account");
+    const opened = openAi("80000000-0000-4000-8000-0000000000c3", "New OpenAI account");
+    renderSettings({
+      providerController: {
+        ...providerControllerFixture(),
+        instances: [inUse, opened],
+        probeFailures: new Map(),
+      } as ProviderController,
+      settings: {
+        ...shellSettings(true),
+        voice: {
+          ...defaultShellSettings().voice,
+          transcription: { providerInstanceId: inUse.id, modelId: "whisper-1" as never },
+        },
+      },
+      initialDeepLink: { section: "harness" },
+    });
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole("link", { name: /^New OpenAI account,/ }));
+
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      "Dictation will bill New OpenAI account using gpt-transcribe at $0.0045/min (25% less than whisper-1 at $0.006/min).",
+    );
+  });
+
+  it("saves a model's context window from Octant Harness's own list of models", async () => {
     const user = userEvent.setup();
     const instanceId = "80000000-0000-4000-8000-000000000092";
     const setModelContextWindow = vi.fn(async () => true);
@@ -2211,11 +2452,11 @@ describe("SettingsView", () => {
     renderSettings({
       providerController,
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "providers" },
+      initialDeepLink: { section: "harness" },
     });
 
-    // The box sits under Models on the endpoint's own page.
-    await user.click(await screen.findByRole("link", { name: /^Foundry relay,/ }));
+    // The box opens under the model's name, in the one list across endpoints.
+    await user.click(await screen.findByRole("button", { name: "Deployment A" }));
     await user.type(screen.getByLabelText("Context window for deployment-a"), "131072{Enter}");
 
     expect(setModelContextWindow).toHaveBeenCalledWith(instanceId, "deployment-a", 131_072);
@@ -2714,7 +2955,7 @@ describe("SettingsView", () => {
       "scenery, which the page itself draws the glass over",
       { kind: "pixels", scene: "undersea" },
       undefined,
-      "How much of the scenery shows through the side panels.",
+      "How much of the background shows through the side panels.",
     ],
     [
       "a background drawn in the theme's ink",
@@ -2836,7 +3077,9 @@ describe("SettingsView", () => {
     // The overlay lies on a background, and this sidebar has none of its own.
     expect(screen.queryByLabelText("Sidebar overlay color")).toBeNull();
     expect(screen.queryByRole("slider", { name: "Sidebar overlay opacity" })).toBeNull();
-    expect(screen.getByText(/scenery lies behind the whole window, the sidebar too/)).toBeVisible();
+    expect(
+      screen.getByText(/background lies behind the whole window, the sidebar too/),
+    ).toBeVisible();
     expect(applyPatch).not.toHaveBeenCalled();
   });
 
@@ -2860,7 +3103,7 @@ describe("SettingsView", () => {
       navigateTo("Sidebar");
       expect(screen.getByRole("combobox", { name: "Sidebar background type" })).toBeEnabled();
       expect(
-        screen.queryByText(/scenery lies behind the whole window, the sidebar too/),
+        screen.queryByText(/background lies behind the whole window, the sidebar too/),
       ).not.toBeInTheDocument();
     },
   );
@@ -3242,7 +3485,7 @@ describe("SettingsView", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("opens Appearance on Scenery for a link written when Background was a page", () => {
+  it("opens Appearance on Background for a link written when it was a page", () => {
     renderSettings({
       initialDeepLink: { section: "background", setting: "app-background" },
       themeController: {
@@ -3252,9 +3495,8 @@ describe("SettingsView", () => {
     });
 
     expectOpen("Appearance");
-    expect(screen.getAllByRole("heading", { name: "Scenery" })).toHaveLength(1);
-    const tiles = screen.getByRole("radiogroup", { name: "Scenery" });
-    expect(tiles).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getAllByRole("heading", { name: "Background" })).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Scenery" })).toHaveFocus();
   });
 
   it("says on Appearance why a background change was not saved", () => {
@@ -3319,7 +3561,7 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
     expect(headings()).toEqual([
       "Theme",
-      "Scenery",
+      "Background",
       "Glass, accent and density",
       "Colors",
       "Accessibility",
@@ -4757,7 +4999,11 @@ describe("every Settings row at rest", () => {
   // A row's detail is one sentence; the rest waits behind its details mark. Counted
   // on 2026-11-25, about 240 rows ran to several sentences.
   it("says what it does in one sentence on every page the window can draw", () => {
-    renderSettings();
+    // With Octant Harness on, so its page is among them.
+    renderSettings({
+      providerController: providerControllerFixture(),
+      settings: shellSettings(true),
+    });
     // This window has no local storage bridge.
     expect(screen.queryByRole("button", { name: "Storage" })).toBeNull();
     const pages = Object.values(octantSettingsNavigation)

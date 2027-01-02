@@ -12,6 +12,7 @@ import { ProjectId } from "./projects";
 export const PERSON_INSTRUCTIONS_MAX_CHARACTERS = 8_000;
 export const PROJECT_INSTRUCTIONS_MAX_CHARACTERS = 4_000;
 export const ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS = 4_000;
+export const HARNESS_INSTRUCTIONS_MAX_CHARACTERS = 4_000;
 
 /** Plain text as the person wrote it. Empty means the text is off and sends nothing. */
 export const PersonInstructionsText = Schema.String.check(
@@ -23,14 +24,19 @@ export const ProjectInstructionsText = Schema.String.check(
 export const OrchestrationInstructionsText = Schema.String.check(
   Schema.isMaxLength(ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS),
 );
+export const HarnessInstructionsText = Schema.String.check(
+  Schema.isMaxLength(HARNESS_INSTRUCTIONS_MAX_CHARACTERS),
+);
 
 export const PERSON_INSTRUCTIONS_AGGREGATE_TYPE = "person-instructions";
 export const PROJECT_INSTRUCTIONS_AGGREGATE_TYPE = "project-instructions";
 export const ORCHESTRATION_INSTRUCTIONS_AGGREGATE_TYPE = "orchestration-instructions";
+export const HARNESS_INSTRUCTIONS_AGGREGATE_TYPE = "harness-instructions";
 
 export const PERSON_INSTRUCTIONS_CHANGED = "person-instructions.changed@1";
 export const PROJECT_INSTRUCTIONS_CHANGED = "project-instructions.changed@1";
 export const ORCHESTRATION_INSTRUCTIONS_CHANGED = "orchestration-instructions.changed@1";
+export const HARNESS_INSTRUCTIONS_CHANGED = "harness-instructions.changed@1";
 
 /** The person's whole record as changed: every change carries the whole new text. */
 export const PersonInstructionsChanged = Schema.Struct({
@@ -47,6 +53,12 @@ export const OrchestrationInstructionsChanged = Schema.Struct({
   orchestration: OrchestrationInstructionsText,
 });
 export type OrchestrationInstructionsChanged = typeof OrchestrationInstructionsChanged.Type;
+
+/** The text for Octant Harness alone as changed, on its own record like orchestration. */
+export const HarnessInstructionsChanged = Schema.Struct({
+  instructions: HarnessInstructionsText,
+});
+export type HarnessInstructionsChanged = typeof HarnessInstructionsChanged.Type;
 
 /**
  * One Project's instructions as changed. The aggregate is the Project, so
@@ -73,6 +85,20 @@ export const OctantInstructionsView = Schema.Struct({
 });
 export type OctantInstructionsView = typeof OctantInstructionsView.Type;
 
+/**
+ * The text for Octant Harness alone, as its page shows it. It is read by its
+ * own command rather than carried in `OctantInstructionsView`, which a client
+ * older than this text still reads.
+ */
+export const HarnessInstructionsView = Schema.Struct({
+  kind: Schema.Literal("harness-instructions"),
+  instructions: HarnessInstructionsText,
+  /** The harness record's version; a change names the one it read. */
+  version: RecordVersion,
+  canChange: Schema.Boolean,
+});
+export type HarnessInstructionsView = typeof HarnessInstructionsView.Type;
+
 /** One Project's instructions, as its settings show them. */
 export const ProjectInstructionsView = Schema.Struct({
   kind: Schema.Literal("project-instructions"),
@@ -97,6 +123,14 @@ export const OctantInstructionsCommand = Schema.Union([
     orchestration: OrchestrationInstructionsText,
   }),
   Schema.Struct({
+    kind: Schema.Literal("read-harness-instructions"),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("change-harness-instructions"),
+    expectedVersion: RecordVersion,
+    instructions: HarnessInstructionsText,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("read-project-instructions"),
     projectId: ProjectId,
   }),
@@ -119,6 +153,7 @@ export type OctantInstructionsRefusalReason = typeof OctantInstructionsRefusalRe
 
 export const OctantInstructionsResult = Schema.Union([
   OctantInstructionsView,
+  HarnessInstructionsView,
   ProjectInstructionsView,
   Schema.Struct({
     kind: Schema.Literal("octant-instructions-refused"),
@@ -138,6 +173,10 @@ export const decodeProjectInstructionsChanged = Schema.decodeUnknownSync(
 );
 export const decodeOrchestrationInstructionsChanged = Schema.decodeUnknownSync(
   OrchestrationInstructionsChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeHarnessInstructionsChanged = Schema.decodeUnknownSync(
+  HarnessInstructionsChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeOctantInstructionsCommand = Schema.decodeUnknownSync(

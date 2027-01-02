@@ -141,10 +141,10 @@ export function RemoteSetupGuide(props: {
                     </li>
                   ) : (
                     <li>
-                      Under Server Projects, enter the full path of a folder on the server. This
+                      Under Server Projects, enter the full path of a folder on the server, and turn
+                      on Octant Harness, Octant's own agent, if the form says it is off. This
                       computer checks over SSH that the folder is there. Then open the Project and
-                      start a thread with Octant Harness, Octant's own agent, that only lists the
-                      files.
+                      start a thread with Octant Harness that only lists the files.
                     </li>
                   )}
                 </ol>

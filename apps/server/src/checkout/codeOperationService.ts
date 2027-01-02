@@ -1,5 +1,7 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { THREAD_RESPONSE_MESSAGES } from "@octant/contracts/thread-responses";
+import { askedInWindow, type ThreadModelRule } from "../threadModelRule";
 import { ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
 import {
   cleanedUpWorktreeSentence,
@@ -182,6 +184,7 @@ import {
   accessWithinProjectLimit,
 } from "@octant/domain/guardrail-policy";
 import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { scopeOriginUnder } from "../turnScope";
 import type {
   CodeOperationObservation,
   CodeOperationObservedRecord,
@@ -190,6 +193,7 @@ import {
   coordinatorTurnPosture,
   decideRunMerge,
   describedImageText,
+  directorOf,
   FILE_MENTION_UNREADABLE_CONTEXT,
   runMergeRefusalText,
   THREAD_MENTION_UNREADABLE_CONTEXT,
@@ -1440,6 +1444,8 @@ export interface CodeOperationTurnPort {
      * wakes).
      */
     readonly coordinatorHostTurn?: true;
+    /** Where the turn came from, when that lets it hold its coordinator's scope. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     /**
      * Set when what started this turn holds it without Auto (a held turn's
      * usage-limit continuation, or a recovered start, that ran without it):
@@ -1547,6 +1553,10 @@ export interface CodeOperationTurnPort {
    * included), and has not journaled how it ended.
    */
   readonly holdsOperation?: (operationId: CodeOperationId) => boolean;
+  /** How the turn this operation started stands, while the runtime still holds it. */
+  readonly liveTurnState?: (
+    operationId: CodeOperationId,
+  ) => CodeOperationTurnResult["state"] | undefined;
   readonly reviewPreview?: (input: {
     readonly windowId: WindowId;
     readonly thread: ThreadWithCheckout;
@@ -1706,6 +1716,14 @@ export interface CodeOperationExecuteOptions {
    */
   readonly coordinatorHostTurn?: true;
   /**
+   * Named by whoever starts a turn for another: where it really came from, as
+   * recorded, when that lets it hold its coordinator's scope. Under the host's
+   * own scope it is all there is. Under a window or a device, naming it, also
+   * as nothing, lets the turn hold no more than both; left out, the scope says.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
+  /**
    * The synchronous final check of a claimed start, read after the Stop check
    * at its result append: false refuses the start, so nothing is dispatched.
    * Host-only: the wire command cannot carry it.
@@ -1858,8 +1876,25 @@ export interface CodeOperationServiceOptions {
     /** The turn repeats the prompt a usage limit stopped, by itself or on Resume now. */
     readonly resent?: true;
   }) => void;
-  /** Refuses a new provider turn when the Project policy changed since thread creation. */
-  readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  /**
+   * Why a thread may not run on a model. Asked again
+   * before every turn: the rule every path asks before its text goes out.
+   */
+  readonly modelRule?: ThreadModelRule;
+  /**
+   * Throws while the thread's account runs no threads, in words for the
+   * person. Asked in the step that journals a turn's start, after everything
+   * its preparation waited for: refused there, nothing is recorded, so what
+   * the turn carries stays owed and the same operation can start later. A
+   * turn whose start is recorded runs to its end. A repeated request names
+   * the operation and passes where that turn was already taken. One that
+   * launches the start anew is asked as for a new turn until the runtime has
+   * taken it on.
+   */
+  readonly requireAccountRunsThreads?: (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ) => void;
   /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
@@ -2130,9 +2165,18 @@ export interface CodeOperationServiceOptions {
   /**
    * The host-written roster and state notices a coordinator's turn carries,
    * or `undefined` for any other thread. Facts only, no agent-written text,
-   * so carrying it marks nothing.
+   * so carrying it marks nothing. `delivered` is called once a provider has it.
    */
-  readonly coordinatorContext?: (threadId: string) => string | undefined;
+  readonly coordinatorContext?: (
+    threadId: string,
+    origin: CoordinatorScopeOrigin | undefined,
+  ) => string | { readonly text: string; readonly delivered: () => void } | undefined;
+  /** The origin a turn started under a window's or a device's scope is recorded with. */
+  readonly coordinatorScopeOriginOf?: (windowId: WindowId) => CoordinatorScopeOrigin | undefined;
+  /** The origin a turn on record holds now, less what it lost since it started. */
+  readonly coordinatorScopeOriginOfTurn: (
+    operationId: string,
+  ) => CoordinatorScopeOrigin | undefined;
   readonly carryAgentMessages?: (
     threadId: string,
   ) => Promise<ReadonlyArray<{ readonly messageId: string; readonly text: string }>>;
@@ -2373,6 +2417,19 @@ export class CodeOperationService {
       }),
     );
     return { status: outcome.status };
+  }
+
+  /**
+   * Whether the journal answers a repeated request to start this turn, so that
+   * asking again launches nothing.
+   */
+  answersStart(threadId: ThreadId, operationId: CodeOperationId): boolean {
+    const { frames } = this.#replay(threadId, operationId, 0, 256);
+    for (const { event } of frames) {
+      if (event.kind === "operation-result")
+        return !isStaleRunningProviderTurn(event.result, frames);
+    }
+    return false;
   }
 
   async execute(
@@ -2754,6 +2811,11 @@ export class CodeOperationService {
             options.admissionCurrent,
             options.routineRun,
             options.coordinatorHostTurn === true && options.routineRun === undefined,
+            // The turn's first start decided whose it is. Who asks to recover it
+            // may hold less, and never adds to it.
+            this.#coordinatorScopeOrigin(windowId, scope.thread, options) === undefined
+              ? undefined
+              : this.#options.coordinatorScopeOriginOfTurn(String(command.operationId)),
           ),
         );
       }
@@ -2777,15 +2839,12 @@ export class CodeOperationService {
       return deliveredResult(existing.event.result);
     }
 
-    if (
-      command.kind === "start-provider-turn" &&
-      this.#options.isProviderModelAllowed?.(scope.thread) === false
-    ) {
-      return this.#failed(
-        command.operationId,
-        "unauthorized",
-        "This provider or model is not allowed by this Project's provider policy.",
-      );
+    const modelRefusal =
+      command.kind === "start-provider-turn"
+        ? this.#modelRefusal(scope.thread, askedInWindow(windowId, options))
+        : undefined;
+    if (modelRefusal !== undefined) {
+      return this.#failed(command.operationId, "unauthorized", modelRefusal);
     }
 
     if (command.kind === "start-provider-turn" && options.admissionCurrent?.() === false) {
@@ -2806,6 +2865,7 @@ export class CodeOperationService {
       ...(options.limitRecovery === true || resends !== undefined ? { resent: true } : {}),
     });
 
+    const scopeOrigin = this.#coordinatorScopeOrigin(windowId, scope.thread, options);
     let result: CodeOperationResult;
     let resultCursor = replay.nextCursor;
     /** A Stop journaled this start's result while it was still preparing. */
@@ -3118,7 +3178,9 @@ export class CodeOperationService {
                   if (startingTurn !== undefined) startingTurn.journaled = true;
                   return afterCheckpoint;
                 }
-                if (admissionCurrent?.() === false) {
+                const admitted = admissionCurrent?.() !== false;
+                if (admitted) this.#options.requireAccountRunsThreads?.(turnThread);
+                if (!admitted) {
                   turnRefusal = admissionRefusal();
                 } else if (!this.#markSideTaskReports(command)) {
                   turnRefusal = this.#failed(
@@ -3201,6 +3263,7 @@ export class CodeOperationService {
                       ),
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
                       ...(turnSender === undefined ? {} : { sender: turnSender }),
+                      ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
                       ...(starting.attachments.length === 0
                         ? {}
                         : { attachments: starting.attachments }),
@@ -3247,6 +3310,7 @@ export class CodeOperationService {
                         options.pushesNamedHead === true && initiator === "agent",
                         options.coordinatorHostTurn === true && options.routineRun === undefined,
                         options.recordAuthorityRefusal,
+                        scopeOrigin,
                       );
               } catch (error) {
                 const category =
@@ -3382,6 +3446,11 @@ export class CodeOperationService {
     return result;
   }
 
+  /** Why the thread's model may not take a turn now, by its own Project or its coordinator's. */
+  #modelRefusal(thread: ThreadWithCheckout, shownIn?: WindowId): string | undefined {
+    return this.#options.modelRule?.(String(thread.id), thread, shownIn)?.message;
+  }
+
   /**
    * A4 recovery entry: when a start-provider-turn operation result says
    * `running` but no durable provider-turn launch/stream evidence exists,
@@ -3398,18 +3467,24 @@ export class CodeOperationService {
     admissionCurrent?: () => boolean,
     routineRun?: CodeRoutineRun,
     coordinatorHostTurn = false,
+    scopeOrigin?: CoordinatorScopeOrigin,
   ): Promise<CodeOperationResult> {
     // A stale turn can be resumed long after the Project's provider policy
     // changed, and this path starts a real provider session. The policy admits
     // every provider turn, so the same refusal as `execute()` applies before
     // any checkout authority or runtime work happens.
-    if (this.#options.isProviderModelAllowed?.(thread) === false) {
-      return this.#failed(
-        command.operationId,
-        "unauthorized",
-        "This provider or model is not allowed by this Project's provider policy.",
-      );
+    const modelRefusal = this.#modelRefusal(thread);
+    if (modelRefusal !== undefined) {
+      return this.#failed(command.operationId, "unauthorized", modelRefusal);
     }
+    // A turn the runtime still holds is the answer, and nothing is launched.
+    // One that ended without a word would be launched anew, so its account is
+    // asked as for a new turn, in the same step: a turn can end while this
+    // request is on its way here.
+    const live = this.#options.turns.liveTurnState?.(command.operationId);
+    if (live !== undefined && admissionCurrent?.() !== false)
+      return this.#providerResult(command.operationId, { state: live });
+    this.#options.requireAccountRunsThreads?.(thread, command.operationId);
     const root = await this.#options.authority.resolveCheckoutRoot(windowId, thread, checkout);
     if (root === undefined) {
       return this.#failed(command.operationId, "unavailable", "Checkout authority is unavailable.");
@@ -3422,6 +3497,19 @@ export class CodeOperationService {
         gate === "waiting" ? "Operation requires approval." : "Operation is unauthorized.",
       );
     }
+    // Nothing of the turn runs until the runtime has taken it on, and its
+    // account can stop running threads while it is prepared. Asked as for a new
+    // turn: another copy of the request may have run this one meanwhile, and
+    // that answer is no leave to launch it again.
+    const accountRunsThreads = () => {
+      try {
+        this.#options.requireAccountRunsThreads?.(thread);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let answer: CodeOperationResult;
     // A recovered start prepares in the runtime like a new one, so it holds
     // its checkout against an in-place restore the same way.
     let startingTurn: StartingTurn | undefined;
@@ -3452,7 +3540,7 @@ export class CodeOperationService {
         turnThread,
         root.checkoutRoot,
         recordedTurnAttachments(frames),
-        () => !held.cancelled && admissionCurrent?.() !== false,
+        () => !held.cancelled && admissionCurrent?.() !== false && accountRunsThreads(),
         root.rootIdentity,
         routineRun,
         thread.workingFolderId === undefined ? undefined : root.workingDirectory,
@@ -3461,6 +3549,8 @@ export class CodeOperationService {
         undefined,
         recordedTurnAutoApprove(frames) === false,
         coordinatorHostTurn && routineRun === undefined,
+        undefined,
+        scopeOrigin,
       );
       // Stopped before the runtime took it on: whatever the preparation then
       // answered (the admission refusal, or a failure of its own), the start
@@ -3474,19 +3564,26 @@ export class CodeOperationService {
         this.#journalStoppedStart(held);
         return stopped;
       }
-      return recovered.kind === "provider-turn-state" ||
+      if (takenOn) return recovered;
+      answer =
+        recovered.kind === "provider-turn-state" ||
         (recovered.kind === "operation-failed" && recovered.failure.category === "unauthorized")
-        ? recovered
-        : cached;
+          ? recovered
+          : cached;
     } catch {
       if (startingTurn?.cancelled === true) {
         this.#journalStoppedStart(startingTurn);
         return stopped;
       }
-      return this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
+      answer = this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
     } finally {
       if (startingTurn !== undefined) this.#startingTurns.delete(startingTurn);
     }
+    if (accountRunsThreads()) return answer;
+    // Nothing was launched, and the account says why unless another copy of the
+    // request got the turn meanwhile.
+    this.#options.requireAccountRunsThreads?.(thread, command.operationId);
+    return cached;
   }
 
   /** Fresh sends and replayed starts hold the same lease until the runtime
@@ -5763,6 +5860,7 @@ export class CodeOperationService {
     pushesNamedHead = false,
     coordinatorHostTurn = false,
     recordAuthorityRefusal?: () => void,
+    scopeOrigin?: CoordinatorScopeOrigin,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -6756,6 +6854,7 @@ export class CodeOperationService {
           withoutAuto,
           coordinatorHostTurn && routineRun === undefined,
           recordAuthorityRefusal,
+          scopeOrigin,
         );
       case "answer-provider-input":
         return this.#providerInput(
@@ -9223,6 +9322,25 @@ export class CodeOperationService {
     );
   }
 
+  /**
+   * Where a turn of a coordinator or a thread it directs came from, or nothing when it
+   * holds no scope. A routine's prompt can be an agent's, so its run holds none
+   * whoever pressed Run now.
+   */
+  #coordinatorScopeOrigin(
+    windowId: WindowId,
+    thread: ThreadWithCheckout,
+    options: Pick<CodeOperationExecuteOptions, "coordinatorScopeOrigin" | "routineRun">,
+  ): CoordinatorScopeOrigin | undefined {
+    if (options.routineRun !== undefined) return undefined;
+    if (thread.coordinator !== true && directorOf(thread) === undefined) return undefined;
+    return scopeOriginUnder(
+      windowId,
+      "coordinatorScopeOrigin" in options ? { origin: options.coordinatorScopeOrigin } : undefined,
+      (scopeId) => this.#options.coordinatorScopeOriginOf?.(scopeId),
+    );
+  }
+
   async #providerTurn(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
     windowId: WindowId,
@@ -9240,6 +9358,7 @@ export class CodeOperationService {
     withoutAuto = false,
     coordinatorHostTurn = false,
     recordAuthorityRefusal?: () => void,
+    scopeOrigin?: CoordinatorScopeOrigin,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -9627,8 +9746,9 @@ export class CodeOperationService {
       this.#options.carryAgentMessages?.(String(thread.id)) ?? Promise.resolve([])
     ).catch(() => []);
     for (const message of agentMessages) context.push({ kind: "user-message", text: message.text });
-    const roster = this.#options.coordinatorContext?.(String(thread.id));
-    if (roster !== undefined) context.push({ kind: "user-message", text: roster });
+    const roster = this.#options.coordinatorContext?.(String(thread.id), scopeOrigin);
+    const rosterText = typeof roster === "object" ? roster.text : roster;
+    if (rosterText !== undefined) context.push({ kind: "user-message", text: rosterText });
     // Only the host-vouched local person send carries their chosen notes.
     // Child results, usage recovery, and replay recovery are not that intent.
     const takeProductFeedback =
@@ -9702,15 +9822,18 @@ export class CodeOperationService {
       ...(coordinatorHostTurn && routineRun === undefined
         ? { coordinatorHostTurn: true as const }
         : {}),
+      ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
       // A message is delivered when a provider has it, not when the turn was
       // taken on: the runtime launches after this call returns, and a host
       // that stopped in between would have journaled a delivery, dropped the
       // body, and sent nothing. Until the send, the message stays waiting and
       // the next turn, or this one recovered after a restart, carries it.
-      ...(agentMessages.length === 0
+      ...(agentMessages.length === 0 && typeof roster !== "object"
         ? {}
         : {
             onContextDelivered: () => {
+              if (typeof roster === "object") roster.delivered();
+              if (agentMessages.length === 0) return;
               void this.#options
                 .confirmAgentMessagesDelivered?.(agentMessages.map((message) => message.messageId))
                 .catch(() => undefined);

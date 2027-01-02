@@ -115,6 +115,8 @@ interface Harness {
     readonly prompt: string;
     readonly sender: MessageSender;
   }>;
+  /** Whether each host turn was started as holding the coordinator's scope. */
+  readonly hostTurnScopes: unknown[];
   readonly planners: Set<string>;
   readonly proposals: Array<{
     readonly coordinator: string;
@@ -147,6 +149,7 @@ function harness(
   const executed: Harness["executed"] = [];
   const branchNames: string[] = [];
   const hostTurns: Harness["hostTurns"] = [];
+  const hostTurnScopes: unknown[] = [];
   const proposals: Harness["proposals"] = [];
   const planners = new Set<string>();
   const turns = new Map<string, CoordinatorTurn>();
@@ -198,8 +201,9 @@ function harness(
       }
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId, prompt, sender) => {
+    startHostTurn: async (threadId, prompt, sender, scope) => {
       turnCount += 1;
+      hostTurnScopes.push(scope);
       hostTurns.push({ threadId: String(threadId), prompt, sender });
       return { status: "started", operationId: `turn-${String(threadId)}` };
     },
@@ -259,6 +263,7 @@ function harness(
     executed,
     branchNames,
     hostTurns,
+    hostTurnScopes,
     proposals,
     planners,
     turns,
@@ -282,7 +287,11 @@ const startCall = (fields: Record<string, unknown>) => ({
   profileAllowsStart: true,
 });
 
-function sent(sender: string, recipient: string): EventEnvelope {
+function sent(
+  sender: string,
+  recipient: string,
+  coordinatorScopeOrigin?: { readonly deviceId?: string },
+): EventEnvelope {
   return {
     eventName: AGENT_MESSAGE_EVENT_NAMES.sent,
     payload: {
@@ -295,6 +304,7 @@ function sent(sender: string, recipient: string): EventEnvelope {
         contentReference: "agent-message-body-1",
         byteLength: 5,
       },
+      ...(coordinatorScopeOrigin === undefined ? {} : { coordinatorScopeOrigin }),
       occurredAt: now,
     },
   } as unknown as EventEnvelope;
@@ -661,6 +671,24 @@ describe("waking for messages and worker state", () => {
       threadId: WORKER,
       textNotKept: true,
     });
+  });
+
+  it("wakes a coordinator with the origin its own worker's message had, and with none for any other thread's", async () => {
+    const h = harness();
+    h.threads.set(WORKER, checkoutThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    h.threads.set(OTHER, checkoutThread(OTHER));
+    h.service.onCommittedEvents([sent(WORKER, COORDINATOR, {})]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.service.onCommittedEvents([sent(OTHER, COORDINATOR, {})]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.service.onCommittedEvents([sent(WORKER, COORDINATOR)]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.hostTurns.map((turn) => turn.threadId)).toEqual([
+      COORDINATOR,
+      COORDINATOR,
+      COORDINATOR,
+    ]);
+    expect(h.hostTurnScopes).toEqual([{}, undefined, undefined]);
   });
 
   it("does not wake a thread with the switch off, or a busy one", async () => {

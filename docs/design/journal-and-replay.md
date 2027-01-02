@@ -1339,7 +1339,8 @@ flowchart LR
   behind the same holds and harness lift as a cut-off turn and in place of a
   separate continuation turn, so the thread never gets two turns at once. A
   loop found running with no cut-off turn continues unless the Work setting,
-  the thread's switch, a person's quit or Work being off holds it, and the
+  the thread's switch, a person's quit, Work being off or
+  [Octant Harness being off](native-harness.md#the-switch) holds it, and the
   restart notice lists it either way. A loop whose rounds restarts cut off
   three times in a row (the restart's own round and two continuations, the
   same allowance as a cut-off turn's) waits with the `crash-loop` reason; the
@@ -1382,10 +1383,19 @@ flowchart LR
   coordinator is not working on to the person
   ([Worker escalation](coordinator-threads.md#worker-escalation)).
 
+  Where a coordinator's wake comes from is read when the wake is decided, so what
+  has no turn of its own to read is journaled on the `coordinator-scope-origin`
+  aggregate of the thread that owns the work: a queued start, a worker's request,
+  a playbook run, a helper that a later turn sent words to, and who settled a
+  worker or set a Done when condition. A missing or unreadable record means no
+  origin. Purging the thread takes its records
+  ([Projects and folders](coordinator-threads.md#projects-and-folders)).
+
   Coordinator wake restart recovery starts the wakes the previous host decided
   but never started a turn for. Each wake is journaled on the woken thread's
   `coordinator-wake` aggregate when it is decided (its id, cause, sender, hop,
-  and for a state notice only the worker change it was decided on) and again
+  the origin its turn copies, and for a state notice only the worker change it was
+  decided on) and again
   when its turn starts or it is dropped or held, so a wake with no second frame
   is open; purging the thread takes its wakes. The other pending notices stay
   in memory, since the woken turn's roster reads every worker's state again.

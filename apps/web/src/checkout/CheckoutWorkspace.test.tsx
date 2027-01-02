@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { TURN_ENDED_FOR_LEVEL } from "@octant/domain/turn-outcome-words";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
@@ -55,6 +55,7 @@ import {
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { callableThread } from "../voice/callableThread.test-support";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import {
   fakeSpeechClient,
@@ -68,6 +69,7 @@ import type { CheckoutThreadController } from "./useCheckoutThreadController";
 import type { PickerGroup } from "@octant/domain";
 import { WorktreeLaunchContext, type WorktreeLaunch } from "./worktreeLaunchContext";
 import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
 const anotherThreadId = "10000000-0000-4000-8000-000000000002" as never;
@@ -1644,6 +1646,253 @@ describe("CheckoutWorkspace", () => {
     } finally {
       place.remove();
     }
+  });
+
+  it("counts a spoken message as sent once the host takes it, however its turn ends", async () => {
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    const sendFollowUp = vi
+      .fn<CheckoutThreadController["sendFollowUp"]>()
+      .mockImplementationOnce(async (...sent) => {
+        sent[13]?.onAccepted("turn");
+        return false;
+      })
+      .mockImplementationOnce(async (...sent) => {
+        sent[13]?.onRefused?.("The provider is signed out.");
+        return false;
+      });
+    render(<CheckoutWorkspace controller={controller({ sendFollowUp })} threadId={threadId} />, {
+      wrapper: call.Window,
+    });
+    expect(call.target().canSubmit).toBe(true);
+    // Offered again, a message that ran would run twice.
+    expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
+      ok: true,
+      messageId: "turn",
+    });
+    expect(await call.target().submitUtterance("spoken-2", "Tidy up.")).toEqual({
+      ok: false,
+      message: "The provider is signed out.",
+    });
+  });
+
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "code", threadId } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope,
+        version: 1,
+        paused: false,
+        items: [
+          {
+            messageId: earlier,
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "code", prompt: "Tidy up." },
+          },
+        ],
+      }),
+    );
+    const conversation = [
+      { id: "turn:user", role: "user", text: "Time the search", operationId: "turn" },
+      {
+        id: "turn:assistant",
+        role: "assistant",
+        text: "The first run took",
+        status: "failed",
+        operationId: "turn",
+      },
+    ] as never;
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    render(
+      <CheckoutWorkspace
+        controller={controller({ conversation })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+      { wrapper: call.Window },
+    );
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      { messageIds: ["turn"], ended: { key: "turn", failed: true } },
+    ]);
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check tests too."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check tests too.");
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
+  });
+
+  it("tells a call that a turn has failed once its saved session is refused", async () => {
+    const conversation = [
+      { id: "turn:user", role: "user", text: "Tidy up.", operationId: "turn" },
+      {
+        id: "turn:assistant",
+        role: "assistant",
+        text: "Opening the thread.",
+        status: "waiting",
+        operationId: "turn",
+      },
+    ] as never;
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    const workspace = (refused: Partial<CheckoutThreadController> = {}) => (
+      <CheckoutWorkspace
+        controller={controller({ conversation, turnStatus: "waiting", ...refused })}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(workspace(), { wrapper: call.Window });
+    expect(call.target().thread?.turns).toEqual([{ messageIds: ["turn"] }]);
+    rerender(workspace({ turnErrorCategory: "stale" }));
+    await waitFor(() =>
+      expect(call.target().thread?.turns).toEqual([
+        { messageIds: ["turn"], ended: { key: "turn", failed: true } },
+      ]),
+    );
+  });
+
+  describe("a thread whose endpoint waits for Octant Harness", () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const waiting = (workspace: ReactElement, computer?: string) => (
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), computer }}>
+        {workspace}
+      </OctantHarnessOffContext>
+    );
+
+    it("says so over the message box and holds Send, also while a turn runs, until it has another model", async () => {
+      const user = userEvent.setup();
+      const sendFollowUp = vi.fn(async () => true);
+      const queue = queueTestHost();
+      const base = controller({ sendFollowUp });
+      const thread = base.activeView!.thread;
+      const workspace = (overrides: Partial<CheckoutThreadController> = {}) =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{ ...base, ...overrides }}
+            messageQueueClient={queue}
+            providerGroups={[alternateProviderGroup()]}
+            threadId={threadId}
+          />,
+        );
+      const { rerender } = render(workspace());
+      expect(noticePill()).toHaveTextContent(off);
+      await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      // The turn that runs goes on and can be stopped. The next message waits.
+      rerender(workspace({ turnStatus: "running" }));
+      expect(noticePill()).toHaveTextContent(off);
+      expect(screen.getByRole("button", { name: "Stop turn" })).toBeEnabled();
+      await user.keyboard("{Enter}");
+      expect(queue.execute).not.toHaveBeenCalled();
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      rerender(
+        workspace({
+          activeView: {
+            ...base.activeView!,
+            thread: {
+              ...thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+        }),
+      );
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(sendFollowUp).toHaveBeenCalledOnce());
+    });
+
+    it("names the paired computer whose switch it is, and leaves an archived thread to its own notice", () => {
+      const base = controller();
+      const workspace = (lifecycle: "active" | "archived") =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{
+              ...base,
+              activeView: {
+                ...base.activeView!,
+                thread: { ...base.activeView!.thread, lifecycle },
+              },
+            }}
+            providerGroups={[alternateProviderGroup()]}
+            threadId={threadId}
+          />,
+          "Studio",
+        );
+      const { rerender } = render(workspace("active"));
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      );
+
+      rerender(workspace("archived"));
+      expect(noticePill()).toHaveTextContent("This thread is archived.");
+      expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+    });
+
+    it("takes no spoken message either, and tells a call why, except on an archived thread", async () => {
+      const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+      const sendFollowUp = vi.fn(async () => true);
+      const base = controller({ sendFollowUp });
+      const view = base.activeView!;
+      const workspace = (thread: Partial<typeof view.thread> = {}) =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{ ...base, activeView: { ...view, thread: { ...view.thread, ...thread } } }}
+            threadId={threadId}
+          />,
+        );
+      const { rerender } = render(workspace(), { wrapper: call.Window });
+      expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+      expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
+        ok: false,
+        message: off,
+      });
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      rerender(workspace({ providerInstanceId: alternateProviderId, modelId: alternateModelId }));
+      await waitFor(() => expect(call.target().canSubmit).toBe(true));
+      await act(async () => {
+        await call.target().submitUtterance("spoken-2", "Check tests too.");
+      });
+      expect(sendFollowUp).toHaveBeenCalledOnce();
+      const sent = sendFollowUp.mock.calls[0] as ReadonlyArray<unknown> | undefined;
+      expect(sent?.[0]).toBe("Check tests too.");
+      // Sent from outside the composer, so the person's draft is left alone.
+      expect(sent?.[13]).toMatchObject({ onAccepted: expect.any(Function) });
+
+      rerender(workspace({ lifecycle: "archived" }));
+      await waitFor(() => expect(call.target().canSubmit).toBe(false));
+      expect(call.target().heldReason).toBeUndefined();
+    });
+
+    it("still takes a request to move the thread, which goes to no model", async () => {
+      const move = movePromptFixture(threadId);
+      const user = userEvent.setup();
+      render(
+        waiting(
+          <CheckoutWorkspace
+            controller={controller()}
+            messageQueueClient={queueTestHost()}
+            threadId={threadId}
+          />,
+        ),
+        { wrapper: move.Scope },
+      );
+      expect(noticePill()).toHaveTextContent(off);
+      await user.click(screen.getByLabelText("Follow-up message"));
+      await user.paste('Please move this thread to @"Office Mac" and continue');
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(move.open).toHaveBeenCalledOnce();
+    });
   });
 
   describe("a thread whose worktree was cleaned up", () => {

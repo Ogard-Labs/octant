@@ -498,6 +498,38 @@ describe("sibling thread policy", () => {
   describe("cross-Project admission and remote references", () => {
     const widerCaller: SiblingThreadCaller = { ...caller, widerView: true };
 
+    it("lets a coordinator work with its own worker in another Project on the scope alone", () => {
+      const worker = sibling(2, { projectId: projectB, coordinatorReach: "directs" });
+      expect(siblingThreadAccessible(widerCaller, worker, "text")).toBe(true);
+      expect(siblingThreadActionable(widerCaller, worker)).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, { ...worker, closed: true }, "text")).toBe(false);
+    });
+
+    it("gives a turn without the wider view nothing from the scope", () => {
+      const worker = sibling(2, { projectId: projectB, coordinatorReach: "directs" });
+      expect(siblingThreadAccessible(caller, worker, "text")).toBe(false);
+      expect(siblingThreadActionable(caller, worker)).toBe(false);
+    });
+
+    it("shuts a closed pair in two Projects, whatever the window and the switch allow", () => {
+      const open = {
+        projectId: projectB,
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
+      };
+      const closed = sibling(2, { ...open, coordinatorReach: "closed" });
+      expect(siblingThreadActionable(widerCaller, sibling(2, open))).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, closed, "status")).toBe(false);
+      expect(siblingThreadActionable(widerCaller, closed)).toBe(false);
+    });
+
+    it("gives a worker nothing more than a message to its coordinator in another Project", () => {
+      const coordinator = sibling(2, { projectId: projectB, coordinatorReach: "answers" });
+      expect(siblingThreadAccessible(widerCaller, coordinator, "text")).toBe(false);
+      expect(siblingThreadActionable(widerCaller, coordinator)).toBe(false);
+    });
+
     it("refuses an action across Projects when the target's provider rule does not admit the caller", () => {
       const open = sibling(2, {
         projectId: projectB,
@@ -772,6 +804,38 @@ describe("the model a launched thread runs on", () => {
       status: "refused",
       message:
         'No provider lists model "nowhere"; name a model a provider offers, with its providerInstanceId.',
+    });
+  });
+
+  it("refuses a provider that runs no threads now in its own words, and passes it over for a model named alone", () => {
+    const withheld = [
+      {
+        providerInstanceId: "endpoint-1",
+        displayName: "My endpoint",
+        enabled: true,
+        threadsRefused: "The harness is off.",
+        ready: true,
+        modelIds: ["gpt-a", "local-a"],
+      },
+      { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a"] },
+    ];
+    const refused = { status: "refused", message: "The harness is off." };
+
+    expect(
+      launchModelPair({
+        providerInstanceId: "endpoint-1",
+        modelId: "local-a",
+        fallback,
+        offered: withheld,
+      }),
+    ).toEqual(refused);
+    expect(
+      launchModelPair({ providerInstanceId: "My endpoint", fallback, offered: withheld }),
+    ).toEqual(refused);
+    expect(launchModelPair({ modelId: "gpt-a", fallback, offered: withheld })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-1",
+      modelId: "gpt-a",
     });
   });
 

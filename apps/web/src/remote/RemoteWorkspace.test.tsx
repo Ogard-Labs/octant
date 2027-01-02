@@ -42,6 +42,7 @@ import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../checkout/filesCloseGuard";
 import { noticePill } from "../composer/composerNotices.test-support";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
+import { GATEWAY, GATEWAY_SEEN } from "../settings/harness/harness.test-support";
 import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCheckoutSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
@@ -143,7 +144,7 @@ function folderThreadClients(
   };
 }
 
-function coordinatorFixture() {
+function coordinatorFixture(workProjectId?: string) {
   const projectId = "30000000-0000-4000-8000-000000000009";
   const checkoutId = "31000000-0000-4000-8000-000000000009";
   const coordinator = decodeThreadWithCheckout({
@@ -181,7 +182,7 @@ function coordinatorFixture() {
   };
   const proposal = {
     id: "70000000-0000-4000-8000-000000000109",
-    projectId,
+    projectId: workProjectId ?? projectId,
     plannerThreadId: coordinator.id,
     fromCoordinator: true,
     title: "Fix the flaky test",
@@ -995,6 +996,81 @@ describe("RemoteWorkspace", () => {
     );
     // The coordinator stays idle: nothing offers to stop it, and its composer sends.
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull());
+  });
+
+  it("names the Project a coordinator proposed work for when it is not its own", async () => {
+    const website = "30000000-0000-4000-8000-0000000000a9";
+    const { clients } = coordinatorFixture(website);
+    const project = {
+      ...clients.project,
+      bootstrap: async () =>
+        ({
+          active: [{ id: website, name: "Website" }],
+          archived: [],
+          availability: [],
+          memory: [],
+        }) as never,
+    };
+    render(
+      <RemoteWorkspace actsAsHostPerson clients={{ ...clients, project }} connected mode="code" />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const card = await screen.findByRole("article", {
+      name: "Proposed worker: Fix the flaky test",
+    });
+    expect(await within(card).findByText(/^Works in Website/)).toBeVisible();
+  });
+
+  it("holds Send while Octant Harness is off on that computer, and lets go once it is turned on there", async () => {
+    const user = userEvent.setup();
+    const { clients, coordinator, executeOperation } = coordinatorFixture();
+    const account = { ...GATEWAY, id: coordinator.providerInstanceId };
+    let on = false;
+    const provider: ProviderClient = {
+      ...clients.provider,
+      bootstrap: async () => ({
+        instances: [account],
+        defaults: { permissionPersistence: "current-session", version: 1 as never },
+        observedStates: [
+          {
+            ...GATEWAY_SEEN,
+            instanceId: account.id,
+            ...(on ? {} : { threadsOff: "octant-harness-off" as const }),
+          },
+        ],
+        ...(on ? {} : { threadsOffInstanceIds: [account.id] }),
+      }),
+    };
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, provider }}
+        connected
+        hostName="Studio"
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const message = await screen.findByLabelText("Follow-up message");
+    await waitFor(() =>
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      ),
+    );
+    await user.type(message, "check tests too");
+    expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+    await user.keyboard("{Enter}");
+    expect(executeOperation).not.toHaveBeenCalled();
+
+    // Nothing tells this window of it: the thread asks by itself while it waits.
+    on = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeEnabled(),
+    );
+    expect(document.body).not.toHaveTextContent("Octant Harness is off");
   });
 
   it("shows a watching device the checkout conversation and pending workers without decision controls", async () => {

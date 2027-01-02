@@ -3301,6 +3301,149 @@ describe("Work scratch folders and Turn into Project", () => {
     );
   });
 
+  it.each([
+    { name: "sends the places after the role and before the first message", refuses: false },
+    { name: "keeps the first message when the host refuses the places", refuses: true },
+  ])("starts a coordinator across Projects: $name", async ({ refuses }) => {
+    const user = userEvent.setup();
+    const base = codesRecordingCreates();
+    const startTurn = vi.fn(async () => ({ kind: "accepted" }));
+    let thread: Record<string, unknown> = {};
+    const execute = vi.fn(async (command: { readonly kind: string } & Record<string, unknown>) => {
+      if (
+        command.kind === THREAD_COMMAND.checkout.create ||
+        command.kind === THREAD_COMMAND.checkout.createManaged
+      ) {
+        if (command.kind === THREAD_COMMAND.checkout.create) {
+          thread = command.thread as Record<string, unknown>;
+          return { kind: "thread-created", thread } as never;
+        }
+        const checkoutId = "40000000-0000-4000-8000-000000000001";
+        const repositoryId = `repo_${"a".repeat(64)}`;
+        thread = {
+          id: command.threadId,
+          projectId: command.projectId,
+          bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+          repositoryId,
+          checkoutId,
+          title: command.title,
+          lifecycle: "active",
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+          executionPolicy: command.executionPolicy,
+          permissionPersistence: command.permissionPersistence,
+          version: 1,
+          createdAt: "2026-07-21T12:00:00.000Z",
+          updatedAt: "2026-07-21T12:00:00.000Z",
+        };
+        return {
+          kind: "managed-thread-created",
+          thread,
+          checkout: {
+            id: checkoutId,
+            repositoryId,
+            kind: "managed-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T12:00:00.000Z",
+          },
+        } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.setCoordinator) {
+        thread = { ...thread, coordinator: true, version: 2 };
+        return { kind: "thread-updated", thread } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.setCoordinatorScope) {
+        if (refuses) throw { category: "invalid", message: "Site was archived." };
+        thread = { ...thread, version: 3 };
+        return { kind: "thread-updated", thread } as never;
+      }
+      return base.execute(command as never);
+    });
+    const [octant] = projectBootstrap().active;
+    if (octant === undefined) throw new Error("The fixture lists no Project.");
+    const active = [
+      octant,
+      { ...octant, id: siteProjectId, name: "Site", pinned: false },
+    ] as ProjectBootstrap["active"];
+    render(
+      <App
+        checkoutThreadClient={
+          {
+            ...base,
+            execute,
+            putEvidence: vi.fn(async () => ({ digest: "d".repeat(64) })),
+            executeOperation: startTurn,
+            thread: vi.fn(async () => ({
+              thread,
+              checkout: { id: thread.checkoutId },
+              lastSequence: 0,
+            })),
+          } as unknown as typeof base
+        }
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), active, availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByRole("button", { name: "Coordinator" }));
+    await user.click(await screen.findByRole("button", { name: "Projects & folders" }));
+    await act(() => vi.dynamicImportSettled());
+    const dialog = await screen.findByRole("dialog", { name: "Projects & folders" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Site" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Plan the release",
+    );
+    // The turn is the only operation this start sends, and it comes last.
+    await user.keyboard("{Enter}");
+
+    const sent = () => execute.mock.calls.map(([command]) => command);
+    await waitFor(() =>
+      expect(sent().map((command) => command.kind)).toContain(
+        THREAD_COMMAND.checkout.setCoordinatorScope,
+      ),
+    );
+    const kinds = sent().map((command) => command.kind);
+    expect(kinds.indexOf(THREAD_COMMAND.checkout.setCoordinator)).toBeLessThan(
+      kinds.indexOf(THREAD_COMMAND.checkout.setCoordinatorScope),
+    );
+    expect(
+      sent().find((command) => command.kind === THREAD_COMMAND.checkout.setCoordinatorScope),
+    ).toMatchObject({
+      expectedVersion: 2,
+      places: { projectIds: [siteProjectId], folders: [] },
+    });
+    if (refuses) {
+      expect(
+        await screen.findAllByText(/The coordinator was created for its home Project only/),
+      ).not.toHaveLength(0);
+      expect(startTurn).not.toHaveBeenCalled();
+      // The words go back into that thread's draft, and still nothing is sent.
+      await user.click(await screen.findByRole("button", { name: "Restore draft" }));
+      await waitFor(() =>
+        expect(
+          [...disk.recovered.values()].map(({ draft, firstSend, location }) => [
+            draft.text,
+            location.threadId,
+            firstSend,
+          ]),
+        ).toContainEqual(["Plan the release", thread.id, undefined]),
+      );
+      expect(startTurn).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(startTurn).toHaveBeenCalledOnce());
+    }
+  });
+
   it("ignores a late Project selection binding once a newer draft replaces the initiating draft", async () => {
     const user = userEvent.setup();
     writeThreadArrangement("projects", undefined, globalThis, "all");

@@ -3782,6 +3782,39 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 167,
+    name: "accept_more_backgrounds",
+    // Changes no table. The theme's application background gains five scenes and
+    // five pictures, and a Zen space those and a ground that is drawn. An older
+    // build refuses them as it did the ones before them.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 168,
+    name: "accept_octant_harness_settings",
+    // Changes no table. The host's settings gain Octant Harness's switch and
+    // limits, a model a price the person typed, blocked tools the harness's
+    // own, and the journal the instructions for the harness alone. An older
+    // build refuses each of them when it replays.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 169,
+    name: "index_open_checkout_planner_proposers",
+    // Every thread list names the threads that left proposals open, in any
+    // Project. This index holds open proposals only and answers from itself,
+    // so the read never opens the proposals decided before.
+    sql: `
+      CREATE INDEX checkout_planner_proposal_open_proposer_idx
+        ON checkout_planner_proposal_projection(
+          status,
+          json_extract(proposal_json, '$.fromCoordinator'),
+          json_extract(proposal_json, '$.plannerThreadId')
+        )
+        WHERE status IN ('pending', 'queued');
+    `,
+  },
+  {
+    version: 170,
     name: "queue_unnamed_code_text_sweep",
     // Most of the Code text an earlier purge left is named by no record. Like
     // the sweeps above it needs a scan SQL cannot express, so this only queues

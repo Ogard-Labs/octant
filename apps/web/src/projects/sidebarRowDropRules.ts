@@ -26,12 +26,14 @@ export const SIDEBAR_ROW_DROP_LABELS: Readonly<
 
 const TO_GROUP = "move-to-group:";
 const WITH_THREAD = "group-with:";
+const UNDER = "coordinate:";
 
-type DragRow = Pick<SidebarThreadDragRow, "mode" | "threadId"> & SidebarRowDropState;
+type DragRow = Pick<SidebarThreadDragRow, "mode" | "threadId" | "projectId"> & SidebarRowDropState;
 type Groups = Pick<ThreadGroupsController, "groups" | "groupOf">;
 
 function dropActionLabel(action: SidebarRowDropAction, groups: Groups | undefined): string {
   if (action.startsWith(WITH_THREAD)) return "New group";
+  if (action.startsWith(UNDER)) return "Coordinate…";
   if (action.startsWith(TO_GROUP)) {
     const group = groups?.groups.find(({ id }) => id === action.slice(TO_GROUP.length));
     return `Move to ${group?.name ?? "group"}`;
@@ -181,6 +183,27 @@ export function measureSidebarRowDropZones(
   });
 }
 
+/**
+ * The coordinator whose row is under the point, for a thread it can take. A
+ * row it cannot take finds the zones it always found there.
+ */
+export function coordinatorUnderPoint(
+  point: { readonly x: number; readonly y: number },
+  row: DragRow,
+  root: ParentNode = document,
+): string | undefined {
+  if (row.coordinatable !== true || row.projectId === undefined) return undefined;
+  for (const element of root.querySelectorAll<HTMLElement>("[data-coordinator-drop]")) {
+    const { coordinatorDrop, coordinatorDropProject } = element.dataset;
+    if (coordinatorDropProject !== row.projectId || coordinatorDrop === row.threadId) continue;
+    const box = element.getBoundingClientRect();
+    if (!holds(box, point)) continue;
+    const seen = visibleSidebarRowDropRect(box, clippingBoxes(element));
+    if (seen !== null && holds(seen, point)) return coordinatorDrop;
+  }
+  return undefined;
+}
+
 /** Where a row dragged over the sidebar lands, or null when the drop asks nothing. */
 export function sidebarRowDropDestination(input: {
   readonly point: { readonly x: number; readonly y: number };
@@ -194,6 +217,16 @@ export function sidebarRowDropDestination(input: {
   readonly label: string;
 } | null {
   const { groups, point, row } = input;
+  const coordinator = input.zones === undefined ? coordinatorUnderPoint(point, row) : undefined;
+  if (coordinator !== undefined) {
+    const action = `${UNDER}${coordinator}` as const;
+    return {
+      kind: "sidebar",
+      zone: `coordinator:${coordinator}`,
+      action,
+      label: dropActionLabel(action, groups),
+    };
+  }
   const zone = resolveSidebarRowDropZone(point, input.zones ?? measureSidebarRowDropZones(point));
   if (zone === null) return null;
   const action = sidebarRowDropAction({ row, zone, groups });
@@ -211,7 +244,7 @@ export function runSidebarRowDrop(
   row: Pick<SidebarThreadDragRow, "mode" | "rowId" | "threadId"> & SidebarRowDropState,
   actions: Pick<
     ThreadRowActions,
-    "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread"
+    "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread" | "onCoordinateThreads"
   >,
   groups?: Pick<ThreadGroupsController, "fileThreads" | "unfileThreads" | "groupThreads">,
   /** Makes a group while groups are off, which turns them on. */
@@ -229,6 +262,10 @@ export function runSidebarRowDrop(
       return actions.onReopenThread?.(rowId);
     case "wake":
       return actions.onWakeThread?.(rowId);
+  }
+  // The review opens with the coordinator chosen. Nothing is granted by the drop.
+  if (action.startsWith(UNDER)) {
+    return actions.onCoordinateThreads?.([rowId], action.slice(UNDER.length));
   }
   const thread = groupThread(row);
   const makeGroup = groups?.groupThreads ?? newGroup;

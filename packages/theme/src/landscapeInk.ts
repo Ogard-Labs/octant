@@ -1,17 +1,24 @@
 import type { AppBackgroundLandscape } from "@octant/contracts/theme";
+import { CLOUDS_COLORS } from "./landscapeClouds";
 import { smoothstep } from "./landscapeField";
+import { ORBIT_COLORS } from "./landscapeOrbit";
+import { PINES_COLORS } from "./landscapePines";
+import { SKYLINE_COLORS } from "./landscapeSkyline";
+import { SNOWFALL_COLORS } from "./landscapeSnowfall";
 
 export type Rgb = readonly [red: number, green: number, blue: number];
 /** A landscape's colours from its darkest cell to its lightest. */
 type Ramp = ReadonlyArray<readonly [at: number, color: string]>;
+/** Dusk or night in a dark window, and day in a light one. */
+export interface Colors {
+  readonly dark: Ramp;
+  readonly light: Ramp;
+}
 
 /** The same for a picture whose ink changes across it: a ramp's colours at each place. */
 type Across = ReadonlyArray<readonly [at: number, colors: ReadonlyArray<string>]>;
 
-/** Dusk or night in a dark window, and day in a light one. */
-const COLORS: Readonly<
-  Record<Exclude<AppBackgroundLandscape, "signal">, { readonly dark: Ramp; readonly light: Ramp }>
-> = {
+const COLORS: Readonly<Record<Exclude<AppBackgroundLandscape, "signal">, Colors>> = {
   ridges: {
     dark: [
       [0, "#17141f"],
@@ -113,6 +120,11 @@ const COLORS: Readonly<
       [1, "#f8fffc"],
     ],
   },
+  pines: PINES_COLORS,
+  clouds: CLOUDS_COLORS,
+  orbit: ORBIT_COLORS,
+  skyline: SKYLINE_COLORS,
+  snowfall: SNOWFALL_COLORS,
 };
 
 /**

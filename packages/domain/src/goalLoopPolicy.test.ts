@@ -36,6 +36,7 @@ function facts(overrides: Partial<GoalLoopRoundFacts> = {}): GoalLoopRoundFacts 
     usage: { tokensUsed: 0, elapsedMs: 0, turnsUsed: 3 },
     declaredCeiling: fullCeiling,
     liveThreadAuthority: fullCeiling,
+    accountWithheld: false,
     checkpointAvailable: true,
     roundSpendObserved: true,
     ...overrides,
@@ -80,6 +81,22 @@ describe("deciding whether a goal loop may take another round", () => {
         reason: "approval-required",
       });
     }
+  });
+
+  it("pauses while the thread's account runs no threads, unless the budget stopped the loop first", () => {
+    expect(decideGoalLoopRound(facts({ accountWithheld: true }))).toEqual({
+      decision: "pause",
+      reason: "paused-by-user",
+    });
+    expect(
+      decideGoalLoopRound(
+        facts({
+          accountWithheld: true,
+          budget: { turnBudget: 4 },
+          usage: { tokensUsed: 0, elapsedMs: 0, turnsUsed: 4 },
+        }),
+      ),
+    ).toEqual({ decision: "pause", reason: "budget-exhausted" });
   });
 
   it("pauses when the thread's authority widened under it", () => {

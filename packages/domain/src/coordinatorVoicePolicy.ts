@@ -123,7 +123,8 @@ export type CoordinatorVoiceFollowUpDecision =
         | "target-changed"
         | "thread-done"
         | "approval-card-required"
-        | "unknown-receipt";
+        | "unknown-receipt"
+        | "worker-not-ready";
       readonly message: string;
       readonly sideEffects: "none";
     };

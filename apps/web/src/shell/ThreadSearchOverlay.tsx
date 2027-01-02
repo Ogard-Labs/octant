@@ -274,6 +274,14 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
                       {hit.field === "tool" ? "Tool output" : "Artifact"}
                     </span>
                   ) : null}
+                  {hit.directedBy === undefined ? null : (
+                    <span
+                      className="thread-search__result-state"
+                      title={`Directed by ${hit.directedBy}`}
+                    >
+                      {`Directed by ${hit.directedBy}`}
+                    </span>
+                  )}
                   <span className="thread-search__result-label">
                     <ProjectNamed name={hit.folderLabel} projectId={hit.projectId} />
                   </span>

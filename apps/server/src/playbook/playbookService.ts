@@ -1,5 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { EventActor, UtcTimestamp } from "@octant/contracts";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import {
   decodeAgentRunId,
   decodeThreadId,
@@ -29,6 +30,8 @@ import type {
   PlatformPlaybookOutcome,
   PlatformPlaybooksHostPort,
 } from "@octant/plugin-host/ports/platform-tools";
+import type { CoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
+import { sharedScopeOrigin } from "../turnScope";
 import type { JournalPlaybookStore, PlaybookLimitsState } from "./journalPlaybookStore";
 
 /** How often waiting questions are checked against their journaled deadlines. */
@@ -52,6 +55,10 @@ export interface PlaybookServiceOptions {
     | undefined;
   /** Removes secrets and private keys from text before it is journaled. */
   readonly redact: (text: string) => string;
+  /** Keeps where each run came from, for the turn a change of it wakes. */
+  readonly scopeOrigins?: CoordinatorScopeOrigins;
+  /** The origin a helper's output carries. */
+  readonly helperOrigin?: (helperRunId: string) => CoordinatorScopeOrigin | undefined;
   readonly now: () => number;
   readonly uuid: () => string;
   readonly onError?: (message: string, error: unknown) => void;
@@ -70,8 +77,8 @@ export type PlaybookActor = "agent" | "person";
  */
 export class PlaybookService {
   readonly #options: PlaybookServiceOptions;
-  /** Coordinators with a run change they did not make, waiting for the wake sweep. */
-  readonly #changed = new Set<string>();
+  /** Each coordinator's runs with a change it did not make, waiting for the wake sweep. */
+  readonly #changed = new Map<string, Set<string>>();
   /**
    * The delegation each helper was last bound to a step under. Process-local,
    * as the outputs it guards are: a restart loses both together.
@@ -83,7 +90,7 @@ export class PlaybookService {
     this.#options = options;
     // After a restart every coordinator with a live run is woken once, so a
     // run nobody is driving continues from its recorded steps.
-    for (const run of options.store.liveRuns()) this.#changed.add(run.threadId);
+    for (const run of options.store.liveRuns()) this.#noteChanged(run.threadId, run.playbookRunId);
   }
 
   /** Starts the deadline check: once now, for deadlines that passed while the host was down, then on a timer. */
@@ -140,11 +147,36 @@ export class PlaybookService {
 
   /** Coordinators waiting for a wake because one of their runs changed. */
   changedThreads(): ReadonlyArray<string> {
-    return [...this.#changed];
+    return [...this.#changed.keys()];
   }
 
   settleChanged(threadId: string): void {
     this.#changed.delete(threadId);
+  }
+
+  /**
+   * Where the wake for this coordinator's changed runs comes from: the least of
+   * the turns that started and drove them and the helpers that answered them.
+   */
+  changeOrigin(threadId: string): CoordinatorScopeOrigin | undefined {
+    return sharedScopeOrigin(
+      [...(this.#changed.get(threadId) ?? [])].map((runId) =>
+        this.#options.scopeOrigins?.read(threadId, playbookRunWork(runId)),
+      ),
+    );
+  }
+
+  #noteChanged(threadId: string, playbookRunId: string): void {
+    const runs = this.#changed.get(threadId) ?? new Set<string>();
+    this.#changed.set(threadId, runs.add(String(playbookRunId)));
+  }
+
+  #lowerOrigin(
+    threadId: string,
+    playbookRunId: string,
+    origin: CoordinatorScopeOrigin | undefined,
+  ): void {
+    this.#options.scopeOrigins?.lower(threadId, playbookRunWork(playbookRunId), origin);
   }
 
   /**
@@ -157,6 +189,8 @@ export class PlaybookService {
     readonly threadId: string;
     readonly projectId: string | null;
     readonly isCoordinator: (threadId: string) => boolean;
+    /** Where the turn came from; nothing when it holds no coordinator's scope. */
+    readonly scopeOrigin?: () => CoordinatorScopeOrigin | undefined;
   }): PlatformPlaybooksHostPort | undefined {
     const { projectId, threadId } = input;
     if (
@@ -170,6 +204,7 @@ export class PlaybookService {
       threadId,
       projectId,
       stillCoordinator: () => input.isCoordinator(threadId),
+      ...(input.scopeOrigin === undefined ? {} : { scopeOrigin: input.scopeOrigin }),
     });
   }
 
@@ -181,12 +216,23 @@ export class PlaybookService {
     readonly threadId: string;
     readonly projectId: string;
     readonly stillCoordinator: () => boolean;
+    readonly scopeOrigin?: () => CoordinatorScopeOrigin | undefined;
   }): PlatformPlaybooksHostPort {
     const guard = async (act: () => PlatformPlaybookOutcome): Promise<PlatformPlaybookOutcome> =>
       input.stillCoordinator()
         ? act()
         : refused("not-a-coordinator", "This thread is no longer a coordinator.");
     const { threadId, projectId } = input;
+    // What this turn does to a run is behind the wakes that follow from it.
+    const applyAsTurn = (
+      playbookRunId: string,
+      command: PlaybookRunCommand,
+    ): PlatformPlaybookOutcome => {
+      const outcome = this.#apply(threadId, playbookRunId, command);
+      if (outcome.status === "ok")
+        this.#lowerOrigin(threadId, playbookRunId, input.scopeOrigin?.());
+      return outcome;
+    };
     return {
       list: () =>
         guard(() => ({
@@ -217,7 +263,17 @@ export class PlaybookService {
         }),
       save: (request) => guard(() => this.save({ projectId, ...request, savedBy: "agent" })),
       delete: (request) => guard(() => this.deletePlaybook(projectId, request.name)),
-      run: (request) => guard(() => this.#startRun(threadId, projectId, request.name)),
+      run: (request) =>
+        guard(() => {
+          const started = this.#startRun(threadId, projectId, request.name);
+          if (started.status === "ok")
+            this.#options.scopeOrigins?.record(
+              threadId,
+              playbookRunWork(String(started.result.playbookRunId)),
+              input.scopeOrigin?.(),
+            );
+          return started;
+        }),
       begin: (request) =>
         guard(() => {
           if (
@@ -237,7 +293,7 @@ export class PlaybookService {
               "That helper run is already doing a step. Give this step another helper, or begin it once that step is settled.",
             );
           }
-          const begun = this.#apply(threadId, request.playbookRunId, {
+          const begun = applyAsTurn(request.playbookRunId, {
             kind: "begin",
             step: request.step,
             // A helper this thread started is an agent run, so its id is one.
@@ -258,6 +314,11 @@ export class PlaybookService {
               this.#boundDelegations.set(request.helperRunId, current.delegation);
             }
             if (firstBind && current?.accepted !== undefined) {
+              this.#lowerOrigin(
+                threadId,
+                request.playbookRunId,
+                this.#options.helperOrigin?.(request.helperRunId),
+              );
               this.#recordHelperOutput(
                 threadId,
                 request.playbookRunId,
@@ -281,7 +342,7 @@ export class PlaybookService {
           } catch {
             return refused("invalid-json", "json is not valid JSON text.");
           }
-          return this.#apply(threadId, request.playbookRunId, {
+          return applyAsTurn(request.playbookRunId, {
             kind: "complete",
             step: request.step,
             result: this.#redactValue(result),
@@ -291,7 +352,7 @@ export class PlaybookService {
         }),
       fail: (request) =>
         guard(() =>
-          this.#apply(threadId, request.playbookRunId, {
+          applyAsTurn(request.playbookRunId, {
             kind: "fail",
             step: request.step,
             failure: {
@@ -306,7 +367,7 @@ export class PlaybookService {
         ),
       stop: (request) =>
         guard(() =>
-          this.#apply(threadId, request.playbookRunId, {
+          applyAsTurn(request.playbookRunId, {
             kind: "stop",
             by: "agent",
             at: this.#at(),
@@ -314,7 +375,7 @@ export class PlaybookService {
         ),
       ask: (request) =>
         guard(() =>
-          this.#apply(threadId, request.playbookRunId, {
+          applyAsTurn(request.playbookRunId, {
             kind: "ask",
             step: request.step,
             at: this.#at(),
@@ -322,7 +383,7 @@ export class PlaybookService {
         ),
       answer: (request) =>
         guard(() =>
-          this.#apply(threadId, request.playbookRunId, {
+          applyAsTurn(request.playbookRunId, {
             kind: "answer",
             step: request.step,
             choice: request.choice,
@@ -335,7 +396,7 @@ export class PlaybookService {
         ),
       withdraw: (request) =>
         guard(() =>
-          this.#apply(threadId, request.playbookRunId, {
+          applyAsTurn(request.playbookRunId, {
             kind: "withdraw",
             step: request.step,
             source: "agent",
@@ -477,7 +538,7 @@ export class PlaybookService {
                 at,
               };
     const outcome = this.#apply(threadId, playbookRunId, command, actor);
-    if (outcome.status === "ok") this.#changed.add(threadId);
+    if (outcome.status === "ok") this.#noteChanged(threadId, playbookRunId);
     return outcome;
   }
 
@@ -489,8 +550,10 @@ export class PlaybookService {
   onHelperOutputAccepted(helperRunId: string, output: unknown): void {
     const bound = this.#stepTakingOutputOf(helperRunId);
     if (bound === undefined) return;
-    this.#recordHelperOutput(bound.run.threadId, bound.run.playbookRunId, bound.step, output);
-    this.#changed.add(bound.run.threadId);
+    const { threadId, playbookRunId } = bound.run;
+    this.#lowerOrigin(threadId, playbookRunId, this.#options.helperOrigin?.(helperRunId));
+    this.#recordHelperOutput(threadId, playbookRunId, bound.step, output);
+    this.#noteChanged(threadId, playbookRunId);
   }
 
   /**
@@ -543,7 +606,7 @@ export class PlaybookService {
           step: state.step,
           at,
         });
-        if (outcome.status === "ok") this.#changed.add(run.threadId);
+        if (outcome.status === "ok") this.#noteChanged(run.threadId, run.playbookRunId);
       }
     }
   }
@@ -800,6 +863,9 @@ export class PlaybookService {
     return new Date(this.#options.now()).toISOString() as UtcTimestamp;
   }
 }
+
+const playbookRunWork = (runId: string) =>
+  ({ subject: "playbook-run", id: String(runId) }) as const;
 
 function refused(
   error: string,

@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { decodeShellBootstrap } from "@octant/contracts";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { Effect } from "effect";
 import { expect } from "vitest";
 import type { Journal } from "./persistence/journal";
@@ -57,6 +59,25 @@ export async function openTestWindow(dispatch: ServeOptions["fetch"], desktopBri
       body: JSON.stringify(body),
     });
   return { windowId, json, admin, request };
+}
+
+type HostJson = (path: string, method: "GET" | "POST", body?: unknown) => Promise<unknown>;
+
+/** Turns Octant Harness on as the app does, for a fresh host whose endpoints run threads. */
+export function turnOnOctantHarness(json: HostJson) {
+  return setOctantHarness(json, true);
+}
+
+/** Turns Octant Harness on or off through the command Settings sends. */
+export async function setOctantHarness(json: HostJson, enabled: boolean) {
+  const shell = decodeShellBootstrap(await json("/api/shell/bootstrap", "POST"));
+  const answer = await json("/api/shell/commands", "POST", {
+    kind: "replace-settings",
+    windowId: shell.workspace.windowId,
+    expectedVersion: shell.settingsVersion,
+    settings: { ...shell.settings, octantHarness: defaultOctantHarnessSettings(enabled) },
+  });
+  expect(answer).toMatchObject({ kind: "settings-replaced" });
 }
 
 // Each scope owns a new server and SQLite connection. Only the data directory survives.

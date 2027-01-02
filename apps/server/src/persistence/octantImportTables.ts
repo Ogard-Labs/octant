@@ -165,6 +165,8 @@ export const REPLACED_SETTINGS_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   "person-instructions",
   // Instructions for coordinating threads.
   "orchestration-instructions",
+  // Instructions for Octant Harness alone.
+  "harness-instructions",
   // The stages each kind of change goes through, and the role for each.
   "review-flows",
   // Memory on or off and what it keeps.

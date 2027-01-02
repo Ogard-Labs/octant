@@ -33,6 +33,7 @@ import {
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
+import { waitingModelProblem } from "../settings/harness/waitingModel";
 import { SettingRow, SettingsSection, settingRowProblemId } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -974,6 +975,10 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
           <SettingRow
             focused={props.focusedSetting === "checkout-default-model"}
             label="Default model"
+            problem={waitingModelProblem(
+              modelGroups,
+              props.settings.defaultModel?.providerInstanceId,
+            )}
             scope="host"
             settingId="checkout-default-model"
           >

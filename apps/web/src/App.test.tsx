@@ -561,9 +561,177 @@ describe("App", () => {
     expect(screen.queryByText("Starting the first turn…")).not.toBeInTheDocument();
   });
 
-  it.each(["composer", "planner"] as const)(
+  it("puts a thread under a coordinator from its row's menu, and takes it back with Undo", async () => {
+    chooseProjectTree();
+    const user = userEvent.setup();
+    const base = codes();
+    const initial = await base.bootstrap();
+    const ordinary = initial.threads[0];
+    if (ordinary === undefined) throw new Error("Expected the fixture thread.");
+    const lead = decodeThreadWithCheckout({
+      ...ordinary,
+      id: "20000000-0000-4000-8000-0000000009c1",
+      title: "Release lead",
+      coordinator: true,
+    });
+    const directed = decodeThreadWithCheckout({
+      ...ordinary,
+      version: 2,
+      coordinatorDirection: {
+        directionId: "90000000-0000-4000-8000-000000000001",
+        coordinatorThreadId: lead.id,
+        since: ordinary.createdAt,
+      },
+    });
+    const second = decodeThreadWithCheckout({
+      ...ordinary,
+      id: "20000000-0000-4000-8000-0000000009c2",
+      title: "Second piece",
+    });
+    let listed = ordinary;
+    const sent: Array<Record<string, unknown>> = [];
+    const execute = async (command: { readonly kind: string }) => {
+      sent.push(command as never);
+      if (command.kind === THREAD_COMMAND.checkout.previewDirection) {
+        return {
+          kind: "thread-direction-previewed",
+          version: 6,
+          wake: "available",
+          threads: [{ status: "eligible", threadId: ordinary.id, version: 1, state: "idle" }],
+        };
+      }
+      if (command.kind === THREAD_COMMAND.checkout.directThreads) {
+        listed = directed;
+        return { kind: "threads-directed", threads: [directed] };
+      }
+      if (command.kind === THREAD_COMMAND.checkout.handBack) {
+        listed = { ...ordinary, version: 3 as never };
+        return { kind: "thread-updated", thread: listed };
+      }
+      return command;
+    };
+    render(
+      <App
+        checkoutThreadClient={
+          {
+            ...base,
+            execute,
+            bootstrap: async () => ({ ...initial, threads: [listed, second, lead] }),
+            navigation: async () => ({
+              ...(await base.navigation()),
+              threads: [listed, second, lead],
+            }),
+          } as never
+        }
+        folderlessThreadClient={chats()}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await screen.findByRole("textbox", { name: "First message" });
+    const row = () => screen.getByRole("button", { name: /^Controller foundation/ });
+    await waitFor(() => expect(row()).toBeVisible());
+    await user.pointer({ target: row(), keys: "[MouseRight]" });
+    await user.hover(await screen.findByRole("menuitem", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Coordinate…" }));
+
+    const review = await screen.findByRole("dialog", { name: "Coordinate this thread?" });
+    expect(await within(review).findByText("Idle")).toBeVisible();
+    expect(sent.map(({ kind }) => kind)).not.toContain(THREAD_COMMAND.checkout.directThreads);
+    await user.click(within(review).getByRole("button", { name: "Coordinate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(sent.at(-1)).toMatchObject({
+      kind: THREAD_COMMAND.checkout.directThreads,
+      threadId: lead.id,
+      expectedVersion: 6,
+      threads: [{ threadId: ordinary.id, expectedVersion: 1 }],
+      wake: false,
+    });
+    expect(await screen.findByText("Release lead now directs the thread")).toBeVisible();
+    await waitFor(() => expect(row()).toHaveAccessibleName(/Release lead/));
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        kind: THREAD_COMMAND.checkout.handBack,
+        threadId: ordinary.id,
+        expectedVersion: 2,
+      }),
+    );
+    await waitFor(() => expect(row()).not.toHaveAccessibleName(/Release lead/));
+
+    // Two selected rows go to the same review, from the selection's own menu.
+    const other = screen.getByRole("button", { name: /^Second piece/ });
+    fireEvent.click(row(), { metaKey: true });
+    fireEvent.click(other, { metaKey: true });
+    fireEvent.contextMenu(other);
+    const selected = await screen.findByRole("menu", { name: "Actions for 2 selected threads" });
+    fireEvent.click(await within(selected).findByRole("menuitem", { name: "Coordinate…" }));
+    expect(await screen.findByRole("dialog", { name: "Coordinate 2 threads?" })).toHaveTextContent(
+      "Second piece",
+    );
+  }, 30_000);
+
+  it("lists a coordinator under Across Projects once the host records other Projects for it", async () => {
+    chooseProjectTree();
+    const awayId = "00000000-0000-4000-8000-0000000009a1";
+    const base = codes();
+    const initial = await base.bootstrap();
+    const facts = projectBootstrap();
+    const home = facts.active.find((project) => project.type === "code");
+    if (home === undefined) throw new Error("Expected a Code Project");
+    const threads = initial.threads.map((thread) =>
+      decodeThreadWithCheckout({
+        ...thread,
+        title: "Release lead",
+        coordinator: true,
+        coordinatorScope: {
+          projects: [{ projectId: awayId, entryId: awayId, addedAt: thread.createdAt }],
+        },
+      }),
+    );
+    render(
+      <App
+        checkoutThreadClient={{
+          ...base,
+          bootstrap: async () => ({ ...initial, threads }),
+          navigation: async () => ({ ...(await base.navigation()), threads }),
+        }}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({
+          ...facts,
+          active: [
+            ...facts.active,
+            decodeProjectSummary({ ...home, id: awayId, name: "Website", rank: "9/1" }),
+          ],
+        })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("group", { name: "Across Projects" })).getByText("Release lead"),
+      ).toBeVisible(),
+    );
+  });
+
+  it.each(["composer", "planner", "planner, where the host sends the message"] as const)(
     "moves managed-worktree progress below the first prompt from the %s",
     async (source) => {
+      const planned = source !== "composer";
+      const hostSends = planned && source !== "planner";
       await Promise.all([
         import("./environment/CheckoutEnvironment"),
         import("./checkout/CodeWorkspaceTab"),
@@ -649,6 +817,7 @@ describe("App", () => {
             createdThreadId: creation.thread.id,
           },
           creation,
+          ...(hostSends ? { firstMessage: "sent" as const } : {}),
         };
       });
       const codeApi: CheckoutThreadClient = {
@@ -661,7 +830,7 @@ describe("App", () => {
             : base.executeOperation(command, signal),
         ),
         subscribeOperation: vi.fn(async function* () {}),
-        ...(source === "planner"
+        ...(planned
           ? {
               readPlanner: async () => planner,
               executePlannerProposal,
@@ -708,7 +877,7 @@ describe("App", () => {
       const initial = checkoutDraftShellBootstrap(projectId);
       let shell = initial;
       let projectApi = projects();
-      if (source === "planner") {
+      if (planned) {
         const workspace = applyWorkspaceOperation(
           initial.workspace,
           decodeWorkspaceOperation({
@@ -752,7 +921,7 @@ describe("App", () => {
       );
       // The planner's window puts its thread back; the composer's opens Home.
       if (source === "composer") await backFromLaunchHome(user);
-      if (source === "planner") {
+      if (planned) {
         // The page opens on its threads and says a proposal waits.
         await user.click(await screen.findByRole("button", { name: "Review" }, { timeout: 8000 }));
         await user.click(
@@ -797,10 +966,16 @@ describe("App", () => {
       expect(
         prompt.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      expect(progress).toHaveTextContent(
-        source === "planner" ? "Check out filesDone" : "Done · 83 ms",
-      );
+      expect(progress).toHaveTextContent(planned ? "Check out filesDone" : "Done · 83 ms");
       expect(prompt).toHaveTextContent(promptText);
+      if (hostSends) {
+        await within(pane).findByText("Worktree ready");
+        expect(codeApi.putEvidence).not.toHaveBeenCalled();
+        expect(codeApi.executeOperation).not.toHaveBeenCalledWith(
+          expect.objectContaining({ kind: "start-provider-turn" }),
+        );
+        return;
+      }
       await waitFor(() =>
         expect(codeApi.putEvidence).toHaveBeenCalledExactlyOnceWith(view.thread.id, promptText),
       );
@@ -4393,13 +4568,14 @@ describe("App", () => {
 
     const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
-    // Both gateways run the native harness, so the picker lists them under
-    // one Octant entry; GPT-5 lives only on the primary one.
-    await user.click(screen.getByRole("option", { name: "Octant" }));
+    // Octant Harness runs both gateways' models, so the picker lists them under
+    // its one entry; GPT-5 lives only on the primary one.
+    await user.click(screen.getByRole("option", { name: "Octant Harness" }));
     await user.click(screen.getByRole("option", { name: "GPT-5" }));
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "Models" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Octant Harness" }));
     // An endpoint's Use switch is on its detail page; its row says Off.
     await user.click(await screen.findByRole("link", { name: /^Primary Gateway,/ }));
     await user.click(await screen.findByRole("switch", { name: "Use Primary Gateway" }));

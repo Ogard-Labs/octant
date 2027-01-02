@@ -117,10 +117,10 @@ export function ModelPicker(props: ModelPickerProps) {
             block.kind === "octant" ? (
               <div className="model-picker__group model-picker__group--octant" key="octant-harness">
                 <div className="model-picker__group-header">
-                  <ProviderGlyph displayName="Octant" driverKind="octant-harness" />
-                  <span className="model-picker__group-name">Octant</span>
+                  <ProviderGlyph displayName="Octant Harness" driverKind="octant-harness" />
+                  <span className="model-picker__group-name">Octant Harness</span>
                   <span className="model-picker__group-meta">
-                    <span className="model-picker__group-driver">Native harness</span>
+                    <span className="model-picker__group-driver">Experimental</span>
                   </span>
                 </div>
                 {block.groups.map((group) => (
@@ -181,8 +181,8 @@ type UmbrellaBlock =
   | { readonly kind: "octant"; readonly groups: ReadonlyArray<PickerGroup> };
 
 /**
- * Endpoints the native harness drives are shown together under one Octant
- * heading, placed where the first of them sat in the provider order.
+ * Octant Harness's endpoints are shown together under its name, placed where
+ * the first of them sat in the provider order.
  */
 function umbrellaBlocks(groups: ReadonlyArray<PickerGroup>): ReadonlyArray<UmbrellaBlock> {
   const blocks: UmbrellaBlock[] = [];

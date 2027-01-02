@@ -8,6 +8,7 @@ import {
 import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import type { ChangeNoticeLocalActions } from "../host/ChangeNotices";
 import ComputersSettings from "../host/ComputersSettings";
+import { octantHarnessControl } from "../settings/harness/harnessPage";
 import { PublicLinkSettings } from "../settings/PublicLinkSettings";
 import { RemoteSetupGuide, type RemoteSetupIntent } from "../settings/RemoteSetupGuide";
 import { SyncSettingsSection } from "../settings/SyncSettingsSection";
@@ -118,6 +119,11 @@ export default function ComputersSettingsPage(props: {
         )
       }
       servers={{
+        harness: octantHarnessControl({
+          settings: view.settings,
+          save: view.onSettingsChange,
+          providers: view.providerController,
+        }),
         cloudMachineProvisioningEnabled: view.settings.cloudMachineProvisioningEnabled,
         checkoutProjectId: view.checkoutProjectId,
         folderProjectId: view.folderProjectId,

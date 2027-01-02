@@ -25,6 +25,12 @@ export interface AutomationAuthorityLiveFacts {
    */
   readonly serverProject?: AutomationServerProjectFacts;
   readonly providerInstance: ProviderInstance | undefined;
+  /**
+   * Why nothing runs the thread's turn now though its account is on, in words
+   * for the person. Only the dispatch of a due run asks it: the automation
+   * itself is as sound as before, and goes on watching its files and events.
+   */
+  readonly providerRefusal?: string;
   readonly providerSupportsModel: boolean;
   readonly executionProfileMatches: boolean;
   readonly authorityDigestMatches: boolean;
@@ -263,6 +269,7 @@ export function buildAutomationAuthorityFactsFromHost(input: {
   readonly project: Project | undefined;
   readonly serverProject?: AutomationServerProjectFacts;
   readonly providerInstance: ProviderInstance | undefined;
+  readonly providerRefusal?: string;
   readonly providerSupportsModel: boolean;
   readonly executionProfileMatches: boolean;
   readonly authorityDigestMatches: boolean;
@@ -277,6 +284,7 @@ export function buildAutomationAuthorityFactsFromHost(input: {
     project: input.project,
     ...(input.serverProject === undefined ? {} : { serverProject: input.serverProject }),
     providerInstance: input.providerInstance,
+    ...(input.providerRefusal === undefined ? {} : { providerRefusal: input.providerRefusal }),
     providerSupportsModel: input.providerSupportsModel,
     executionProfileMatches: input.executionProfileMatches,
     authorityDigestMatches: input.authorityDigestMatches,

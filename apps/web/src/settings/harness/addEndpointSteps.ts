@@ -112,6 +112,8 @@ export interface EndpointPreset {
   readonly keyPage: { readonly label: string; readonly url: string };
   /** Voice models the service serves, so the endpoint can offer them to Voice settings. */
   readonly voice?: VoiceModelHint;
+  /** It serves nothing but voice, so no thread can run on its endpoint. */
+  readonly voiceOnly?: true;
 }
 
 /**
@@ -210,6 +212,7 @@ export const ENDPOINT_PRESETS: ReadonlyArray<EndpointPreset> = [
     protocol: "auto",
     keyPage: { label: "ElevenLabs API keys", url: "https://elevenlabs.io/app/settings/api-keys" },
     voice: { transcription: "scribe_v2", speech: "eleven_multilingual_v2" },
+    voiceOnly: true,
   },
   {
     id: "huggingface",

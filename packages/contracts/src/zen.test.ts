@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
+import {
+  AppBackgroundLandscape,
+  RETIRED_BUILTIN_BACKGROUND_IDS,
+  ZEN_BUILTIN_BACKGROUND_IDS,
+} from "./backgroundCatalog";
 import * as zenContracts from "./zen";
 
 import {
@@ -13,6 +18,7 @@ import {
   ZenBackground,
   ZenBuiltinBackgroundId,
   ZEN_BUILTIN_BACKGROUNDS,
+  getZenBuiltinBackground,
   ZenSourceContext,
   ZenWidgetRecipe,
   ZenCommand,
@@ -265,6 +271,21 @@ describe("ZenBackground", () => {
     ).toThrow();
   });
 
+  it("reads a drawn scene, with the usual dots and its motion where a row says neither", () => {
+    for (const scene of [...AppBackgroundLandscape.literals, "burst", "drift", "flowing"])
+      expect(decodeBackground({ kind: "scene", scene })).toEqual({
+        kind: "scene",
+        scene,
+        dots: "medium",
+        still: false,
+      });
+    const chosen = { kind: "scene", scene: "burst", dots: "coarse", still: true };
+    expect(decodeBackground(chosen)).toEqual(chosen);
+    // A photo in the theme's ink belongs to the application's ground alone.
+    for (const wrong of [{ scene: "picture" }, { scene: "waterfall" }, { scene: "burst", dots: 3 }])
+      expect(() => decodeBackground({ kind: "scene", ...wrong })).toThrow();
+  });
+
   it("rejects an unknown built-in preset", () => {
     expect(() =>
       decodeBackground({
@@ -289,36 +310,22 @@ describe("ZenBackground", () => {
 });
 
 describe("ZEN_BUILTIN_BACKGROUNDS", () => {
-  it("exposes only first-party local still and animated presets", () => {
-    expect(ZEN_BUILTIN_BACKGROUNDS.length).toBeGreaterThan(0);
-    for (const preset of ZEN_BUILTIN_BACKGROUNDS) {
-      expect(preset.id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-      expect(preset.src.startsWith("zen-backgrounds/")).toBe(true);
-      expect(preset.src.includes("://")).toBe(false);
-      expect(["still", "animated"]).toContain(preset.motion);
-      Schema.decodeUnknownSync(ZenBuiltinBackgroundId, { onExcessProperty: "error" })(preset.id);
-      if (preset.motion === "animated") {
-        expect(preset.src.endsWith(".webp")).toBe(true);
-        expect(preset.stillSrc).toBeDefined();
-        expect(
-          ZEN_BUILTIN_BACKGROUNDS.some(
-            (candidate) => candidate.motion === "still" && candidate.src === preset.stillSrc,
-          ),
-        ).toBe(true);
-      }
+  it("names Octant's own local pictures, each with a print for a light window", () => {
+    expect(ZEN_BUILTIN_BACKGROUNDS.map(({ id }) => id)).toEqual([...ZEN_BUILTIN_BACKGROUND_IDS]);
+    for (const { id, lightSrc, src } of ZEN_BUILTIN_BACKGROUNDS) {
+      expect(id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+      expect(src).toBe(`zen-backgrounds/${id}.jpg`);
+      expect(lightSrc).toBe(`zen-backgrounds/${id}-light.jpg`);
+      expect(Schema.decodeUnknownSync(ZenBuiltinBackgroundId)(id)).toBe(id);
+      expect(getZenBuiltinBackground(id).id).toBe(id);
     }
   });
-});
 
-describe("a built-in photograph", () => {
-  it("has a light print of its own beside the dark one", () => {
-    const photographs = ZEN_BUILTIN_BACKGROUNDS.filter(({ group }) => group !== "abstract");
-    expect(photographs).toHaveLength(11);
-    for (const { id, ...preset } of photographs) {
-      expect(preset).toMatchObject({
-        src: `zen-backgrounds/${id}.jpg`,
-        lightSrc: `zen-backgrounds/${id}-light.jpg`,
-      });
+  it("still reads the name of a picture Octant no longer has, and draws Signal in its place", () => {
+    for (const presetId of RETIRED_BUILTIN_BACKGROUND_IDS) {
+      const stored = { kind: "builtin", presetId, overlay: 20, fill: "cover" };
+      expect(decodeBackground(stored)).toEqual(stored);
+      expect(getZenBuiltinBackground(presetId).id).toBe("signal");
     }
   });
 });

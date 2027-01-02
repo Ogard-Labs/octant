@@ -1,3 +1,5 @@
+import { deliveryScopeOrigin } from "../agentRun/deliveryScopeOrigin";
+import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
 import { checkoutTurnParked } from "../messageQueue/threadMessageQueuePorts";
 import { THREAD_PROTOCOL, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
@@ -28,6 +30,7 @@ import {
   personalSignInRefusals,
   decodeProviderSessionId,
   decodeUtcTimestamp,
+  type CodeOperationCommand,
   decodeFolderTurnId,
   decodeFolderTurnRequestId,
   LOCAL_HOST_ID,
@@ -49,6 +52,7 @@ import {
   restartContinuationId,
 } from "../harness/restartContinuation";
 import { QUIT_HOLD_DETAIL } from "../checkout/checkoutThreadRestartContinuation";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 import {
   continueThreadTurnsCutOffByRestart,
   HOLD_DETAIL,
@@ -88,6 +92,7 @@ import {
   createAgentResultSteering,
   createCheckoutAgentResultDeliveryPort,
   createFolderAgentResultDeliveryPort,
+  holdWhileHarnessOff,
 } from "../agentRun/agentResultDeliveryPorts";
 import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { SideTaskReportFailureWake } from "../sideTasks/sideTaskReportFailureWake";
@@ -127,6 +132,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
     | "agentRunPersistence"
     | "agentRunsCutOffByRestart"
     | "toolEffectLedger"
+    | "joinsRunningTurn"
     | "liveTurns"
   > &
   Pick<
@@ -199,6 +205,18 @@ export function wireContinuation(deps: ContinuationDependencies) {
   // delivery of its result, whichever mode or path carries it.
   const startedFromSideTask = (run: AgentRun): boolean =>
     deps.sideTasks.offerOfAgentRun(run) !== undefined;
+  // Why a Work or Code thread runs no turn now although its account is set up:
+  // Octant Harness is off. What the host owes the thread waits for the switch.
+  const accountRefusal = (mode: FolderBoundRoute, threadId: string): string | undefined => {
+    const id = decodeThreadId(threadId);
+    const thread =
+      mode === THREAD_ROUTE.folder
+        ? folderThreadProjection.read(id)
+        : persistence.readThreadWithCheckout(id);
+    return thread === undefined
+      ? undefined
+      : harnessOffRefusal(persistence, persistence.readProviderInstance(thread.providerInstanceId));
+  };
   return Effect.gen(function* () {
     // Wake-ups a thread's agent asked for: the journal is the record, the
     // service rebuilds what waits after a restart (calling missed what came
@@ -216,6 +234,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       readGitlabMerge: deps.pullRequestMergeObserver.readGitlabMerge,
       bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
+      accountRefusal,
       limits: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -502,6 +521,17 @@ export function wireContinuation(deps: ContinuationDependencies) {
     // its result. The service watches committed appends and dispatches through
     // each mode's ordinary turn admission — the mark on that turn is what
     // keeps a replayed delivery from minting a second one.
+    const helperDeliveryOptions = (command: CodeOperationCommand) => ({
+      coordinatorHostTurn: true as const,
+      coordinatorScopeOrigin: deliveryScopeOrigin(
+        command.kind === "start-provider-turn" ? command.delivery : undefined,
+        (runId) => agentRunPersistence.scopeOriginOf(runId),
+      ),
+    });
+    // A helper's words hold the origin of the turn that started it, less what
+    // a lesser sender took from it.
+    const helperWordsJoin = (run: AgentRun) =>
+      deps.joinsRunningTurn(String(run.parentThreadId), agentRunPersistence.scopeOriginOf(run.id));
     const agentResultDeliveryService = new AgentResultDeliveryService({
       journal: persistence.journal,
       agentRuns: agentRunPersistence,
@@ -515,6 +545,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       steer: createAgentResultSteering({
         liveTurn: (threadId) => deps.liveTurns.connection(threadId),
         resultText: (id) => agentRunPersistence.resultText(id),
+        joins: helperWordsJoin,
         startedFromSideTask,
         // The turn that took the results is the parent's newest: it was
         // running when the runtime accepted them.
@@ -538,46 +569,57 @@ export function wireContinuation(deps: ContinuationDependencies) {
         },
       }),
       ports: {
-        [THREAD_ROUTE.text]: createFolderlessAgentResultDeliveryPort({
-          readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-          [THREAD_ROUTE.text]: folderlessThreadService,
-        }),
-        [THREAD_ROUTE.folder]: createFolderAgentResultDeliveryPort({
-          uuid: randomUUID,
-          resultText: (id) => agentRunPersistence.resultText(id),
-          startedFromSideTask,
-          isEnabled: () =>
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes(THREAD_ROUTE.folder),
-          readThread: (threadId) => folderThreadProjection.read(threadId),
-          busy: folderThreadBusy,
-          startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
-        }),
-        [THREAD_ROUTE.checkout]: createCheckoutAgentResultDeliveryPort({
-          uuid: randomUUID,
-          resultText: (id) => agentRunPersistence.resultText(id),
-          startedFromSideTask,
-          readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
-          compacting: (threadId) =>
-            contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
-            ),
-          ...(routeCheckoutThreadService.stageEvidence === undefined
-            ? {}
-            : { stageEvidence: routeCheckoutThreadService.stageEvidence }),
-          ...(routeCheckoutThreadService.executeOperation === undefined
-            ? {}
-            : (() => {
-                const execute = routeCheckoutThreadService.executeOperation;
-                return {
-                  executeOperation: (
-                    windowId: Parameters<typeof execute>[0],
-                    command: Parameters<typeof execute>[1],
-                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
-                };
-              })()),
-        }),
+        [THREAD_ROUTE.text]: holdWhileHarnessOff(
+          createFolderlessAgentResultDeliveryPort({
+            readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
+            [THREAD_ROUTE.text]: folderlessThreadService,
+          }),
+        ),
+        [THREAD_ROUTE.folder]: holdWhileHarnessOff(
+          createFolderAgentResultDeliveryPort({
+            uuid: randomUUID,
+            resultText: (id) => agentRunPersistence.resultText(id),
+            startedFromSideTask,
+            isEnabled: () =>
+              enabledModes(
+                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+              ).includes(THREAD_ROUTE.folder),
+            readThread: (threadId) => folderThreadProjection.read(threadId),
+            busy: folderThreadBusy,
+            startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
+          }),
+          (threadId) => accountRefusal(THREAD_ROUTE.folder, threadId),
+        ),
+        [THREAD_ROUTE.checkout]: holdWhileHarnessOff(
+          createCheckoutAgentResultDeliveryPort({
+            uuid: randomUUID,
+            resultText: (id) => agentRunPersistence.resultText(id),
+            startedFromSideTask,
+            readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
+            compacting: (threadId) =>
+              contextHarness.compactionRunning(
+                decodeContextSubjectRef({
+                  aggregateType: "thread.checkout",
+                  aggregateId: threadId,
+                }),
+              ),
+            ...(routeCheckoutThreadService.stageEvidence === undefined
+              ? {}
+              : { stageEvidence: routeCheckoutThreadService.stageEvidence }),
+            ...(routeCheckoutThreadService.executeOperation === undefined
+              ? {}
+              : (() => {
+                  const execute = routeCheckoutThreadService.executeOperation;
+                  return {
+                    executeOperation: (
+                      windowId: Parameters<typeof execute>[0],
+                      command: Parameters<typeof execute>[1],
+                    ) => execute(windowId, command, helperDeliveryOptions(command)),
+                  };
+                })()),
+          }),
+          (threadId) => accountRefusal(THREAD_ROUTE.checkout, threadId),
+        ),
       },
       onError: (message, error) => console.error(`[agent-run-delivery] ${message}`, error),
     });
@@ -623,6 +665,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         const liveTurn = helperQuestionTurn(entry.run);
         if (liveTurn === undefined) return "not-steered";
         if (liveTurn !== turnKey) return "turn-changed";
+        if (!helperWordsJoin(entry.run)) return "not-steered";
         // The runtime frames a host-relayed helper's words apart from the person's.
         const outcome = await Effect.runPromise(
           steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(
@@ -710,7 +753,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
                   executeOperation: (
                     windowId: Parameters<typeof execute>[0],
                     command: Parameters<typeof execute>[1],
-                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                  ) => execute(windowId, command, helperDeliveryOptions(command)),
                 };
               })()),
         }),
@@ -990,6 +1033,11 @@ function startRestartContinuation(deps: ContinuationDependencies): {
           enabledModes(
             deps.persistence.readShellSettings()?.settings ?? defaultShellSettings(),
           ).includes(THREAD_ROUTE.folder),
+        accountRefusal: (thread) =>
+          harnessOffRefusal(
+            deps.persistence,
+            deps.persistence.readProviderInstance(thread.providerInstanceId),
+          ),
         connection: deps.persistence.connection,
         liftHarnessRecovery: (threadId) => deps.liftRestartRecovery(threadId),
         uncertainToolCall,
@@ -1179,6 +1227,8 @@ export interface FolderThreadRestartContinuationDependencies {
   readonly enabled: () => boolean;
   /** Whether Work is on at all; the folder turn path does not read the mode switch. */
   readonly modeEnabled: () => boolean;
+  /** Why the thread's account, though set up, runs no threads now: Octant Harness is off. */
+  readonly accountRefusal: (thread: ThreadWithFolderGrant) => string | undefined;
   /** The store the crash-loop guard counts in. */
   readonly connection: SqliteConnection;
   /** Lifts the thread's harness session out of its restart recovery (threadRestartContinuation.ts). */
@@ -1202,8 +1252,9 @@ export interface FolderThreadRestartContinuationDependencies {
  * restart cut off, the loop's next round is the continuation, through the same
  * holds a cut-off turn passes, so the thread never gets a continuation turn and
  * a round at once. A loop found running with no cut-off turn (stopped between
- * rounds) continues unless the setting, the thread's switch, Work itself or a
- * person's quit holds it. A held loop is paused with `held-after-restart`.
+ * rounds) continues unless the setting, the thread's switch, Work itself,
+ * Octant Harness being off or a person's quit holds it. A held loop is paused
+ * with `held-after-restart`.
  */
 export async function continueFolderTurns(deps: FolderThreadRestartContinuationDependencies) {
   const { goalLoops } = deps;
@@ -1234,7 +1285,8 @@ export async function continueFolderTurns(deps: FolderThreadRestartContinuationD
     if (deps.quitByPerson) return held("quit", QUIT_HOLD_DETAIL);
     if (crashLooping.has(threadId)) return held("crash-loop", LOOP_CRASH_LOOP_DETAIL);
     if (!deps.modeEnabled()) return held("refused", "Folder threads are turned off on this host.");
-    return undefined;
+    const withheld = thread === undefined ? undefined : deps.accountRefusal(thread);
+    return withheld === undefined ? undefined : held("refused", withheld);
   };
   const continued: Array<HostRestartRecovery["continued"][number]> = [];
   const held: Array<HostRestartRecovery["held"][number]> = [];
@@ -1548,7 +1600,7 @@ export function continueCheckoutTurns(
     settleCutOffOperation: (threadId, operationId) =>
       codeOperationRuntime?.settleCutOffOperation?.(String(threadId), operationId) ??
       Promise.resolve({ status: "read-failed" }),
-    dispatch: async (thread, continuation, prompt) => {
+    dispatch: async (thread, continuation, prompt, cutOffOperationId) => {
       if (
         routeCheckoutThreadService.stageEvidence === undefined ||
         routeCheckoutThreadService.executeOperation === undefined
@@ -1570,7 +1622,14 @@ export function continueCheckoutTurns(
             sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
             prompt: staged,
           },
-          { coordinatorHostTurn: true, sender: { kind: "wake" } },
+          {
+            coordinatorHostTurn: true,
+            sender: { kind: "wake" },
+            coordinatorScopeOrigin: readCoordinatorScopeOrigin(
+              persistence.journal,
+              cutOffOperationId,
+            ),
+          },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")

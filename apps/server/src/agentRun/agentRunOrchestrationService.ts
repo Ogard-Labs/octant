@@ -24,7 +24,10 @@ import {
   agentRunProviderSlotWaitExpired,
   decideAgentRunDependencies,
 } from "@octant/domain";
-import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
+import type {
+  AgentRunPersistenceService,
+  RequestAgentRunInput,
+} from "./agentRunPersistenceService";
 import {
   AgentRunSessionError,
   type AgentRunSessionOutcome,
@@ -166,6 +169,7 @@ export interface AdmitAgentRunInput {
   readonly globalCeiling?: AgentRunAuthority;
   readonly confirmed: boolean;
   readonly liveAuthority: AgentRunAuthority;
+  readonly coordinatorScopeOrigin?: RequestAgentRunInput["coordinatorScopeOrigin"];
 }
 
 /**
@@ -282,6 +286,7 @@ export class AgentRunOrchestrationService {
       ...(input.projectCeiling === undefined ? {} : { projectCeiling: input.projectCeiling }),
       ...(input.globalCeiling === undefined ? {} : { globalCeiling: input.globalCeiling }),
       confirmed: input.confirmed,
+      coordinatorScopeOrigin: input.coordinatorScopeOrigin,
     });
     if (accepted.kind !== "run-accepted") return accepted;
 

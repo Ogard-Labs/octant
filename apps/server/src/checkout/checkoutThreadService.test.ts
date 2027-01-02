@@ -19,6 +19,10 @@ import {
 } from "@octant/contracts";
 import { archivedThreadRows, type ArchivedThreadsPosition } from "../archivedThreadsPage";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import type { CheckoutTranscriptSearchRows } from "../persistence/checkoutTranscriptSearchProjection";
 import {
   decodeCodeRelativePath,
@@ -5247,6 +5251,39 @@ describe("CheckoutThreadService commands", () => {
     expect(result.kind === "thread-updated" && result.thread.providerHandoff).toBeUndefined();
   });
 
+  it("refuses a model a coordinator's other Project refuses, before journaling", async () => {
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const modelRule = vi.fn(() => ({ message, assignment: message }));
+    const fixture = serviceFixture({ threads: [thread()], modelRule });
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.changeProvider,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        providerInstanceId: ids.provider,
+        modelId: "model-b",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized", message } });
+    const asked = { providerInstanceId: ids.provider, modelId: "model-b" };
+    expect(modelRule).toHaveBeenLastCalledWith(ids.thread, asked, ids.window);
+    // An agent's turn acts through a window and is shown nothing there.
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        {
+          kind: THREAD_COMMAND.checkout.changeProvider,
+          threadId: ids.thread,
+          expectedVersion: 1,
+          ...asked,
+        },
+        undefined,
+        { coordinatorScopeOrigin: {} },
+      ),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(modelRule).toHaveBeenLastCalledWith(ids.thread, asked, undefined);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
   it.each([{ effort: "invented" }, { unknown: "high" }])(
     "refuses undeclared model options before journaling %j",
     async (modelOptionValues) => {
@@ -5367,6 +5404,85 @@ describe("CheckoutThreadService commands", () => {
       personThread.kind === "thread-updated" &&
         personThread.thread.providerHandoff?.continuedOnFallback,
     ).toBeUndefined();
+  });
+
+  describe("while Octant Harness is off", () => {
+    const endpoint = decodeProviderInstance({
+      id: ids.provider,
+      displayName: "Endpoint",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://example.invalid/v1/",
+        authentication: "none",
+        protocol: "chat-completions",
+        manualModelIds: ["model-a"],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const harnessOff = (options: Parameters<typeof serviceFixture>[0]) => {
+      const fixture = serviceFixture(options);
+      fixture.persistence.readProviderInstance.mockReturnValue(endpoint);
+      fixture.persistence.readShellSettings.mockReturnValue({
+        settings: { octantHarness: defaultOctantHarnessSettings(false) },
+      });
+      return fixture;
+    };
+    const refused = {
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    };
+
+    it("creates no thread on an endpoint, and prepares no checkout for one", async () => {
+      const probeProvider = vi.fn(async () => reasoningProbe());
+      const fixture = harnessOff({ threads: [], probeProvider });
+
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread(),
+        }),
+      ).rejects.toMatchObject(refused);
+      expect(probeProvider).not.toHaveBeenCalled();
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("moves no thread onto an endpoint, and still takes back a change no turn has run on", async () => {
+      const change = {
+        kind: THREAD_COMMAND.checkout.changeProvider,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+      } as const;
+      const moving = harnessOff({ threads: [thread({ modelId: "model-b" as never })] });
+      await expect(moving.service.execute(ids.window, change)).rejects.toMatchObject(refused);
+      expect(moving.persistence.journal.append).not.toHaveBeenCalled();
+
+      const returning = harnessOff({
+        threads: [
+          thread({
+            modelId: "model-b" as never,
+            providerHandoff: {
+              previousProviderInstanceId: ids.provider,
+              previousModelId: "model-a",
+              nextProviderInstanceId: ids.provider,
+              nextModelId: "model-b",
+              changedAt: now,
+            } as never,
+          }),
+        ],
+      });
+      await expect(
+        returning.service.execute(ids.window, change, undefined, { returnsToPreviousModel: true }),
+      ).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { modelId: "model-a" },
+      });
+    });
   });
 
   it("returns to provider defaults when a reasoning choice is cleared or the model changes", async () => {
@@ -7225,6 +7341,28 @@ describe("CheckoutThreadService commands", () => {
     await expect(make()).resolves.toMatchObject({ kind: "thread-updated" });
   });
 
+  it("names the shown threads that stopped coordinating and left proposals, and no other", async () => {
+    const coordinates = thread({
+      id: "00000000-0000-4000-8000-000000000096" as never,
+      coordinator: true,
+    });
+    const fixture = serviceFixture({ threads: [thread(), coordinates] });
+    expect((await fixture.service.navigation(ids.window)).leftProposalThreadIds).toBeUndefined();
+    Object.assign(fixture.persistence, {
+      readOpenCoordinatorProposerIds: () => [ids.thread, coordinates.id, "not-shown"].map(String),
+    });
+    expect((await fixture.service.navigation(ids.window)).leftProposalThreadIds).toEqual([
+      ids.thread,
+    ]);
+    expect((await fixture.service.bootstrap(ids.window)).leftProposalThreadIds).toEqual([
+      ids.thread,
+    ]);
+    // The thread that surveys the board coordinates without the flag.
+    Object.assign(fixture.persistence, { readCheckoutPlannerThreadId: () => ids.thread });
+    expect((await fixture.service.navigation(ids.window)).leftProposalThreadIds).toBeUndefined();
+    expect((await fixture.service.bootstrap(ids.window)).leftProposalThreadIds).toBeUndefined();
+  });
+
   it("answers setting the role a thread already has without appending anything", async () => {
     const already = thread({ coordinator: true, messageWake: true });
     const fixture = serviceFixture({ threads: [already], project: rememberedFullAccessProject });
@@ -7278,6 +7416,13 @@ describe("CheckoutThreadService commands", () => {
       { coordinatorChoice: { role: "deep" as const, rank: "main" as const } },
       { coordinatorFlow: "Security" },
       { coordinatorChoices: { reviewFlows: "off" as const } },
+      {
+        coordinatorDirection: {
+          directionId: "42424242-4242-4242-8242-424242424241" as never,
+          coordinatorThreadId: decodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+          since: "2026-12-30T10:00:00.000Z" as never,
+        },
+      },
     ]) {
       await expect(
         fixture.service.execute(ids.window, {
@@ -7287,6 +7432,140 @@ describe("CheckoutThreadService commands", () => {
       ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     }
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  describe("a coordinator's scope", () => {
+    const scope = {
+      projects: [
+        {
+          projectId: "10000000-0000-4000-8000-0000000000d1" as never,
+          entryId: "10000000-0000-4000-8000-0000000000e1" as never,
+          addedAt: "2026-12-30T10:00:00.000Z" as never,
+        },
+      ],
+    };
+    const scoped = () =>
+      thread({ coordinator: true, messageWake: true, coordinatorScope: scope as never });
+    const last = (fixture: ReturnType<typeof serviceFixture>) =>
+      fixture.persistence.journal.append.mock.calls.at(-1)?.[0].events[0].payload.thread;
+
+    it("refuses a new thread that names one", async () => {
+      const fixture = serviceFixture({ threads: [] });
+      await expect(
+        fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.create,
+          thread: thread({ executionPolicy: "approval-gated", coordinatorScope: scope as never }),
+        }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { kind: THREAD_COMMAND.checkout.setCoordinatorBounds, bounds: { rounds: 4 } },
+      { kind: THREAD_COMMAND.checkout.setCoordinatorChoices, choices: { defaultFlow: "Security" } },
+      { kind: THREAD_COMMAND.checkout.setMessageWake, wake: false },
+    ] as const)("keeps it through $kind", async (command) => {
+      const fixture = serviceFixture({ threads: [scoped()] });
+      await fixture.service.execute(ids.window, {
+        ...command,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      } as never);
+      expect(last(fixture).coordinatorScope).toEqual(scope);
+    });
+
+    it("lets Done when name its own worker in a Project in scope, and no other thread there", async () => {
+      const other = "20000000-0000-4000-8000-0000000000e1";
+      const set = async (fields: Record<string, unknown>, coordinator = scoped()) => {
+        const fixture = serviceFixture({
+          threads: [
+            coordinator,
+            { ...thread(), id: other as never, projectId: scope.projects[0]!.projectId, ...fields },
+          ] as never,
+        });
+        await fixture.service.execute(ids.window, {
+          kind: THREAD_COMMAND.checkout.setCoordinatorDoneWhen,
+          threadId: ids.thread,
+          expectedVersion: 1,
+          doneWhen: { items: [{ kind: "thread-done", threadId: other }] },
+        } as never);
+        return last(fixture).coordinatorDoneWhen;
+      };
+      const own = { coordinatorThreadId: ids.thread };
+      expect(await set(own)).toMatchObject({ items: [{ threadId: other }] });
+      const refused = { failure: { category: "unauthorized" } };
+      await expect(set({})).rejects.toMatchObject(refused);
+      const { projectId, entryId } = scope.projects[0]!;
+      const removed = [{ projectId, entryId, removedAt: "2026-12-30T12:00:00.000Z" }];
+      await expect(
+        set(own, { ...scoped(), coordinatorScope: { projects: [], removed } as never }),
+      ).rejects.toMatchObject(refused);
+    });
+
+    it("is changed only by a person, and only on a coordinator", async () => {
+      const commands = [
+        {
+          kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+          places: { projectIds: [], folders: [] },
+        },
+        { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, change: { kind: "stop" } },
+      ].map((command) => ({ ...command, threadId: ids.thread, expectedVersion: 1 }));
+      const actorId = "00000000-0000-4000-8000-0000000010f1" as never;
+      for (const command of commands) {
+        const fixture = serviceFixture({ threads: [scoped()] });
+        for (const [windowId, actor] of [
+          [ROUTINE_HOST_SCOPE_ID, undefined],
+          [ids.window, { kind: "system", actorId }],
+          [
+            ids.window,
+            { kind: "agent", actorId, providerInstanceId: ids.provider, threadId: ids.thread },
+          ],
+        ] as const) {
+          await expect(
+            fixture.service.execute(windowId, command as never, undefined, { actor } as never),
+          ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+        }
+        await expect(
+          serviceFixture().service.execute(ids.window, command as never),
+        ).rejects.toMatchObject({ failure: { message: "This thread is not a coordinator." } });
+        expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      }
+
+      // One that belongs to its Project stays there.
+      const planner = serviceFixture({ threads: [scoped()] });
+      Object.assign(planner.persistence, { readCheckoutPlannerThreadId: () => ids.thread });
+      const conversation = serviceFixture({ threads: [scoped()] });
+      conversation.persistence.journal.replayAggregate.mockImplementation(((query: {
+        readonly aggregateType: string;
+      }) =>
+        query.aggregateType === "code-project-conversation"
+          ? [
+              {
+                eventName: "checkout.project-conversation-bound@1",
+                payload: { projectId: ids.project, threadId: ids.thread },
+              },
+            ]
+          : []) as never);
+      for (const fixture of [planner, conversation]) {
+        await expect(
+          fixture.service.execute(ids.window, commands[0] as never),
+        ).rejects.toMatchObject({
+          failure: { message: "This coordinator stays with its own Project." },
+        });
+      }
+    });
+
+    it("drops it with the role at Stop coordinating", async () => {
+      const fixture = serviceFixture({ threads: [scoped()] });
+      await fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.setCoordinator,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        coordinator: false,
+      });
+      expect("coordinatorScope" in last(fixture)).toBe(false);
+      expect(last(fixture).messageWake).toBe(true);
+    });
   });
 
   describe("a coordinator's own choices", () => {
@@ -8421,6 +8700,24 @@ describe("CheckoutThreadService managed thread creation", () => {
     expect(port.commit).toHaveBeenCalledTimes(1);
   });
 
+  it("prepares no managed worktree for an endpoint while Octant Harness is off", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+    fixture.persistence.readProviderInstance.mockReturnValue({
+      id: ids.provider,
+      driverKind: "ollama",
+      enabled: true,
+    } as never);
+    fixture.persistence.readShellSettings.mockReturnValue({
+      settings: { octantHarness: defaultOctantHarnessSettings(false) },
+    });
+
+    await expect(fixture.service.execute(ids.window, managedCommand)).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(port.prepare).not.toHaveBeenCalled();
+  });
+
   it("reports the host creation boundary before managed commit and after source validation", async () => {
     for (const stage of ["prepare", "commit"] as const) {
       const boundary = vi.fn();
@@ -8441,6 +8738,35 @@ describe("CheckoutThreadService managed thread creation", () => {
         }),
       ).rejects.toBeInstanceOf(CheckoutThreadServiceError);
       expect(boundary).toHaveBeenCalledTimes(stage === "prepare" ? 0 : 1);
+    }
+  });
+
+  it("makes no worktree for a thread the host no longer wants, and takes back one it made", async () => {
+    for (const unwantedFrom of [1, 2]) {
+      const port = mockCreationPort();
+      const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+      let reads = 0;
+      await expect(
+        fixture.service.execute(ids.window, managedCommand, undefined, {
+          creationRefusal: () => {
+            reads += 1;
+            return reads >= unwantedFrom ? "The scope changed." : undefined;
+          },
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "unauthorized", message: "The scope changed." },
+      });
+      expect(port.commit).toHaveBeenCalledTimes(unwantedFrom - 1);
+      expect(port.cleanup).toHaveBeenCalledTimes(unwantedFrom - 1);
+      const events = vi
+        .mocked(fixture.persistence.journal.append)
+        .mock.calls.flatMap(([append]) =>
+          append.events.map((event: { eventName: string }) => event.eventName),
+        );
+      expect(events).not.toContain("thread.created@1");
+      expect(events).toEqual(
+        unwantedFrom === 1 ? [] : ["checkout.observed@1", "checkout.removed@1"],
+      );
     }
   });
 
@@ -9726,6 +10052,52 @@ describe("moving a checkout thread to another Project", () => {
         eventName: "guardrail.level-changed@1",
         payload: { projectId: otherProject, from: "full-access", to: "ask-first" },
       },
+    ]);
+  });
+
+  it("leaves a coordinator's direction behind with the Project, on either side of it", async () => {
+    const coordinatorId = decodeThreadId("00000000-0000-4000-8000-000000007005");
+    const direction = {
+      directionId: "00000000-0000-4000-8000-000000007006",
+      since: "2026-07-13T12:00:00.000Z",
+    };
+    const directed = moveFixture("/repo", {
+      fixture: {
+        threads: [
+          thread({
+            coordinatorDirection: { ...direction, coordinatorThreadId: coordinatorId } as never,
+          }),
+        ],
+      },
+    });
+    const answer = await directed.service.execute(ids.window, move());
+    expect(answer).toMatchObject({ thread: { projectId: otherProject } });
+    expect(answer).not.toHaveProperty("thread.coordinatorDirection");
+
+    const coordinator = moveFixture("/repo", {
+      fixture: {
+        threads: [
+          thread({ coordinator: true }),
+          thread({
+            id: coordinatorId,
+            coordinatorDirection: { ...direction, coordinatorThreadId: ids.thread } as never,
+          }),
+        ],
+      },
+    });
+    await coordinator.service.execute(ids.window, move());
+    const written = coordinator.persistence.journal.append.mock.calls.flatMap((call) => {
+      const { aggregate, events } = call[0] as {
+        aggregate: { aggregateId: string };
+        events: ReadonlyArray<{ eventName: string; payload: { thread: object } }>;
+      };
+      return events[0]?.eventName === "thread.updated@1"
+        ? [[aggregate.aggregateId, "coordinatorDirection" in events[0].payload.thread]]
+        : [];
+    });
+    expect(written).toEqual([
+      [coordinatorId, false],
+      [ids.thread, false],
     ]);
   });
 
@@ -11562,6 +11934,7 @@ function serviceFixture(
     readonly issueContext?: CheckoutThreadServiceOptions["issueContext"];
     readonly readLatestFinishedReceipt?: CheckoutThreadServiceOptions["readLatestFinishedReceipt"];
     readonly putAwayWhenDone?: CheckoutThreadServiceOptions["putAwayWhenDone"];
+    readonly recordScopedAct?: CheckoutThreadServiceOptions["recordScopedAct"];
     readonly unfinishedWork?: CheckoutThreadServiceOptions["unfinishedWork"];
     readonly openFollowUps?: CheckoutThreadServiceOptions["openFollowUps"];
     readonly gitHistory?: CheckoutThreadServiceOptions["gitHistory"];
@@ -11582,6 +11955,7 @@ function serviceFixture(
     readonly recordExternalContentIngestion?: CheckoutThreadServiceOptions["recordExternalContentIngestion"];
     readonly terminalSessions?: TerminalSessionImportPort;
     readonly isProviderModelAllowed?: CheckoutThreadServiceOptions["isProviderModelAllowed"];
+    readonly modelRule?: CheckoutThreadServiceOptions["modelRule"];
     readonly serverCheckout?: CheckoutThreadServiceOptions["serverCheckout"];
     readonly readCodeFileReferencesByContentId?: CheckoutThreadPersistencePort["readCodeFileReferencesByContentId"];
     readonly threadStrict?: CheckoutThreadServiceOptions["threadStrict"];
@@ -11596,6 +11970,10 @@ function serviceFixture(
   const threads = options.threads ?? [thread()];
   const checkoutList = options.allCheckouts ?? [options.checkout ?? checkout];
   const persistence = {
+    readShellSettings: vi.fn(
+      () =>
+        undefined as ReturnType<NonNullable<CheckoutThreadPersistencePort["readShellSettings"]>>,
+    ),
     readCheckoutSettings: vi.fn(() => undefined),
     readCheckoutRuntimeWorksForThreads: vi.fn((threadIds: ReadonlyArray<ThreadId>) => {
       // Answers from the per-thread read, so a test that shapes one shapes both.
@@ -11731,6 +12109,7 @@ function serviceFixture(
       ? {}
       : { threadRepositories: options.threadRepositories }),
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.recordScopedAct === undefined ? {} : { recordScopedAct: options.recordScopedAct }),
     ...(options.modelRolesInSettings === undefined
       ? {}
       : { modelRolesInSettings: options.modelRolesInSettings }),
@@ -11830,6 +12209,7 @@ function serviceFixture(
     ...(options.isProviderModelAllowed === undefined
       ? {}
       : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.forkConversation === undefined
       ? {}
       : { forkConversation: options.forkConversation }),
@@ -12102,6 +12482,39 @@ describe("completing and snoozing a checkout thread", () => {
       kind: "thread-updated",
       thread: { completedAt: now, settledBy: "person", autoSettle: "never" },
     });
+  });
+
+  it("records who settled a coordinator's worker, and nothing for any other thread", async () => {
+    const recordScopedAct = vi.fn();
+    const worker = thread({ coordinatorThreadId: decodeThreadId(ids.project) });
+    const settle = {
+      kind: THREAD_COMMAND.checkout.complete,
+      threadId: ids.thread,
+      expectedVersion: 1,
+    } as const;
+    const act = {
+      threadId: ids.thread,
+      work: { subject: "settled", id: now },
+      windowId: ids.window,
+    };
+    const person = serviceFixture({ threads: [worker], recordScopedAct });
+    await person.service.execute(ids.window, settle);
+    expect(recordScopedAct.mock.calls).toEqual([[{ ...act, named: undefined }]]);
+    // An agent's act names its turn's origin, also when that is none.
+    for (const origin of [{}, undefined]) {
+      recordScopedAct.mockClear();
+      const agent = serviceFixture({ threads: [worker], recordScopedAct });
+      await agent.service.execute(ids.window, settle, undefined, {
+        settledBy: "agent",
+        agentUnasked: true,
+        coordinatorScopeOrigin: origin,
+      });
+      expect(recordScopedAct.mock.calls).toEqual([[{ ...act, named: { origin } }]]);
+    }
+    recordScopedAct.mockClear();
+    const plain = serviceFixture({ threads: [thread()], recordScopedAct });
+    await plain.service.execute(ids.window, settle);
+    expect(recordScopedAct).not.toHaveBeenCalled();
   });
 
   it("lets a person set and lift Never, and keeps the choice through Un-settle", async () => {

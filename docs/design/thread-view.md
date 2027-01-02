@@ -397,10 +397,20 @@ turn-by-turn calls (never streaming quiet silence, with automatic end-of-speech,
 events, audio, commit, interrupt, tool-result, and DELETE routes with
 synchronous one-session reservation, SSE keepalive for muted calls, and
 terminal ended/idle teardown), submits each accepted final utterance once through the thread's
-normal send/queue path, speaks committed assistant replies, forces review if a
-live voice model reformulates instructions, changes scope, or lacks a correlated
-user speech transcript, pauses capture and stops microphone tracks on pending
-approvals/questions/sensitive entry/Done, ignores spoken approval phrases for
+normal send/queue path, speaks committed assistant replies and says so when a
+turn fails or ends without one (in fixed words: the reason stays in the thread,
+since it may quote a path or a program's output), on return to the thread also
+for each of its own requests whose turn ended meanwhile (in brief, and only the
+newest of them where there are many), answers each request of a live voice model
+from the turn that took it, or, where that turn waits on a usage limit, from the
+one that sends its message again (a turn the thread records as failed is told as
+failed at once, also where a usage limit failed it), or says that none comes
+once the message was removed, forces review if a live voice model reformulates
+instructions, changes scope, or lacks a correlated user speech transcript,
+pauses capture and stops microphone tracks on pending
+approvals/questions/sensitive entry/Done, leaves the words of a refused message
+on screen to send again or discard, with what is said after that waiting behind
+them in order, ignores spoken approval phrases for
 pending cards, ignores Escape while another dialog or menu is open, and closes
 microphone tracks, playback, and live sessions on End, Escape, server session
 end, page hide, or access loss.
@@ -2088,8 +2098,12 @@ available in this thread"; a state and a usage limit that hold together are
 both said). While it cannot run a turn now (not ready,
 at its usage limit, or not available in this thread) it is never hidden and
 never shown as ready. The host's own sentence, when it has one, stands over that account's models, is added to
-the tooltip, and describes the item. Octant's item names the first
-of its endpoints that is not ready with that endpoint's state. Where a provider fronts several catalogs, they
+the tooltip, and describes the item. Octant Harness's item names the first
+of its endpoints that is not ready with that endpoint's state. While
+[Octant Harness is off](native-harness.md#the-switch) it has no item and the picker lists none of its
+models. The button of a thread already on one keeps that endpoint's mark and the model's name, as it
+does for any account the picker leaves out, and where no other provider is set up the open picker
+says why it lists nothing. Where a provider fronts several catalogs, they
 can be chosen above the list. The picker of a thread whose model
 can no longer change (a completed Work thread, which passes `locked`) still names the model in readable ink
 and does not look pressable; a
@@ -2100,7 +2114,7 @@ Lists that mix accounts (search, Favorites, Recent, Octant Harness) name the acc
 first nine choosable rows, and the rows show those keys while ⌘ is held; nothing is bound while it
 is closed. While it is open, **Show the next provider** and **Show the previous
 provider** (`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the
-rail to the next or previous provider, Octant included and Favorites and Recent
+rail to the next or previous provider, Octant Harness included and Favorites and Recent
 left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
 picker from anywhere in the window, and `Mod+Shift+E` opens it with the
 keyboard on the selected reasoning level (on the list when the model declares no levels;

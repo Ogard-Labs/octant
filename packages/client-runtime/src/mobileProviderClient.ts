@@ -7,6 +7,7 @@ import {
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
 } from "@octant/contracts";
+import { reportedProviderRunsThreads } from "@octant/domain/octant-harness-policy";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 
 export interface MobileModelOption {
@@ -83,7 +84,8 @@ export function decodeMobileModelOptionId(
 /**
  * Host-advertised model options for mobile pickers. Mirrors web Chat
  * `providerPresentation` readiness rules: enabled instances with ready/degraded
- * observations. Never includes credentials or probe diagnostics.
+ * observations that run threads now, so an endpoint is left out while Octant
+ * Harness is off. Never includes credentials or probe diagnostics.
  */
 export function normalizeMobileModelOptions(
   snapshot: ProviderRegistrySnapshot,
@@ -96,7 +98,7 @@ export function normalizeMobileModelOptions(
         candidate.instanceId === instance.id &&
         (candidate.readiness === "ready" || candidate.readiness === "degraded"),
     );
-    if (observation === undefined) continue;
+    if (observation === undefined || !reportedProviderRunsThreads(instance, observation)) continue;
     const accountDisablesClaudeSkills =
       instance.driverKind === "claude" &&
       "nativeSetup" in instance &&

@@ -4,6 +4,7 @@ import {
   decodeGoalLoopResult,
   decodeGoalLoopRound,
   GOAL_LOOP_EVENT_NAMES,
+  MAX_GOAL_LOOP_ROUNDS_RETURNED,
   type AgentRunAuthority,
   type EventActor,
   type GoalLoop,
@@ -51,6 +52,11 @@ export interface GoalLoopRoundOutcome {
    * saw must stop the loop rather than read as free.
    */
   readonly usageReported?: boolean;
+  /**
+   * The host refused the round's turn, so nothing ran and nothing was spent:
+   * a person's turn holds the thread, say, or the account is turned off.
+   */
+  readonly notStarted?: true;
 }
 
 export interface GoalLoopDependencies {
@@ -72,6 +78,11 @@ export interface GoalLoopDependencies {
   }) => Promise<void>;
   /** What the thread may do right now. Absent means the thread is gone. */
   readonly threadAuthority: (threadId: string) => AgentRunAuthority | undefined;
+  /**
+   * Why the thread's account, though set up, runs no threads now, in words for
+   * the person: Octant Harness is off. Undefined where a round can run.
+   */
+  readonly accountRefusal: (threadId: string) => string | undefined;
   /**
    * What a turn in this thread's mode is fixed at, in the dimensions the turn
    * itself cannot be told to narrow.
@@ -113,9 +124,14 @@ export interface GoalLoopDependencies {
    * The service does not drive itself: a loop that re-entered its own round
    * would decide its own pacing, and a host that wants to stop scheduling work
    * would have nowhere to say so. Absent means rounds are taken only when
-   * something asks.
+   * something asks. `afterMs` is how long the round is to wait first.
    */
-  readonly scheduleNextRound?: (threadId: string) => void;
+  readonly scheduleNextRound?: (threadId: string, afterMs?: number) => void;
+  /**
+   * Forget a round that waits: the person paused or stopped the loop. Taken
+   * anyway, it would change the loop's version under the panel they act on.
+   */
+  readonly dropWaitingRound?: (threadId: string) => void;
   /**
    * Ask the host to take the first round of a loop that just began running.
    * Same reason as scheduleNextRound: entering the running state is when a
@@ -163,6 +179,8 @@ interface LoopRecord {
   readonly lastAuthority?: AgentRunAuthority;
   /** Whether the last round's spend was visible, for the token-budget rule. */
   readonly lastSpendObserved?: boolean;
+  /** How many rounds in a row the host has refused the turn of. */
+  readonly refusedInARow?: number;
   /** A round the journal shows started and never recorded: the one a restart cut off. */
   readonly openRound?: OpenRound;
 }
@@ -190,6 +208,34 @@ const ROUND_SPEND_JOURNAL_INTERVAL_MS = 5_000;
  * after two as a cut-off turn's continuations are (MAX_RESTART_CONTINUATIONS_CUT_OFF).
  */
 const MAX_ROUNDS_CUT_OFF_IN_A_ROW = 3;
+
+/**
+ * How long a loop waits after a round the host refused the turn of, doubled for
+ * each one in a row. Tried again at once, such a round was refused at once, and
+ * a loop went through its budget or thousands of rounds within seconds.
+ */
+const REFUSED_ROUND_WAIT_MS = 5_000;
+const MAX_REFUSED_ROUND_WAIT_MS = 300_000;
+
+function refusedRoundWait(inARow: number): number {
+  return Math.min(MAX_REFUSED_ROUND_WAIT_MS, REFUSED_ROUND_WAIT_MS * 2 ** (inARow - 1));
+}
+
+/**
+ * A round's reason, as much of it as the round's record holds. A provider's own
+ * words can be longer, and a round that cannot be recorded ends the loop unsaid.
+ */
+function recordedDetail(detail: string | undefined): string | undefined {
+  return detail?.trim().slice(0, 512).trim() || undefined;
+}
+
+/** The newest rounds, as many as one answer holds. The journal keeps every one. */
+function withRound(
+  rounds: ReadonlyArray<GoalLoopRound>,
+  round: GoalLoopRound,
+): ReadonlyArray<GoalLoopRound> {
+  return [...rounds, round].slice(-MAX_GOAL_LOOP_ROUNDS_RETURNED);
+}
 
 export class GoalLoopService {
   readonly #dependencies: GoalLoopDependencies;
@@ -236,6 +282,8 @@ export class GoalLoopService {
           actor,
         );
       case "resume-goal-loop": {
+        const withheld = this.#dependencies.accountRefusal(command.threadId);
+        if (withheld !== undefined) return this.#refused("not-authorized", withheld);
         const next = this.#write({
           ...record,
           loop: this.#loopWith(record.loop, { status: "running" }),
@@ -291,20 +339,22 @@ export class GoalLoopService {
   async advance(
     threadId: string,
   ): Promise<GoalLoopRound | { readonly paused: GoalLoopPauseReason }> {
-    const record = this.#byThread.get(threadId);
-    if (record === undefined) return { paused: "stopped-by-user" };
+    const found = this.#byThread.get(threadId);
+    if (found === undefined) return { paused: "stopped-by-user" };
     if (this.#inFlight.has(threadId)) return { paused: "paused-by-user" };
 
     const goal = this.#dependencies.readGoal(threadId);
-    if (goal === null) return this.#pause(record, "goal-complete");
+    if (goal === null) return this.#pause(found, "goal-complete");
     const live = this.#dependencies.threadAuthority(threadId);
-    if (live === undefined) return this.#pause(record, "stopped-by-user");
+    if (live === undefined) return this.#pause(found, "stopped-by-user");
 
     // The checkpoint is a fact the decision turns on, so it is taken before
     // deciding rather than after: whether a round without one may start is
     // policy's call, and asking afterwards would have started it. A marker
     // that fails reads as no checkpoint, never as one taken.
     const checkpointId = await this.#dependencies.markCheckpoint(threadId).catch(() => undefined);
+    // Read after that wait, so a person's Pause or Stop during it is kept.
+    const record = this.#byThread.get(threadId) ?? found;
 
     const pendingApproval = this.#dependencies.pendingApproval(threadId);
     const decision = decideGoalLoopRound({
@@ -317,6 +367,7 @@ export class GoalLoopService {
       ...(record.lastAuthority === undefined
         ? {}
         : { previousEffectiveCeiling: record.lastAuthority }),
+      accountWithheld: this.#dependencies.accountRefusal(threadId) !== undefined,
       ...(pendingApproval === undefined ? {} : { pendingApprovalClass: pendingApproval }),
       checkpointAvailable: checkpointId !== undefined,
       roundSpendObserved: record.lastSpendObserved !== false,
@@ -377,22 +428,28 @@ export class GoalLoopService {
       // be recorded — a person revising the goal mid-round is an ordinary
       // conflict, not a reason to throw out of a background loop. The round is
       // recorded as failed so the spend that did happen is visible even when
-      // the goal did not take it.
+      // the goal did not take it. A round that never started is no turn of the
+      // goal's, so it is recorded and not charged.
       let usageRecorded = true;
-      try {
-        await this.#dependencies.recordUsage({
-          threadId,
-          roundId,
-          goal,
-          tokensSpent: outcome.tokensSpent,
-          elapsedMs: outcome.elapsedMs,
-          evidence: outcome.evidence ?? [],
-          complete,
-        });
-      } catch {
-        usageRecorded = false;
+      if (outcome.notStarted !== true) {
+        try {
+          await this.#dependencies.recordUsage({
+            threadId,
+            roundId,
+            goal,
+            tokensSpent: outcome.tokensSpent,
+            elapsedMs: outcome.elapsedMs,
+            evidence: outcome.evidence ?? [],
+            complete,
+          });
+        } catch {
+          usageRecorded = false;
+        }
       }
 
+      const detail = usageRecorded
+        ? recordedDetail(outcome.detail)
+        : "The round ran but its spend could not be recorded against the goal.";
       const round = decodeGoalLoopRound({
         roundId,
         loopId: record.loop.id,
@@ -400,34 +457,44 @@ export class GoalLoopService {
         ...(checkpointId === undefined ? {} : { checkpointId }),
         authority: decision.authority,
         outcome: usageRecorded ? outcome.outcome : "failed",
-        ...(usageRecorded
-          ? outcome.detail === undefined
-            ? {}
-            : { detail: outcome.detail }
-          : { detail: "The round ran but its spend could not be recorded against the goal." }),
+        ...(detail === undefined ? {} : { detail }),
         tokensSpent: outcome.tokensSpent,
         startedAt,
         endedAt: this.#dependencies.clock(),
       });
-      this.#write({
-        loop: this.#loopWith(record.loop, {
-          roundsRun: record.loop.roundsRun + 1,
-          lastRoundAt: round.endedAt,
-          ...(complete
-            ? { status: "complete" as const, pauseReason: "goal-complete" as const }
-            : {}),
-        }),
-        rounds: [...record.rounds, round],
-        lastAuthority: decision.authority,
-        lastSpendObserved: outcome.usageReported !== false,
-      });
+      const refusedInARow = outcome.notStarted === true ? (record.refusedInARow ?? 0) + 1 : 0;
+      // Written onto the loop as it stands now, not as the round found it: a
+      // person may have paused, stopped or narrowed it while the round ran. A
+      // loop started in its place meanwhile is another loop, and keeps its own.
+      const standing = this.#byThread.get(threadId) ?? record;
+      const replaced = standing.loop.id !== record.loop.id;
+      if (!replaced) {
+        this.#write({
+          loop: this.#loopWith(standing.loop, {
+            roundsRun: standing.loop.roundsRun + 1,
+            lastRoundAt: round.endedAt,
+            ...(complete
+              ? { status: "complete" as const, pauseReason: "goal-complete" as const }
+              : {}),
+          }),
+          rounds: withRound(standing.rounds, round),
+          lastAuthority: decision.authority,
+          lastSpendObserved: outcome.usageReported !== false,
+          ...(refusedInARow === 0 ? {} : { refusedInARow }),
+        });
+      }
       this.#dependencies.journal.append({
         aggregateId: String(record.loop.id),
         eventName: GOAL_LOOP_EVENT_NAMES.roundRecorded,
         payload: { round, spendObserved: outcome.usageReported !== false },
       });
-      if (usageRecorded && !complete && record.loop.trigger.kind === "continuous") {
-        this.#dependencies.scheduleNextRound?.(threadId);
+      const next = this.#byThread.get(threadId)?.loop;
+      if (next?.status === "running" && next.trigger.kind === "continuous") {
+        // The loop started meanwhile found this round in the way of its first.
+        if (replaced) this.#dependencies.scheduleFirstRound?.(threadId);
+        else if (refusedInARow > 0)
+          this.#dependencies.scheduleNextRound?.(threadId, refusedRoundWait(refusedInARow));
+        else if (usageRecorded) this.#dependencies.scheduleNextRound?.(threadId);
       }
       return round;
     } finally {
@@ -495,7 +562,7 @@ export class GoalLoopService {
               roundsRun: record.loop.roundsRun + 1,
               lastRoundAt: frame.payload.round.endedAt,
             }),
-            rounds: [...record.rounds, frame.payload.round],
+            rounds: withRound(record.rounds, frame.payload.round),
             lastAuthority: frame.payload.round.authority,
             lastSpendObserved: frame.payload.spendObserved !== false,
           };
@@ -576,7 +643,7 @@ export class GoalLoopService {
         roundsRun: current.loop.roundsRun + 1,
         lastRoundAt: endedAt,
       }),
-      rounds: [...current.rounds, round],
+      rounds: withRound(current.rounds, round),
       lastAuthority: open.authority,
       // Spend after the last journaled figure is unseen; a round with none
       // journaled reads as unreported so a token budget is not trusted on it.
@@ -658,6 +725,8 @@ export class GoalLoopService {
     ) {
       return this.#refused("budget-required", goalLoopPauseText("budget-required"));
     }
+    const withheld = this.#dependencies.accountRefusal(command.threadId);
+    if (withheld !== undefined) return this.#refused("not-authorized", withheld);
 
     // A trigger that nothing dispatches is a loop that would sit at zero rounds
     // forever while reading as running. Refused until the scheduler can hand a
@@ -717,6 +786,7 @@ export class GoalLoopService {
     eventName: string,
     actor: EventActor | undefined,
   ): GoalLoopResult {
+    this.#dependencies.dropWaitingRound?.(String(record.loop.threadId));
     const next = this.#write({
       ...record,
       loop: this.#loopWith(record.loop, { status, pauseReason: reason }),

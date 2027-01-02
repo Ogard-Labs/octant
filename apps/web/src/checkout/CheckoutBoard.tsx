@@ -779,18 +779,20 @@ function UnconfirmedStepResolve(props: {
 function coordinatorOfCard(
   titles: ReadonlyMap<string, string>,
   card: CodeBoardCard,
-): { readonly coordinatorTitle?: string } {
-  const coordinatorTitle =
-    card.coordinatorThreadId === undefined
-      ? undefined
-      : titles.get(String(card.coordinatorThreadId));
-  return coordinatorTitle === undefined ? {} : { coordinatorTitle };
+): { readonly coordinatorTitle?: string; readonly directed?: true } {
+  const coordinatorTitle = titles.get(String(card.coordinatorThreadId ?? card.directorThreadId));
+  return {
+    ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
+    ...(card.directorThreadId === undefined ? {} : { directed: true as const }),
+  };
 }
 
 function CodeBoardCardView(props: {
   readonly card: CodeBoardCard;
-  /** A worker's card names the coordinator that started it. */
+  /** The card names the coordinator that directs its thread. */
   readonly coordinatorTitle?: string;
+  /** A person put the thread there, so it wears no worker's mark. */
+  readonly directed?: true;
   readonly layout: "card" | "list";
   readonly statusPresentation: "visible" | "screen-reader";
   readonly unread: boolean;
@@ -828,7 +830,7 @@ function CodeBoardCardView(props: {
     >
       <span className={props.layout === "list" ? "issuerow-main" : "board-card-top"}>
         {props.unread ? <span className="sr-only">Unread</span> : null}
-        {props.coordinatorTitle === undefined ? null : (
+        {props.coordinatorTitle === undefined || props.directed === true ? null : (
           <span className="code-board__worker-mark">
             <WorkerMark coordinatorName={props.coordinatorTitle} />
           </span>

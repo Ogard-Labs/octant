@@ -339,6 +339,10 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  octantHarnessPageListed,
+} from "@octant/domain/octant-harness-policy";
 import { promptTitle } from "@octant/domain/thread-title-policy";
 import { lastTurnTimes } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
@@ -664,6 +668,7 @@ import {
   useServerCodeProjectsSource,
 } from "./projects/serverProjectEntries";
 import { providerSetupProps } from "./providers/providerSetupProps";
+import { OctantHarnessOffContext, useOctantHarnessOffReading } from "./providers/octantHarnessOff";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
@@ -845,6 +850,7 @@ import {
 import {
   setCheckoutThreadCoordinator,
   setCheckoutThreadCoordinatorBounds,
+  setCheckoutThreadCoordinatorScope,
 } from "./checkout/checkoutThreadCommands";
 import {
   createPlannerProposalTask,
@@ -928,6 +934,12 @@ import {
   currentPendingRead,
   waitingDecisions,
 } from "./decisions/decisionAccess";
+import { NO_PLACES, placesFrom, samePlaces } from "./projects/coordinatorPlaces";
+import { CoordinatorPlacesHost } from "./app/CoordinatorPlacesHost";
+import { checkoutThreadCoordinatorActions } from "./app/checkoutThreadCoordinatorActions";
+import { threadDirectionActions } from "./app/threadDirectionActions";
+import { ThreadDirectionHost, type ThreadDirectionRequest } from "./app/ThreadDirectionHost";
+import { PROJECT_CONVERSATION_TITLE, threadDirector } from "./checkout/threadDirection";
 import { coordinatorTitleByWorker } from "./checkout/codeBoardCoordinators";
 import { failureMessage } from "./lib/failureMessage";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
@@ -2451,7 +2463,10 @@ function LaunchedShell(
         rules.runSidebarRowDrop(
           destination.action,
           row,
-          threadRestRowActions(actions)[row.mode],
+          {
+            ...threadRestRowActions(actions)[row.mode],
+            onCoordinateThreads: checkoutThreadCoordinatorActions(actions).onCoordinateThreads,
+          },
           threadGroupsRef.current,
           newThreadGroup.current,
         );
@@ -3000,6 +3015,9 @@ function LaunchedShell(
   // The running coordinator whose limits a person is changing, from its row
   // menu or its pane's header menu.
   const [coordinatorBoundsThreadId, setCoordinatorBoundsThreadId] = useState<ThreadId>();
+  // The thread whose Projects & folders dialog is open.
+  const [coordinatorPlacesThreadId, setCoordinatorPlacesThreadId] = useState<ThreadId>();
+  const [threadDirectionRequest, setThreadDirectionRequest] = useState<ThreadDirectionRequest>();
   const [preparationTarget, setPreparationTarget] = useState<PreparationTarget>();
   const [worktreeLaunches, setWorktreeLaunches] = useState<ReadonlyMap<ThreadId, WorktreeLaunch>>(
     () => new Map(),
@@ -6047,6 +6065,7 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
+  const harnessOffReading = useOctantHarnessOffReading(providerController);
   // What this window lends Navigator to show its conversation as a thread.
   // The popover and Zen's assistant are two fronts on the one conversation, so
   // both are handed the same clients.
@@ -7927,7 +7946,7 @@ function LaunchedShell(
         .filter((thread) => thread.coordinator === true || thread.projectConversation === true)
         .map((thread) => [
           String(thread.threadId),
-          thread.projectConversation === true ? "Project conversation" : thread.title,
+          thread.projectConversation === true ? PROJECT_CONVERSATION_TITLE : thread.title,
         ]),
     );
     const workerLineage = (
@@ -8012,11 +8031,17 @@ function LaunchedShell(
               ? {}
               : { coordinatorProgress: thread.coordinatorProgress }),
             ...workerLineage(thread.coordinatorThreadId, thread.coordinatorMode),
+            ...threadDirector(thread, codeCoordinatorTitles),
+            ...(thread.coordinatable === true ? { coordinatable: true } : {}),
+            ...(thread.takesThreads === true ? { takesThreads: true } : {}),
             ...(thread.coordinatorChoice === undefined
               ? {}
               : { coordinatorChoice: thread.coordinatorChoice }),
             ...(thread.messageWake === true ? { messageWake: true } : {}),
             ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
+            ...(thread.coordinatorScopeProjectIds === undefined
+              ? {}
+              : { coordinatorScopeProjectIds: thread.coordinatorScopeProjectIds }),
             ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
             ...(thread.autoSettle === "never" ? { autoSettle: "never" as const } : {}),
             ...threadRest(thread, {
@@ -8599,6 +8624,10 @@ function LaunchedShell(
   // Every action a surface can ask of the shell, each with one identity for
   // the life of the shell; see `useStableActions`. An entry that names a
   // controller method hands that method over as it is.
+  const threadDirection = threadDirectionActions({
+    controller: checkoutThreadController,
+    say: setWindowNotice,
+  });
   const actions = useStableActions((): ShellActions => ({
     activateContentTab: controller.activateContentTab,
     activatePane: controller.activatePane,
@@ -8885,6 +8914,9 @@ function LaunchedShell(
     setFolderComposerSelection,
     setCheckoutThreadCoordinator: checkoutThreadController.setThreadCoordinator,
     editCheckoutThreadCoordinatorBounds: setCoordinatorBoundsThreadId,
+    editCheckoutThreadCoordinatorPlaces: setCoordinatorPlacesThreadId,
+    reviewCheckoutThreadDirection: setThreadDirectionRequest,
+    handBackCheckoutThreads: (threadIds) => threadDirection.handBack(threadIds),
     setCheckoutThreadCoordinatorWake: checkoutThreadController.setThreadCoordinatorWake,
     setCheckoutThreadMessageWake: checkoutThreadController.setThreadMessageWake,
     setCheckoutThreadAutoSettle: checkoutThreadController.setThreadAutoSettle,
@@ -11781,6 +11813,7 @@ function LaunchedShell(
         );
       }
       let creationRefused = false;
+      let firstMessageSent = false;
       if (plannerReview === undefined)
         created = await checkoutThreadController.execute(
           command,
@@ -11814,6 +11847,7 @@ function LaunchedShell(
           return false;
         }
         created = outcome.creation;
+        firstMessageSent = outcome.firstMessageSent === true;
         // Planner confirmation used its own route; update navigation without
         // delaying the confirmed task's ordinary first-turn path on another read.
         void checkoutThreadController.refreshNavigation();
@@ -11864,7 +11898,7 @@ function LaunchedShell(
           setPendingDraftCoordinator(undefined);
           setPendingDraftCoordinatorChoices({});
         }
-        const { workerLevel, bounds } = capturedCoordinatorChoices;
+        const { workerLevel, bounds, places } = capturedCoordinatorChoices;
         const made = await checkoutThreadController.execute(
           setCheckoutThreadCoordinator(created.thread, true, workerLevel),
         );
@@ -11876,11 +11910,27 @@ function LaunchedShell(
             : await checkoutThreadController.execute(
                 setCheckoutThreadCoordinatorBounds(made.thread, bounds),
               );
-        if (made?.kind !== "thread-updated" || bounded?.kind !== "thread-updated") {
+        // Nothing was given out yet, so the places reach no work and need no preview.
+        const wanted = placesFrom(project.id, places ?? NO_PLACES);
+        const placed =
+          bounded?.kind !== "thread-updated" || samePlaces(wanted, NO_PLACES)
+            ? bounded
+            : await checkoutThreadController.execute(
+                setCheckoutThreadCoordinatorScope(bounded.thread, wanted),
+              );
+        if (
+          made?.kind !== "thread-updated" ||
+          bounded?.kind !== "thread-updated" ||
+          placed?.kind !== "thread-updated"
+        ) {
           const refusal = `${
-            made?.kind === "thread-updated"
-              ? "The coordinator was created with the default bounds"
-              : "The thread was created, but it could not become a coordinator"
+            made?.kind !== "thread-updated"
+              ? "The thread was created, but it could not become a coordinator"
+              : bounded?.kind === "thread-updated"
+                ? "The coordinator was created for its home Project only"
+                : samePlaces(wanted, NO_PLACES)
+                  ? "The coordinator was created with the default bounds"
+                  : "The coordinator was created with the default bounds, for its home Project only"
           }: ${checkoutThreadController.lastExecuteError.current?.message ?? "this computer refused the change."}`;
           // A start the composer stays on leaves the thread closed; its row
           // under the composer offers Open.
@@ -11894,6 +11944,13 @@ function LaunchedShell(
               input.prompt,
               refusal,
               input.typedByPerson === true,
+            );
+          // The prompt then waits in first-message recovery, which does not
+          // know why, so the open thread says it.
+          else if (stay === undefined)
+            sayAboutThread.current(
+              String(created.thread.id),
+              couldNot("start the coordinator", refusal),
             );
           showDraftError(refusal);
           return attempt !== undefined;
@@ -11911,6 +11968,11 @@ function LaunchedShell(
         const opened = await controller.openThread(THREAD_ROUTE.checkout, created.thread);
         if (!opened && hasStorageOriginal(input.images ?? []))
           throw new StorageSelectionError("Open the new thread and choose the original again.");
+      }
+      if (firstMessageSent) {
+        worktreeLaunch?.update({ turn: "started" });
+        checkoutThreadControllers.refreshConversation(created.thread.id);
+        return true;
       }
       const attachmentIds = await stageCodeImages(created.thread.id, input.images ?? []);
       if (input.images?.length)
@@ -12119,7 +12181,9 @@ function LaunchedShell(
         const draftSelection = preferredFolderlessSelection;
         if (draftSelection === undefined && folderlessProviderGroups.length > 0) {
           showDraftError(
-            "No model is visible for this thread. Re-enable a model in Settings first.",
+            folderlessProviderGroups.every((group) => group.keptBack === true)
+              ? OCTANT_HARNESS_OFF_MESSAGE
+              : "No model is visible for this thread. Re-enable a model in Settings first.",
           );
           return false;
         }
@@ -13020,8 +13084,10 @@ function LaunchedShell(
       // Named as the account menu names it.
       { id: "archive", label: "Archive", onOpen: openArchive },
     ],
-    settingsPages: settingsCommandPages((contributedSection) =>
-      isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
+    settingsPages: settingsCommandPages(
+      (contributedSection) =>
+        isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
+      octantHarnessPageListed(controller.settings ?? {}, providerController.instances),
     )
       .filter(
         (section) =>
@@ -14578,6 +14644,24 @@ function LaunchedShell(
           </DockModuleBoundary>
         );
       })()}
+      {coordinatorPlacesThreadId === undefined ? null : (
+        <CoordinatorPlacesHost
+          controller={checkoutThreadController}
+          key={String(coordinatorPlacesThreadId)}
+          onClose={() => setCoordinatorPlacesThreadId(undefined)}
+          projects={projectController.allProjects}
+          threadId={coordinatorPlacesThreadId}
+        />
+      )}
+      {threadDirectionRequest === undefined ? null : (
+        <ThreadDirectionHost
+          controller={checkoutThreadController}
+          onClose={() => setThreadDirectionRequest(undefined)}
+          onCoordinate={threadDirection.coordinate}
+          projects={projectController.allProjects}
+          request={threadDirectionRequest}
+        />
+      )}
     </ZenContainer>
   );
   // Every model picker under the shell reads the same answer from Settings.
@@ -15330,40 +15414,46 @@ function LaunchedShell(
     >
       <InboxNavigationContext.Provider value={inboxNavigation}>
         <NavigatorAvatarContext value={controller.settings?.navigatorAssistant}>
-          <DocumentComposerProvider scope={documentScope}>
-            <StorageHostProvider
-              serverUrl={props.launch.serverUrl}
-              windowCapability={props.projectWindowCapability}
-              bridge={props.hostBridge}
-              browse={folderBrowseClient}
-            >
-              <StorageThreadProvider
-                threadId={storageThreadId}
-                model={storageThread?.modelId}
-                provider={storageThread?.providerInstanceId}
-                onTurn={(turn) => {
-                  if (!storageThreadId) return;
-                  const threadId = decodeThreadId(storageThreadId);
-                  if (activeMode === THREAD_ROUTE.text)
-                    setRevealTurn({
-                      mode: activeMode,
-                      threadId,
-                      turnId: decodeFolderlessTurnId(turn),
-                    });
-                  else if (activeMode === THREAD_ROUTE.folder)
-                    setRevealTurn({ mode: activeMode, threadId, turnId: decodeFolderTurnId(turn) });
-                  else
-                    setRevealTurn({
-                      mode: activeMode,
-                      threadId,
-                      operationId: decodeCodeOperationId(turn),
-                    });
-                }}
+          <OctantHarnessOffContext value={harnessOffReading}>
+            <DocumentComposerProvider scope={documentScope}>
+              <StorageHostProvider
+                serverUrl={props.launch.serverUrl}
+                windowCapability={props.projectWindowCapability}
+                bridge={props.hostBridge}
+                browse={folderBrowseClient}
               >
-                {windowContents}
-              </StorageThreadProvider>
-            </StorageHostProvider>
-          </DocumentComposerProvider>
+                <StorageThreadProvider
+                  threadId={storageThreadId}
+                  model={storageThread?.modelId}
+                  provider={storageThread?.providerInstanceId}
+                  onTurn={(turn) => {
+                    if (!storageThreadId) return;
+                    const threadId = decodeThreadId(storageThreadId);
+                    if (activeMode === THREAD_ROUTE.text)
+                      setRevealTurn({
+                        mode: activeMode,
+                        threadId,
+                        turnId: decodeFolderlessTurnId(turn),
+                      });
+                    else if (activeMode === THREAD_ROUTE.folder)
+                      setRevealTurn({
+                        mode: activeMode,
+                        threadId,
+                        turnId: decodeFolderTurnId(turn),
+                      });
+                    else
+                      setRevealTurn({
+                        mode: activeMode,
+                        threadId,
+                        operationId: decodeCodeOperationId(turn),
+                      });
+                  }}
+                >
+                  {windowContents}
+                </StorageThreadProvider>
+              </StorageHostProvider>
+            </DocumentComposerProvider>
+          </OctantHarnessOffContext>
         </NavigatorAvatarContext>
       </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>

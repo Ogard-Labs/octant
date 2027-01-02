@@ -325,11 +325,12 @@
 }
 
 /* ─── appearance sheet ────────────────────────────────────────────────
-   Three short sections in the order people reach for them: how dark the
-   ground sits and how solid the windows are, how the picture is printed,
-   then which picture. The dials come first because the picture grid is
-   tall; with it on top, every dial sat below the fold. */
+   The background first, a kind at a time so that the dials under it stay on
+   the sheet, then how dark it sits and how solid the windows are, then how a
+   picture is printed. The sheet is narrower than Settings, so three tiles
+   stand in a row (ground-tiles.css). */
 .zen-appearance {
+  --ground-columns: 3;
   display: grid;
 }
 
@@ -342,52 +343,15 @@
   gap: var(--oct-space-2) var(--oct-space-3);
 }
 
-/* A background picker shows backgrounds. Twenty names stacked one per row
-   made a sheet taller than the window that could still only tell you what a
-   preset is called; the picture tells you what it looks like, and three fit
-   across the same width a single name needed. */
-.zen-appearance__preset-grid {
+/* A colour of a person's own has no tile to show, so its parts stand in rows, as
+   the dials under them do. What applies one parts it from the next. */
+.zen-appearance__colors {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
 }
 
-/* An <img> cannot draw an inset ring over itself, so the ring is an outline. */
-img.zen-appearance__thumb {
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-/* The chosen picture wears a light ring a little outside itself, the way a
-   selected photo does in a system picker; a tick in front of its name was
-   easy to miss at this size. */
-.zen-appearance__preset[aria-pressed="true"] .zen-appearance__thumb,
-.zen-appearance__upload[data-selected="true"] .zen-appearance__thumb {
-  outline: 2px solid var(--oct-fg);
-  outline-offset: 2px;
-}
-
-/* The file input is hidden, so the tile wears the shared focus edge for it:
-   only for the keyboard (a click on the tile must paint nothing), in the edge
-   colour rather than the full ink the chosen picture's ring uses, and just
-   outside the picture so the edge does not cover it. */
-.zen-appearance__upload:has(:focus-visible) .zen-appearance__thumb {
-  outline: 2px solid var(--oct-focus-edge);
-  outline-offset: 2px;
-}
-
-/* The name still carries the choice for a screen reader and for anyone who
-   cannot tell two dark landscapes apart at 104px, so it wraps rather than
-   truncating: two lines is the longest any built-in title runs. */
-.zen-appearance__preset-name {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  line-height: 1.3;
-  white-space: normal;
+.zen-appearance__colors > button:not(:last-child) {
+  margin-block-end: var(--oct-space-2);
 }
 
 /*

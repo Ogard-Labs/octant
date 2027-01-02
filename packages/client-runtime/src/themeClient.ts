@@ -1,5 +1,6 @@
 import {
   decodeThemeCommand,
+  LATER_BACKGROUNDS_MEDIA_TYPE,
   ThemeBootstrap,
   type ThemeCommand,
   ThemeCommandResult,
@@ -37,7 +38,10 @@ export class ThemeClientFailure extends Error {
 
 export function createThemeClient(options: ThemeClientOptions): ThemeClient {
   const fetch = bindFetchPort(options.fetch);
-  const headers = { "x-octant-window-capability": options.windowCapability };
+  const headers = {
+    accept: LATER_BACKGROUNDS_MEDIA_TYPE,
+    "x-octant-window-capability": options.windowCapability,
+  };
   return {
     bootstrap() {
       return request(

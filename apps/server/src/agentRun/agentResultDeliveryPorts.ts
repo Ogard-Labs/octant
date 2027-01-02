@@ -16,6 +16,7 @@ import {
   type ThreadWithFolderGrant,
   type FolderTurnLookupResult,
 } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { Effect } from "effect";
 import { folderTurnAuthorityFor, staleFolderTurnDeferral } from "../folder/folderTurnAuthority";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
@@ -58,6 +59,32 @@ const deliveryMark = (runs: ReadonlyArray<AgentRun>, run: AgentRun) => ({
 
 const refusalDetail = (error: unknown): string =>
   error instanceof Error ? error.message : "The delivery could not be admitted.";
+
+/**
+ * Octant Harness being off is waited out: a refusal would settle the result as
+ * failed, and turning the harness on again could no longer deliver it. A Work
+ * or Code parent runs on its own account alone, so `accountRefusal` reads that
+ * account first and nothing is staged for a turn that cannot start. Chat names
+ * none, since its pool or fallback may take the turn on another account, and
+ * goes by what the turn's own admission answers.
+ */
+export function holdWhileHarnessOff(
+  port: AgentResultDeliveryModePort,
+  accountRefusal?: (parentThreadId: string) => string | undefined,
+): AgentResultDeliveryModePort {
+  return {
+    inspect: port.inspect,
+    dispatch: async (runs) => {
+      const parent = runs[0]?.parentThreadId;
+      const refusal = parent === undefined ? undefined : accountRefusal?.(String(parent));
+      if (refusal !== undefined) return { kind: "deferred", detail: refusal };
+      const result = await port.dispatch(runs);
+      return result.kind === "refused" && result.detail === OCTANT_HARNESS_OFF_MESSAGE
+        ? { kind: "deferred", detail: result.detail }
+        : result;
+    },
+  };
+}
 
 /**
  * A Work parent takes the result as one ordinary turn. The turn path rereads
@@ -243,6 +270,8 @@ export function createCheckoutAgentResultDeliveryPort(
 export function createAgentResultSteering(input: {
   readonly liveTurn: (threadId: string) => LiveTurnConnection | undefined;
   readonly resultText: (runId: AgentRunId) => string | undefined;
+  /** Whether a run's words may join its parent's running turn (`createScopedSteering`). */
+  readonly joins?: (run: AgentRun) => boolean;
   /** As the delivery ports read it: a steered result is worded the same way. */
   readonly startedFromSideTask?: AgentRunFromSideTask;
   /**
@@ -265,6 +294,7 @@ export function createAgentResultSteering(input: {
       input.resultText,
       input.startedFromSideTask,
     );
+    if (input.joins !== undefined && !runs.every(input.joins)) return "not-steered";
     const outcome = await Effect.runPromise(
       steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(
         Effect.catch(() => Effect.succeed("unsupported" as const)),

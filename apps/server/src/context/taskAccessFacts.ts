@@ -31,6 +31,8 @@ export interface TaskAccessFactsDependencies {
     windowId: WindowId,
   ) => TaskAccessSubjectFacts | undefined;
   readonly instance: (id: ProviderInstanceId) => ProviderInstance | undefined;
+  /** Why an account that is on runs no threads now, in words for the person; absent, none is kept back. */
+  readonly refusal?: (instance: ProviderInstance) => string | undefined;
   readonly observed: (id: ProviderInstanceId) => ProviderObservedState | undefined;
   /** Strict for the subject's thread now; absent reads as Strict. */
   readonly strict?: (subject: ContextSubjectRef) => boolean;
@@ -50,6 +52,7 @@ export function createTaskAccessFacts(deps: TaskAccessFactsDependencies) {
     const facts = deps.subject(subject, windowId);
     if (facts === undefined) return undefined;
     const instance = deps.instance(facts.providerInstanceId);
+    const accountRefusal = instance === undefined ? undefined : deps.refusal?.(instance);
     const observed = deps.observed(facts.providerInstanceId);
     const selectedMode = permissionModeOf(facts.selected);
     const rawEffective =
@@ -108,6 +111,12 @@ export function createTaskAccessFacts(deps: TaskAccessFactsDependencies) {
       limitations.push({
         kind: "disabled",
         message: "The selected account is turned off. Turn it on or choose an enabled account.",
+        recovery: "provider-settings",
+      });
+    else if (accountRefusal !== undefined)
+      limitations.push({
+        kind: "disabled",
+        message: accountRefusal,
         recovery: "provider-settings",
       });
     else if (observed === undefined)

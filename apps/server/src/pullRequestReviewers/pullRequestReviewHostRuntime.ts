@@ -1,3 +1,4 @@
+import { PROJECT_MODEL_REFUSAL, type ThreadModelRule } from "../threadModelRule";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -145,11 +146,8 @@ export interface CreatePullRequestReviewHostRuntimeOptions {
   readonly observedProviderState: (
     instanceId: ProviderInstanceId,
   ) => ProviderObservedState | undefined;
-  readonly isProviderModelAllowed: (input: {
-    readonly projectId: ProjectId;
-    readonly providerInstanceId: ProviderInstanceId;
-    readonly modelId: ProviderModelId;
-  }) => boolean;
+  /** Why the thread's text may not go to a model: its diff holds what its turns wrote. */
+  readonly modelRule: ThreadModelRule;
   readonly createDriver: (instance: ProviderInstance) => ProviderDriver | undefined;
   readonly executeOperation: (
     windowId: WindowId,
@@ -413,7 +411,7 @@ export function createPullRequestReviewHostRuntime(
       };
     },
 
-    inspectRoute: ({ route, projectId }) => {
+    inspectRoute: ({ route, threadId }) => {
       const instance = options
         .readProviderInstances()
         .find((candidate) => String(candidate.id) === String(route.providerInstanceId));
@@ -446,17 +444,18 @@ export function createPullRequestReviewHostRuntime(
           detail: `The configured reviewer account (${instance.displayName}) is ${state.readiness}. Octant will not fall back silently.`,
         };
       }
-      if (
-        !options.isProviderModelAllowed({
-          projectId,
-          providerInstanceId: route.providerInstanceId,
-          modelId: route.modelId,
-        })
-      ) {
+      const refusal = options.modelRule(String(threadId), {
+        providerInstanceId: route.providerInstanceId,
+        modelId: route.modelId,
+      });
+      if (refusal !== undefined) {
         return {
           status: "refused",
           reason: "route-refused",
-          detail: `The reviewer model ${String(route.modelId)} is not allowed for this Project. Octant will not fall back silently.`,
+          detail:
+            refusal.message === PROJECT_MODEL_REFUSAL
+              ? `The reviewer model ${String(route.modelId)} is not allowed for this Project. Octant will not fall back silently.`
+              : `${refusal.message} Octant will not fall back silently.`,
         };
       }
       const observedModel = state?.models.find(

@@ -142,14 +142,22 @@ export function VoiceCallPanel() {
     );
   }
 
-  const stateLabel = STATE_LABELS[call.state] ?? call.state;
+  // While its thread holds messages the call hears nothing, so it never says
+  // that it listens. A running turn, its answer and Mute read as they are, and
+  // a card that waits for an answer comes first.
+  const held = call.heldReason !== undefined;
+  const goesOn = call.state === "working" || call.state === "speaking" || call.state === "muted";
+  const state = held && !goesOn ? "needs-you" : call.state;
+  const stateLabel = STATE_LABELS[state] ?? state;
+  const note = held && call.pendingApprovals === 0 ? call.heldReason : call.statusNote;
+  const cannotSpeak = held || call.muted || call.state === "needs-you";
 
   return (
     <section
       aria-label="Live agent call"
       className="voice-call-panel"
       data-collapsed={call.collapsed ? "true" : "false"}
-      data-state={call.state}
+      data-state={state}
     >
       <div className="voice-call-panel__header">
         <div className="voice-call-panel__identity">
@@ -213,10 +221,10 @@ export function VoiceCallPanel() {
             <span>{call.target.hostLabel}</span>
             <span>·</span>
             <span>{call.backend === "turn-by-turn" ? "Standard speech" : call.backend}</span>
-            {call.statusNote === undefined ? null : (
+            {note === undefined ? null : (
               <>
                 <span>·</span>
-                <span>{call.statusNote}</span>
+                <span>{note}</span>
               </>
             )}
           </div>
@@ -235,6 +243,7 @@ export function VoiceCallPanel() {
               </p>
               <div className="voice-call-panel__controls">
                 <OctantButton
+                  disabled={held}
                   onClick={() => void callCtx.confirmPendingUtterance()}
                   size="sm"
                   type="button"
@@ -251,6 +260,16 @@ export function VoiceCallPanel() {
                   Discard
                 </OctantButton>
               </div>
+              {call.laterUtterances.length === 0 ? null : (
+                <div className="voice-call-panel__captions">
+                  {call.laterUtterances.map((later) => (
+                    <div className="voice-call-panel__caption-row" key={later.utteranceId}>
+                      <span className="voice-call-panel__caption-speaker">Next</span>
+                      <span>{later.reformulatedText ?? later.spokenText}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -296,7 +315,7 @@ export function VoiceCallPanel() {
           <div className="voice-call-panel__footer">
             {call.holdToTalk ? (
               <OctantButton
-                disabled={call.muted || call.state === "needs-you"}
+                disabled={cannotSpeak}
                 onBlur={callCtx.endHoldToTalkTurn}
                 onKeyDown={(event) => {
                   if ((event.key === " " || event.key === "Enter") && !event.repeat) {
@@ -322,7 +341,7 @@ export function VoiceCallPanel() {
               </OctantButton>
             ) : (
               <OctantButton
-                disabled={call.muted || call.state === "needs-you"}
+                disabled={cannotSpeak}
                 onClick={callCtx.finishTurnNow}
                 size="sm"
                 type="button"

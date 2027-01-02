@@ -6,6 +6,7 @@ import {
   THREAD_COMMAND_PATH,
   threadWireKind,
 } from "@octant/contracts/thread-protocol";
+import { turnOnOctantHarness } from "./turn-on-octant-harness";
 
 export interface SmokeTurn {
   readonly windowId: string;
@@ -52,6 +53,7 @@ async function read(request: RequestPage, path: string, body?: unknown, expected
 export async function seedTurn(request: RequestPage, provider: string): Promise<void> {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(provider))
     throw Error("Local provider required.");
+  await turnOnOctantHarness((path, body) => read(request, path, body));
   const instanceId = crypto.randomUUID();
   await read(
     request,

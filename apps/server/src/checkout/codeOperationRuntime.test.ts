@@ -49,6 +49,8 @@ import {
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { PROJECT_MODEL_REFUSAL } from "../threadModelRule";
+import { readCoordinatorScopeOrigin } from "./codeProviderTurnRecordedState";
 import type { CodeOperationPullRequestActions } from "./codeOperationService";
 import {
   linkSync,
@@ -202,6 +204,7 @@ import {
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
+import { withOctantHarnessSwitch } from "../harness/octantHarnessSwitch";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { OutlivingSessions } from "../providers/outlivingSessions";
@@ -227,6 +230,10 @@ import {
 } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { STOPPED_BY_ANOTHER, stoppedByPerson } from "@octant/domain/turn-outcome-words";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -2986,7 +2993,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       approvalValidator: false,
       spendCeiling: { admit, settle: vi.fn() },
-      isProviderModelAllowed: () => false,
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -2999,6 +3006,30 @@ describe("CodeOperationRuntime", () => {
         prompt: fixture.prompt,
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(admit).not.toHaveBeenCalled();
+    fixture.close();
+  });
+
+  it("refuses a turn on a model a coordinator's other Project refuses, before admission", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const admit = vi.fn();
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const fixture = runtimeFixture({
+      provider: providerDriver(providerConnection(queue)),
+      approvalValidator: false,
+      spendCeiling: { admit, settle: vi.fn() },
+      modelRule: () => ({ message, assignment: message }),
+    });
+    await expect(
+      fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(13),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized", message } });
     expect(admit).not.toHaveBeenCalled();
     fixture.close();
   });
@@ -11479,6 +11510,8 @@ describe("CodeOperationRuntime", () => {
     readonly decision?: "approved" | "denied";
     /** Strict for the thread; absent leaves it unresolved, which reads as Strict. */
     readonly strict?: boolean;
+    /** Where an act came from by the window it came from; absent, the host names none. */
+    readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const order: string[] = [];
@@ -11501,6 +11534,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       changeThreadLevel,
       onPlanApproved,
+      ...(input.originOf === undefined ? {} : { coordinatorScopeOriginOf: input.originOf }),
       ...(input.strict === undefined ? {} : { resolveStrict: () => input.strict === true }),
     });
     if (input.kind === "exit-plan")
@@ -11597,6 +11631,29 @@ describe("CodeOperationRuntime", () => {
       fixture.close();
     }
   });
+
+  it.each([[{}], [{ deviceId: String(windowId) }]])(
+    "hands an approved plan on with the standing of the person who approved it (%j)",
+    async (origin) => {
+      const approved = await answeredLevelChangeWithInPlaceDriver({
+        kind: "exit-plan",
+        inPlace: { status: "applied" },
+        operation: 1401,
+        strict: false,
+        originOf: () => origin,
+      });
+      try {
+        await Effect.runPromise(
+          Queue.offer(approved.queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+        );
+        await vi.waitFor(() =>
+          expect(approved.onPlanApproved).toHaveBeenCalledExactlyOnceWith(threadId, origin),
+        );
+      } finally {
+        approved.fixture.close();
+      }
+    },
+  );
 
   it("hands an approved plan to the host to carry out once the planning turn has closed, and never a declined or an entered Plan", async () => {
     const approved = await answeredLevelChangeWithInPlaceDriver({
@@ -13049,6 +13106,58 @@ describe("CodeOperationRuntime", () => {
     expect(asked).toHaveLength(4);
     expect(templates).not.toHaveBeenCalled();
     expect(prompts).toHaveLength(4);
+    fixture.close();
+  });
+
+  it("drafts no Git text on a model the thread's rule refuses, and opens no session", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const sent: string[] = [];
+    const answering: ProviderConnection = {
+      ...connection,
+      send: (input) =>
+        Effect.sync(() => {
+          sent.push(input.prompt);
+          const base = {
+            instanceId: thread().providerInstanceId,
+            sessionId: input.sessionId,
+            correlationId: operationId(900) as never,
+            occurredAt: now,
+          };
+          Effect.runSync(
+            Queue.offerAll(queue, [
+              { ...base, sequence: 1, kind: "text-delta", text: "Tidy the loader" },
+              { ...base, sequence: 2, kind: "completed" },
+            ] as unknown as ReadonlyArray<ProviderRuntimeEvent>),
+          );
+        }),
+    };
+    let refuses = true;
+    const modelRule = vi.fn(() => (refuses ? { message: "Refused." } : undefined));
+    const fixture = runtimeFixture({
+      provider: providerDriver(answering),
+      modelRule,
+      gitObservation: readyGitObservation([]),
+      gitReadDiff: async () => ({
+        status: "ready",
+        paths: ["src/staged.ts"],
+        diff: { text: "+scoped", byteLength: 7, truncated: false },
+      }),
+    });
+    const draft = (id: number) =>
+      fixture.runtime.execute(windowId, {
+        kind: "draft-git-text",
+        operationId: operationId(id),
+        threadId,
+        checkoutId,
+        purpose: "commit-message",
+      });
+    await expect(draft(41)).resolves.toMatchObject({ state: "unavailable" });
+    expect(modelRule).toHaveBeenCalledWith(String(threadId), expect.anything());
+    expect(sent).toEqual([]);
+    refuses = false;
+    await expect(draft(42)).resolves.toMatchObject({ state: "completed" });
+    expect(sent).toHaveLength(1);
     fixture.close();
   });
 
@@ -18936,6 +19045,8 @@ function selectThreadConversation(
 }
 
 function runtimeFixture(options: {
+  /** Whether Octant Harness is on; absent is a host older than its switch. */
+  octantHarness?: { current: boolean };
   onProjectHookTurnSettled?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["onProjectHookTurnSettled"];
@@ -19012,6 +19123,9 @@ function runtimeFixture(options: {
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
+  repositoryInstructions?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["repositoryInstructions"];
   personMemoryBlock?: Parameters<typeof createCodeOperationRuntime>[0]["personMemoryBlock"];
   isCoordinatorThread?: Parameters<typeof createCodeOperationRuntime>[0]["isCoordinatorThread"];
   reviewFlowsBlock?: Parameters<typeof createCodeOperationRuntime>[0]["reviewFlowsBlock"];
@@ -19149,12 +19263,18 @@ function runtimeFixture(options: {
   isRuntimeStartedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["isRuntimeStartedTurn"];
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
   onPlanApproved?: Parameters<typeof createCodeOperationRuntime>[0]["onPlanApproved"];
+  coordinatorScopeOriginOf?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["coordinatorScopeOriginOf"];
+  coordinatorScopeOriginOfTurn?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["coordinatorScopeOriginOfTurn"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
   runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
-  isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  modelRule?: Parameters<typeof createCodeOperationRuntime>[0]["modelRule"];
   readProjectExtraFolders?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
@@ -19437,6 +19557,11 @@ function runtimeFixture(options: {
       ? {}
       : { changeThreadLevel: options.changeThreadLevel }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
+    ...(options.coordinatorScopeOriginOf === undefined
+      ? {}
+      : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
+    coordinatorScopeOriginOfTurn:
+      options.coordinatorScopeOriginOfTurn ?? ((id) => readCoordinatorScopeOrigin(journal, id)),
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
@@ -19462,6 +19587,14 @@ function runtimeFixture(options: {
     ...(options.activeTurns === undefined ? {} : { activeTurns: options.activeTurns }),
     persistence: {
       journal,
+      readShellSettings: () =>
+        options.octantHarness === undefined
+          ? undefined
+          : {
+              settings: {
+                octantHarness: defaultOctantHarnessSettings(options.octantHarness.current),
+              },
+            },
       readCheckoutRuntimeWorkAggregateVersion: (id) =>
         readCheckoutRuntimeWorkAggregateVersion(connection, id),
       readCheckoutRuntimeWorks: (id) => readCheckoutRuntimeWorks(connection, id),
@@ -19598,6 +19731,9 @@ function runtimeFixture(options: {
     ...(options.restartCutOffNotes === undefined
       ? {}
       : { restartCutOffNotes: options.restartCutOffNotes }),
+    ...(options.repositoryInstructions === undefined
+      ? {}
+      : { repositoryInstructions: options.repositoryInstructions }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -19751,9 +19887,7 @@ function runtimeFixture(options: {
     ...(options.firstRunSessionAccounts === undefined
       ? {}
       : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
-    ...(options.isProviderModelAllowed === undefined
-      ? {}
-      : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.compactionRunning === undefined
       ? {}
       : { compactionRunning: options.compactionRunning }),
@@ -21831,6 +21965,62 @@ it("offers messaging in the threads tool to a checkout turn and withholds it fro
   expect(plan).not.toContain("send");
 });
 
+it("tells a turn's threads tool where a turn of the host's came from, and nothing when it named nothing", async () => {
+  const told = async (
+    origin: { readonly deviceId?: string } | undefined,
+    operation: number,
+    left: typeof origin | null = origin,
+  ) => {
+    const seen: unknown[] = [];
+    const fixture = runtimeFixture({
+      coordinatorScopeOriginOfTurn: () => left ?? undefined,
+      provider: providerDriver(
+        providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>())),
+      ),
+      supportsAppManagedTools: true,
+      threads: ({
+        windowId: turnWindowId,
+        thread: caller,
+        readPosture,
+        coordinatorScopeOrigin,
+      }) => {
+        seen.push(coordinatorScopeOrigin?.());
+        return createThreadsTools({
+          mode: "code",
+          windowId: turnWindowId,
+          service: { answer: async () => Promise.reject(new Error("unused")) },
+          source: noSiblings,
+          callerThreadId: String(caller.id),
+          toolConstraints: [],
+          profileDisplayName: "the bound profile",
+          readPosture,
+        });
+      },
+    });
+    fixture.setThread(decodeThreadWithCheckout({ ...thread(), coordinator: true }));
+    await fixture.runtime.execute(
+      ROUTINE_HOST_SCOPE_ID,
+      {
+        kind: "start-provider-turn",
+        operationId: operationId(operation),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      },
+      { coordinatorHostTurn: true, coordinatorScopeOrigin: origin },
+    );
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    fixture.close();
+    return seen;
+  };
+  const device = { deviceId: String(windowId) };
+  for (const origin of await told(device, 85)) expect(origin).toEqual(device);
+  for (const origin of await told(undefined, 86)) expect(origin).toBeUndefined();
+  // Words that joined it since took what it had.
+  for (const origin of await told(device, 87, null)) expect(origin).toBeUndefined();
+});
+
 describe("language reads on checkout turns", () => {
   const authority = decodeToolActionAuthority({
     hostId: "90000000-0000-4000-8000-000000000001",
@@ -22029,6 +22219,8 @@ describe("the threads tool on checkout turns", () => {
     /** The level the turn asks for, below the thread's. */
     readonly turnLevel?: ThreadWithCheckout["executionPolicy"];
     readonly routineRun?: true;
+    readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
+    readonly originNow?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOfTurn"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -22037,6 +22229,10 @@ describe("the threads tool on checkout turns", () => {
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
       moveThreadToWorktree,
+      ...(options.originOf === undefined ? {} : { coordinatorScopeOriginOf: options.originOf }),
+      ...(options.originNow === undefined
+        ? {}
+        : { coordinatorScopeOriginOfTurn: options.originNow }),
       resolveStrict: options.strict,
       actsAsPerson: options.actsAsPerson ?? (() => true),
       threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
@@ -22053,7 +22249,11 @@ describe("the threads tool on checkout turns", () => {
         }),
     });
     fixture.setThread(
-      decodeThreadWithCheckout({ ...thread(), executionPolicy: options.executionPolicy }),
+      decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: options.executionPolicy,
+        ...(options.originOf === undefined ? {} : { coordinator: true }),
+      }),
     );
     const startOperation = operationId(options.operation);
     await fixture.runtime.execute(
@@ -22135,6 +22335,58 @@ describe("the threads tool on checkout turns", () => {
         await turn.fixture.runtime.close();
         turn.fixture.close();
       }
+    }
+  });
+
+  it.each([[{}], [{ deviceId: String(windowId) }]])(
+    "names the turn's own origin for what continues after the move (%j)",
+    async (origin) => {
+      const turn = await worktreeMoveTurn({
+        executionPolicy: "full-access",
+        strict: () => false,
+        operation: 1301,
+        originOf: () => origin,
+      });
+      try {
+        await turn.callMove("move-1", { continuationPrompt: "Go on." });
+        await vi.waitFor(() => expect(turn.connection.answerTool).toHaveBeenCalled());
+        await turn.complete();
+        await vi.waitFor(() =>
+          expect(turn.moveThreadToWorktree).toHaveBeenCalledWith(
+            expect.objectContaining({
+              continuationPrompt: "Go on.",
+              coordinatorScopeOrigin: origin,
+            }),
+          ),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    },
+  );
+
+  it("names nothing after the move once words took the turn's origin", async () => {
+    let held: { readonly deviceId?: string } | undefined = {};
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      strict: () => false,
+      operation: 1303,
+      originOf: () => ({}),
+      originNow: () => held,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Go on." });
+      await vi.waitFor(() => expect(turn.connection.answerTool).toHaveBeenCalled());
+      held = undefined;
+      await turn.complete();
+      await vi.waitFor(() => expect(turn.moveThreadToWorktree).toHaveBeenCalledOnce());
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalledWith(
+        expect.objectContaining({ coordinatorScopeOrigin: {} }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
     }
   });
 
@@ -23894,6 +24146,97 @@ it("gives a Code session your and its Project's instructions after Octant's own,
     await fixture.runtime.close();
     fixture.close();
   }
+});
+
+describe("the repository's own instruction files in a checkout turn", () => {
+  const blocks = [
+    { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+    {
+      kind: "repository-instructions",
+      key: "text",
+      text: "Contents of AGENTS.md: Run the checks.",
+    },
+  ] as const;
+  const startTurn = async (
+    options: Parameters<typeof runtimeFixture>[0],
+    driverKind: "openai-compatible" | "codex",
+    onServer = false,
+  ) => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const repositoryInstructions = vi.fn(async () => blocks);
+    const fixture = runtimeFixture({
+      ...options,
+      provider: { ...providerDriver(connection), kind: driverKind },
+      repositoryInstructions,
+      octantInstructionBlocks: () => [
+        { kind: "person-instructions", key: "octant-person-instructions", text: "Be brief." },
+      ],
+    });
+    try {
+      if (onServer) fixture.bindCheckoutToRemoteFolder();
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(1490),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const context = vi.mocked(connection.send).mock.calls[0]?.[0].context ?? [];
+      return { context, repositoryInstructions };
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  };
+
+  it("reach Octant Harness after the person's own instructions, read from the folder the turn works in", async () => {
+    const { context, repositoryInstructions } = await startTurn({}, "openai-compatible");
+    const yours = context.findIndex((sent) => sent.kind === "person-instructions");
+    expect(context.slice(yours + 1, yours + 3)).toEqual(blocks);
+    expect(repositoryInstructions).toHaveBeenCalledExactlyOnceWith({
+      providerInstanceId: thread().providerInstanceId,
+      modelId: thread().modelId,
+      from: { kind: "host", workingFolder: expect.any(String) },
+    });
+  });
+
+  it("are left to a runtime that reads them itself", async () => {
+    const { context, repositoryInstructions } = await startTurn({}, "codex");
+    expect(context.map((sent) => sent.kind)).not.toContain("repository-instructions");
+    expect(repositoryInstructions).not.toHaveBeenCalled();
+  });
+
+  it("are read on the server for a server Project, and never from this computer", async () => {
+    const tools = { definitions: [], execute: async () => ({ result: {} }) };
+    const instructionFiles = {
+      read: async () => ({ kind: "refused", reason: "path-not-found" }) as const,
+    };
+    const bound = await startTurn(
+      {
+        holdsServerThread: () => true,
+        serverCheckoutTurn: () => ({ status: "bound", tools, instructionFiles }),
+      },
+      "openai-compatible",
+      true,
+    );
+    expect(bound.context).toEqual(expect.arrayContaining([...blocks]));
+    expect(bound.repositoryInstructions).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ from: { kind: "server", files: instructionFiles } }),
+    );
+
+    const withoutFiles = await startTurn(
+      {
+        holdsServerThread: () => true,
+        serverCheckoutTurn: () => ({ status: "bound", tools }),
+      },
+      "openai-compatible",
+      true,
+    );
+    expect(withoutFiles.repositoryInstructions).not.toHaveBeenCalled();
+  });
 });
 
 it("lists the tasks a restart cut off in the next checkout turn's instructions, once", async () => {
@@ -28515,6 +28858,330 @@ describe("continuing a checkout turn a restart cut off", () => {
       expect(third.connection.send).not.toHaveBeenCalled();
     } finally {
       for (const host of hosts) host.close();
+    }
+  });
+
+  it("refuses a turn on an endpoint while Octant Harness is off, and takes it once it is on", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: false };
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(74))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.start).not.toHaveBeenCalled();
+
+      octantHarness.current = true;
+      await expect(host.runtime.execute(windowId, start(75))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("answers a request with the turn it already took after Octant Harness has gone off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const carryAgentMessages = vi.fn(async () => []);
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      carryAgentMessages,
+    });
+    const taken = { kind: "provider-turn-state", state: "running" };
+    try {
+      await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      octantHarness.current = false;
+
+      // Sent again while the turn runs, and again once it has ended.
+      await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "text-delta", text: "Done." })),
+      );
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(statuses(host)).toEqual([[String(operationId(79)), "completed"]]),
+      );
+      await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+      // Nor was anything prepared again, such as the messages a turn takes along.
+      expect(carryAgentMessages).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("starts no turn anew for a repeated request while Octant Harness is off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let whileChecked: () => Promise<void> = async () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // What a turn with a chosen effort waits for after its request is let through.
+      probeProvider: async () => {
+        await whileChecked();
+        return {
+          readiness: "ready",
+          models: [
+            {
+              id: thread().modelId,
+              displayName: "Model A",
+              reasoning: "supported",
+              inputModalities: ["text"],
+              source: "discovered",
+              verification: "verified",
+              options: [
+                { id: "effort", displayName: "Effort", kind: "selection", values: ["high"] },
+              ],
+            },
+          ],
+        };
+      },
+    });
+    host.setThread({ ...thread(), modelOptionValues: { effort: "high" } });
+    const refused = { failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE } };
+    try {
+      await expect(host.runtime.execute(windowId, start(80))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      octantHarness.current = false;
+
+      // The turn still runs when its request comes in again, and ends without a
+      // word before the request is answered.
+      whileChecked = async () => {
+        await Effect.runPromise(
+          Queue.offer(
+            endpoint.queue,
+            providerEvent({ kind: "failed", message: "Provider failed." }),
+          ),
+        );
+        await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(80))).toBe(false));
+      };
+      await expect(host.runtime.execute(windowId, start(80))).rejects.toMatchObject(refused);
+      expect(statuses(host)).toEqual([[String(operationId(80)), "failed"]]);
+
+      // Nor does one that comes in after the turn has ended.
+      whileChecked = async () => {};
+      await expect(host.runtime.execute(windowId, start(80))).rejects.toMatchObject(refused);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("starts no turn anew when Octant Harness goes off while a repeated request is prepared", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let whilePrepared = () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // Read after the request is let through and before the runtime takes its turn on.
+      carryAgentMessages: async () => {
+        whilePrepared();
+        return [];
+      },
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(82))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "failed", message: "Provider failed." })),
+      );
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(82))).toBe(false));
+
+      whilePrepared = () => {
+        octantHarness.current = false;
+      };
+      await expect(host.runtime.execute(windowId, start(82))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      // It was let through first, and refused while it was prepared.
+      expect(octantHarness.current).toBe(false);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+      expect(statuses(host)).toEqual([[String(operationId(82)), "failed"]]);
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("gives a slower copy of a request the turn another copy ran, and starts none anew once Octant Harness is off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const preparing = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    let whilePrepared: () => Promise<void> = async () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // Read after a request is let through and before the runtime takes its turn on.
+      carryAgentMessages: async () => {
+        await whilePrepared();
+        return [];
+      },
+    });
+    const running = { kind: "provider-turn-state", state: "running" };
+    try {
+      await expect(host.runtime.execute(windowId, start(83))).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "failed", message: "Provider failed." })),
+      );
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(83))).toBe(false));
+
+      // The turn ended without a word, so both copies would start it anew. One
+      // of them is still being prepared when the other has its answer.
+      whilePrepared = async () => {
+        whilePrepared = async () => {};
+        preparing.resolve();
+        await goOn.promise;
+      };
+      const slower = host.runtime.execute(windowId, start(83));
+      await preparing.promise;
+      await expect(host.runtime.execute(windowId, start(83))).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledTimes(2));
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "text-delta", text: "Done." })),
+      );
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(async () =>
+        expect(await operationEvents(host.runtime, operationId(83))).toContainEqual(
+          expect.objectContaining({ kind: "provider-content" }),
+        ),
+      );
+
+      octantHarness.current = false;
+      goOn.resolve();
+      await expect(slower).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(83))).toBe(false));
+      expect(endpoint.connection.send).toHaveBeenCalledTimes(2);
+    } finally {
+      goOn.resolve();
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("records nothing when Octant Harness goes off while a turn is prepared, so what the turn carries still waits", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const markRead = vi.fn(() => true);
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      helperQuestions: { pending: () => true, markRead },
+    });
+    const wake = {
+      ...start(76),
+      delivery: {
+        kind: "helper-question",
+        requests: [
+          {
+            runId: "77777777-7777-4777-8777-777777777772",
+            requestId: "77777777-7777-4777-8777-777777777773",
+          },
+        ],
+      },
+    } as never;
+    try {
+      await expect(
+        host.runtime.execute(ROUTINE_HOST_SCOPE_ID, wake, {
+          prepareTurnInput: async () => {
+            octantHarness.current = false;
+            return () => true;
+          },
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(markRead).not.toHaveBeenCalled();
+      expect(host.conversation().turns).toEqual([]);
+
+      // The same operation delivers it once the harness is on.
+      octantHarness.current = true;
+      await expect(host.runtime.execute(ROUTINE_HOST_SCOPE_ID, wake)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+        delivery: { kind: "helper-question" },
+      });
+      expect(markRead).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("runs a recorded turn to its end when Octant Harness goes off before its session opens", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const drain = new HostDrain({ now: Date.now });
+    const host = runtimeFixture({
+      // The switch on the driver itself, asked as the host asks it.
+      provider: withOctantHarnessSwitch(providerDriver(endpoint.connection), (opening) =>
+        octantHarness.current || drain.runsSession(opening)
+          ? undefined
+          : OCTANT_HARNESS_OFF_MESSAGE,
+      ),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
+      credentialResolver: {
+        // Read after the start is recorded and before the session opens.
+        resolve: async () => {
+          octantHarness.current = false;
+          return "credential-value";
+        },
+      },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(77))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(statuses(host)).toEqual([[String(operationId(77)), "completed"]]),
+      );
+
+      await expect(host.runtime.execute(windowId, start(78))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
     }
   });
 

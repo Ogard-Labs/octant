@@ -1,22 +1,28 @@
 import type { CodePlannerWorkProposal, ThreadId } from "@octant/contracts";
 import {
-  approveCoordinatorProposalBatch,
+  coordinatorProposalApprovalBlock,
+  coordinatorProposalPlaceFacts,
+  coordinatorProposalResumable,
   declineCoordinatorProposalBatch,
+  resumeCoordinatorProposal,
+  type CoordinatorProposalEntry,
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
-import { WORKER_ROLE_NAMES } from "@octant/domain";
+import { WORKER_ROLE_NAMES, type PickerGroup } from "@octant/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
+import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
-  batchApprovalResult,
   CoordinatorDelegationPreview,
   hasBlockedOrHeldProposal,
 } from "./CoordinatorDelegationPreview";
+import { approveAsProposed } from "./approveAsProposed";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
+import { proposalDestination } from "./proposalDestination";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 import {
   PlannerProposalReviewDialog,
@@ -32,11 +38,19 @@ import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
  * above its composer. They are the same planner proposals the Project
  * overview lists: Review and approve opens the same creation review, and both
  * decisions go through the versioned planner proposal routes, so a proposal
- * decided in another window or in the overview reads as decided here.
+ * decided in another window or in the overview reads as decided here. Work for
+ * another Project is reviewed as proposed, since the creation review would
+ * prepare the checkout of a Project this thread is not in. A thread that
+ * stopped coordinating keeps the cards it left, to decline.
  */
 export function CoordinatorProposalCards(
-  props: PlannerReviewProps & { readonly coordinatorThreadId: ThreadId },
+  props: PlannerReviewProps & {
+    readonly coordinatorThreadId: ThreadId;
+    /** False once the thread stopped coordinating and only its proposals are left. */
+    readonly coordinates?: boolean;
+  },
 ) {
+  const coordinates = props.coordinates !== false;
   const { client } = props.controller;
   const planner = usePlannerState({ controller: props.controller, projectId: props.projectId });
   const [review, setReview] = useState<PlannerProposalReview>();
@@ -75,7 +89,10 @@ export function CoordinatorProposalCards(
   const graph = useCoordinatorWorkspaceGraph({
     client,
     coordinatorThreadId: props.coordinatorThreadId,
-    enabled: client.readCoordinatorGraph !== undefined && props.controller.status === "ready",
+    enabled:
+      coordinates &&
+      client.readCoordinatorGraph !== undefined &&
+      props.controller.status === "ready",
   });
   const navigation = useCoordinatorConversationNavigation(String(props.coordinatorThreadId));
   const [planOpenedForId, setPlanOpenedForId] = useState<string>();
@@ -150,13 +167,40 @@ export function CoordinatorProposalCards(
   const coordinatorThread = props.controller.bootstrap?.threads.find(
     (candidate) => String(candidate.id) === String(props.coordinatorThreadId),
   );
+  const destinationOf = (entry: PlannerProposalReview) =>
+    proposalDestination(
+      entry,
+      {
+        projectId: props.projectId,
+        projectName: props.projectName,
+        accessLimit: props.projectAccess?.accessLimit,
+      },
+      props.projects,
+    );
+  const approve = (entries: ReadonlyArray<CoordinatorProposalEntry>) =>
+    decide(async () => {
+      const { answer, notStarted } = await approveAsProposed({
+        client,
+        coordinator: coordinatorThread,
+        entries,
+        settledIds,
+        branchPrefix: props.controller.bootstrap?.settings.worktrees?.branchPrefix,
+      });
+      graph.refresh();
+      setBatchNotStartedState(
+        notStarted.length > 0
+          ? { coordinatorThreadId: String(props.coordinatorThreadId), workers: notStarted }
+          : undefined,
+      );
+      return answer;
+    });
   const batchEligible = proposals.filter((entry) => readPlannerAttempt(entry).status === "none");
   const blockedOrHeld = hasBlockedOrHeldProposal(
     batchEligible,
     coordinatorThread?.executionPolicy ?? "approval-gated",
-    props.projectAccess?.accessLimit,
+    (entry) => destinationOf(entry).accessLimit,
   );
-  const canBatchApprove =
+  const canBatchDecide =
     batchEligible.length >= 2 &&
     coordinatorThread !== undefined &&
     client.executePlannerProposal !== undefined;
@@ -177,41 +221,44 @@ export function CoordinatorProposalCards(
           {planner.notice}
         </p>
       )}
-      <CoordinatorDelegationPreview
-        {...(props.controller.bootstrap?.settings.worktrees?.branchPrefix === undefined
-          ? {}
-          : { branchPrefix: props.controller.bootstrap.settings.worktrees.branchPrefix })}
-        client={client}
-        {...(coordinatorThread === undefined ? {} : { coordinatorThread })}
-        coordinatorThreadId={props.coordinatorThreadId}
-        disabled={disabled}
-        {...(graph.snapshot === undefined ? {} : { graphSnapshot: graph.snapshot })}
-        onBatchNotStarted={(workers) =>
-          setBatchNotStartedState(
-            workers.length > 0
-              ? { coordinatorThreadId: String(props.coordinatorThreadId), workers }
-              : undefined,
-          )
-        }
-        onDecide={decide}
-        onOpenThread={props.onOpenThread}
-        onRefreshGraph={graph.refresh}
-        onReviewSingle={(entry) => {
-          press();
-          setReview(entry);
-        }}
-        {...(props.projectAccess?.accessLimit === undefined
-          ? {}
-          : { projectAccessLimit: props.projectAccess.accessLimit })}
-        projectName={props.projectName ?? "Project"}
-        {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
-        proposals={proposals}
-        queuedProposals={queuedProposals}
-        {...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups })}
-        {...(props.controller.bootstrap?.threads === undefined
-          ? {}
-          : { threads: props.controller.bootstrap.threads })}
-      />
+      {coordinates ? (
+        <CoordinatorDelegationPreview
+          {...(props.controller.bootstrap?.settings.worktrees?.branchPrefix === undefined
+            ? {}
+            : { branchPrefix: props.controller.bootstrap.settings.worktrees.branchPrefix })}
+          client={client}
+          {...(coordinatorThread === undefined ? {} : { coordinatorThread })}
+          coordinatorThreadId={props.coordinatorThreadId}
+          disabled={disabled}
+          {...(graph.snapshot === undefined ? {} : { graphSnapshot: graph.snapshot })}
+          onBatchNotStarted={(workers) =>
+            setBatchNotStartedState(
+              workers.length > 0
+                ? { coordinatorThreadId: String(props.coordinatorThreadId), workers }
+                : undefined,
+            )
+          }
+          onDecide={decide}
+          onOpenThread={props.onOpenThread}
+          onRefreshGraph={graph.refresh}
+          onReviewSingle={(entry) => {
+            press();
+            setReview(entry);
+          }}
+          {...(props.projectAccess?.accessLimit === undefined
+            ? {}
+            : { projectAccessLimit: props.projectAccess.accessLimit })}
+          projectName={props.projectName ?? "Project"}
+          {...(props.projects === undefined ? {} : { projects: props.projects })}
+          {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
+          proposals={proposals}
+          queuedProposals={queuedProposals}
+          {...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups })}
+          {...(props.controller.bootstrap?.threads === undefined
+            ? {}
+            : { threads: props.controller.bootstrap.threads })}
+        />
+      ) : null}
       {batchNotStarted.length > 0 ? (
         <OctantAlert tone="warning">
           <p>
@@ -242,54 +289,24 @@ export function CoordinatorProposalCards(
           </div>
         </OctantAlert>
       ) : null}
-      {canBatchApprove ? (
+      {canBatchDecide ? (
         <div
           aria-label="Batch proposal actions"
           className="coordinator-worker-card-actions"
           role="group"
         >
-          <OctantButton
-            disabled={disabled || blockedOrHeld}
-            focusableWhenDisabled
-            onClick={() =>
-              decide(async () => {
-                if (
-                  client.executePlannerProposal === undefined ||
-                  coordinatorThread === undefined
-                ) {
-                  return { status: "refused", message: "Proposal decisions are unavailable." };
-                }
-                const outcome = await approveCoordinatorProposalBatch({
-                  port: {
-                    execute: (command) => client.execute(command),
-                    executePlannerProposal: client.executePlannerProposal,
-                    putEvidence: (id, text) => client.putEvidence(id, text),
-                    executeOperation: (command) => client.executeOperation(command),
-                    readBranchPrefix: async () =>
-                      props.controller.bootstrap?.settings.worktrees?.branchPrefix,
-                  },
-                  entries: batchEligible,
-                  coordinator: coordinatorThread,
-                  settledIds,
-                });
-                graph.refresh();
-                setBatchNotStartedState(
-                  outcome.notStartedWorkers !== undefined && outcome.notStartedWorkers.length > 0
-                    ? {
-                        coordinatorThreadId: String(props.coordinatorThreadId),
-                        workers: outcome.notStartedWorkers,
-                      }
-                    : undefined,
-                );
-                return batchApprovalResult(outcome);
-              })
-            }
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {`Approve all (${String(batchEligible.length)})`}
-          </OctantButton>
+          {coordinates ? (
+            <OctantButton
+              disabled={disabled || blockedOrHeld}
+              focusableWhenDisabled
+              onClick={() => approve(batchEligible)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {`Approve all (${String(batchEligible.length)})`}
+            </OctantButton>
+          ) : null}
           <OctantButton
             disabled={disabled}
             focusableWhenDisabled
@@ -320,7 +337,16 @@ export function CoordinatorProposalCards(
       ) : null}
       {proposals.map((entry) => {
         const attempt = readPlannerAttempt(entry);
-        const line = roleLine(entry.proposal);
+        const line = roleLine(entry.proposal, props.providerGroups ?? []);
+        const destination = destinationOf(entry);
+        // A coordinator that stopped here can only have its work declined, also
+        // before the host's next read says why.
+        const declineOnly = !coordinates;
+        const blocked =
+          declineOnly && entry.approvalBlocked === undefined
+            ? "This thread is no longer a coordinator. The worker can't be approved now, only declined."
+            : coordinatorProposalApprovalBlock(entry);
+        const { executePlannerProposal } = client;
         return (
           <OctantApprovalCard
             actions={
@@ -351,7 +377,31 @@ export function CoordinatorProposalCards(
                     Inspect submitted thread
                   </AskAnswer>
                 ) : null}
-                {entry.proposal.workerOptions?.choice === undefined ||
+                {!declineOnly &&
+                executePlannerProposal !== undefined &&
+                coordinatorProposalResumable(entry) ? (
+                  <AskAnswer
+                    disabled={disabled}
+                    onClick={() =>
+                      decide(async () => {
+                        const outcome = await resumeCoordinatorProposal({
+                          port: { executePlannerProposal },
+                          entry,
+                        });
+                        graph.refresh();
+                        return outcome.status === "refused"
+                          ? outcome
+                          : { status: "updated", message: `Resumed ${entry.proposal.title}.` };
+                      })
+                    }
+                    tone="quiet"
+                  >
+                    Resume
+                  </AskAnswer>
+                ) : null}
+                {declineOnly ||
+                entry.approvalBlocked !== undefined ||
+                entry.proposal.workerOptions?.choice === undefined ||
                 entry.proposal.workerOptions.choice.role === "default" ? null : (
                   <AskAnswer
                     disabled={
@@ -375,26 +425,36 @@ export function CoordinatorProposalCards(
                     Use Builder instead
                   </AskAnswer>
                 )}
-                <AskAnswer
-                  disabled={
-                    disabled ||
-                    entry.proposal.held !== undefined ||
-                    attempt.status !== "none" ||
-                    props.onCreateThread === undefined ||
-                    client.executePlannerProposal === undefined
-                  }
-                  onClick={() => {
-                    press();
-                    setReview(entry);
-                  }}
-                  tone="proceed"
-                >
-                  Review and approve
-                </AskAnswer>
+                {declineOnly ? null : (
+                  <AskAnswer
+                    disabled={
+                      disabled ||
+                      blocked !== undefined ||
+                      attempt.status !== "none" ||
+                      (!destination.asProposed && props.onCreateThread === undefined) ||
+                      client.executePlannerProposal === undefined
+                    }
+                    onClick={() => {
+                      press();
+                      setReview(entry);
+                    }}
+                    tone="proceed"
+                  >
+                    Review and approve
+                  </AskAnswer>
+                )}
               </>
             }
             context={
               <>
+                {destination.away ? (
+                  <p className="oct-row-detail">
+                    {[
+                      `Works in ${destination.name}`,
+                      ...coordinatorProposalPlaceFacts(entry.proposal),
+                    ].join(" · ")}
+                  </p>
+                ) : null}
                 {line === undefined ? null : <p className="oct-row-detail">{line}</p>}
                 <AskWell label="What the worker would do" text={entry.proposal.intent} />
               </>
@@ -404,6 +464,7 @@ export function CoordinatorProposalCards(
             label={`Proposed worker: ${entry.proposal.title}`}
             summary={entry.proposal.title}
           >
+            {blocked === undefined ? null : <p className="oct-row-detail">{blocked}</p>}
             {attempt.status === "none" ? null : (
               <p className="oct-row-detail" role="status">
                 {attempt.status === "blocked"
@@ -426,6 +487,7 @@ export function CoordinatorProposalCards(
           <PlannerProposalReviewDialog
             {...props}
             heading="Review the proposed worker"
+            onApproveAsProposed={(entry) => approve([entry])}
             onClose={() => setReview(undefined)}
             planner={planner}
             review={review}
@@ -453,7 +515,10 @@ function composerBelow(control: HTMLElement): HTMLElement | undefined {
  * "Hard problems · Opus 5.5 · <why>": the role the host chose from, the
  * model, and the coordinator's reason, for a proposal chosen from the roles.
  */
-function roleLine(proposal: CodePlannerWorkProposal): string | undefined {
+function roleLine(
+  proposal: CodePlannerWorkProposal,
+  groups: ReadonlyArray<PickerGroup>,
+): string | undefined {
   const options = proposal.workerOptions;
   if (options === undefined) return undefined;
   const parts: string[] = [];
@@ -462,7 +527,13 @@ function roleLine(proposal: CodePlannerWorkProposal): string | undefined {
     const note = choice.why === undefined ? coordinatorChoiceNote(choice) : choice.why;
     for (const part of [
       WORKER_ROLE_NAMES[choice.role],
-      options.modelName ?? options.modelId,
+      options.modelName ??
+        (options.modelId === undefined
+          ? undefined
+          : modelDisplayName(groups, {
+              providerInstanceId: options.providerInstanceId,
+              modelId: options.modelId,
+            })),
       note,
     ]) {
       if (part !== undefined) parts.push(part);

@@ -62,6 +62,15 @@ describe("a role model's facts for a worker", () => {
     expect(fact.notReady).toBeUndefined();
   });
 
+  it("counts a model as off while nothing on its account may run a thread, though the account is on", () => {
+    const fact = coordinatorCandidateFacts(
+      sources(undefined, { runsThreads: () => false }),
+      project,
+      model,
+    );
+    expect(fact.notReady).toBe("provider-off");
+  });
+
   it("never filters on a reading below the limit", () => {
     const fact = coordinatorCandidateFacts(
       sources([{ window: "five-hour", status: "warning", utilization: 0.97 }]),

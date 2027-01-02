@@ -16,6 +16,7 @@ import {
   resolveMultiModelRoute,
   type MultiModelCandidateRuntimeFacts,
 } from "./multiModelPoolPolicy";
+import { reportedProviderRunsThreads } from "./octantHarnessPolicy";
 
 /**
  * Composer-facing projection of the Settings-defined agent-eligible default
@@ -96,7 +97,7 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
     }),
   );
   const runtimeFacts = candidates.map((candidate) =>
-    candidateFacts(candidate, snapshot, input.mode),
+    composerPoolCandidateFacts(candidate, snapshot, input.mode),
   );
   const currentCandidate =
     input.current === undefined
@@ -158,7 +159,11 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
       selectable,
       ...(selectable || firstReason === undefined
         ? {}
-        : { unavailableReason: poolRejectionLabel(firstReason) }),
+        : {
+            unavailableReason: waitsForOctantHarness(candidate.providerInstanceId, snapshot)
+              ? "Octant Harness is off."
+              : poolRejectionLabel(firstReason),
+          }),
       requiresMixedVendor: String(vendor) !== String(parentVendor),
       isCurrent:
         currentCandidate !== undefined &&
@@ -209,9 +214,10 @@ export function poolRejectionLabel(reason: MultiModelCandidateRejectionReason): 
   }
 }
 
-function candidateFacts(
+/** What the accounts, as last reported, say of one candidate. Cost is a fact of the route alone. */
+export function composerPoolCandidateFacts(
   candidate: MultiModelPoolCandidate,
-  snapshot: ProviderRegistrySnapshot,
+  snapshot: Pick<ProviderRegistrySnapshot, "instances" | "observedStates">,
   mode: ThreadRoute,
 ): MultiModelCandidateRuntimeFacts {
   const instance = snapshot.instances.find(
@@ -245,8 +251,22 @@ function candidateFacts(
     projectAllowed: true,
     profileAllowed: true,
     supportedCapabilities: [],
-    authorityAllowed: instance.enabled,
+    authorityAllowed: reportedProviderRunsThreads(instance, observed),
   };
+}
+
+/** Whether an account that is on runs no thread because Octant Harness is off. */
+function waitsForOctantHarness(
+  providerInstanceId: ProviderInstanceId,
+  { instances, observedStates }: Pick<ProviderRegistrySnapshot, "instances" | "observedStates">,
+): boolean {
+  const id = String(providerInstanceId);
+  return (
+    instances.some((entry) => String(entry.id) === id && entry.enabled) &&
+    observedStates.some(
+      (entry) => String(entry.instanceId) === id && entry.threadsOff !== undefined,
+    )
+  );
 }
 
 function vendorOf(

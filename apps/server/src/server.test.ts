@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Cause, Effect, Schema } from "effect";
+import { Cause, Effect, Fiber, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -22,6 +22,7 @@ import {
   decodeThreadWithCheckout,
   decodeFolderThreadBootstrap,
   decodeProviderInstance,
+  decodeProviderSessionId,
   decodeStableHostId,
   DeviceId,
   RemoteSessionId,
@@ -900,6 +901,108 @@ describe("startOctantServer", () => {
     expect(driver.conversationOwnership).toBe("host-resumable");
     expect(endpoints.get(instance.id)).toBeDefined();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("runs an endpoint's turn without the tools blocked for Octant Harness, at the price set for its model", async () => {
+    const instance = decodeProviderInstance({
+      id: "80000000-0000-4000-8000-000000000403",
+      displayName: "Private gateway",
+      driverKind: "openai-compatible",
+      configuration: {
+        kind: "openai-compatible-http",
+        baseUrl: "https://gateway.example/v1/",
+        authentication: "bearer",
+        protocol: "chat-completions",
+        manualModelIds: ["house-model"],
+      },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: "2026-07-15T10:00:00.000Z",
+      updatedAt: "2026-07-15T10:00:00.000Z",
+    });
+    const requested: Array<{ readonly tools?: ReadonlyArray<unknown> }> = [];
+    const fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json({ data: [] });
+      requested.push(JSON.parse(String(init.body)));
+      const chunk = (body: object) =>
+        `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", ...body })}\n\n`;
+      return new Response(
+        [
+          chunk({ choices: [{ index: 0, delta: { content: "Done." }, finish_reason: null }] }),
+          chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }),
+          chunk({
+            choices: [],
+            usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 },
+          }),
+          "data: [DONE]\n\n",
+        ].join(""),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    });
+    const runtimeRegistry = new ProviderRuntimeRegistry();
+    const blockedTools = vi.fn(() => ["bash"]);
+    const driver = makeConfiguredProviderDriver(instance, {
+      openCodeProcess: { start: () => Effect.die("must not start OpenCode") },
+      codexProcess: { start: () => Effect.die("must not start Codex") },
+      runtimeRegistry,
+      permissionPersistence: () => "current-session",
+      credentialResolver: { has: async () => true, resolve: async () => "private-key" },
+      fetch,
+      nativeHarness: { endpoints: new NativeHarnessEndpointRegistry() },
+      blockedTools,
+    });
+    const observed = await Effect.runPromise(
+      Effect.scoped(driver.probe({ instanceId: instance.id })),
+    );
+    const [model] = observed.models;
+    if (model === undefined) throw new Error("The probe lists the model the person named");
+    runtimeRegistry.setObservedState({
+      ...observed,
+      models: [{ ...model, priceOverride: { input: 10, output: 50 } }],
+    });
+    runtimeRegistry.setVerifiedToolModels(instance.id, [model.id]);
+    const sessionId = decodeProviderSessionId("80000000-0000-4000-8000-000000000404");
+    const tools = ["bash", "goal-check", "read"].map((name) => ({
+      name,
+      description: name,
+      inputSchema: { type: "object", properties: {} },
+    }));
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({
+            instanceId: instance.id,
+            projectRoot: "/tmp/octant-blocked-harness-tools",
+            mode: "chat",
+          });
+          yield* connection.start({
+            sessionId,
+            modelId: model.id,
+            executionPolicy: "approval-gated",
+            tools,
+          });
+          const collected = yield* Effect.forkChild(
+            Stream.runCollect(
+              (yield* connection.subscribe).pipe(
+                Stream.takeUntil((event) => event.kind === "completed" || event.kind === "failed"),
+              ),
+            ),
+          );
+          yield* connection.send({ sessionId, prompt: "look", attachments: [], tools });
+          return Array.from(yield* Fiber.join(collected));
+        }),
+      ),
+    );
+    expect(blockedTools).toHaveBeenCalledWith("octant-harness");
+    const offered = JSON.stringify(requested.at(-1)?.tools);
+    expect(offered).toContain('"read"');
+    expect(offered).not.toContain('"bash"');
+    expect(offered).not.toContain('"goal-check"');
+    const usage = events.find((event) => event.kind === "usage");
+    // 1,000 tokens in at 10 dollars a million and 100 out at 50.
+    expect(usage).toMatchObject({ inputTokens: 1_000, outputTokens: 100 });
+    expect(usage?.kind === "usage" ? usage.estimatedCostUsd : undefined).toBeCloseTo(0.015, 9);
   });
 
   it("dispatches Claude with only the injected Claude runtime ports", async () => {

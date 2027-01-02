@@ -24,6 +24,12 @@ function worker(overrides: Partial<CoordinatorWorkerSource> & { readonly id: str
   } as unknown as CoordinatorWorkerSource;
 }
 
+/** A thread no coordinator started. */
+function ownThread(id: string, extra: Partial<CoordinatorWorkerSource> = {}) {
+  const { coordinatorThreadId: _none, ...own } = worker({ id, ...extra });
+  return own;
+}
+
 const pullRequest = (state: string) =>
   ({
     items: [{ identity: { number: 7 }, state, checks: "passing" }],
@@ -31,6 +37,23 @@ const pullRequest = (state: string) =>
   }) as never;
 
 describe("the Workers panel's rows", () => {
+  it("lists the threads a person put there with the workers, marked as theirs", () => {
+    const rows = coordinatorWorkerRows(
+      [
+        worker({ id: "started" }),
+        ownThread("put", { directorThreadId: "c" as never }),
+        ownThread("other", { directorThreadId: "d" as never }),
+        ownThread("plain"),
+      ],
+      "c",
+      () => "Model",
+    );
+    expect(rows.map(({ threadId, directed }) => [threadId, directed])).toEqual([
+      ["started", undefined],
+      ["put", true],
+    ]);
+  });
+
   it("reads a worker's state from host facts, with a request outranking every other word", () => {
     expect(coordinatorWorkerState(worker({ id: "a", awaitingInput: true, executing: true }))).toBe(
       "needs-you",

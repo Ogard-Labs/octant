@@ -227,7 +227,7 @@ import {
 } from "./threadRowPullRequests";
 import { SidebarThreadTabsContext } from "../shell/sidebarThreadTabs";
 import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
-import { threadRowFileDrop } from "./sidebarRowDrop";
+import { coordinatorDropTarget, threadRowFileDrop } from "./sidebarRowDrop";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { AddRepositoryToComputerContext } from "./addRepositoryToComputerContext";
 import type { ArchivedThreadsSource } from "./ArchivedThreadsGroup";
@@ -3191,7 +3191,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: ActivityT
           : { coordinatorScope: props.thread.coordinatorScopeLabel }),
         ...(isWorker && props.thread.coordinatorTitle !== undefined
           ? { coordinatorName: props.thread.coordinatorTitle }
-          : {}),
+          : props.thread.directorTitle === undefined
+            ? {}
+            : { coordinatorName: props.thread.directorTitle }),
         ...(showsEnvironment ? { environment: environment.label } : {}),
         ...(checkout === undefined ? {} : { branch: checkout.label }),
         ...(pullRequest === undefined ? {} : { pullRequest, morePullRequests }),
@@ -3217,6 +3219,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: ActivityT
       }
       data-thread-id={props.thread.threadId}
       data-thread-mode={props.thread.mode}
+      {...coordinatorDropTarget(props.thread)}
       onClick={() => {
         // The click that ends a drag belongs to the drop, not to the row.
         if (drag?.consumeThreadClickSuppression(rowId) === true) return;
@@ -3247,6 +3250,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: ActivityT
                 ...(props.inPinnedGroup === true ? { fromPinned: true } : {}),
                 ...(props.thread.pinned === true ? { pinStays: true } : {}),
                 ...(props.thread.projectConversation === true ? { pinOnly: true } : {}),
+                ...(props.thread.coordinatable === true ? { coordinatable: true } : {}),
               }),
             onPointerMove: drag.onPointerMove,
             onPointerUp: drag.onPointerUp,
@@ -3271,6 +3275,9 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: ActivityT
               coordinatorName: props.thread.coordinatorTitle,
               workerOf: props.thread.coordinatorTitle,
             })}
+        {...(props.thread.directorTitle === undefined
+          ? {}
+          : { coordinatorName: props.thread.directorTitle })}
         {...(showsProject ? { projectName: props.thread.projectName } : {})}
         {...(showsProject && props.thread.projectId !== undefined
           ? { projectId: String(props.thread.projectId) }

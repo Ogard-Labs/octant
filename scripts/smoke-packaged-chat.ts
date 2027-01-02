@@ -27,6 +27,7 @@ import {
   type SmokeChildProcess,
   describeFailedResponse,
 } from "./packaged-smoke-process";
+import { turnOnOctantHarness } from "./turn-on-octant-harness";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const appBundle = stagePackagedAppBundle(resolve(repositoryRoot, "out/Octant.app"));
@@ -461,6 +462,7 @@ async function createFixtureProvider(
   providerInstanceId: string,
   baseUrl: string,
 ): Promise<void> {
+  await turnOnOctantHarness((path, body) => providerRequest(path, capability, body));
   const result = await providerRequest("/api/providers/commands", capability, {
     kind: "create-ollama-provider",
     instanceId: providerInstanceId,

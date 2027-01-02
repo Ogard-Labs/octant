@@ -484,7 +484,7 @@ export function voiceSetupPathsOf(input: {
         suggestedVoiceLabel: MISTRAL_VOXTRAL_VOICE_PRESETS[0].label,
         reason: instance.enabled
           ? "Ready with Voxtral 3 transcription and speech synthesis."
-          : "Enable this Mistral endpoint in Model endpoints to use it for voice.",
+          : "Enable this Mistral endpoint under Octant Harness to use it for voice.",
       });
       continue;
     }
@@ -509,7 +509,7 @@ export function voiceSetupPathsOf(input: {
         suggestedLiveTranscriptionModel: "gpt-live-transcribe",
         reason: instance.enabled
           ? "Ready for OpenAI transcription; pair with local voices or Mistral for read-aloud."
-          : "Enable this OpenAI endpoint in Model endpoints to use it.",
+          : "Enable this OpenAI endpoint under Octant Harness to use it.",
       });
       continue;
     }
@@ -536,7 +536,7 @@ export function voiceSetupPathsOf(input: {
         suggestedSynthesisModel: "eleven_multilingual_v2",
         reason: instance.enabled
           ? "Ready for direct ElevenLabs Scribe transcription and voice playback (file narration and paired routes stay off)."
-          : "Enable this ElevenLabs endpoint in Model endpoints to use it for voice.",
+          : "Enable this ElevenLabs endpoint under Octant Harness to use it for voice.",
       });
       continue;
     }
@@ -558,7 +558,7 @@ export function voiceSetupPathsOf(input: {
         instanceId: instance.id,
         reason: instance.enabled
           ? "Configured for /v1/audio/transcriptions and /v1/audio/speech on router.huggingface.co (model availability depends on the selected upstream inference provider)."
-          : "Enable this Hugging Face endpoint in Model endpoints to use it for voice.",
+          : "Enable this Hugging Face endpoint under Octant Harness to use it for voice.",
       });
       continue;
     }
@@ -640,7 +640,7 @@ export function voiceSetupPathsOf(input: {
       suggestedSynthesisModel: MISTRAL_VOXTRAL_3_SYNTHESIS_PRESETS[0],
       suggestedVoiceId: MISTRAL_VOXTRAL_VOICE_PRESETS[0].id,
       suggestedVoiceLabel: MISTRAL_VOXTRAL_VOICE_PRESETS[0].label,
-      reason: "Add a Mistral endpoint in Model endpoints to enable Voxtral 3.",
+      reason: "Add a Mistral endpoint under Octant Harness to enable Voxtral 3.",
     },
     {
       path: "connect-provider",
@@ -655,7 +655,7 @@ export function voiceSetupPathsOf(input: {
       billingConsentRequired: true,
       suggestedTranscriptionModel: "gpt-transcribe",
       suggestedLiveTranscriptionModel: "gpt-live-transcribe",
-      reason: "Add an OpenAI API key in Model endpoints.",
+      reason: "Add an OpenAI API key under Octant Harness.",
     },
     {
       path: "connect-provider",
@@ -671,7 +671,7 @@ export function voiceSetupPathsOf(input: {
       suggestedTranscriptionModel: "scribe_v2",
       suggestedLiveTranscriptionModel: "scribe_v3_live",
       suggestedSynthesisModel: "eleven_multilingual_v2",
-      reason: "Add an ElevenLabs API key in Model endpoints.",
+      reason: "Add an ElevenLabs API key under Octant Harness.",
     },
     {
       path: "connect-provider",
@@ -689,8 +689,8 @@ export function voiceSetupPathsOf(input: {
       billingConsentRequired: true,
       reason:
         huggingFaceSubscriptionOAuthOffer(input.huggingFaceClientId) !== undefined
-          ? "Sign in with Hugging Face (openid, profile, inference-api) or paste a token in Model endpoints."
-          : "OAuth registration is unavailable on this host; add a Hugging Face token in Model endpoints instead.",
+          ? "Sign in with Hugging Face (openid, profile, inference-api) or paste a token under Octant Harness."
+          : "OAuth registration is unavailable on this host; add a Hugging Face token under Octant Harness instead.",
     },
     {
       path: "connect-provider",
@@ -704,7 +704,7 @@ export function voiceSetupPathsOf(input: {
       mayIncurCharges: true,
       billingConsentRequired: true,
       suggestedLiveTranscriptionModel: "gemini-transcribe-live-1",
-      reason: "Add a Google Gemini API key in Model endpoints.",
+      reason: "Add a Google Gemini API key under Octant Harness.",
     },
   );
 

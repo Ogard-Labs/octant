@@ -112,16 +112,19 @@ function renderExpanded(ui: ReactElement, hostPlatform: HostPlatform = "darwin")
   return result;
 }
 
-/** Chooses an API provider or custom endpoint on Add provider's first step. */
+/** Chooses an API provider or custom endpoint on Add endpoint's first step. */
 async function chooseEndpoint(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
-  const dialog = screen.getByRole("dialog", { name: "Add provider" });
-  const side = within(dialog).getByRole("button", { name: "API providers and endpoints" });
-  if (side.getAttribute("aria-pressed") !== "true") await user.click(side);
+  const dialog = screen.getByRole("dialog", { name: "Add endpoint" });
   await user.click(within(dialog).getByRole("radio", { name }));
   await user.click(within(dialog).getByRole("button", { name: "Next" }));
 }
 
-/** Opens Add endpoint, which is Add provider's one flow. */
+/** Opens a model's own fields by its name, which an id nobody named reads as words. */
+async function openModel(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole("button", { name, expanded: false }));
+}
+
+/** Opens Add endpoint, which is Add provider's flow from where the models come from. */
 function renderAdding(ui: ReactElement, hostPlatform: HostPlatform = "darwin") {
   const result = renderProviderSettings(ui, hostPlatform);
   fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
@@ -680,24 +683,15 @@ describe("ProviderSettingsView", () => {
     );
   });
 
-  it("adds accounts, API providers and custom endpoints from one Add provider flow of one size", async () => {
+  it("takes an endpoint through its steps in one dialog, and back to the choices", async () => {
     const user = userEvent.setup();
-    const props = fixture({ instance: ollamaProvider() });
-    const view = renderProviderSettings(<ModelEndpointSettingsView {...props} />);
-    view.rerender(<ModelEndpointSettingsView {...props} addProviderRequest={1} />);
+    renderAdding(<ModelEndpointSettingsView {...fixture({ instance: ollamaProvider() })} />);
 
-    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
-    // The page's Add provider opens on the accounts, one side at a time.
-    expect(within(dialog).getByRole("radiogroup", { name: "Accounts" })).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /^Codex/ })).toBeVisible();
-    expect(within(dialog).queryByRole("radiogroup", { name: "API providers" })).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "API providers and endpoints" }));
-    for (const group of ["API providers", "Custom endpoint"]) {
-      expect(within(dialog).getByRole("radiogroup", { name: group })).toBeVisible();
-    }
-    expect(within(dialog).queryByRole("radiogroup", { name: "Accounts" })).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "Add endpoint" });
     expect(within(dialog).getByRole("radio", { name: /^OpenAI API/ })).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeVisible();
+    // Opened from Octant Harness's own page, there is no step before this one.
+    expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
 
     await chooseEndpoint(user, /^OpenAI-compatible/);
     expect(within(dialog).getByRole("form", { name: /^Connect/ })).toBeVisible();
@@ -718,7 +712,7 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: ollamaProvider() });
     renderAdding(<ModelEndpointSettingsView {...props} />);
 
-    const dialog = screen.getByRole("dialog", { name: "Add provider" });
+    const dialog = screen.getByRole("dialog", { name: "Add endpoint" });
     expect(within(dialog).getByRole("radiogroup", { name: "API providers" })).toBeVisible();
     expect(within(dialog).getByRole("radiogroup", { name: "Custom endpoint" })).toBeVisible();
     expect(within(dialog).queryByRole("radiogroup", { name: "Accounts" })).toBeNull();
@@ -2432,7 +2426,7 @@ describe("ProviderSettingsView", () => {
       ];
       rerender(<ModelEndpointSettingsView {...props} busy instances={saved} />);
       rerender(<ModelEndpointSettingsView {...props} instances={saved} />);
-      await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
+      await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
       expect(
         await screen.findByRole("link", {
           name: new RegExp(`^${instance.displayName}, needs key`),
@@ -2445,7 +2439,7 @@ describe("ProviderSettingsView", () => {
     },
   );
 
-  it("offers an optional context window per model under Model endpoints that shows what Octant found", async () => {
+  it("offers an optional context window under each model's name that shows what Octant found", async () => {
     const user = userEvent.setup();
     const onModelContextWindowChange = vi.fn(async () => true);
     const deployment = {
@@ -2478,6 +2472,17 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
+    // Closed, a row says the window that counts; its field waits under the name.
+    expect(screen.queryByLabelText("Context window for deployment-a")).toBeNull();
+    expect(screen.getByRole("group", { name: "Deployment A setting" })).toHaveTextContent(
+      "1M context",
+    );
+    expect(screen.getByRole("group", { name: "Deployment C setting" })).toHaveTextContent(
+      "64K context",
+    );
+    for (const name of ["Deployment A", "Deployment B", "Deployment C"]) {
+      await openModel(user, name);
+    }
     // Empty by default: the placeholder names the window found and where from.
     const found = screen.getByLabelText("Context window for deployment-a");
     expect(found).toHaveValue("");
@@ -2499,7 +2504,7 @@ describe("ProviderSettingsView", () => {
     expect(onModelContextWindowChange).toHaveBeenLastCalledWith(id, "deployment-c", undefined);
   });
 
-  it("shows the stored window again when saving an override is refused, so it can be retried", async () => {
+  it("keeps a context window the computer refused, says so, and sends it again", async () => {
     const user = userEvent.setup();
     const onModelContextWindowChange = vi.fn(async () => false);
     renderExpanded(
@@ -2523,11 +2528,58 @@ describe("ProviderSettingsView", () => {
         onModelContextWindowChange={onModelContextWindowChange}
       />,
     );
+    await openModel(user, "Deployment A");
     const field = screen.getByLabelText("Context window for deployment-a");
     await user.type(field, "131072{Enter}");
-    await waitFor(() => expect(field).toHaveValue(""));
-    await user.type(field, "131072{Enter}");
+    expect(await screen.findByText(/Couldn't save this context window\./)).toBeVisible();
+    expect(field).toHaveValue("131072");
+    expect(field).toHaveAccessibleDescription(/Couldn't save this context window\./);
+
+    // Going to Retry is not leaving the box, and Retry hands the focus back to it.
+    await user.tab();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toHaveFocus();
+    expect(onModelContextWindowChange).toHaveBeenCalledTimes(1);
+    await user.keyboard("{Enter}");
     expect(onModelContextWindowChange).toHaveBeenCalledTimes(2);
+    expect(onModelContextWindowChange).toHaveBeenLastCalledWith(id, "deployment-a", 131_072);
+    expect(field).toHaveFocus();
+  });
+
+  it("says a context window it cannot read, and keeps it in the box", async () => {
+    const user = userEvent.setup();
+    const onModelContextWindowChange = vi.fn(async () => true);
+    renderExpanded(
+      <ModelEndpointSettingsView
+        {...fixture({
+          instance: foundryProvider(),
+          observed: observation({
+            models: [
+              {
+                id: "deployment-a" as never,
+                displayName: "deployment-a",
+                source: "manual",
+                verification: "unverified",
+                reasoning: "unsupported",
+                inputModalities: ["text"],
+                options: [],
+              },
+            ],
+          }),
+        })}
+        onModelContextWindowChange={onModelContextWindowChange}
+      />,
+    );
+    await openModel(user, "Deployment A");
+    const field = screen.getByLabelText("Context window for deployment-a");
+    await user.type(field, "128K{Enter}");
+    expect(screen.getByText("Write a whole number of tokens, such as 200000.")).toBeVisible();
+    expect(field).toBeInvalid();
+    expect(field).toHaveValue("128K");
+    expect(onModelContextWindowChange).not.toHaveBeenCalled();
+
+    await user.clear(field);
+    expect(screen.queryByText("Write a whole number of tokens, such as 200000.")).toBeNull();
   });
 
   it("lets an Ollama model take a larger context window, held to the window it was trained for", async () => {
@@ -2557,6 +2609,7 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
+    await openModel(user, "Qwen3 Latest");
     const field = screen.getByLabelText("Context window for qwen3:latest");
     expect(field).toHaveAttribute("placeholder", "32,768 · Reported");
     await user.type(field, "262144{Enter}");
@@ -2595,6 +2648,7 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
+    await openModel(user, "Qwen3 Latest");
     const field = screen.getByLabelText("Context window for qwen3:latest");
     expect(field).toHaveValue("131072");
     // Passing through the box is not an edit, so nothing is saved.
@@ -3015,7 +3069,7 @@ describe("ProviderSettingsView", () => {
     };
     renderProviderSettings(<ModelEndpointSettingsView {...props} />);
 
-    const row = within(screen.getByRole("list", { name: "Model endpoints" })).getByRole("listitem");
+    const row = within(screen.getByRole("list", { name: "Endpoints" })).getByRole("listitem");
     expect(within(row).getByText("Sign in to use")).toBeVisible();
     expect(
       within(row).getByText("bedrock-runtime.us-west-2.amazonaws.com · Organization sign-in"),
@@ -3125,7 +3179,7 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
-    const row = within(screen.getByRole("list", { name: "Model endpoints" })).getByRole("listitem");
+    const row = within(screen.getByRole("list", { name: "Endpoints" })).getByRole("listitem");
     expect(
       await within(row).findByText("Signed in as BedrockUser in account 123456789012"),
     ).toBeVisible();
@@ -3156,7 +3210,7 @@ describe("ProviderSettingsView", () => {
     );
 
     await waitFor(() => expect(onProviderOAuth).toHaveBeenCalled());
-    const row = within(screen.getByRole("list", { name: "Model endpoints" })).getByRole("listitem");
+    const row = within(screen.getByRole("list", { name: "Endpoints" })).getByRole("listitem");
     expect(within(row).getByText("Signed out")).toBeVisible();
     expect(
       within(row).getByText("bedrock-runtime.us-west-2.amazonaws.com · Organization sign-in"),
@@ -3180,16 +3234,16 @@ describe("ProviderSettingsView", () => {
       />,
     );
 
-    const list = screen.getByRole("list", { name: "Model endpoints" });
+    const list = screen.getByRole("list", { name: "Endpoints" });
     expect(within(list).getByText("contoso.openai.azure.com · Organization sign-in")).toBeVisible();
     // Its status renews the token at the directory, so the list asks nothing.
     expect(onProviderOAuth).not.toHaveBeenCalled();
 
     await user.click(within(list).getByRole("link", { name: /Open details$/ }));
     expect(await screen.findByText("person@contoso.example")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
+    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
 
-    const row = within(screen.getByRole("list", { name: "Model endpoints" })).getByRole("listitem");
+    const row = within(screen.getByRole("list", { name: "Endpoints" })).getByRole("listitem");
     expect(within(row).getByText("Signed in as person@contoso.example")).toBeVisible();
     expect(onProviderOAuth).toHaveBeenCalledTimes(1);
   });
@@ -5916,8 +5970,8 @@ describe("where Settings lists each provider kind", () => {
     };
     renderProviderSettings(<ModelEndpointSettingsView {...props} instances={mixedInstances()} />);
 
-    expect(screen.getByRole("heading", { name: "Model endpoints" })).toBeVisible();
-    const list = screen.getByRole("list", { name: "Model endpoints" });
+    expect(screen.getByRole("heading", { name: "Endpoints" })).toBeVisible();
+    const list = screen.getByRole("list", { name: "Endpoints" });
     expect(within(list).getByRole("link", { name: /^Private gateway,/ })).toBeVisible();
     expect(within(list).getByRole("link", { name: /^Ollama local,/ })).toBeVisible();
     expect(within(list).queryByText("Existing CLI")).toBeNull();
@@ -5977,7 +6031,7 @@ describe("where Settings lists each provider kind", () => {
 
     await user.click(screen.getByRole("link", { name: /^Ollama local,/ }));
     expect(screen.getByRole("heading", { level: 1, name: "Ollama local" })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Back to Providers & Models" }));
+    await user.click(screen.getByRole("button", { name: "Back to Octant Harness" }));
     await waitFor(() => expect(screen.getByRole("link", { name: /^Ollama local,/ })).toHaveFocus());
 
     await user.keyboard("{Enter}");
@@ -6261,7 +6315,7 @@ describe("where Settings lists each provider kind", () => {
       />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Add provider" });
+    const dialog = screen.getByRole("dialog", { name: "Add endpoint" });
     expect(
       await within(dialog).findByRole("heading", { name: "Added Private gateway" }),
     ).toBeVisible();
@@ -6334,7 +6388,7 @@ describe("where Settings lists each provider kind", () => {
       />,
     );
 
-    const dialog = screen.getByRole("dialog", { name: "Add provider" });
+    const dialog = screen.getByRole("dialog", { name: "Add endpoint" });
     expect(await within(dialog).findByText("Needs key")).toBeVisible();
     expect(
       within(dialog).getByText("Add its API key in the Octant desktop app on this Mac."),
@@ -6348,14 +6402,15 @@ describe("where Settings lists each provider kind", () => {
 
   it("offers one way in with no endpoints, where each sign-in says its terms once chosen", async () => {
     const user = userEvent.setup();
-    // With none, Advanced holds the row that adds the first and asks for it
-    // here, so the page draws no section of its own for it.
-    const { rerender } = renderProviderSettings(
-      <ModelEndpointSettingsView {...fixture()} addEndpointRequest={0} instances={[]} />,
-    );
-    expect(screen.queryByRole("heading", { name: "Model endpoints" })).not.toBeInTheDocument();
-    rerender(<ModelEndpointSettingsView {...fixture()} addEndpointRequest={1} instances={[]} />);
-    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
+    renderProviderSettings(<ModelEndpointSettingsView {...fixture()} instances={[]} />);
+    // The empty section says what an endpoint is for, with the one way to add it.
+    expect(
+      screen.getByText(
+        "None added. Octant Harness needs one: an API provider, or a service you run.",
+      ),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Add endpoint" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add endpoint" });
     expect(within(dialog).queryByText(/Signing in accepts these terms/)).toBeNull();
     for (const [choice, action] of [
       [/^ChatGPT plan/, "Sign in with ChatGPT"],

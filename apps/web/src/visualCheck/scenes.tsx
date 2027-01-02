@@ -15,10 +15,14 @@ import { firstSelectableProviderSelection } from "../providers/firstSelectablePr
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
+import { CoordinatorPlacesScene, PLACE_PROJECTS } from "./coordinatorPlacesScene";
+import { COORDINATOR_PROPOSAL_RENDERERS } from "./coordinatorProposalScenes";
+import { THREAD_DIRECTION_RENDERERS } from "./threadDirectionScenes";
 import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
+import { HARNESS_RENDERERS } from "./harnessScenes";
 import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { REVIEW_RENDERERS } from "./reviewScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
@@ -94,6 +98,7 @@ import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
+import type { CoordinatorDraftChoices } from "../shell/CoordinatorOption";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
 import { setEnvironmentCardHost } from "../shell/environmentCardHost";
 import { NewThreadProjectList } from "../shell/NewThreadProjectList";
@@ -264,6 +269,7 @@ function themeController(settings: ThemeSettings = DEFAULT_THEME_SETTINGS): Them
     status: "ready",
     settings,
     draft: settings,
+    latest: () => settings,
     version: 1,
     error: undefined,
     hasDraftChanges: false,
@@ -433,6 +439,7 @@ function NewThreadScene(props: {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const model = chosen?.sections[0]?.models[0]?.model.id;
+  const [choices, setChoices] = useState<CoordinatorDraftChoices>({});
   return (
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <DraftThreadWorkspace
@@ -447,7 +454,7 @@ function NewThreadScene(props: {
         onSelectProvider={noop}
         projectId={CODE_PROJECT.id}
         projectName="Octant"
-        projects={[CODE_PROJECT]}
+        projects={props.coordinator === true ? PLACE_PROJECTS : [CODE_PROJECT]}
         providerGroups={groups}
         {...(chosen === undefined ? {} : { selectedProviderInstanceId: chosen.instance.id })}
         {...(model === undefined ? {} : { selectedModelId: model })}
@@ -457,9 +464,9 @@ function NewThreadScene(props: {
           ? {
               coordinator: {
                 projectId: CODE_PROJECT.id,
-                choices: {},
+                choices,
                 onCancel: noop,
-                onChoicesChange: noop,
+                onChoicesChange: setChoices,
               },
             }
           : {})}
@@ -1405,8 +1412,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // One of Octant's own pictures in use: the fold it stands in names it, and
-    // the theme cards show it in both schemes.
+    // One of Octant's own photographs in use: Background opens on the kind it
+    // is of, and the theme cards show it in both schemes.
     id: "settings-background-picture",
     render: () => (
       <SettingsView
@@ -2257,9 +2264,19 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...SURFACE_RENDERERS,
   ...PAGE_RENDERERS,
   ...COORDINATOR_RENDERERS,
+  ...COORDINATOR_PROPOSAL_RENDERERS,
+  ...THREAD_DIRECTION_RENDERERS,
+  { id: "new-thread-coordinator-places", render: () => <NewThreadScene coordinator /> },
+  { id: "coordinator-places", render: () => <CoordinatorPlacesScene spread /> },
+  {
+    id: "coordinator-places-refused",
+    render: () => <CoordinatorPlacesScene refuses spread={false} />,
+  },
+  { id: "coordinator-places-home", render: () => <CoordinatorPlacesScene spread={false} /> },
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
+  ...HARNESS_RENDERERS,
   { id: "project-page-folder", render: () => <FolderProjectScene /> },
   { id: "project-page-folder-coordinator", render: () => <FolderProjectScene /> },
   ...WORKFLOW_RUN_RENDERERS,

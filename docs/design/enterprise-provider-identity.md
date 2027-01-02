@@ -591,8 +591,8 @@ conservative reading of decision 4 and the broker operations above:
   asks the portal to end the session and deletes the grant whatever the
   portal answers.
 - **Settings.** Add endpoint creates an instance from the region, portal,
-  portal region, account, role, and models, with no key; it is listed under
-  Model endpoints, and its page names who is signed in and offers Sign out
+  portal region, account, role, and models, with no key; it is listed among
+  Octant Harness's endpoints, and its page names who is signed in and offers Sign out
   ([Providers and model endpoints](model-endpoints.md) owns the rows and
   copy). Settings' `/api/providers/oauth` route answers only `status` (whether
   the instance's stored pointer names a grant for its current binding; the

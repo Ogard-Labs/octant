@@ -15,6 +15,7 @@ import {
   type SmokeChildProcess,
   describeFailedResponse,
 } from "./packaged-smoke-process";
+import { turnOnOctantHarness } from "./turn-on-octant-harness";
 
 export const OCTANT_KEYCHAIN_SERVICE = "app.octant.provider-credentials";
 const LIVE_INPUTS = [
@@ -404,6 +405,9 @@ async function createAndProbeProvider(
     "content-type": "application/json",
     "x-octant-window-capability": capability,
   };
+  await turnOnOctantHarness((path, body) =>
+    providerRequest(path, { method: "POST", headers, body: JSON.stringify(body) }),
+  );
   const turns = compatibleSmokeTurnRequests(configuration.model);
   for (const [index, command] of compatibleProviderCommands(
     providerInstanceId,

@@ -6,12 +6,10 @@ import {
   SettingsOutlineRegistration,
   SettingsSection,
 } from "../settings/primitives";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { AddedAcpAgentsSection } from "./AddedAcpAgentsSection";
 import { OpenCodeManagedUpdate } from "./OpenCodeManagedUpdate";
 import type { ProviderSettingsViewProps } from "./ProviderSettingsView";
-import { isModelEndpointDriverKind } from "./providerSettingsPresentation";
 
 export type ProviderAdvancedSettingsProps = Pick<
   ProviderSettingsViewProps,
@@ -24,8 +22,6 @@ export type ProviderAdvancedSettingsProps = Pick<
   | "onPermissionPersistenceChange"
   | "showManagedOpenCodeUpdate"
 > & {
-  /** Opens the add flow on the endpoint choices, while there is no endpoint. */
-  readonly onAddEndpoint?: () => void;
   /** More sections of the page that belong here, after its own. */
   readonly children?: ReactNode;
   /** The provider catalog, last. It stays when one of its entries is open. */
@@ -36,9 +32,9 @@ export type ProviderAdvancedSettingsProps = Pick<
 
 /**
  * What a person who has connected a provider seldom opens, in one closed fold
- * at the end of Providers & Models: the first model endpoint, other ACP agents,
- * how long an approval lasts, Octant's own OpenCode copy and the catalog. Each
- * standing on the page, they said five times that something was not set up yet.
+ * at the end of Providers & Models: other ACP agents, how long an approval
+ * lasts, Octant's own OpenCode copy and the catalog. Each standing on the page,
+ * they said four times that something was not set up yet.
  */
 export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
   const registerSection = useContext(SettingsOutlineRegistration);
@@ -52,10 +48,6 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
     });
   }, [registerSection]);
   const catalogEntryOpen = props.catalogEntryOpen === true;
-  const { onAddEndpoint } = props;
-  const hasEndpoint = props.instances.some((instance) =>
-    isModelEndpointDriverKind(instance.driverKind),
-  );
   return (
     <section
       aria-label="Advanced"
@@ -76,7 +68,7 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
               <div className="setgroup">
                 <SettingRow
                   description="Whether you can approve something for the rest of a session or one action at a time."
-                  more="With Up to the whole session, cards in folder threads and the cards of agents can also offer Allow for this session. General threads and Octant's own agent can offer that with either choice. With One action at a time, OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so. What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action."
+                  more="With Up to the whole session, cards in folder threads and the cards of agents can also offer Allow for this session. General threads and Octant Harness can offer that with either choice. With One action at a time, OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so. What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action."
                   label="How long approvals last"
                   scope="host"
                   settingId="provider-permission-persistence"
@@ -97,28 +89,6 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
                 </SettingRow>
               </div>
             </SettingsSection>
-            {onAddEndpoint === undefined || hasEndpoint ? null : (
-              <SettingsSection title="Model endpoints">
-                <div className="setgroup">
-                  <SettingRow
-                    description="Add an API provider or a model service you run yourself to use Octant's own agent."
-                    label="None added"
-                    scope="host"
-                    settingId="model-endpoints"
-                  >
-                    <OctantButton
-                      disabled={props.busy}
-                      onClick={onAddEndpoint}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Add endpoint
-                    </OctantButton>
-                  </SettingRow>
-                </div>
-              </SettingsSection>
-            )}
             {props.onAcpAgentStep === undefined ? null : (
               <AddedAcpAgentsSection
                 busy={props.busy}

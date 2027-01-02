@@ -67,6 +67,7 @@ import {
 } from "./agentRunControlService";
 import {
   AgentRunOrchestrationError,
+  type AdmitAgentRunInput,
   type AgentRunOrchestrationService,
 } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
@@ -196,11 +197,14 @@ export interface AgentRunDelegationOptions {
   readonly admission: AgentRunControlAdmissionDependencies;
   readonly orchestration: Pick<AgentRunOrchestrationService, "start"> &
     Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
-  readonly persistence: Pick<AgentRunPersistenceService, "getById">;
+  readonly persistence: Pick<AgentRunPersistenceService, "getById"> &
+    Partial<Pick<AgentRunPersistenceService, "lowerScopeOrigin">>;
   readonly mode: ThreadRoute;
   readonly parentThreadId: string;
   readonly windowId: string;
   readonly uuid: () => string;
+  /** Where the calling turn, or the person who starts the agent, came from; read as it starts. */
+  readonly coordinatorScopeOrigin?: () => AdmitAgentRunInput["coordinatorScopeOrigin"];
   /**
    * The targets a helper may run on, judged at `executionPolicy` when given
    * (never above the parent's own level), else at the parent's level.
@@ -1140,7 +1144,12 @@ export async function startAgentRunDelegation(
         };
       },
     },
-    { controlRequest, windowId: options.windowId, confirmed: false },
+    {
+      controlRequest,
+      windowId: options.windowId,
+      confirmed: false,
+      coordinatorScopeOrigin: options.coordinatorScopeOrigin?.(),
+    },
   );
   if (refusal !== undefined)
     return {
@@ -1231,6 +1240,8 @@ export interface AgentRunTargetAvailabilityInput {
     Pick<ProviderInstance, "id" | "enabled" | "displayName" | "driverKind"> &
       Partial<Pick<ProviderInstance, "configuration">>
   >;
+  /** Why an account that is on runs no agents now, in words for the person; absent, none is kept back. */
+  readonly refusal?: (instance: Pick<ProviderInstance, "driverKind">) => string | undefined;
   readonly observedState: (
     instanceId: ProviderInstance["id"],
   ) => Parameters<typeof modelCanTakeDelegatedWork>[1] | undefined;
@@ -1265,6 +1276,11 @@ export function agentRunTargetAvailability(input: AgentRunTargetAvailabilityInpu
         reason: "disabled",
         message: "Provider instance is disabled.",
       });
+      continue;
+    }
+    const refusal = input.refusal?.(instance);
+    if (refusal !== undefined) {
+      unavailable.push({ ...named, reason: "disabled", message: refusal });
       continue;
     }
     // A provider whose personal sign-in does not cover helper runs, or whose
@@ -1416,6 +1432,20 @@ export async function helperSteerRefusal(
   return undefined;
 }
 
+/**
+ * Before the calling turn's words reach a helper, its result is held to what
+ * that turn holds. A mode that names no origin has none to lower.
+ */
+export function holdHelperToCallingTurn(
+  options: Pick<AgentRunDelegationOptions, "coordinatorScopeOrigin"> & {
+    readonly persistence: Partial<Pick<AgentRunPersistenceService, "lowerScopeOrigin">>;
+  },
+  runId: AgentRun["id"],
+): void {
+  if (options.coordinatorScopeOrigin === undefined) return;
+  options.persistence.lowerScopeOrigin?.(runId, options.coordinatorScopeOrigin());
+}
+
 export async function followUpAgentRunDelegation(
   options: AgentRunDelegationOptions,
   input: AgentRunFollowUpInput,
@@ -1494,6 +1524,7 @@ export async function followUpAgentRunDelegation(
         reason: "reviewer-unavailable",
         message: REVIEWER_UNAVAILABLE_MESSAGE,
       };
+    holdHelperToCallingTurn(options, run.id);
     const result = await options.orchestration.resume(run.id, request.expectedVersion, ceiling, {
       message: request.message,
       ownerWindowId: options.windowId,
@@ -1656,6 +1687,7 @@ export async function steerAgentRunDelegation(
       message: "This host cannot steer live child runs.",
     };
   }
+  holdHelperToCallingTurn(options, run.id);
   const result = await options.orchestration.steer({
     runId: run.id,
     expectedVersion: run.version,

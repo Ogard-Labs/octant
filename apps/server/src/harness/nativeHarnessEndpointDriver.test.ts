@@ -180,7 +180,10 @@ describe("native harness endpoint port", () => {
       ),
     );
     // A failed prediction is never retried. It leaves the normal answer intact.
-    expect(charges).toEqual([{ inputTokens: 35, outputTokens: 3 }, undefined]);
+    expect(charges).toEqual([
+      { inputTokens: 35, outputTokens: 3, estimatedCostUsd: null },
+      undefined,
+    ]);
     expect(requests).toHaveLength(4);
     expect(requests[1]).toMatchObject({ modelId, tools: [], maxOutputTokens: 96 });
     expect(requests[1]?.history).toHaveLength(1);

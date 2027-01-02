@@ -1,20 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
   AppBackgroundLandscape,
+  DEFAULT_APP_BACKGROUND,
   DEFAULT_THEME_SETTINGS,
   decodeSidebarBackground,
   decodeThemeSettings,
+  type AppBackground,
   type SidebarBackground,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import {
+  ZEN_BUILTIN_BACKGROUNDS,
+  ZenBuiltinBackgroundId,
+  type ZenDots,
+  type ZenScene,
+} from "@octant/contracts/zen";
+import {
   currentAppBackground,
+  earlierBackground,
   enforceSidebarBackgroundAccessibility,
+  keepingLater,
+  rememberingEarlier,
   resolveEffectiveSidebarBackground,
   resolveEffectiveThemeMode,
   resolveTypographyFallback,
   resolveVibrancyOverlayAdjustment,
   resolveAppBackground,
+  resolveZenScene,
 } from "./themePolicy";
 
 const baseSettings: ThemeSettings = {
@@ -255,7 +267,6 @@ describe("application background policy", () => {
     scope: "everywhere",
     coversSidebar: true,
     backgroundUrl: null,
-    backgroundStillUrl: null,
     backgroundLightUrl: null,
     backgroundAnimated: false,
     effect: { kind: "none", cell: 3, levels: 8 },
@@ -298,28 +309,66 @@ describe("application background policy", () => {
     });
   });
 
-  it("resolves a built-in workspace background to its still or animated asset", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: {
-        ...baseSettings.appBackground,
-        kind: "builtin",
-        presetId: "perspective-dot-plane-animated",
-      },
-    };
-    expect(resolveAppBackground(settings)).toEqual({
+  const builtin = (presetId: ZenBuiltinBackgroundId): ThemeSettings => ({
+    ...baseSettings,
+    appBackground: { ...baseSettings.appBackground, kind: "builtin", presetId, motion: "wave" },
+  });
+
+  it("resolves a built-in picture to its two prints, with nothing in it that moves", () => {
+    expect(resolveAppBackground(builtin("tide"))).toEqual({
       ...resolvedDefaults,
       kind: "builtin",
-      backgroundId: "perspective-dot-plane-animated",
-      backgroundUrl: "zen-backgrounds/perspective-dot-plane-dark.webp",
-      backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-      backgroundAnimated: true,
+      backgroundId: "tide",
+      backgroundUrl: "zen-backgrounds/tide.jpg",
+      backgroundLightUrl: "zen-backgrounds/tide-light.jpg",
     });
-    expect(resolveAppBackground({ ...settings, reducedMotion: true })).toMatchObject({
-      backgroundUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-      backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-      backgroundAnimated: false,
+  });
+
+  it("draws Signal for a picture Octant no longer has", () => {
+    const kept = new Set<string>(ZEN_BUILTIN_BACKGROUNDS.map(({ id }) => id));
+    const retired = ZenBuiltinBackgroundId.literals.filter((id) => !kept.has(id));
+    expect(retired).toContain("waving-dot-field-light-animated");
+    for (const presetId of retired) {
+      const settings = builtin(presetId);
+      expect(currentAppBackground(settings.appBackground)).toEqual({
+        ...settings.appBackground,
+        presetId: "signal",
+      });
+      expect(resolveAppBackground(settings)).toMatchObject({
+        backgroundId: "signal",
+        backgroundUrl: "zen-backgrounds/signal.jpg",
+      });
+    }
+  });
+
+  it("draws the scene of a Zen space as the ground draws it, in its dots, and moves it unless it is held", () => {
+    const scene = (name: ZenScene, dots: ZenDots = "medium", still = false) =>
+      ({ kind: "scene", scene: name, dots, still }) as const;
+    const look = { mono: false, reducedMotion: false };
+    for (const kind of AppBackgroundLandscape.literals)
+      expect(resolveZenScene(scene(kind), look)).toMatchObject({
+        kind: "pixels",
+        scene: kind,
+        landscape: { kind, strength: 1, grey: false },
+        effect: { kind: "dither", cell: 4, levels: 8 },
+      });
+    expect(resolveZenScene(scene("orbit", "coarse"), { ...look, mono: true })).toMatchObject({
+      landscape: { kind: "orbit", grey: true },
+      effect: { cell: 6 },
     });
+    expect(resolveZenScene(scene("burst", "coarse"), look)).toMatchObject({
+      kind: "pixels",
+      scene: "burst",
+      effect: { kind: "dither", cell: 5, levels: 4 },
+    });
+    expect(resolveZenScene(scene("flowing"), look).kind).toBe("flowing");
+    for (const name of ["burst", "drift", "flowing"] as const) {
+      expect(resolveZenScene(scene(name), look).backgroundAnimated).toBe(true);
+      expect(resolveZenScene(scene(name, "medium", true), look).backgroundAnimated).toBe(false);
+      expect(
+        resolveZenScene(scene(name), { ...look, reducedMotion: true }).backgroundAnimated,
+      ).toBe(false);
+    }
   });
 
   it("draws a saved field of characters as the pixel ground, in the same place", () => {
@@ -643,5 +692,77 @@ describe("application background policy", () => {
         appBackground: { ...baseSettings.appBackground, kind: "none" },
       }).kind,
     ).toBe("none");
+  });
+});
+
+describe("a background an older Octant reads", () => {
+  const print = { effectCell: 5, effectTones: 8 };
+  const pines: AppBackground = { ...DEFAULT_APP_BACKGROUND, scene: "pines" };
+  const tide: AppBackground = { ...DEFAULT_APP_BACKGROUND, kind: "builtin", presetId: "tide" };
+  const plain = { ...DEFAULT_APP_BACKGROUND, kind: "none" } as const;
+  const replaced = (presetId: "tide" | "soft-glow"): AppBackground => ({
+    ...plain,
+    previous: { kind: "builtin", presetId },
+  });
+  const remembering = (presetId: "tide" | "soft-glow"): AppBackground => ({
+    ...DEFAULT_APP_BACKGROUND,
+    remembered: { builtin: { presetId, print }, flowing: { print } },
+  });
+
+  it("names none that came after it, for any background there is", () => {
+    // What the last Octant without them knew. One added since needs a stand-in.
+    const scenes = ["ridges", "dunes", "aurora", "fjord", "lighthouse", "undersea"];
+    const pictures = [
+      ...["soft-glow", "soft-graphite", "soft-sunset", "nordic-fjord-aurora", "lofoten-night"],
+      ...["aurora-crimson-ridge", "rain-black-valley", "spruce-wall-dusk", "signal"],
+      ...["weathered-ash-planks", "near-black-oak-planks", "warm-walnut-planks"],
+    ];
+    for (const scene of AppBackgroundLandscape.literals)
+      expect(scenes).toContain(earlierBackground({ ...DEFAULT_APP_BACKGROUND, scene }).scene);
+    for (const { id } of ZEN_BUILTIN_BACKGROUNDS) {
+      const read = earlierBackground({ ...tide, kind: "builtin", presetId: id });
+      expect(pictures).toContain(read.kind === "builtin" ? read.presetId : undefined);
+    }
+  });
+
+  it("has names it knows wherever one is kept, and the rest as it was saved", () => {
+    expect(earlierBackground(pines)).toEqual(DEFAULT_APP_BACKGROUND);
+    expect(earlierBackground({ ...pines, kind: "none" })).toEqual({ ...plain, scene: "ridges" });
+    expect(earlierBackground(tide)).toEqual({ ...tide, presetId: "soft-glow" });
+    expect(earlierBackground(replaced("tide"))).toEqual(replaced("soft-glow"));
+    expect(earlierBackground(remembering("tide"))).toEqual(remembering("soft-glow"));
+    const dunes: AppBackground = { ...remembering("soft-glow"), scene: "dunes" };
+    expect(earlierBackground(dunes)).toEqual(dunes);
+  });
+
+  it("can keep the one that is drawn and change only what is remembered", () => {
+    expect(rememberingEarlier(pines)).toEqual(pines);
+    expect(rememberingEarlier(tide)).toEqual(tide);
+    expect(rememberingEarlier({ ...pines, kind: "none" })).toEqual({ ...plain, scene: "ridges" });
+    expect(rememberingEarlier(replaced("tide"))).toEqual(replaced("soft-glow"));
+    expect(rememberingEarlier(remembering("tide"))).toEqual(remembering("soft-glow"));
+  });
+
+  it("is saved with the later names where it comes back as it was given", () => {
+    for (const saved of [pines, tide, replaced("tide"), remembering("tide")])
+      expect(keepingLater(earlierBackground(saved), saved)).toEqual(saved);
+    // Put aside there, each is still remembered as what it was.
+    expect(keepingLater({ ...plain, scene: "ridges" }, pines)).toEqual({
+      ...plain,
+      scene: "pines",
+    });
+    expect(keepingLater(replaced("soft-glow"), tide)).toEqual(replaced("tide"));
+    expect(keepingLater(remembering("soft-glow"), tide)).toEqual(remembering("tide"));
+  });
+
+  it("is saved as it is where the person chose it there", () => {
+    const glow: AppBackground = { ...tide, kind: "builtin", presetId: "soft-glow" };
+    const dunes: AppBackground = { ...pines, scene: "dunes" };
+    expect(keepingLater(dunes, pines)).toEqual(dunes);
+    expect(keepingLater(glow, remembering("tide"))).toEqual(glow);
+    expect(keepingLater(glow, replaced("tide"))).toEqual(glow);
+    expect(keepingLater(DEFAULT_APP_BACKGROUND, { ...pines, kind: "none" })).toEqual(
+      DEFAULT_APP_BACKGROUND,
+    );
   });
 });

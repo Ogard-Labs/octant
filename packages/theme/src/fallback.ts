@@ -187,6 +187,25 @@ export function resolveEffectiveTokens(
   return { mode, surfaces, tokens, painted, droppedOverrides };
 }
 
+/**
+ * Whether a saved colour would be dropped, which is why a host refuses the theme.
+ * Checked in the mode the theme resolves to, and also in every mode a scoped
+ * override names. Resolving one mode alone skipped a dark-only override while
+ * the theme followed the system, so the host accepted a colour the renderer
+ * then dropped in dark mode.
+ */
+export function overridesDroppedInAnyShownMode(settings: ThemeSettings): boolean {
+  const modes = new Set<"light" | "dark" | undefined>([undefined]);
+  for (const entry of settings.semanticOverrides) {
+    if (entry.mode !== undefined) modes.add(entry.mode);
+  }
+  return [...modes].some(
+    (mode) =>
+      resolveEffectiveTokens(mode === undefined ? settings : { ...settings, mode }, false)
+        .droppedOverrides.length > 0,
+  );
+}
+
 // Mono keeps a tinted preset's own fill while active glyphs use neutral ink.
 // A validated explicit override still wins when applied above.
 function withMonoRoles(

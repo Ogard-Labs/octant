@@ -46,7 +46,9 @@ export function WelcomeHeading(props: {
         </h1>
       )}
       {props.note === undefined ? null : (
-        <p className="oct-row-detail welcome__status">{props.note}</p>
+        <p className="oct-row-detail welcome__status" title={props.note}>
+          {props.note}
+        </p>
       )}
     </>
   );

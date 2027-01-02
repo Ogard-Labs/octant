@@ -22,6 +22,7 @@ import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart"
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { modelPickerGroups } from "../visualCheck/fixtures";
 import { DraftThreadWorkspace, type DraftThreadWorkspaceProps } from "./DraftThreadWorkspace";
+import type { CoordinatorDraftChoices } from "./CoordinatorOption";
 import { NewThreadLoading } from "./NewThreadLoading";
 import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
@@ -363,6 +364,137 @@ describe("DraftThreadWorkspace", () => {
     expect(onChoicesChange).toHaveBeenLastCalledWith({
       workerLevel: "full-access",
       bounds: { rounds: 9 },
+    });
+  });
+  it("puts Projects & folders and Limits after the access level where the line wraps, for the keyboard too", async () => {
+    const user = userEvent.setup();
+    const observed: Array<(width: number) => void> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: (entries: ReadonlyArray<unknown>) => void) {
+          observed.push((width) => callback([{ contentRect: { width } }]));
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        coordinator={{ projectId: checkoutProjectId, onCancel: () => {}, onChoicesChange: vi.fn() }}
+        mode="code"
+        onCreateCheckoutThread={vi.fn()}
+        projectId={checkoutProjectId}
+        projects={projects}
+      />,
+    );
+    const line = screen.getByRole("group", { name: "Where the thread runs" });
+    const button = (name: string) => within(line).getByRole("button", { name });
+    const after = (first: HTMLElement, second: HTMLElement) =>
+      (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(after(button("Limits"), button("Coordinator"))).toBe(true);
+    act(() => {
+      for (const resize of observed) resize(420);
+    });
+    const places = button("Projects & folders");
+    expect(after(button("Coordinator"), places)).toBe(true);
+    expect(places.nextElementSibling).toBe(button("Limits"));
+    button("Limits").focus();
+    await user.tab();
+    expect(line).not.toContainElement(document.activeElement as HTMLElement);
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the places that still fit when the draft moves to another Project", async () => {
+    const siteId = "00000000-0000-4000-8000-000000000119" as ProjectId;
+    const docsId = "00000000-0000-4000-8000-000000000120" as ProjectId;
+    const [octant] = projects;
+    const listed = [
+      ...projects,
+      { ...octant, id: siteId, name: "Site" },
+      { ...octant, id: docsId, name: "Docs" },
+    ] as typeof projects;
+    const draft = (projectId: ProjectId) => (
+      <DraftThreadWorkspace
+        {...baseProps}
+        coordinator={{
+          projectId,
+          onCancel: () => {},
+          choices: { places: { projectIds: [siteId, docsId], folders: [] } },
+          onChoicesChange: vi.fn(),
+        }}
+        mode="code"
+        onCreateCheckoutThread={vi.fn()}
+        projectId={projectId}
+        projects={listed}
+      />
+    );
+    const { rerender } = render(draft(checkoutProjectId));
+    expect(screen.getByText("Workers may start in Octant, Docs and Site.")).toBeVisible();
+    rerender(draft(siteId));
+    expect(screen.getByText("Workers may start in Site and Docs.")).toBeVisible();
+  });
+
+  it("picks Projects and folders beside Limits, says where the workers may start, and keeps the draft", async () => {
+    const user = userEvent.setup();
+    const siteId = "00000000-0000-4000-8000-000000000119" as ProjectId;
+    const [octant] = projects;
+    const listed = [...projects, { ...octant, id: siteId, name: "Site" }] as typeof projects;
+    const bounds = { rounds: 9 };
+    const latest = vi.fn();
+    function Draft() {
+      const [choices, setChoices] = useState<CoordinatorDraftChoices>({ bounds });
+      latest(choices);
+      return (
+        <DraftThreadWorkspace
+          {...baseProps}
+          coordinator={{
+            projectId: checkoutProjectId,
+            onCancel: () => {},
+            choices,
+            onChoicesChange: setChoices,
+          }}
+          mode="code"
+          onCreateCheckoutThread={vi.fn()}
+          projectId={checkoutProjectId}
+          projects={listed}
+        />
+      );
+    }
+    render(<Draft />);
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Plan the release");
+    expect(screen.getByText("One thread plans the work and hands it to workers.")).toBeVisible();
+    const places = screen.getByRole("button", { name: "Projects & folders" });
+    expect(places).toHaveAttribute("title", "Workers may start in Octant.");
+    expect(places.nextElementSibling).toBe(screen.getByRole("button", { name: "Limits" }));
+
+    await user.click(places);
+    await act(() => vi.dynamicImportSettled());
+    const dialog = await screen.findByRole("dialog", { name: "Projects & folders" });
+    // Work Projects are not offered: a Code coordinator hands work to Code Projects.
+    expect(within(dialog).queryByRole("checkbox", { name: /Knowledge/ })).toBeNull();
+    await user.click(within(dialog).getByRole("checkbox", { name: "Site" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(latest).toHaveBeenLastCalledWith({
+      bounds,
+      places: { projectIds: [siteId], folders: [] },
+    });
+    expect(screen.getByText("Workers may start in Octant and Site.")).toBeVisible();
+    expect(prompt).toHaveValue("Plan the release");
+
+    // Saving Limits keeps the places.
+    await user.click(screen.getByRole("button", { name: "Limits" }));
+    await act(() => vi.dynamicImportSettled());
+    const limits = await screen.findByRole("dialog", { name: "Coordinator limits" });
+    await user.click(within(limits).getByRole("button", { name: "Decrease Back-and-forths" }));
+    await user.click(within(limits).getByRole("button", { name: "Save" }));
+    expect(latest).toHaveBeenLastCalledWith({
+      bounds: { rounds: 8 },
+      places: { projectIds: [siteId], folders: [] },
     });
   });
   describe("a new coordinator's worker models", () => {

@@ -63,7 +63,7 @@ import {
   type RemoteCheckoutThreadStartProps,
   type createPairedThreadDraft,
 } from "./RemoteThreadStart";
-import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
+import { PairedProviderAccounts } from "../providers/PairedProviderAccounts";
 import { ThreadNativeSetupProvider } from "../providers/ThreadNativeSetupContext";
 import { useProviderController } from "../providers/useProviderController";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -594,7 +594,7 @@ function RemoteModeSurface(
   return (
     <ServerCodeProjectsContext.Provider value={serverCheckoutProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
-        <HostProviderAccountsContext value={providerController.instances}>
+        <PairedProviderAccounts accounts={providerController} computer={props.hostName}>
           <RemoteThreadPane
             mode={props.mode}
             readOnly={common.readOnly}
@@ -622,7 +622,7 @@ function RemoteModeSurface(
           >
             {surface}
           </RemoteThreadPane>
-        </HostProviderAccountsContext>
+        </PairedProviderAccounts>
       </ThreadNativeSetupProvider>
       {props.actsAsHostPerson === true && props.mode === THREAD_ROUTE.text ? (
         <RemoteFolderlessGenerationDefaults
@@ -1439,6 +1439,7 @@ function RemoteCheckoutConversation(
             actsAsHostPerson={props.actsAsHostPerson && !threadReadOnly}
             client={props.clients[THREAD_ROUTE.checkout]}
             connected={props.connected}
+            projects={props.clients.project}
             thread={activeThread}
           />
         )}

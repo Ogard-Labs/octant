@@ -46,6 +46,8 @@ import { OutsideContentProvider } from "../composer/OutsideContentNotice";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
+import { callableThread } from "../voice/callableThread.test-support";
 import { ThreadNoticesWithoutWindow, useSayInThread } from "../shell/threadNotices";
 
 const now = "2026-07-20T08:00:00.000Z";
@@ -991,6 +993,41 @@ describe("Chat host queue", () => {
     );
   });
 
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "chat", threadId: decodeMentionableThreadId(threadId) } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope,
+        requestId: crypto.randomUUID(),
+        messageId: earlier,
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: "Later" },
+      }),
+    );
+    const call = callableThread(THREAD_ROUTE.text, threadId);
+    render(
+      <FolderlessWorkspace
+        messageQueueClient={host}
+        providerSnapshot={providerSnapshot()}
+        controller={controllerFixture({ activeView: viewWithAttempt("failed") })}
+      />,
+      { wrapper: call.Window },
+    );
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      { messageIds: [turnId], ended: { key: attemptId, failed: true } },
+    ]);
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check it twice.");
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
+  });
+
   it("reads the thread again when a queued message leaves the queue while a reply runs", async () => {
     const host = queueTestHost();
     host.apply(
@@ -1497,6 +1534,31 @@ describe("Tools off conversations", () => {
     expect(sendToolsOffTurn).toHaveBeenCalledOnce();
     expect(controller.sendTurn).not.toHaveBeenCalled();
     expect(controller.execute).not.toHaveBeenCalled();
+  });
+
+  it("holds the message while Octant Harness is off, and lets it go once it is on", async () => {
+    const sendToolsOffTurn = vi.fn(async () => true);
+    const controller = restrictedController({ sendToolsOffTurn });
+    const conversation = (waits: boolean) => (
+      <OctantHarnessOffContext value={{ accounts: new Set(waits ? [providerId] : []) }}>
+        <FolderlessWorkspace controller={controller} />
+      </OctantHarnessOffContext>
+    );
+    const { rerender } = render(conversation(true));
+    // Its model is fixed, so there is no other one to choose.
+    expect(noticePill()).toHaveTextContent(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness to continue here.",
+    );
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    const input = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(sendToolsOffTurn).not.toHaveBeenCalled();
+    expect(input).toHaveValue("Ship this plan");
+
+    rerender(conversation(false));
+    expect(document.querySelector(".thread-pill")).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(sendToolsOffTurn).toHaveBeenCalledOnce());
   });
 
   it.each([
@@ -3750,6 +3812,271 @@ describe("FolderlessWorkspace", () => {
     expect(noticePill()).toHaveTextContent(
       "Choose an available provider and model before sending.",
     );
+  });
+
+  it("says Octant Harness is off on a thread whose endpoint waits for it, before anything is sent", () => {
+    const snapshot = providerSnapshot();
+    const workspace = (computer?: string) => (
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), computer }}>
+        <FolderlessWorkspace
+          controller={controllerFixture()}
+          providerSnapshot={{
+            ...snapshot,
+            observedStates: [{ ...snapshot.observedStates[0]!, threadsOff: "octant-harness-off" }],
+          }}
+        />
+      </OctantHarnessOffContext>
+    );
+    const { rerender } = render(workspace());
+
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    expect(noticePill()).toHaveTextContent(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
+    );
+
+    // A paired computer's thread waits for that computer's own switch.
+    rerender(workspace("Studio"));
+    expect(noticePill()).toHaveTextContent(
+      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+    );
+  });
+
+  it("takes no spoken message either while Octant Harness is off, and tells a call why", async () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const snapshot = providerSnapshot();
+    const controller = controllerFixture();
+    const call = callableThread(THREAD_ROUTE.text, threadId);
+    const workspace = (waits: boolean) => (
+      <OctantHarnessOffContext value={{ accounts: new Set(waits ? [providerId] : []) }}>
+        <FolderlessWorkspace
+          controller={controller}
+          providerSnapshot={{
+            ...snapshot,
+            observedStates: [
+              {
+                ...snapshot.observedStates[0]!,
+                ...(waits ? { threadsOff: "octant-harness-off" as const } : {}),
+              },
+            ],
+          }}
+        />
+      </OctantHarnessOffContext>
+    );
+    const { rerender } = render(workspace(true), { wrapper: call.Window });
+    expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+    expect(await call.target().submitUtterance("spoken-1", "Quick turn")).toEqual({
+      ok: false,
+      message: off,
+    });
+    expect(controller.sendTurn).not.toHaveBeenCalled();
+
+    rerender(workspace(false));
+    await waitFor(() => expect(call.target().canSubmit).toBe(true));
+    vi.mocked(controller.sendTurn).mockImplementationOnce(async (...input) => {
+      input[7]?.onQuoteSend?.("message-1", input[0]);
+      return true;
+    });
+    // Under the id its turn will name, so the call knows which answer is its own.
+    const sent = await act(() => call.target().submitUtterance("spoken-2", "Quick turn"));
+    expect(sent).toEqual({ ok: true, messageId: "message-1" });
+    expect(controller.sendTurn).toHaveBeenCalledOnce();
+  });
+
+  describe("while Octant Harness is off and another model may answer", () => {
+    const codexId = "10000000-0000-4000-8000-000000000002";
+    const codex = { providerInstanceId: codexId, modelId: "gpt-5.5" };
+    const answers = "Octant Harness is off. GPT-5.5 from Codex answers here.";
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const offForPool =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.";
+
+    /** The thread's own account waits for Octant Harness; Codex runs threads. */
+    function accounts(): ProviderRegistrySnapshot {
+      const snapshot = providerSnapshot("openai-compatible");
+      const own = snapshot.instances[0]!;
+      const seen = snapshot.observedStates[0]!;
+      return {
+        ...snapshot,
+        instances: [
+          own,
+          { ...own, id: codexId, displayName: "Codex", driverKind: "codex" } as never,
+        ],
+        observedStates: [
+          { ...seen, threadsOff: "octant-harness-off" },
+          {
+            ...seen,
+            instanceId: codexId as never,
+            models: [{ ...seen.models[0]!, id: "gpt-5.5" as never, displayName: "GPT-5.5" }],
+          },
+        ],
+        threadsOffInstanceIds: [own.id],
+      };
+    }
+
+    /** A conversation in a Chat whose fallback is Codex. */
+    function withFallback(
+      overrides: Partial<FolderlessThreadController> = {},
+      thread: Record<string, unknown> = {},
+    ): FolderlessThreadController {
+      const bootstrap = controllerFixture().bootstrap!;
+      return controllerFixture(
+        {
+          bootstrap: {
+            ...bootstrap,
+            settings: { ...bootstrap.settings, providerFallback: codex as never },
+          },
+          ...overrides,
+        },
+        thread,
+      );
+    }
+
+    const conversation = (
+      controller: FolderlessThreadController,
+      snapshot: ProviderRegistrySnapshot = accounts(),
+      readAgain?: () => Promise<unknown>,
+    ) => (
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), readAgain }}>
+        <FolderlessWorkspace controller={controller} providerSnapshot={snapshot} />
+      </OctantHarnessOffContext>
+    );
+
+    it("names the model of Chat's fallback, and lets a typed and a spoken message go to it", async () => {
+      const user = userEvent.setup();
+      const controller = withFallback();
+      const call = callableThread(THREAD_ROUTE.text, threadId);
+      render(conversation(controller), { wrapper: call.Window });
+      expect(noticePill()).toHaveTextContent(answers);
+      expect(call.target().canSubmit).toBe(true);
+      expect(call.target().heldReason).toBeUndefined();
+
+      await user.click(screen.getByRole("button", { name: "Send message" }));
+      await waitFor(() => expect(controller.sendTurn).toHaveBeenCalledOnce());
+      await act(async () => {
+        await call.target().submitUtterance("spoken-1", "Quick turn");
+      });
+      expect(controller.sendTurn).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes by the thread's own pool where it has one, and holds what that pool would leave waiting", () => {
+      const multiModelPool = {
+        candidates: [
+          { hostId: "local", providerInstanceId: providerId, modelId: "model-a" },
+          { hostId: "local", ...codex },
+        ],
+        mixedVendorEnabled: true,
+        fallbackAllowed: true,
+        higherCostFallbackAllowed: true,
+      };
+      const { rerender } = render(conversation(controllerFixture({}, { multiModelPool })));
+      expect(noticePill()).toHaveTextContent(answers);
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+
+      // Chat's fallback is never asked for a thread that has a pool.
+      const keepsToItsVendor = { ...multiModelPool, mixedVendorEnabled: false };
+      rerender(conversation(withFallback({}, { multiModelPool: keepsToItsVendor })));
+      expect(noticePill()).toHaveTextContent(offForPool);
+      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    });
+
+    it("holds what only waiting endpoints could answer, though the thread shows an account that runs", () => {
+      const readAgain = vi.fn(async () => true);
+      const multiModelPool = {
+        candidates: ["model-a", "model-b"].map((modelId) => ({
+          hostId: "local",
+          providerInstanceId: providerId,
+          modelId,
+        })),
+        mixedVendorEnabled: true,
+        fallbackAllowed: true,
+        higherCostFallbackAllowed: true,
+      };
+      const onCodex = controllerFixture({}, { ...codex, multiModelPool });
+      render(conversation(onCodex, accounts(), readAgain));
+      expect(noticePill()).toHaveTextContent(offForPool);
+      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+      // It waits like any other, so it learns of the switch by itself.
+      expect(readAgain).toHaveBeenCalled();
+    });
+
+    it("takes a picture when the model that answers reads pictures", async () => {
+      const user = userEvent.setup();
+      const upload = vi.fn<FolderlessThreadController["upload"]>(async (input) =>
+        decodeFolderlessAttachment({
+          id: input.attachmentId,
+          threadId: input.threadId,
+          displayName: input.displayName,
+          mediaType: input.mediaType,
+          byteLength: input.bytes.byteLength,
+          digest: "a".repeat(64),
+          status: "finalized",
+          createdAt: now,
+        }),
+      );
+      render(conversation(withFallback({ upload })));
+      await user.upload(
+        screen.getByLabelText("Choose attachment file"),
+        new File(["image"], "diagram.png", { type: "image/png" }),
+      );
+      await waitFor(() => expect(upload).toHaveBeenCalledOnce());
+      expect(await screen.findByText("diagram.png")).toBeVisible();
+    });
+
+    it("keeps saying why while the account is being checked, and offers nothing in an archived thread", () => {
+      const [own, other] = accounts().observedStates;
+      const checking = {
+        ...accounts(),
+        observedStates: [{ ...own!, readiness: "checking" as const }, other!],
+      };
+      const { rerender } = render(conversation(controllerFixture(), checking));
+      expect(noticePill()).toHaveTextContent(off);
+
+      rerender(conversation(withFallback({}, { lifecycle: "archived" })));
+      expect(screen.queryByText(answers)).not.toBeInTheDocument();
+    });
+
+    it("counts on a fallback whose account hasn't been checked, as the host does", () => {
+      const [own] = accounts().observedStates;
+      const unchecked = { ...accounts(), observedStates: [own!] };
+      render(conversation(withFallback({}, { researchEnabled: true }), unchecked));
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off. gpt-5.5 from Codex answers here.",
+      );
+      expect(noticePill()).not.toHaveTextContent("Research unavailable");
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    });
+
+    it("holds a message whose web search the fallback can't do", () => {
+      const [own, other] = accounts().observedStates;
+      const withoutItsOwnSearch = {
+        ...accounts(),
+        observedStates: [
+          own!,
+          {
+            ...other!,
+            capabilities: { ...other!.capabilities, nativeWebResearch: "unsupported" as const },
+          },
+        ],
+      };
+      const searching = (webSearchReady: boolean) => {
+        const controller = withFallback({}, { researchEnabled: true });
+        return conversation(
+          { ...controller, bootstrap: { ...controller.bootstrap!, webSearchReady } },
+          withoutItsOwnSearch,
+        );
+      };
+      const { rerender } = render(searching(false));
+      expect(noticePill()).toHaveTextContent(off);
+      expect(noticePill()).not.toHaveTextContent("Research unavailable");
+      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+
+      // The host's own search service does it for a model that takes tools.
+      rerender(searching(true));
+      expect(noticePill()).toHaveTextContent(answers);
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    });
   });
 
   it("says a provider must be set up when none is ready, but not while one is checked", () => {

@@ -1,5 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
+} from "@octant/domain/octant-harness-policy";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +31,7 @@ import {
   decodeProviderRuntimeEvent,
   decodeProviderSessionId,
   decodeStartFolderThreadTurnCommand,
+  type MessageSender,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueuePayload,
   decodeThreadQueueMessageId,
@@ -35,6 +40,7 @@ import {
   decodeFolderTurnState,
   type DeviceAccessLevel,
   type FolderTurnState,
+  type Project,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
@@ -237,6 +243,33 @@ describe("queued turn admission", () => {
       }),
     ).toEqual({ status: "refused", reason: "authority-revoked" });
     expect(deps.chat.execute).not.toHaveBeenCalled();
+  });
+
+  it("holds a waiting instruction once the agent that wrote it may not reach the thread", async () => {
+    const { deps } = setup();
+    let stands = true;
+    const senderStands = vi.fn(() => stands);
+    const port = createThreadMessageQueuePort({ ...deps, senderStands });
+    const scope = { mode: "chat", threadId } as const;
+    const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
+    if (inspection.status === "held") throw new Error("Expected an admitted scope.");
+    const admit = (sender: MessageSender | undefined) =>
+      port.admit({
+        scope,
+        windowId,
+        messageId: decodeThreadQueueMessageId(randomUUID()),
+        binding: inspection.binding,
+        payload: { mode: "chat", prompt: "Queued follow-up" },
+        signal: new AbortController().signal,
+        ...(sender === undefined ? {} : { sender }),
+      });
+    const coordinator = { kind: "coordinator", threadId: randomUUID() } as MessageSender;
+    stands = false;
+    expect(await admit(coordinator)).toEqual({ status: "refused", reason: "authority-revoked" });
+    expect(deps.chat.execute).not.toHaveBeenCalled();
+    // What the person wrote waits on nobody's relationship.
+    await admit(undefined);
+    expect(deps.chat.execute).toHaveBeenCalledTimes(1);
   });
 
   it("waits for Chat completion cleanup before dispatching at the current journal version", async () => {
@@ -649,6 +682,7 @@ describe("queued turn admission", () => {
           messageId,
           ...(mode === "code" ? { codeOperationId } : {}),
           binding: inspection.binding,
+          coordinatorScopeOrigin: { deviceId: String(windowId) },
           payload: {
             mode,
             prompt: "Continue",
@@ -711,6 +745,8 @@ describe("queued turn admission", () => {
           expect.objectContaining({
             admissionCurrent: expect.any(Function),
             typedByPerson: true,
+            // The host may send it under its own id, so the turn is told whose it is.
+            coordinatorScopeOrigin: { deviceId: String(windowId) },
           }),
         );
         const event = (sequence: number, payload: unknown) =>
@@ -955,6 +991,58 @@ describe("queued turn admission", () => {
       status: "ready",
     });
   });
+
+  it.each([
+    ["chat", OCTANT_HARNESS_OFF_MESSAGE],
+    ["chat", OCTANT_HARNESS_OFF_POOL_MESSAGE],
+    ["work", OCTANT_HARNESS_OFF_MESSAGE],
+  ] as const)(
+    "reads a %s send as refused while Octant Harness is off, and as unknown after another error (%s)",
+    async (mode, refusal) => {
+      const { deps } = setup();
+      const folderThread = decodeThreadWithFolderGrant({
+        id: threadId,
+        projectId: "92000000-0000-4000-8000-000000000010",
+        bindingRevisionId: "92000000-0000-4000-8000-000000000011",
+        title: "Queued work",
+        lifecycle: "active",
+        providerInstanceId: thread.providerInstanceId,
+        modelId: thread.modelId,
+        version: 1,
+        createdAt: thread.createdAt,
+        updatedAt: thread.updatedAt,
+      });
+      let error = new Error(refusal);
+      const send = vi.fn(async () => {
+        throw error;
+      });
+      const port = createThreadMessageQueuePort({
+        ...deps,
+        persistence: {
+          ...deps.persistence,
+          readProject: () => ({ lifecycle: "active" }) as Project,
+        },
+        chat: { ...deps.chat, execute: send },
+        work: { readThread: () => folderThread, listTurns: () => [], startFirstTurn: send },
+      });
+      const scope = { mode, threadId };
+      const inspection = await port.inspect({ scope, windowId, intent: "dispatch" });
+      if (inspection.status === "held") throw new Error("Expected an admitted scope.");
+      const message = {
+        scope,
+        windowId,
+        messageId: decodeThreadQueueMessageId("92000000-0000-4000-8000-000000000004"),
+        binding: inspection.binding,
+        payload: decodeThreadMessageQueuePayload({ mode, prompt: "Continue." }),
+        signal: new AbortController().signal,
+      };
+
+      expect(await port.admit(message)).toEqual({ status: "refused", reason: "admission-refused" });
+      error = new Error("The connection closed.");
+      expect(await port.admit(message)).toEqual({ status: "unknown" });
+      expect(send).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("requires the original live window and refuses a disabled mode", async () => {
     const { deps } = setup();
@@ -1700,7 +1788,7 @@ describe("a message sent while the thread's turn runs", () => {
   });
   const scope = { mode: "work", threadId } as const;
   const sessionId = decodeProviderSessionId("92000000-0000-4000-8000-000000000020");
-  function steering(steer: ProviderConnection["steer"]) {
+  function steering(steer: ProviderConnection["steer"], takesOrigin?: () => boolean) {
     const { deps } = setup();
     const declined = vi.fn();
     const record =
@@ -1719,6 +1807,7 @@ describe("a message sent while the thread's turn runs", () => {
                 takesSteeredResults: true,
               }
             : undefined,
+        ...(takesOrigin === undefined ? {} : { takesOrigin }),
         admit: (_scope, id) => (String(id) === String(windowId) ? { declined } : undefined),
         recordSteered: record,
       },
@@ -1743,11 +1832,31 @@ describe("a message sent while the thread's turn runs", () => {
         messageId,
         windowId: from,
         payload: decodeThreadMessageQueuePayload({ mode: "work", prompt, ...extra }),
+        coordinatorScopeOrigin: { deviceId: "one" },
         asking,
       });
     };
     return { send, record, asking, declined };
   }
+
+  it("waits for its own turn when the running one holds more of a coordinator's scope", async () => {
+    const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
+    const takes = vi.fn(() => false);
+    const { send, record, asking, declined } = steering(steer, takes);
+    expect(await send("Start one in the other Project.")).toBe("unavailable");
+    expect(takes).toHaveBeenCalledWith(String(threadId), { deviceId: "one" });
+    for (const effect of [steer, record, asking]) expect(effect).not.toHaveBeenCalled();
+    // What the turn was held to for this message is lifted, and a message the
+    // turn cannot take for its device takes no origin from it.
+    expect(declined).toHaveBeenCalledOnce();
+    takes.mockClear();
+    expect(await send("Go on.", decodeWindowId("92000000-0000-4000-8000-000000000030"))).toBe(
+      "unavailable",
+    );
+    expect(takes).not.toHaveBeenCalled();
+    takes.mockReturnValue(true);
+    expect(await send("Start one in the other Project.")).toBe("steered");
+  });
 
   it("goes into the running turn as the person's note and is recorded on that turn", async () => {
     const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));

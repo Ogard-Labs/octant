@@ -9,6 +9,7 @@
 /* A sidebar group or shelf a dragged row would pin, settle, wake or take out
    of; lit with the pane drop's wash, and only while the pointer is over it. */
 [data-sidebar-row-drop][data-drop-lit="true"],
+[data-coordinator-drop][data-drop-lit="true"],
 .sidebar-navigation__thread[data-file-drop-over="true"] {
   background: color-mix(in srgb, var(--octant-focus-ring) 13%, transparent);
   border-radius: var(--oct-radius-sm);

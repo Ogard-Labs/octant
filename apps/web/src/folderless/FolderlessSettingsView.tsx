@@ -11,6 +11,7 @@ import type {
 import { buildModelPickerGroups } from "@octant/domain";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { waitingModelProblem } from "../settings/harness/waitingModel";
 import { SettingRow } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -150,6 +151,11 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
     [props.providerSnapshot, draft.fallbackProviderInstanceId, draft.fallbackModelId],
   );
 
+  const fallbackProviderInstanceId =
+    draft.fallbackProviderInstanceId === ""
+      ? undefined
+      : (draft.fallbackProviderInstanceId as ProviderInstanceId);
+
   const busy = props.busy === true || saving;
 
   /**
@@ -230,6 +236,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       {props.leading}
       <SettingRow
         label="Default provider and model"
+        problem={waitingModelProblem(groups, selectedProviderInstanceId)}
         scope="host"
         focused={props.focusedSetting === "text-default-model"}
         settingId="text-default-model"
@@ -259,6 +266,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
             provider cannot serve it, but nothing in Settings could set it. */}
       <SettingRow
         label="Fallback model"
+        problem={waitingModelProblem(fallbackGroups, fallbackProviderInstanceId)}
         scope="host"
         focused={props.focusedSetting === "text-fallback-model"}
         settingId="text-fallback-model"
@@ -282,11 +290,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
             selectedModelId={
               draft.fallbackModelId === "" ? undefined : (draft.fallbackModelId as ProviderModelId)
             }
-            selectedProviderInstanceId={
-              draft.fallbackProviderInstanceId === ""
-                ? undefined
-                : (draft.fallbackProviderInstanceId as ProviderInstanceId)
-            }
+            selectedProviderInstanceId={fallbackProviderInstanceId}
             setupVariant="secondary"
           />
           {draft.fallbackModelId === "" ? null : (

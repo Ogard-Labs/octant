@@ -1,3 +1,5 @@
+import { askedInWindow } from "../threadModelRule";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   THREAD_ROUTE,
@@ -22,6 +24,11 @@ import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ReviewFlowsBlock } from "../reviewFlows/reviewFlowsBlock";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
+import type {
+  ReadRepositoryInstructions,
+  ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
+import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
@@ -439,6 +446,7 @@ import {
   backgroundSummarySpend,
   type RecordBackgroundSummaryUsage,
 } from "../context/backgroundSummarySpend";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -467,7 +475,7 @@ const MAX_LISTED_NATIVE_SESSIONS = 50;
 const FIRST_RUN_SESSION_PAGES = 4;
 const FIRST_RUN_SESSIONS_PER_PROJECT = 200;
 
-interface RuntimePersistence extends ReviewFindingPersistencePort {
+interface RuntimePersistence extends ReviewFindingPersistencePort, OctantHarnessSwitchStore {
   readonly readCheckoutRuntimeWorkAggregateVersion: (id: CheckoutRuntimeWorkId) => number;
   /**
    * A thread's runtime work records, from which a lost push or pull request
@@ -834,9 +842,13 @@ export interface CodeOperationRuntimeOptions {
    * journaled and stays, and the person's next message carries the plan out.
    * Never fires for a Strict thread, or one whose Strict cannot be resolved.
    */
-  readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
-  /** Refuses every new checkout turn whose current Project policy no longer accepts its provider/model. */
-  readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  readonly onPlanApproved?: (
+    threadId: ThreadId,
+    /** Where the approval came from, for the turn that carries the plan out. */
+    origin?: CoordinatorScopeOrigin,
+  ) => Promise<void>;
+  /** Refuses every new checkout turn whose thread may no longer send its text to its model. */
+  readonly modelRule?: CodeOperationServiceOptions["modelRule"];
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
   /**
    * Read access to journaled subagent runs, for verifying the delivery mark a
@@ -1036,6 +1048,8 @@ export interface CodeOperationRuntimeOptions {
   readonly threads?: (input: {
     readonly operationId: string;
     readonly windowId: WindowId;
+    /** The origin the turn holds now, asked at each use: it can lose it while it runs. */
+    readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
     readonly thread: ThreadWithCheckout;
     readonly readPosture: () => ThreadWithCheckout["executionPolicy"];
     /**
@@ -1081,6 +1095,8 @@ export interface CodeOperationRuntimeOptions {
     readonly continuationWithheld?: ContinuationWithheld;
     /** True when the scheduling turn was an admitted local coordinator host turn. */
     readonly coordinatorHostTurn?: true;
+    /** Where the scheduling turn came from; its follow-up holds no more. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -1230,7 +1246,12 @@ export interface CodeOperationRuntimeOptions {
     readonly placesOnServer: boolean;
     readonly strict: boolean;
   }) =>
-    | { readonly status: "bound"; readonly tools: AppManagedToolSet }
+    | {
+        readonly status: "bound";
+        readonly tools: AppManagedToolSet;
+        /** The folder there, for the instruction files it keeps for agents. */
+        readonly instructionFiles?: ServerInstructionFiles;
+      }
     | { readonly status: "placed"; readonly placement: ProviderServerPlacement }
     | { readonly status: "refused"; readonly message: string }
     | undefined;
@@ -1280,6 +1301,11 @@ export interface CodeOperationRuntimeOptions {
    * or folder turn in the Project does. Absent gives none.
    */
   readonly projectMemoryEntries?: (thread: ThreadWithCheckout) => ReadonlyArray<string>;
+  /**
+   * The repository's own instruction files for a turn Octant Harness runs.
+   * Asked only for such a turn: every other runtime reads them itself.
+   */
+  readonly repositoryInstructions?: ReadRepositoryInstructions;
   /**
    * The Project's design system as this turn should see it, read from the
    * folder the runtime works in (a worktree carries its own `DESIGN.md`).
@@ -1505,6 +1531,9 @@ export interface CodeOperationRuntimeOptions {
   readonly carryAgentMessages?: CodeOperationServiceOptions["carryAgentMessages"];
   readonly isCoordinatorThread?: CodeOperationServiceOptions["isCoordinatorThread"];
   readonly coordinatorContext?: CodeOperationServiceOptions["coordinatorContext"];
+  readonly coordinatorScopeOriginOf?: CodeOperationServiceOptions["coordinatorScopeOriginOf"];
+  /** The origin a turn holds now, less what it lost since it started. */
+  readonly coordinatorScopeOriginOfTurn: CodeOperationServiceOptions["coordinatorScopeOriginOfTurn"];
   /** Records that a provider has accepted the turn carrying those messages. */
   readonly confirmAgentMessagesDelivered?: CodeOperationServiceOptions["confirmAgentMessagesDelivered"];
   /**
@@ -2197,8 +2226,32 @@ export function createCodeOperationRuntime(
     runtimeWork,
     observeRuntimeWorkOutcome,
   });
+  /**
+   * Refuses to start a turn on an endpoint while Octant Harness is off. A
+   * request whose turn was already taken goes on, and is answered with that
+   * turn.
+   */
+  const requireAccountRunsThreads = (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ): void => {
+    const message = harnessOffRefusal(
+      options.persistence,
+      options.readProviderInstance?.(thread.providerInstanceId),
+    );
+    if (message === undefined) return;
+    if (
+      requested !== undefined &&
+      (ownership.running(requested) !== undefined || service.answersStart(thread.id, requested))
+    )
+      return;
+    throw new CheckoutThreadServiceError(
+      decodeCheckoutThreadFailure({ category: "unavailable", message }),
+    );
+  };
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    requireAccountRunsThreads,
     stoppedTurn: (threadId) => {
       const latest = options.persistence
         .readCheckoutRuntimeWorks(threadId)
@@ -2252,9 +2305,7 @@ export function createCodeOperationRuntime(
     ...(options.serverRepositoryTests === undefined
       ? {}
       : { serverRepositoryTests: options.serverRepositoryTests }),
-    ...(options.isProviderModelAllowed === undefined
-      ? {}
-      : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.projectAccessLimit === undefined
       ? {}
       : { projectAccessLimit: options.projectAccessLimit }),
@@ -2443,6 +2494,10 @@ export function createCodeOperationRuntime(
     ...(options.coordinatorContext === undefined
       ? {}
       : { coordinatorContext: options.coordinatorContext }),
+    ...(options.coordinatorScopeOriginOf === undefined
+      ? {}
+      : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
+    coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn,
     ...(options.carryAgentMessages === undefined
       ? {}
       : { carryAgentMessages: options.carryAgentMessages }),
@@ -3359,14 +3414,20 @@ export function createCodeOperationRuntime(
           );
         }
         if (thread !== undefined) releaseAdmission = ownership.holdAdmission(thread.id);
-        if (thread !== undefined && options.isProviderModelAllowed?.(thread) === false) {
+        const modelRefusal =
+          thread === undefined
+            ? undefined
+            : options.modelRule?.(
+                String(thread.id),
+                thread,
+                askedInWindow(windowId, executeOptions),
+              )?.message;
+        if (modelRefusal !== undefined) {
           throw new CheckoutThreadServiceError(
-            decodeCheckoutThreadFailure({
-              category: "unauthorized",
-              message: "This provider or model is not allowed by this Project's provider policy.",
-            }),
+            decodeCheckoutThreadFailure({ category: "unauthorized", message: modelRefusal }),
           );
         }
+        if (thread !== undefined) requireAccountRunsThreads(thread, command.operationId);
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
           const probe = await options
             .probeProvider?.(thread.providerInstanceId)
@@ -4720,6 +4781,8 @@ interface ActiveTurn {
    * continuations (never routines, peer-member actions or PR review wakes).
    */
   readonly coordinatorHostTurn?: true;
+  /** Where the turn came from, when that lets it hold its coordinator's scope. */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
   /**
    * Set when the dispatcher started this turn at the level its routine was
    * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
@@ -4741,6 +4804,8 @@ interface ActiveTurn {
   readonly checkoutRoot: string;
   /** Read once as the turn starts, so `#launch` stays synchronous. */
   readonly designSystem?: DesignSystemTurnContext;
+  /** Read once as the turn starts, as the design system is. */
+  readonly repositoryInstructions?: ReadonlyArray<ProviderContextBlock>;
   readonly rootIdentity?: { readonly device: string; readonly inode: string };
   /** The Project's extra folders, granted what the checkout is granted. */
   readonly extraFolders: ReadonlyArray<string>;
@@ -4865,6 +4930,8 @@ interface ActiveTurn {
   interruptMessage?: string;
   /** The turn ended because the person approved its plan and the thread left Plan. */
   planApproved?: true;
+  /** Where that approval came from, else where the turn that proposed the plan did. */
+  planApprovedFrom?: CoordinatorScopeOrigin | undefined;
   state: "running" | "waiting" | "completed" | "interrupted" | "failed";
   /** The `operation-state` value and reason last journaled, whichever path wrote the frame. */
   lastPersistedState?: "running" | "waiting" | "completed" | "interrupted" | "failed";
@@ -5128,6 +5195,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
 
   holdsOperation(operationId: CodeOperationId): boolean {
     return this.#ownership.holdsOperation(operationId);
+  }
+
+  liveTurnState(operationId: CodeOperationId): ActiveTurn["state"] | undefined {
+    return this.#ownership.running(operationId)?.state;
   }
 
   hasUnattendedHostTurn(threadId: string): boolean {
@@ -5921,6 +5992,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // checked here too: only the Octant Harness runs on a server.
     let serverTools: AppManagedToolSet | undefined;
     let serverPlacement: ProviderServerPlacement | undefined;
+    let serverInstructionFiles: ServerInstructionFiles | undefined;
     if (remoteThread) {
       const bound = this.#options.serverCheckoutTurn?.({
         thread: input.thread,
@@ -5935,8 +6007,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         await input.extensionTools?.close?.().catch(() => undefined);
         return failStart(bound?.message ?? REMOTE_FOLDER_UNSUPPORTED);
       }
-      if (bound.status === "bound") serverTools = bound.tools;
-      else serverPlacement = bound.placement;
+      if (bound.status === "bound") {
+        serverTools = bound.tools;
+        serverInstructionFiles = bound.instructionFiles;
+      } else serverPlacement = bound.placement;
     }
     const providerRoot = input.providerRoot ?? input.checkoutRoot;
     const threadExtraFolders =
@@ -5975,6 +6049,20 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       : await this.#options
           .designSystemContext?.({ thread: input.thread, root: providerRoot, extraFolders })
           .catch(() => undefined);
+    const repositoryInstructions =
+      !isNativeHarnessDriverKind(driver.kind) ||
+      (remoteThread && serverInstructionFiles === undefined)
+        ? undefined
+        : await this.#options
+            .repositoryInstructions?.({
+              providerInstanceId: input.thread.providerInstanceId,
+              modelId: input.thread.modelId,
+              from:
+                serverInstructionFiles === undefined
+                  ? { kind: "host", workingFolder: providerRoot }
+                  : { kind: "server", files: serverInstructionFiles },
+            })
+            .catch(() => undefined);
     // Best-effort multi-repo starting snapshots so changed files at settle are
     // grouped by repository across every reachable Git checkout. Captured
     // before the final admission check so nothing yields between acceptTurn
@@ -6175,6 +6263,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         ? {}
         : { linkedCheckpoints }),
       ...(designSystem === undefined ? {} : { designSystem }),
+      ...(repositoryInstructions === undefined ? {} : { repositoryInstructions }),
       ...(inputGuards.length === 0
         ? {}
         : { inputsCurrent: () => inputGuards.every((current) => current()) }),
@@ -6208,6 +6297,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.coordinatorHostTurn === true && input.routineRun === undefined
         ? { coordinatorHostTurn: true as const }
         : {}),
+      ...(input.coordinatorScopeOrigin === undefined
+        ? {}
+        : { coordinatorScopeOrigin: input.coordinatorScopeOrigin }),
       ...(input.routineRun !== undefined && command.executionPolicy !== undefined
         ? { routineLevel: true as const }
         : {}),
@@ -7384,6 +7476,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     exceptThreadId: ThreadId,
   ): ReadonlyArray<ThreadWithCheckout> {
     return checkoutWriters(this.#ownership.active.values(), checkoutRoot, exceptThreadId);
+  }
+
+  /** The origin the turn holds now: words that joined it can have taken the one it started with. */
+  #scopeOriginNow(active: ActiveTurn): CoordinatorScopeOrigin | undefined {
+    if (active.coordinatorScopeOrigin === undefined) return undefined;
+    return this.#options.coordinatorScopeOriginOfTurn(String(active.operationId));
   }
 
   #operationFrames(active: ActiveTurn): ReadonlyArray<CodeOperationEventFrame> {
@@ -8628,7 +8726,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const ended =
       change.to === "plan" ? TURN_ENDED_FOR_LEVEL.enterPlan : TURN_ENDED_FOR_LEVEL.leavePlan;
     active.interruptMessage = lostText === undefined ? ended : `${ended} ${lostText}`;
-    if (change.to !== "plan") active.planApproved = true;
+    if (change.to !== "plan") {
+      active.planApproved = true;
+      active.planApprovedFrom =
+        input.windowId === undefined || isRoutineHostScope(input.windowId)
+          ? this.#scopeOriginNow(active)
+          : this.#options.coordinatorScopeOriginOf?.(input.windowId);
+    }
     active.state = "interrupted";
     this.#revokeBrowserGrants(active);
     this.#persistRuntimeWork(active, "interrupted");
@@ -9642,6 +9746,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         this.#options.threads?.({
           operationId: String(active.operationId),
           windowId: active.windowId,
+          ...(active.coordinatorScopeOrigin === undefined
+            ? {}
+            : { coordinatorScopeOrigin: () => this.#scopeOriginNow(active) }),
           thread: active.thread,
           readPosture: () =>
             activeTurnLevel(
@@ -9821,7 +9928,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: active.windowId,
     };
     const harnessContext = this.#options.nativeHarness?.contextFor(harnessScope) ?? [];
-    this.#options.nativeHarness?.turnStarted(harnessScope);
+    this.#options.nativeHarness?.turnStarted({ ...harnessScope, sessionId: active.sessionId });
     const prediction =
       active.runtimeTurn !== true &&
       active.routineRun === undefined &&
@@ -9935,10 +10042,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             },
           ]),
     ];
+    const repositoryInstructions = active.repositoryInstructions ?? [];
     const fullContext = [
       ...harnessContext,
       ...hostGuidance,
       ...instructionBlocks,
+      ...repositoryInstructions,
       ...personMemory,
       ...projectMemory,
       ...(context ?? []),
@@ -9989,6 +10098,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     });
     const contextAccount: CheckoutTurnContextAccount = {
       carried: active.carriedSentContext,
+      instructionFiles: repositoryInstructions,
       // A turn the runtime started sends nothing, so it counts no copy.
       turn: estimateSentContextParts({
         sent:
@@ -10612,6 +10722,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // over; the host's move command decides it afresh.
         const move = active.pendingWorktreeMove;
         if (move !== undefined) {
+          const scopeOrigin = this.#scopeOriginNow(active);
           void this.#options
             .moveThreadToWorktree?.({
               windowId: active.windowId,
@@ -10634,6 +10745,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(active.coordinatorHostTurn === true && active.routineRun === undefined
                 ? { coordinatorHostTurn: true as const }
                 : {}),
+              ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);
@@ -10654,7 +10766,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         } else if (active.planApproved === true && !this.#strict(active.thread.id)) {
           // Under Strict the host starts no turn of its own here: the thread
           // waits for the person's next message, as before plans continued.
-          void this.#options.onPlanApproved?.(active.thread.id).catch(() => undefined);
+          const origin = active.planApprovedFrom;
+          void this.#options
+            .onPlanApproved?.(active.thread.id, ...(origin === undefined ? [] : [origin]))
+            .catch(() => undefined);
         }
       });
   }
@@ -12630,6 +12745,8 @@ async function draftDeliveryText(
   );
   if (scoped.status !== "ready" || scoped.paths.length === 0) return { status: "unavailable" };
   if (scoped.diff.text.trim().length === 0) return { status: "unavailable" };
+  if (options.modelRule?.(String(input.thread.id), input.thread) !== undefined)
+    return { status: "unavailable" };
   const instance = options.readProviderInstance?.(input.thread.providerInstanceId);
   if (personalSignInRefusals(instance)?.refusesBackgroundModelCalls !== undefined)
     return { status: "unavailable" };

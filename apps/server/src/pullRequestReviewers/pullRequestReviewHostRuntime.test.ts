@@ -1,3 +1,4 @@
+import { PROJECT_MODEL_REFUSAL, type ThreadModelRule } from "../threadModelRule";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,7 +36,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Queue, Schema, Stream } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CodeOperationService } from "../checkout/codeOperationService";
 import type { GhCommandPort } from "../checkout/ghPullRequestPort";
 import { ReviewFindingService } from "../checkout/reviewFindingService";
@@ -261,6 +262,7 @@ function makeProductionHarness(options: {
   readonly ghBaseBranch: string;
   readonly ghBaseSha?: string;
   readonly ghDiff: string;
+  readonly modelRule?: ThreadModelRule;
   readonly ghPullRequestNodeId?: string;
   readonly replyText: string;
   readonly reportUsage?: boolean;
@@ -296,6 +298,7 @@ function makeProductionHarness(options: {
   let localReviewRunCalls = 0;
 
   const codeOperationService = new CodeOperationService({
+    coordinatorScopeOriginOfTurn: () => undefined,
     authority: {
       readThread: (id) => (String(id) === String(THREAD_ID) ? thread : undefined),
       readCheckout: (id) =>
@@ -596,7 +599,7 @@ function makeProductionHarness(options: {
     readProviderInstances: () => [providerInstance],
     observedProviderState: (id) =>
       String(id) === String(REVIEWER_PROVIDER_ID) ? observedState : undefined,
-    isProviderModelAllowed: () => true,
+    modelRule: (threadId, model) => options.modelRule?.(threadId, model),
     createDriver: () => streamingDriver,
     executeOperation: (windowId, command) => codeOperationService.execute(windowId, command),
     readOperationEvidence: async (windowId, threadId, operationId, contentId) => {
@@ -916,6 +919,36 @@ describe("pull request review host runtime integration with ReviewFindingService
     expect(refused?.status).toBe("refused");
     expect(refused?.reason).toBe("route-refused");
     expect(unsupportedHarness.capturedStarts).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      { message: "Project 2 refuses it.", assignment: "Project 2 refuses it." },
+      "Project 2 refuses",
+    ],
+    [{ message: PROJECT_MODEL_REFUSAL }, "is not allowed for this Project"],
+  ])("sends a thread's diff to no reviewer a rule refuses (%j)", async (refusal, detail) => {
+    const modelRule = vi.fn<ThreadModelRule>(() => refusal);
+    const harness = makeProductionHarness({
+      localHeadSha: HEAD_SHA,
+      ghBaseBranch: "main",
+      ghDiff: MAIN_DIFF,
+      replyText: JSON.stringify({ findings: [] }),
+      modelRule,
+    });
+    const route = { providerInstanceId: REVIEWER_PROVIDER_ID, modelId: CODEX_MODEL_ID };
+    await harness.configureRoute(route);
+    const refused = await harness.service.reviewPullRequestHead({
+      target: TARGET,
+      threadId: THREAD_ID,
+      headSha: HEAD_SHA,
+      baseRef: "main",
+      state: "open",
+    });
+    expect(refused).toMatchObject({ status: "refused", reason: "route-refused" });
+    expect(refused?.detail).toContain(detail);
+    expect(modelRule).toHaveBeenCalledWith(String(THREAD_ID), route);
+    expect(harness.capturedStarts).toHaveLength(0);
   });
 
   it("records an explicit unreported usage row in the journal when a completed review reports no usage", async () => {

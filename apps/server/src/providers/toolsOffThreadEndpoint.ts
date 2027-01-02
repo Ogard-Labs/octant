@@ -22,6 +22,8 @@ export interface ToolsOffTransport {
   readonly fetch?: CompatibleFetch | undefined;
   readonly credentialResolver?: ProviderCredentialResolver | undefined;
   readonly admittedDriverKinds?: ReadonlySet<ProviderDriverKind> | undefined;
+  /** How long the person lets a model send nothing, read for each request. */
+  readonly modelSilenceMs?: (() => number) | undefined;
 }
 
 interface PreparedTextRequest {
@@ -112,6 +114,7 @@ export function toolsOffThreadEndpoint(
   const endpoint = makeOllamaEndpoint({
     baseUrl: instance.configuration.baseUrl,
     ...(input.fetch === undefined ? {} : { fetch: input.fetch }),
+    modelSilenceMs: input.modelSilenceMs,
   });
   const contextWindow = effectiveContextWindowOverride(model) ?? model.contextLimit;
   const maxOutputTokens = Math.min(1_024, model.maxOutputTokens ?? 1_024);

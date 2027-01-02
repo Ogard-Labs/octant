@@ -175,7 +175,7 @@ export function VoiceSetupGuide(props: VoiceSetupGuideProps) {
     }
 
     if (option.path !== "connected-account" || option.instanceId === undefined) {
-      return { ok: false, reason: "Open Model endpoints to add this provider first." };
+      return { ok: false, reason: "Open Octant Harness to add this provider first." };
     }
 
     if (selectedNeedsCustomModels) {
@@ -502,7 +502,7 @@ export function VoiceSetupGuide(props: VoiceSetupGuideProps) {
               variant="solid"
             >
               {selected.path === "connect-provider"
-                ? "Open Model endpoints"
+                ? "Open Octant Harness"
                 : selected.path === "local"
                   ? props.localEngine?.status === "not-downloaded"
                     ? "Use this computer and download model"

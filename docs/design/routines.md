@@ -633,6 +633,12 @@ host that could miss the handoff evidence.
   Octant passes at launch, never the agent's own report: an Antigravity
   instance configured with a Gemini API key or Agent Platform carries none of
   these limits ([Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity)).
+  While [Octant Harness is off](native-harness.md#the-switch), a due run of a
+  routine on one of its endpoints fails with the sentence that says where to turn
+  it on, before any thread exists. The routine itself stays on and a file or event
+  trigger keeps watching, so it runs at its next time once the harness is on, and
+  Retry starts the run that failed. A follow-up has one run and no Retry, so it
+  waits for the harness instead, as it does for a busy thread.
   A routine runs at the level it was given, Full access included, in a thread
   or in new threads (maintainer decision, 2026-12-07): a Full access execution
   profile is eligible, no trigger caps the level, only its Project's
@@ -1118,7 +1124,10 @@ host that could miss the handoff evidence.
   anything is sent, so a thread archived or marked Done during the wait
   still refuses. A follow-up archived while it waits ends its run
   `cancelled`, a paused one keeps waiting, and one still waiting a day past
-  its time (the lateness limit below) fails as `follow-up-missed`. The run's one first-turn request id
+  its time (the lateness limit below) fails as `follow-up-missed`. A follow-up
+  into a thread that takes no turn while
+  [Octant Harness is off](native-harness.md#the-switch) waits in the same way,
+  with the same checks. The run's one first-turn request id
   keeps the turn from being sent twice. (`thread-busy` is no longer
   recorded; it stays in the contract so older journals decode.) A refusal fails the run with its
   reason in the journal and sends nothing; unlike other routines, a follow-up
@@ -1129,7 +1138,7 @@ host that could miss the handoff evidence.
   (`followUpLatenessLimitHours`, 1 to 720; maintainer decision, 2026-11-21).
   Past that it fails as `follow-up-missed` and sends nothing: a check made
   that late is stale. The same limit ends a follow-up still waiting on a busy
-  thread.
+  thread or for Octant Harness.
   Either way it runs at most once and then ends itself as `exhausted`, the
   state every spent one-time routine reaches, with its run history kept.
 - **Routines in a thread.** A routine with target policy `same-thread` and an
@@ -1391,7 +1400,8 @@ time the host starts a turn in that thread with the wake-up's prompt under
 the heading `Wake-up you scheduled earlier in this thread:`, as the host
 under the routine host scope, through the mode's ordinary turn admission at
 the thread's own level, the way a message wake starts one; a thread whose
-turn is running or waiting on the person holds it until that turn ends. A
+turn is running or waiting on the person holds it until that turn ends, and one
+whose account waits for [Octant Harness](native-harness.md#the-switch) until the harness is on. A
 wake-up the host could not fire on time, because the host was down or asleep
 at its due time or its timer ran more than two minutes late, runs once when the host is back, since **Run missed wake-ups on return** in
 Settings › Limits is on by default (maintainer decision, 2026-11-25: a

@@ -38,6 +38,7 @@ import {
   classifyPreviewTabAuthority,
   classifyCanvasTabRestore,
   classifyThreadOwnedCanvasTab,
+  defaultOctantHarnessSettings,
   defaultShellSettings,
   connectThreadSettingsPatch,
   sameConnectThreadSettings,
@@ -510,29 +511,44 @@ export class ShellService implements ShellServiceApi {
   }
 
   /**
-   * Decides once, at start-up, whether an unsaved store is new, and journals
-   * that choice with the window absent. A store that already holds threads
-   * keeps today's behavior (no settle after inactivity); a new store keeps the
-   * default (a week of quiet settles a thread). The new store's choice is
-   * written too: otherwise threads it makes before any setting is saved would
-   * make the next start read it as an existing store and turn the rule off.
-   * Returns whether it wrote.
+   * Decides once, at start-up, what the store left open, and journals it with
+   * the window absent. An unsaved store records whether it is new: one that
+   * already holds threads keeps today's behavior (no settle after
+   * inactivity), a new store the default (a week of quiet settles a thread).
+   * The new store's choice is written too: otherwise threads it makes before
+   * any setting is saved would make the next start read it as an existing
+   * store and turn the rule off.
+   *
+   * A store that has not met the Octant Harness switch records where it
+   * starts: on where an endpoint is already set up, off everywhere else. It
+   * is never read off the endpoints later, so one added for speech or
+   * pictures does not turn the harness on. Returns whether it wrote.
    */
-  recordUnsavedStoreSettleRules(storeHoldsThreads: () => boolean): boolean {
+  settleStartChoices(store: {
+    readonly holdsThreads: () => boolean;
+    readonly holdsHarnessEndpoint: () => boolean;
+  }): boolean {
     this.#assertReady();
     try {
-      if (this.#persistence.readShellSettings() !== undefined) return false;
+      const saved = this.#persistence.readShellSettings();
+      if (saved?.settings.octantHarness !== undefined) return false;
+      const settings =
+        saved?.settings ??
+        (store.holdsThreads()
+          ? { ...defaultShellSettings(), threadSettleRules: {} }
+          : defaultShellSettings());
       this.#persistence.journal.append({
         aggregate: {
           aggregateType: "shell-settings",
           aggregateId: SHELL_SETTINGS_AGGREGATE_ID,
         },
-        expectedVersion: decodeAggregateVersion(0),
+        expectedVersion: saved?.aggregateVersion ?? decodeAggregateVersion(0),
         events: [
           this.#pendingEvent("shell.settings-replaced", {
-            settings: storeHoldsThreads()
-              ? { ...defaultShellSettings(), threadSettleRules: {} }
-              : defaultShellSettings(),
+            settings: {
+              ...settings,
+              octantHarness: defaultOctantHarnessSettings(store.holdsHarnessEndpoint()),
+            },
           }),
         ],
       });

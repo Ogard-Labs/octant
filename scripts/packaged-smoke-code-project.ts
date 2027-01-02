@@ -4,6 +4,7 @@ import {
   THREAD_COMMAND,
 } from "@octant/contracts/thread-protocol";
 import { randomBytes, randomUUID } from "node:crypto";
+import { turnOnOctantHarness } from "./turn-on-octant-harness";
 
 /**
  * A packaged smoke's stand-in for a desktop window: it registers a window
@@ -168,6 +169,7 @@ export async function createUnusedProviderThread(input: {
   readonly executionPolicy: "approval-gated" | "plan";
 }): Promise<string> {
   const { window, project } = input;
+  await turnOnOctantHarness((path, body) => window.send(path, body, "turn on Octant Harness"));
   const providerInstanceId = randomUUID();
   const modelId = "packaged-smoke";
   await window.send(

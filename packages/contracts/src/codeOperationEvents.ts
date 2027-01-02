@@ -40,6 +40,7 @@ import {
 } from "./codeOperations";
 import { UsageCost } from "./context";
 import { ConversationInputReceipt } from "./conversationInputs";
+import { CoordinatorScopeOrigin } from "./coordinatorScopeOrigin";
 import { UtcTimestamp } from "./events";
 import { ExtensionSelection } from "./extensions";
 import { HarnessRetryEventFields } from "./harnessRetry";
@@ -58,7 +59,7 @@ import {
   ProviderSessionId,
 } from "./providers";
 import { Questionnaire } from "./questionnaire";
-import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ReviewDecision, ToolOutsideContentMark } from "./shield";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { StrictKeptProtections } from "./strictNotice";
@@ -159,7 +160,10 @@ const ConversationTurnStartedEvent = Schema.Struct({
   delivery: Schema.optional(ThreadDeliveryMark),
   /** Who sent the message, as the host knew it at the start; the person when absent. */
   sender: Schema.optional(MessageSender),
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
 });
+
+export { CoordinatorScopeOrigin };
 
 const ContentEvent = Schema.Struct({
   kind: Schema.Literal("provider-content"),

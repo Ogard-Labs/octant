@@ -34,6 +34,27 @@ describe("the actions offered on a selection of threads", () => {
     expect(mixed).toMatchObject({ settle: false, reopen: false });
   });
 
+  it("offers Coordinate when every thread can go under one, and Hand back when each is under one", () => {
+    const actions = { onCoordinateThreads: vi.fn(), onHandBackThreads: vi.fn() };
+    const plain = entry({ coordinatable: true }, actions);
+    const directed = entry({ directorThreadId: "lead" }, actions);
+    expect(sidebarSelectionOffers([plain, plain])).toMatchObject({
+      coordinate: true,
+      handBack: false,
+    });
+    expect(sidebarSelectionOffers([directed, directed])).toMatchObject({
+      coordinate: false,
+      handBack: true,
+    });
+    expect(sidebarSelectionOffers([plain, directed])).toMatchObject({
+      coordinate: false,
+      handBack: false,
+    });
+    expect(sidebarSelectionOffers([entry({ coordinatable: true }, {})])).toMatchObject({
+      coordinate: false,
+    });
+  });
+
   it("can snooze returned rows together with active rows, and only wakes rows still snoozed", () => {
     const actions = { onSnoozeThread: vi.fn(), onWakeThread: vi.fn() };
     const snooze = { at: "2026-08-14T10:00:00.000Z", until: "2026-08-15T10:00:00.000Z" };

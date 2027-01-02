@@ -3150,7 +3150,6 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   place-items: center;
   color: var(--octant-text-secondary);
   background: var(--octant-control-hover);
-  border: 1px solid var(--octant-border);
   border-radius: 50%;
   width: var(--provider-glyph-size);
   height: var(--provider-glyph-size);

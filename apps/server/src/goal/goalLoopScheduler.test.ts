@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GoalLoopScheduler } from "./goalLoopScheduler";
 
 describe("GoalLoopScheduler", () => {
@@ -63,5 +63,47 @@ describe("GoalLoopScheduler", () => {
 
     await vi.waitFor(() => expect(advance).toHaveBeenCalledOnce());
     expect(order).toEqual(["cleanup", "advance(inFlight=false)"]);
+  });
+
+  describe("a round that is to wait", () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("is taken once its wait is over, and not before", async () => {
+      const advance = vi.fn(async () => undefined);
+      const scheduler = new GoalLoopScheduler({ advance });
+
+      scheduler.schedule("thread-1", 5_000);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(advance).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(advance).toHaveBeenCalledExactlyOnceWith("thread-1");
+    });
+
+    it("gives way to a newer call, so a resumed loop neither waits nor runs twice", async () => {
+      const advance = vi.fn(async () => undefined);
+      const scheduler = new GoalLoopScheduler({ advance });
+
+      scheduler.schedule("thread-1", 5_000);
+      scheduler.schedule("thread-1");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(advance).toHaveBeenCalledOnce();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(advance).toHaveBeenCalledOnce();
+    });
+
+    it("is forgotten when its wait is dropped, and another thread's is kept", async () => {
+      const advance = vi.fn(async (_threadId: string) => undefined);
+      const scheduler = new GoalLoopScheduler({ advance });
+
+      scheduler.schedule("thread-1", 5_000);
+      scheduler.schedule("thread-2", 5_000);
+      scheduler.dropWait("thread-1");
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(advance).toHaveBeenCalledExactlyOnceWith("thread-2");
+    });
   });
 });

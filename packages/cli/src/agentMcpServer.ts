@@ -25,6 +25,7 @@ import {
   renderAgentMutationRefusal,
 } from "@octant/domain";
 import {
+  agentModelsHere,
   listAgentModels,
   refusalMessage,
   type AgentModelChoice,
@@ -2018,7 +2019,7 @@ async function resolveCanonicalModelForStartWork(
         return {
           kind: "refused",
           category: "not-found",
-          message: `No unique provider/model matches "${wantedModel}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+          message: `No unique provider/model matches "${wantedModel}". Models here: ${agentModelsHere(models)}.`,
         };
       }
       return { kind: "resolved", model: picked };
@@ -2071,7 +2072,7 @@ async function resolveCanonicalModelForStartWork(
       message:
         wantedModel === undefined
           ? "Choose a provider/model with `model`, or configure a default enabled provider in Settings › Providers & Models."
-          : `No unique provider/model matches "${wantedModel}". Models here: ${models.map((entry) => `${entry.endpoint}/${entry.modelId}`).join(", ") || "none"}.`,
+          : `No unique provider/model matches "${wantedModel}". Models here: ${agentModelsHere(models)}.`,
     };
   }
   return { kind: "resolved", model: picked };

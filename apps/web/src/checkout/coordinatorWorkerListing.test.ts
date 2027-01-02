@@ -8,6 +8,7 @@ import {
   reconcileCoordinatorFilterChange,
   writeSidebarCoordinatorVisibility,
 } from "../shell/coordinatorFilter";
+import { coordinatorTitleByWorker } from "./codeBoardCoordinators";
 import {
   filterSidebarCoordinatorThreads,
   sidebarThreadsWithWorkers,
@@ -120,6 +121,29 @@ describe("coordinator sidebar visibility and worker listing", () => {
         showNamedCoordinators: true,
       }).map((t) => t.threadId),
     ).toEqual(["coord-1"]);
+  });
+
+  it("keeps a thread a person put under a coordinator listed as their own, whatever hides workers", () => {
+    const lead = thread({ threadId: "lead", title: "Release train", coordinator: true });
+    const put = thread({ threadId: "put", title: "Login", directorThreadId: "lead" });
+    const plain = thread({ threadId: "plain", title: "Docs" });
+    const listed = sidebarThreadsWithWorkers([lead, put, plain], {
+      coordinatorWorkerListing: { sidebar: false, board: false },
+    });
+    expect(listed.threads.map(({ threadId }) => threadId)).toEqual(["lead", "put", "plain"]);
+    expect(
+      filterSidebarCoordinatorThreads(listed.threads, {
+        onlyCoordinators: true,
+        showProjectConversations: true,
+        showNamedCoordinators: true,
+      }).map(({ threadId }) => threadId),
+    ).toEqual(["lead", "put"]);
+    expect(
+      coordinatorTitleByWorker([
+        { threadId: "lead", title: "Release train", coordinator: true },
+        { threadId: "put", title: "Login", directorThreadId: "lead" },
+      ]).get("put"),
+    ).toBe("Release train");
   });
 
   it("keeps worker listing governed by each worker's destination Project and overrides", () => {

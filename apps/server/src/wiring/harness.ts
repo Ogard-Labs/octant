@@ -197,6 +197,7 @@ import { awsCliEnvironment } from "../secretStores/awsCliEnvironment";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
+import { harnessOffRefusal, readOctantHarness } from "../harness/octantHarnessSwitch";
 
 export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly projectGithubAccounts: Pick<ProjectGithubAccounts, "launch">;
@@ -210,6 +211,8 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "agentRunParentAuthority"
     | "codeParentActiveTurn"
     | "codeSessionAuthority"
+    | "joinsRunningTurn"
+    | "scopeOriginOfWindow"
     | "personMemory"
     | "conversationOwnershipSlot"
     | "liveTurns"
@@ -274,6 +277,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "codeBoardEventStore"
     | "codeEvidence"
     | "isProjectPolicyTargetAllowed"
+    | "threadModelRule"
     | "providerRuntimeRegistry"
     | "folderThreadProjection"
     | "folderTurnProjection"
@@ -784,6 +788,7 @@ export function wireHarness(deps: HarnessDependencies) {
     providerAvailabilityMarks: deps.providerAvailabilityMarks,
     providerUsageLimitsService,
     isProjectPolicyTargetAllowed: deps.isProjectPolicyTargetAllowed,
+    threadModelRule: deps.threadModelRule,
     configuredDriverOptions: () => configuredDriverOptions,
     providerDataDirectory,
     spendCeiling,
@@ -929,6 +934,8 @@ export function wireHarness(deps: HarnessDependencies) {
     return nativeHarnessRecoveryBlockers(
       {
         providerInstance: (id) => persistence.readProviderInstance(id),
+        providerRefusal: (id) =>
+          harnessOffRefusal(persistence, persistence.readProviderInstance(id)),
         codeCheckout: (id) => {
           try {
             const thread = persistence.readThreadWithCheckout(decodeThreadId(id));
@@ -1027,7 +1034,7 @@ export function wireHarness(deps: HarnessDependencies) {
       nativeHarnessQuestions.answer(threadId, questionId, answer, actor, secret, attachments),
     decideApproval: ({ threadId, approvalId, decision, answer }) =>
       nativeHarnessApprovals.decide(threadId, approvalId, decision, answer),
-    steer: ({ threadId, command, actor }) => {
+    steer: ({ threadId, command, actor, windowId, fromAgent }) => {
       if (command.kind === "clear") {
         nativeHarnessSessions.clearSteering(threadId, "all", actor);
         return "cleared";
@@ -1035,6 +1042,14 @@ export function wireHarness(deps: HarnessDependencies) {
       if (command.kind === "take") {
         return { taken: nativeHarnessSessions.takeSteering(threadId, actor) };
       }
+      if (
+        !deps.joinsRunningTurn(
+          threadId,
+          fromAgent ? undefined : deps.scopeOriginOfWindow(windowId),
+          true,
+        )
+      )
+        return "needs-own-turn";
       return queueSteeringWhereDelivered(
         nativeHarnessSessions,
         leadDeliversSteering,
@@ -1074,6 +1089,7 @@ export function wireHarness(deps: HarnessDependencies) {
       }),
     sessions: nativeHarnessSessions,
     router: nativeHarnessRouter,
+    modelRule: deps.threadModelRule,
     isHarnessProvider: (providerInstanceId) => {
       const instance = persistence.readProviderInstance(providerInstanceId);
       return instance !== undefined && isNativeHarnessDriverKind(instance.driverKind);
@@ -1166,6 +1182,7 @@ export function wireHarness(deps: HarnessDependencies) {
       }),
     accountUnavailable: automaticModelAccountUnavailable,
     leavesNoTrace: (thread) => personMemory.leavesNoTrace(thread),
+    modelRule: deps.threadModelRule,
     spendCeiling,
     scratchRoot: harnessWorkDirectory,
   });
@@ -1194,6 +1211,7 @@ export function wireHarness(deps: HarnessDependencies) {
           ("nativeSetup" in instance && instance.nativeSetup === false) ||
           persistence.readThreadNativeSetup(scope.threadId) === "off" ||
           personMemory.leavesNoTrace(scope) ||
+          deps.threadModelRule(scope.threadId, scope) !== undefined ||
           automaticModelAccountUnavailable(instance.id) !== undefined
         )
           return false;
@@ -1384,6 +1402,7 @@ export function wireHarness(deps: HarnessDependencies) {
       });
     },
     chosenModel: () => persistence.readCheckoutSettings()?.settings.shieldModel,
+    modelRule: deps.threadModelRule,
     chosenModelUnavailable: (choice) => automaticModelAccountUnavailable(choice.providerInstanceId),
     backgroundModelUnavailable: (providerInstanceId) =>
       personalSignInRefusals(persistence.readProviderInstance(providerInstanceId))
@@ -1522,13 +1541,14 @@ export function wireHarness(deps: HarnessDependencies) {
     accountUnavailable: automaticModelAccountUnavailable,
     scratchRoot: harnessWorkDirectory,
     protectedSecretPath: (path) => isProtectedSecretPath(path),
+    modelRule: deps.threadModelRule,
     spendCeiling,
   });
   const completeRepoLesson = createRepoLessonModel({
     persistence,
     routing: nativeHarnessRoutingStore,
     accountUnavailable: automaticModelAccountUnavailable,
-    allowed: deps.isProjectPolicyTargetAllowed,
+    modelRule: deps.threadModelRule,
     resolveDriver: resolveConfiguredDriver,
     scratchRoot: harnessWorkDirectory,
     spend: spendCeiling,
@@ -1726,6 +1746,7 @@ export function wireHarness(deps: HarnessDependencies) {
       createNativeHarnessSecondOpinionPort(
         {
           router: nativeHarnessRouter,
+          modelRule: deps.threadModelRule,
           sessions: nativeHarnessSessions,
           resolveDriver: (providerInstanceId) => {
             const instance = persistence.readProviderInstance(providerInstanceId);
@@ -1755,6 +1776,7 @@ export function wireHarness(deps: HarnessDependencies) {
         serverWorkProjectOf(serverProjectStore, thread) !== undefined,
     }),
     isHarnessProvider,
+    commandLimits: () => readOctantHarness(persistence),
     externalQuestionSupport: (thread) => {
       const instance = persistence.readProviderInstance(thread.providerInstanceId);
       if (!instance?.enabled) return undefined;

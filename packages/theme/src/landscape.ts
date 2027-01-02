@@ -1,5 +1,6 @@
 import type { AppBackgroundLandscape } from "@octant/contracts/theme";
 import { noise1 } from "./noise";
+import { CLOUDS, clouds } from "./landscapeClouds";
 import { COAST, lighthouse } from "./landscapeCoast";
 import {
   clamp01,
@@ -14,15 +15,18 @@ import {
 } from "./landscapeField";
 import { inksOf } from "./landscapeInk";
 import { AURORA, aurora, DUNES, dunes, FJORD, mountains, RIDGES } from "./landscapeLand";
+import { ORBIT, orbit } from "./landscapeOrbit";
+import { PINES, pines } from "./landscapePines";
 import { SIGNAL, signal } from "./landscapeSignal";
+import { SKYLINE, skyline } from "./landscapeSkyline";
+import { SNOWFALL, snowfall } from "./landscapeSnowfall";
 import { UNDERSEA, undersea } from "./landscapeUndersea";
 
 /**
- * The landscapes behind the message box: Ridges, Dunes, Aurora, Fjord,
- * Lighthouse, Undersea and Signal. Each is worked out in code from a fixed seed,
- * so it is the same picture every time and none ships an image. A landscape answers
- * one question for each cell of a grid: how much light falls there, in [0, 1].
- * The print below turns light into the landscape's own colours, in dots.
+ * The landscapes behind the message box. Each is worked out in code from a fixed
+ * seed, so it is the same picture every time and none ships an image. A landscape
+ * answers one question for each cell of a grid: how much light falls there, in
+ * [0, 1]. The print below turns light into the landscape's own colours, in dots.
  *
  * How a landscape is composed:
  * - `low`: a band along the stage's foot, with the light still under the horizon.
@@ -43,6 +47,8 @@ export interface QuietPlace {
   /** Half its width and half its height. */
   readonly across: number;
   readonly down: number;
+  /** The words lie over what stands there as well, so a tree and a moon step back with the sky. */
+  readonly through?: boolean;
 }
 
 export interface LandscapePrint {
@@ -98,6 +104,16 @@ function sceneOf(print: LandscapePrint, grid: Grid): Scene {
       return lighthouse(grid, COAST[print.pose]);
     case "undersea":
       return undersea(grid, UNDERSEA[print.pose]);
+    case "pines":
+      return pines(grid, PINES[print.pose]);
+    case "clouds":
+      return clouds(grid, CLOUDS[print.pose]);
+    case "orbit":
+      return orbit(grid, ORBIT[print.pose]);
+    case "skyline":
+      return skyline(grid, SKYLINE[print.pose]);
+    case "snowfall":
+      return snowfall(grid, SNOWFALL[print.pose]);
     case "signal":
       return signal(grid, SIGNAL[print.pose]);
     case "dunes":
@@ -160,33 +176,53 @@ function presence(
  * what goes past that it keeps. The open sky stays as it is, so the place has no
  * shape of its own to see; a star, a ray and a bright cloud step back there.
  * Signal's day inks are dyed deeper than the others', so by day it steps back further.
+ * What words lie over steps back a little less, and can still be told for what it is.
  */
-const QUIET = { night: 0.11, day: 0.64, dyed: 0.82, share: 0.12, ember: 0.5 } as const;
+const QUIET = {
+  night: 0.11,
+  day: 0.64,
+  dyed: 0.82,
+  share: 0.12,
+  ember: 0.5,
+  things: 0.85,
+} as const;
+
+/** How quiet each cell is, from 0 to 1: its sky, and what stands in it. */
+interface Quietness {
+  readonly sky: Float32Array;
+  readonly things: Float32Array;
+}
 
 /**
- * How quiet each cell is, from 0 to 1. The place has no edge: it is a rounded
- * shape that comes in softly over the third of its size around it.
+ * The place has no edge: it is a rounded shape that comes in softly over the third
+ * of its size around it. Things in it step back over a longer way, so a tall tree
+ * goes into a mist and is not cut off.
  */
-function quietness(print: LandscapePrint, columns: number, rows: number): Float32Array | undefined {
+function quietness(print: LandscapePrint, columns: number, rows: number): Quietness | undefined {
   const { cell, quiet } = print;
   if (quiet === undefined) return undefined;
-  const out = new Float32Array(columns * rows);
+  const sky = new Float32Array(columns * rows);
+  const things = new Float32Array(columns * rows);
   for (const place of "across" in quiet ? [quiet] : quiet) {
+    const reach = place.through === true ? 2.2 : 1.4;
     const across = Float32Array.from(
       { length: columns },
       (_, column) => Math.abs((column + 0.5) * cell - place.x) / place.across,
     ).map((share) => share ** 3);
     for (let row = 0; row < rows; row += 1) {
       const down = (Math.abs((row + 0.5) * cell - place.y) / place.down) ** 3;
-      if (down > 2.8) continue;
+      if (down > reach ** 3) continue;
       for (let column = 0; column < columns; column += 1) {
         const from = Math.cbrt(down + (across[column] ?? 0));
         const at = row * columns + column;
-        if (from < 1.4) out[at] = Math.max(out[at] ?? 0, 1 - smoothstep(0.86, 1.4, from));
+        if (from >= reach) continue;
+        sky[at] = Math.max(sky[at] ?? 0, 1 - smoothstep(0.86, 1.4, from));
+        if (place.through === true)
+          things[at] = Math.max(things[at] ?? 0, 1 - smoothstep(0.86, reach, from));
       }
     }
   }
-  return out;
+  return { sky, things };
 }
 
 /**
@@ -245,8 +281,10 @@ export function openLandscape(print: LandscapePrint, from = 0): LivingLandscape 
         const limit = THRESHOLDS[((row & 7) << 3) | (column & 7)] ?? 0;
         let light = field.light[at] ?? 0;
         let ember = field.ember[at] ?? 0;
-        // What stands there, a tower or a leaf, stays what it is.
-        const hush = (quiet?.[at] ?? 0) * (1 - (field.solid[at] ?? 0));
+        // What stands there, a tower or a leaf, stays what it is, unless words lie over it.
+        const solid = field.solid[at] ?? 0;
+        const hush =
+          (quiet?.sky[at] ?? 0) * (1 - solid) + (quiet?.things[at] ?? 0) * solid * QUIET.things;
         if (hush > 0) {
           if (dark ? light > calm : light < calm)
             light += (calm - light) * (1 - QUIET.share) * hush;

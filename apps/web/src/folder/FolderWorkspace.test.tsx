@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeHostId, decodeMentionableThreadId } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
@@ -38,6 +38,7 @@ import {
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
@@ -45,6 +46,7 @@ import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fix
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
+import { callableThread } from "../voice/callableThread.test-support";
 import { CompactingThread } from "../context/compactionTestSupport";
 import {
   ComposerContextMeterGate,
@@ -201,6 +203,72 @@ describe("Work host queue", () => {
     unmount();
     expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
     expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();
+  });
+
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "work", threadId: decodeMentionableThreadId(threadId) } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope,
+        version: 1,
+        paused: false,
+        items: [
+          {
+            messageId: earlier,
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "work", prompt: "Later" },
+          },
+        ],
+      }),
+    );
+    const { threadClient, turnClient } = queuedFolderThreadClients();
+    const ended = folderTurn();
+    const running = folderTurn({
+      requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+      turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
+      status: "running",
+    });
+    vi.mocked(turnClient.transcriptWindow).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [ended, running],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+    const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+    render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={host}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient}
+      />,
+      { wrapper: call.Window },
+    );
+    await screen.findByRole("button", { name: "Stop turn" });
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      {
+        messageIds: [ended.requestId],
+        ended: { key: ended.turnId, reply: "Here is the confined summary." },
+      },
+      { messageIds: [running.requestId] },
+    ]);
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check it twice.");
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
   });
 
   it("⌘↩ steers when the default is Queue, and the send button says it queues", async () => {
@@ -700,6 +768,128 @@ describe("FolderWorkspace", () => {
     expect(screen.queryByText("This thread is no longer available.")).not.toBeInTheDocument();
     expect(threadClient.thread).toHaveBeenCalledWith(String(threadId), expect.anything());
     expect(threadClient.bootstrap).not.toHaveBeenCalled();
+  });
+
+  describe("a thread whose endpoint waits for Octant Harness", () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const renderThread = (
+      input: {
+        readonly thread?: Record<string, unknown>;
+        readonly computer?: string;
+        readonly savesArtifacts?: true;
+      } = {},
+      options: Parameters<typeof render>[1] = {},
+    ) => {
+      const startFirstTurn = vi.fn(async () => ({ kind: "accepted", turn: folderTurn() }));
+      const view = render(
+        <OctantHarnessOffContext
+          value={{ accounts: new Set([providerId]), computer: input.computer }}
+        >
+          <FolderWorkspace
+            changeRevision={0}
+            hostId={"local" as never}
+            initialThread={folderThread(input.thread)}
+            providerGroups={[alternateProviderGroup()]}
+            threadClient={{ execute: vi.fn() } as unknown as FolderThreadClient}
+            threadId={threadId}
+            title="Draft brief"
+            {...(input.savesArtifacts === true
+              ? { mutationClient: { mutate: vi.fn() } as never }
+              : {
+                  turnClient: {
+                    transcript: vi.fn(async () => ({ threadId, turns: [], liveCursor: 0 })),
+                    subscribe: vi.fn(async function* () {}),
+                    startFirstTurn,
+                  } as never,
+                })}
+          />
+        </OctantHarnessOffContext>,
+        options,
+      );
+      return { ...view, startFirstTurn };
+    };
+
+    it("says so over the message box and holds Send until it has another model", async () => {
+      const user = userEvent.setup();
+      const held = renderThread();
+      await user.type(await screen.findByLabelText("Message"), "Quick turn");
+      expect(noticePill()).toHaveTextContent(off);
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      await user.keyboard("{Enter}");
+      expect(held.startFirstTurn).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Message")).toHaveValue("Quick turn");
+      held.unmount();
+
+      const moved = renderThread({
+        thread: { providerInstanceId: alternateProviderId, modelId: alternateModelId },
+      });
+      const message = await screen.findByLabelText("Message");
+      await user.clear(message);
+      await user.type(message, "Quick turn");
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(moved.startFirstTurn).toHaveBeenCalledOnce());
+    });
+
+    it("names the paired computer whose switch it is", async () => {
+      renderThread({ computer: "Studio" });
+      await screen.findByLabelText("Message");
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+      );
+    });
+
+    it("says nothing of it where no model is asked: an archived thread, one marked Done, one that only saves artifacts", async () => {
+      for (const input of [
+        { thread: { lifecycle: "archived" } },
+        { thread: { completionConfirmed: true } },
+        { savesArtifacts: true },
+      ] as const) {
+        const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+        const { unmount } = renderThread(input, { wrapper: call.Window });
+        await screen.findByRole("textbox", { name: "Message" });
+        expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+        expect(call.target().heldReason).toBeUndefined();
+        unmount();
+      }
+    });
+
+    it("takes no spoken message either, and tells a call why, until it has another model", async () => {
+      const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+      const held = renderThread({}, { wrapper: call.Window });
+      await screen.findByLabelText("Message");
+      expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+      expect(await call.target().submitUtterance("spoken-1", "Quick turn")).toEqual({
+        ok: false,
+        message: off,
+      });
+      expect(held.startFirstTurn).not.toHaveBeenCalled();
+      held.unmount();
+
+      const moved = renderThread(
+        { thread: { providerInstanceId: alternateProviderId, modelId: alternateModelId } },
+        { wrapper: call.Window },
+      );
+      await screen.findByLabelText("Message");
+      await waitFor(() => expect(call.target().canSubmit).toBe(true));
+      const sent = await act(() => call.target().submitUtterance("spoken-2", "Quick turn"));
+      expect(moved.startFirstTurn).toHaveBeenCalledOnce();
+      // Under the id its turn names, so the call knows which answer is its own.
+      expect(sent).toEqual({ ok: true, messageId: folderTurn().requestId });
+    });
+
+    it("still takes a request to move the thread, which goes to no model", async () => {
+      const move = movePromptFixture(threadId);
+      const user = userEvent.setup();
+      const { startFirstTurn } = renderThread({}, { wrapper: move.Scope });
+      await user.click(await screen.findByLabelText("Message"));
+      await user.paste('Please move this thread to @"Office Mac" and continue');
+      expect(screen.queryByText(off)).not.toBeInTheDocument();
+      await user.keyboard("{Enter}");
+      expect(move.open).toHaveBeenCalledOnce();
+      expect(startFirstTurn).not.toHaveBeenCalled();
+    });
   });
 
   it("holds an archived task's sending under a pill whose Restore names the task and its Done mark", async () => {
@@ -5182,7 +5372,7 @@ describe("FolderWorkspace", () => {
       expect(runs.openRun).toHaveBeenCalledOnce();
     });
 
-    it("a cut-off workflow turn of Octant's own agent offers open run and no Resume", async () => {
+    it("a cut-off workflow turn of Octant Harness offers open run and no Resume", async () => {
       const client = {
         session: vi.fn(async () => ({
           session: {

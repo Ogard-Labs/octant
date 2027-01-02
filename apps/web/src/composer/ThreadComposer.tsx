@@ -52,6 +52,7 @@ import {
 import { sideWithRoom } from "../ui/base/popupSide";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ComposerStashControls } from "./ComposerStashControls";
+import { ComposerStartChoices } from "./ComposerStartChoices";
 import { ThreadInfoTriggerSlot } from "./threadInfoSlot";
 import type { ComposerStashBinding } from "./useComposerStash";
 import {
@@ -153,6 +154,8 @@ export interface ThreadComposerRow {
    * start screen's line. A thread's own composer never takes it.
    */
   readonly startOptions?: ReactNode;
+  /** What a start option opens on that line while it is on, such as a coordinator's limits. */
+  readonly startDetails?: ReactNode;
   /** The access level with its word, after the model. */
   readonly access?: ReactNode;
   /**
@@ -494,7 +497,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     <div aria-label="Where the thread runs" className="composer-row" data-start="true" role="group">
       <div className="composer-row__where">{props.startContext}</div>
       {row.startOptions === undefined ? null : (
-        <div className="composer-row__how">{row.startOptions}</div>
+        <ComposerStartChoices details={row.startDetails} options={row.startOptions} />
       )}
     </div>
   ) : null;

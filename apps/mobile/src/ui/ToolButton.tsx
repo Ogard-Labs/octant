@@ -14,6 +14,7 @@ export interface ToolButtonProps {
   readonly quiet?: boolean;
   readonly busy?: boolean;
   readonly disabled?: boolean;
+  readonly accessibilityHint?: string;
   readonly accessibilityLabel?: string;
   readonly testID?: string;
 }
@@ -33,6 +34,7 @@ export function ToolButton(props: ToolButtonProps) {
         : colors.textPrimary;
   return (
     <Pressable
+      accessibilityHint={props.accessibilityHint}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityRole="button"
       accessibilityState={{ disabled, busy: props.busy === true }}

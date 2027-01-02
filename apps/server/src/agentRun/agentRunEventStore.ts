@@ -1,4 +1,5 @@
 import type { ConversationInputManifest } from "@octant/contracts/conversation-inputs";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { agentRunResultReference } from "@octant/domain/agent-run-policy";
 import type { AgentRunResultEvidence } from "@octant/contracts";
 import {
@@ -11,6 +12,7 @@ import {
   USAGE_RESUME_SCHEDULED,
   decodeAgentRun,
   decodeAgentRunId,
+  decodeAgentRunRequested,
   decodeAgentRunResultAcknowledged,
   decodeAgentRunResultDeliverySettled,
   decodeAgentRunStatusChanged,
@@ -175,6 +177,7 @@ export class AgentRunEventStore {
     runInput: AgentRun,
     admittedContext?: AgentRunAdmittedContext,
     admittedInputs?: ConversationInputManifest,
+    coordinatorScopeOrigin?: CoordinatorScopeOrigin,
   ): EventEnvelope {
     let run: AgentRun;
     let aggregateId: typeof AggregateId.Type;
@@ -207,7 +210,10 @@ export class AgentRunEventStore {
               correlationId,
               actor: this.#actor,
               occurredAt: run.createdAt,
-              payload: { run },
+              payload: {
+                run,
+                ...(coordinatorScopeOrigin === undefined ? {} : { coordinatorScopeOrigin }),
+              },
             },
           ],
         },
@@ -241,6 +247,19 @@ export class AgentRunEventStore {
       AGENT_RUN_REQUESTED,
       "AgentRun requested",
     );
+  }
+
+  /** Where the turn or person that started this run came from, as its first event kept it. */
+  requestedScopeOrigin(runId: AgentRunId): CoordinatorScopeOrigin | undefined {
+    const [first] = this.#journal.replayAggregate({
+      aggregateType: AGENT_RUN_AGGREGATE_TYPE,
+      aggregateId: String(runId),
+      afterVersion: 0,
+      limit: 1,
+    });
+    return first?.eventName === AGENT_RUN_REQUESTED
+      ? decodeAgentRunRequested(first.payload).coordinatorScopeOrigin
+      : undefined;
   }
 
   appendStatusChanged(input: AppendAgentRunStatusChangedInput): EventEnvelope {

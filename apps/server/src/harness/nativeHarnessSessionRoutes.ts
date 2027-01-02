@@ -105,8 +105,13 @@ export interface NativeHarnessSessionRouteDependencies {
     readonly command: SteerNativeHarnessSession;
     /** Who sent, took or cleared the note, as the route resolved it. */
     readonly actor: EventActor;
+    readonly windowId: string;
+    /** Whether an agent's own window sent it, so no person stands behind the words. */
+    readonly fromAgent: boolean;
   }) =>
     | "queued"
+    /** A coordinator, or a thread it directs, takes these words only as a message. */
+    | "needs-own-turn"
     | "cleared"
     | "full"
     | "no-session"
@@ -443,7 +448,14 @@ export function createNativeHarnessSessionRouteHandler(
       }
       if (person.kind !== "local-window")
         dependencies.answeredElsewhere?.(threadId, principalAnswererKind(principal));
-      const outcome = dependencies.steer?.({ threadId, command, actor }) ?? "no-session";
+      const outcome =
+        dependencies.steer?.({
+          threadId,
+          command,
+          actor,
+          windowId,
+          fromAgent: boundPrincipalIsAgent(request),
+        }) ?? "no-session";
       if (typeof outcome === "object") {
         return json(
           { view: visibleSession(dependencies.store.read(threadId)), taken: outcome.taken },
@@ -451,6 +463,12 @@ export function createNativeHarnessSessionRouteHandler(
           origin,
         );
       }
+      if (outcome === "needs-own-turn")
+        return failure(
+          "A coordinator and the threads it directs take an agent's words only as a message. Send a message instead.",
+          409,
+          origin,
+        );
       if (outcome === "full") return failure("The steering queue is full.", 409, origin);
       if (outcome === "no-session") {
         return failure(

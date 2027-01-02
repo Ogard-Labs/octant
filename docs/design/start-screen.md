@@ -55,7 +55,7 @@ A Project added from the step becomes the chosen one.
 Setup is one panel. The person's own [landscape](application-ground.md#landscapes) stands at its
 left, or across its top in a narrow window, with the steps on it, in the same
 points of light the window has, and thins out into the page. The steps' names stay readable over every landscape, theme and
-scheme.
+scheme: a tree or a moon behind them steps back into a mist.
 
 First thread says what a thread needs, one row each: the Project, the model, which names
 its provider, and the access new threads start with, each with **Change**, or
@@ -419,9 +419,20 @@ this page and not a page or a button of its own (maintainer decision,
 of this computer.
 
 - **On**, the page says "One thread plans the work and hands it to workers.",
-  the prompt asks for the workers' task, and **Limits** is offered. Turning it
-  on or off keeps the words, the files, the model and the place, and moves
-  nothing.
+  the prompt asks for the workers' task, and **Projects & folders** and
+  **Limits** are offered. Turning it on or off keeps the words, the files, the
+  model and the place, and moves nothing. The keyboard and a screen reader reach
+  the options in the order they are shown.
+- **Projects & folders** chooses the Code Projects on this computer, and the
+  extra folders approved in them, where the workers may start. The home Project
+  is the draft's own and always included. A folder is chosen only with its
+  Project and leaves with it. A Project that keeps agents in other Projects out
+  is listed with that reason and cannot be chosen. The page says where the
+  workers may start before anything is sent. The host checks the places when the
+  thread exists. If it refuses them, the thread coordinates its home Project
+  alone, says why, and the first message is not sent. Turning Coordinator off,
+  or loading the page again, forgets the places and the limits
+  ([Coordinator threads: Projects and folders](coordinator-threads.md#projects-and-folders)).
 - **Limits** opens **New coordinator**: what level the workers start at, the
   three bounds with their defaults filled in, and which models the workers run
   on with the two places that is changed

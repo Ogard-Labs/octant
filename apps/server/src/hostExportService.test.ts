@@ -161,6 +161,7 @@ function service(
     readonly observeResident?: (section: string, count: number) => void;
     readonly exportThread?: HostExportServiceOptions["threads"]["exportThread"];
     readonly listIds?: HostExportServiceOptions["threads"]["listIds"];
+    readonly instructions?: HostExportServiceOptions["instructions"];
     readonly projectInstructions?: HostExportServiceOptions["projectInstructions"];
     readonly reviewFlows?: HostExportServiceOptions["reviewFlows"];
     readonly personMemoryEntries?: HostExportServiceOptions["personMemory"]["entries"];
@@ -219,6 +220,7 @@ function service(
       entries: overrides.personMemoryEntries ?? (() => [MEMORY_ENTRY]),
       ...(overrides.memorySync === undefined ? {} : { sync: overrides.memorySync }),
     },
+    ...(overrides.instructions === undefined ? {} : { instructions: overrides.instructions }),
     ...(overrides.projectInstructions === undefined
       ? {}
       : { projectInstructions: overrides.projectInstructions }),
@@ -356,6 +358,20 @@ describe("host export", () => {
     expect(fixture.limits.every((limit) => limit === 1)).toBe(true);
     expect(Math.max(...resident)).toBe(1);
     expect(resident.length).toBe(4);
+  });
+
+  it.each([
+    ["names the Octant Harness text a person wrote", "Run the tests first.", true],
+    ["leaves out an empty Octant Harness text, which an older window refuses", "", false],
+  ])("%s", async (_title, harness, named) => {
+    const fixture = service({ instructions: () => ({ yours: "Be brief.", harness }) });
+    const collected = [];
+    for await (const page of fixture.service.exportPages({ principal: "local-window", windowId })) {
+      collected.push(page);
+    }
+    expect(collected.filter((page) => page.kind === "instructions")).toEqual([
+      { kind: "instructions", instructions: { yours: "Be brief.", ...(named ? { harness } : {}) } },
+    ]);
   });
 
   it("carries the instructions of more Projects than one page holds, in bounded pages", async () => {
@@ -591,6 +607,7 @@ describe("host export", () => {
           instructions: () => ({
             yours: `Always use ${fakeKey}`,
             orchestration: `Coordinate with ${issued}`,
+            harness: `Run with ${held}`,
           }),
           projectInstructions: () => [{ projectId, instructions: `Project token ${held}` }],
           listCanvases: () => [
@@ -627,6 +644,7 @@ describe("host export", () => {
         expect(serialized).not.toContain(fakeKey);
         expect(serialized).not.toContain(issued);
         expect(serialized).not.toContain(held);
+        expect(assembled.bundle.instructions?.harness).toContain("Run with ");
         expect(assembled.bundle.canvases).toHaveLength(1);
         expect(assembled.bundle.projectMemory).toHaveLength(1);
         expect(assembled.bundle.personMemory).toHaveLength(1);

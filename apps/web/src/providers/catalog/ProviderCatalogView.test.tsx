@@ -145,7 +145,7 @@ describe("ProviderCatalogView", () => {
   it("lists all 23 bundled drivers as installed and trusted, split into runtimes and endpoints", () => {
     render(<ProviderCatalogView {...props()} />);
     const runtimes = screen.getByRole("list", { name: "Agent runtimes" });
-    const endpoints = screen.getByRole("list", { name: "Model endpoints" });
+    const endpoints = screen.getByRole("list", { name: "Octant Harness" });
     expect(within(runtimes).getAllByRole("listitem")).toHaveLength(18);
     expect(within(endpoints).getAllByRole("listitem")).toHaveLength(5);
     expect(screen.getByRole("status", { name: "Provider catalog summary" }).textContent).toBe(
@@ -174,7 +174,7 @@ describe("ProviderCatalogView", () => {
         /choose Amazon Bedrock in Add endpoint.*sign in from a terminal on this computer/,
       ),
     ).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(view.onOpenModelEndpoints).toHaveBeenCalledOnce();
   });
 
@@ -400,7 +400,7 @@ describe("ProviderCatalogView", () => {
     render(<ProviderCatalogView {...view} />);
     openSetup(/^Azure AI Foundry, /);
     expect(screen.queryByText("Find it on this host")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open Octant Harness" }));
     expect(view.onOpenModelEndpoints).toHaveBeenCalledTimes(1);
   });
 
@@ -509,7 +509,7 @@ describe.each(hostsSeenFromTheOtherPlatform)(
       openSetup(/^Azure AI Foundry, /);
       const sentence = screen.getByText(/a key is stored in/);
       expect(sentence).toHaveTextContent(
-        `Add it on its Model endpoints page; a key is stored in ${platform.store}, never in the catalog.`,
+        `Add it on its page under Octant Harness; a key is stored in ${platform.store}, never in the catalog.`,
       );
       expect(sentence.textContent).not.toMatch(platform.elsewhere);
     });

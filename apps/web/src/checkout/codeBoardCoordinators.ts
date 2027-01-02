@@ -17,8 +17,8 @@ export interface CodeBoardCoordinators {
 }
 
 /**
- * The coordinator title each worker in the window's thread list belongs to,
- * for the "via <coordinator>" label on a worker's Needs you and Inbox rows.
+ * The title of the coordinator that directs each thread in the window's list,
+ * for the "via <coordinator>" label on its Needs you and Inbox rows.
  */
 export function coordinatorTitleByWorker(
   threads: ReadonlyArray<{
@@ -26,13 +26,15 @@ export function coordinatorTitleByWorker(
     readonly title: string;
     readonly coordinator?: true;
     readonly coordinatorThreadId?: string;
+    readonly directorThreadId?: string;
   }>,
 ): ReadonlyMap<string, string> {
   const { titleByCoordinator } = codeBoardCoordinators(threads);
   const byWorker = new Map<string, string>();
   for (const thread of threads) {
-    if (thread.coordinatorThreadId === undefined) continue;
-    const title = titleByCoordinator.get(String(thread.coordinatorThreadId));
+    const directorId = thread.coordinatorThreadId ?? thread.directorThreadId;
+    if (directorId === undefined) continue;
+    const title = titleByCoordinator.get(String(directorId));
     if (title !== undefined) byWorker.set(String(thread.threadId), title);
   }
   return byWorker;

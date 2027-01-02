@@ -30,6 +30,8 @@ export interface EndpointFixture {
   readonly id: string;
   readonly name: string;
   readonly driverKind?: "claude";
+  /** An endpoint as the host reports it while Octant Harness is off. */
+  readonly off?: true;
   readonly models: ReadonlyArray<{
     readonly id: string;
     readonly name: string;
@@ -80,6 +82,7 @@ function observed(fixture: EndpointFixture): ProviderObservedState {
     instanceId: fixture.id,
     readiness: "ready",
     processState: "running",
+    ...(fixture.off === true ? { threadsOff: "octant-harness-off" } : {}),
     models: fixture.models.map((model) => ({
       id: model.id,
       displayName: model.name,
@@ -122,6 +125,7 @@ export function endpoints(fixtures: ReadonlyArray<EndpointFixture>) {
       fixtures.map((fixture) => [fixture.id as never, observed(fixture)] as const),
     ),
     mode: "chat",
+    withThreadsOff: true,
   });
   const providers: ReadonlyArray<NativeHarnessProviderOption> = fixtures.map((fixture) => ({
     instanceId: fixture.id,

@@ -2,6 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationAuthorPrincipal,
   AutomationDefinition,
+  AutomationThreadDefinition,
   AutomationThreadRun,
   Project,
   ProviderInstance,
@@ -44,6 +45,14 @@ export interface ResolveAutomationAuthorityLiveFactsDeps {
    */
   readonly readServerProject?: (projectId: string) => AutomationServerProjectBinding | undefined;
   readonly readProviderInstance: (providerInstanceId: string) => ProviderInstance | undefined;
+  /** Why an account that is on runs no threads now, in words for the person; absent, none is kept back. */
+  readonly providerRefusal?: (instance: ProviderInstance) => string | undefined;
+  /**
+   * The same for a run that goes into a conversation. One that uses several
+   * models goes by those and not by the account it shows, and by a launch that
+   * has just asked their accounts.
+   */
+  readonly conversationRefusal?: (threadId: string, accountsAsked: boolean) => string | undefined;
   readonly providerSupportsModel: (providerInstanceId: string, modelId: ProviderModelId) => boolean;
   readonly readExecutionProfileVersion: (
     profileId: string,
@@ -71,9 +80,12 @@ export function resolveAutomationAuthorityLiveFacts(
   deps: ResolveAutomationAuthorityLiveFactsDeps,
   input: {
     readonly definition: Pick<AutomationDefinition, "hostId"> &
-      Partial<Pick<AutomationDefinition, "createdBy" | "updatedBy">>;
+      Partial<Pick<AutomationDefinition, "createdBy" | "updatedBy">> &
+      Partial<Pick<AutomationThreadDefinition, "originThreadId">>;
     readonly run: Pick<AutomationThreadRun, "definitionSnapshot"> &
-      Partial<Pick<AutomationThreadRun, "occurrence">>;
+      Partial<Pick<AutomationThreadRun, "occurrence" | "dispatchIntent">>;
+    /** A launch of the run was just kept back because Octant Harness is off. */
+    readonly accountsAsked?: boolean;
   },
 ): AutomationAuthorityLiveFacts {
   const snapshot = input.run.definitionSnapshot;
@@ -81,6 +93,16 @@ export function resolveAutomationAuthorityLiveFacts(
   const providerInstance = deps.readProviderInstance(
     String(snapshot.executionProfile.providerInstanceId),
   );
+  const conversation =
+    snapshot.mode === THREAD_ROUTE.text && snapshot.targetPolicy === "same-thread"
+      ? (input.run.dispatchIntent?.threadId ?? input.definition.originThreadId)
+      : undefined;
+  const providerRefusal =
+    conversation !== undefined && deps.conversationRefusal !== undefined
+      ? deps.conversationRefusal(String(conversation), input.accountsAsked === true)
+      : providerInstance === undefined
+        ? undefined
+        : deps.providerRefusal?.(providerInstance);
   const liveProfile = deps.readExecutionProfileVersion(String(snapshot.executionProfile.profileId));
   const binding = snapshot.binding;
   const latestBindingRevisionId =
@@ -128,6 +150,7 @@ export function resolveAutomationAuthorityLiveFacts(
     hostId: deps.hostId,
     project,
     providerInstance,
+    ...(providerRefusal === undefined ? {} : { providerRefusal }),
     providerSupportsModel: deps.providerSupportsModel(
       String(snapshot.executionProfile.providerInstanceId),
       snapshot.executionProfile.modelId,

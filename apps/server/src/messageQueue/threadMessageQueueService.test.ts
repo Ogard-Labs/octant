@@ -77,6 +77,7 @@ function fixture(
   path?: string,
   questions?: import("./threadMessageQueueService").ThreadMessageQueueServiceOptions["questions"],
   admitPrompt?: ComposerPromptAdmit,
+  coordinatorScopeOriginOf?: import("./threadMessageQueueService").ThreadMessageQueueServiceOptions["coordinatorScopeOriginOf"],
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -102,6 +103,7 @@ function fixture(
     onSteeringChanged: steeringChanged,
     ...(questions === undefined ? {} : { questions }),
     ...(admitPrompt === undefined ? {} : { admitPrompt }),
+    ...(coordinatorScopeOriginOf === undefined ? {} : { coordinatorScopeOriginOf }),
   });
   return {
     connection,
@@ -670,6 +672,48 @@ describe("durable ordinary thread queue", () => {
     expect(next?.codeOperationId).toEqual(expect.any(String));
     expect(next?.codeOperationId).not.toBe(attempt?.codeOperationId);
   });
+  it("tells a window which messages turns took, by which Code turn, and none that was put back or removed", async () => {
+    const f = fixture();
+    const codeScope = { ...scope, mode: "code" } as const;
+    const inCode = (queued: object) =>
+      decodeThreadMessageQueueCommand({
+        ...queued,
+        scope: codeScope,
+        ...("payload" in queued ? { payload: { mode: "code", prompt: "Check the tests." } } : {}),
+      });
+    const queue = async () => {
+      const read = await f.service.read(windowId, codeScope);
+      if (read.status !== "ready") throw new Error(read.reason);
+      return read.snapshot;
+    };
+    const first = enqueue();
+    f.p.admit.mockResolvedValueOnce({ status: "refused", reason: "admission-refused" });
+    await f.service.execute(windowId, inCode(first));
+    await f.service.tick();
+    const putBack = await queue();
+    expect(putBack).toMatchObject({ items: [{ status: "queued" }] });
+    expect(putBack.taken).toBeUndefined();
+
+    await f.service.execute(windowId, inCode(command("resume", putBack.version)));
+    await f.service.tick();
+    // The turn of the attempt that began, not of the one that was refused.
+    const operationId = f.p.admit.mock.calls[1]?.[0].codeOperationId;
+    expect(operationId).toEqual(expect.any(String));
+    const taken = [{ messageId: first.messageId, operationId }];
+    expect(await queue()).toMatchObject({ items: [{ status: "accepted" }], taken });
+
+    const second = enqueue((await queue()).version);
+    await f.service.execute(windowId, inCode(second));
+    const { version } = await queue();
+    await f.service.execute(
+      windowId,
+      inCode(command("remove", version, { messageId: second.messageId })),
+    );
+    // A turn's answer can be read after the queue is done with the message.
+    f.p.reconcile.mockResolvedValue({ status: "completed" });
+    await f.service.tick();
+    expect(await queue()).toMatchObject({ items: [], taken });
+  });
   it("allows an acknowledged old failure but holds new failures and target changes", async () => {
     const f = fixture();
     f.p.setInspection({
@@ -1113,6 +1157,10 @@ describe("durable ordinary thread queue", () => {
       .prepare("SELECT status FROM thread_message_queue_identity WHERE message_id IN (?, ?)")
       .all(first.messageId, second.messageId);
     expect(settled).toEqual([{ status: "steered" }, { status: "steered" }]);
+    expect((await snapshot(f.service)).taken).toEqual([
+      { messageId: first.messageId },
+      { messageId: second.messageId },
+    ]);
     f.p.setInspection({
       status: "ready",
       binding: "authorized-target",
@@ -2096,6 +2144,206 @@ describe("queue after a failure or a restart", () => {
     await twice.service.tick();
     expect(twice.p.admit).not.toHaveBeenCalled();
     expect((await snapshot(twice.service)).holdReason).toBe("host-restart");
+  });
+
+  describe("where a coordinator's queued message came from", () => {
+    const restricted = Schema.decodeUnknownSync(WindowId)(randomUUID());
+    const fullDevice = Schema.decodeUnknownSync(WindowId)(randomUUID());
+    const otherDevice = Schema.decodeUnknownSync(WindowId)(randomUUID());
+    const originOf = (scopeId: WindowId) =>
+      scopeId === windowId
+        ? {}
+        : scopeId === fullDevice || scopeId === otherDevice
+          ? { deviceId: String(scopeId) }
+          : undefined;
+    const queue = (p: Parameters<typeof fixture>[0] = port(), path?: string) =>
+      fixture(p, path, undefined, undefined, originOf);
+    async function afterRestart(f: ReturnType<typeof queue>) {
+      f.close();
+      const reopened = queue(port(), f.database);
+      await reopened.service.recover();
+      return reopened;
+    }
+    const letGo = (f: ReturnType<typeof queue>) =>
+      releaseQueueBehindRestartContinuation(f.service, {
+        scopeId: ROUTINE_HOST_SCOPE_ID,
+        threadId: String(scope.threadId),
+        mode: "chat",
+      });
+    const sent = (f: ReturnType<typeof queue>) => f.p.admit.mock.calls[0]?.[0];
+
+    it.each([
+      ["a restricted device's as holding nothing", restricted, undefined],
+      ["the person's as theirs", windowId, {}],
+      ["a device's paired at Full as that device's", fullDevice, { deviceId: String(fullDevice) }],
+    ])(
+      "lets the queue go after a restart with %s, under the host's id",
+      async (_name, queuedBy, origin) => {
+        const f = queue();
+        await f.service.execute(queuedBy, enqueue());
+        const reopened = await afterRestart(f);
+        await letGo(reopened);
+        await reopened.service.tick(scope);
+        expect(reopened.p.admit).toHaveBeenCalledOnce();
+        expect(String(sent(reopened)?.windowId)).toBe(String(ROUTINE_HOST_SCOPE_ID));
+        expect(sent(reopened)?.coordinatorScopeOrigin).toEqual(origin);
+      },
+    );
+
+    it("raises no message to the origin of who presses Resume, and holds each to it", async () => {
+      const f = queue();
+      await f.service.execute(restricted, enqueue());
+      const reopened = await afterRestart(f);
+      await reopened.service.execute(
+        windowId,
+        command("resume", (await snapshot(reopened.service)).version),
+      );
+      await reopened.service.tick(scope);
+      // It waits under the person's window now, and the words are still the device's.
+      expect(String(sent(reopened)?.windowId)).toBe(String(windowId));
+      expect(sent(reopened)?.coordinatorScopeOrigin).toBeUndefined();
+
+      const g = queue();
+      await g.service.execute(windowId, enqueue());
+      const again = await afterRestart(g);
+      await again.service.execute(
+        restricted,
+        command("resume", (await snapshot(again.service)).version),
+      );
+      await again.service.tick(scope);
+      expect(sent(again)?.payload.prompt).toBe("private prompt");
+      expect(sent(again)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it("leaves an agent's message without an origin when the person resumes the queue", async () => {
+      const f = queue();
+      const agent = {
+        kind: "thread",
+        threadId: randomUUID(),
+        textAt: { start: 0, end: 1 },
+      } as const;
+      await f.service.execute(windowId, enqueue(), agent, { origin: undefined });
+      const reopened = await afterRestart(f);
+      await reopened.service.execute(
+        windowId,
+        command("resume", (await snapshot(reopened.service)).version),
+      );
+      await reopened.service.tick(scope);
+      expect(reopened.p.admit).toHaveBeenCalledOnce();
+      expect(sent(reopened)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it("drops the person's origin once a device below Full changed the message", async () => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      const message = enqueue();
+      await f.service.execute(windowId, message);
+      const edited = await f.service.execute(
+        restricted,
+        command("edit", 1, {
+          messageId: message.messageId,
+          prompt: "Other words",
+        }),
+      );
+      expect(edited.status).toBe("applied");
+      f.p.setInspection({ status: "ready", binding: "authorized-target" });
+      await f.service.tick(scope);
+      expect(sent(f)?.payload.prompt).toBe("Other words");
+      expect(sent(f)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it.each([
+      ["a turn without the scope", undefined, undefined],
+      ["a device's turn", { deviceId: String(fullDevice) }, { deviceId: String(fullDevice) }],
+      ["the person's turn", {}, {}],
+    ])(
+      "gives an agent's message no more than %s had, under the person's window",
+      async (_name, origin, holds) => {
+        const f = queue();
+        const agent = {
+          kind: "thread",
+          threadId: randomUUID(),
+          textAt: { start: 0, end: 1 },
+        } as const;
+        await f.service.execute(windowId, enqueue(), agent, { origin });
+        await f.service.tick(scope);
+        expect(f.p.admit).toHaveBeenCalledOnce();
+        expect(sent(f)).toHaveProperty("coordinatorScopeOrigin", holds);
+      },
+    );
+
+    it("drops the person's origin once an agent's turn without it changed the message", async () => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      const message = enqueue();
+      await f.service.execute(windowId, message);
+      const edit = command("edit", 1, { messageId: message.messageId, prompt: "An agent's words" });
+      expect(
+        (await f.service.execute(windowId, edit, undefined, { origin: undefined })).status,
+      ).toBe("applied");
+      f.p.setInspection({ status: "ready", binding: "authorized-target" });
+      await f.service.tick(scope);
+      expect(sent(f)?.payload.prompt).toBe("An agent's words");
+      expect(sent(f)?.coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it.each([
+      ["a device's at Full of the person's message", windowId, fullDevice, "device"],
+      ["the person's of a device's message", fullDevice, windowId, "device"],
+      ["the person's of their own message", windowId, windowId, "person"],
+      ["another device's of a device's message", fullDevice, otherDevice, "nobody"],
+    ])("keeps the lesser origin after an edit, %s", async (_name, queuedBy, editor, holds) => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      const message = enqueue();
+      await f.service.execute(queuedBy, message);
+      const edit = command("edit", 1, { messageId: message.messageId, prompt: "Other words" });
+      expect((await f.service.execute(editor, edit)).status).toBe("applied");
+      f.p.setInspection({ status: "ready", binding: "authorized-target" });
+      await f.service.tick(scope);
+      expect(sent(f)?.payload.prompt).toBe("Other words");
+      expect(sent(f)?.coordinatorScopeOrigin).toEqual(
+        { device: { deviceId: String(fullDevice) }, person: {}, nobody: undefined }[holds],
+      );
+    });
+
+    it("offers a message to the running turn with its own origin, and starts its own turn with it", async () => {
+      const steer = vi.fn<NonNullable<ThreadMessageQueueModePort["steer"]>>(
+        async () => "unavailable",
+      );
+      const f = queue({ ...port(), steer });
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      const agent = {
+        kind: "thread",
+        threadId: randomUUID(),
+        textAt: { start: 0, end: 1 },
+      } as const;
+      await f.service.execute(windowId, enqueue(), agent, { origin: undefined });
+      await f.service.tick(scope);
+      await vi.waitFor(() => expect(steer).toHaveBeenCalled());
+      expect(steer.mock.calls[0]?.[0]).toHaveProperty("coordinatorScopeOrigin", undefined);
+      expect(steer.mock.calls[0]?.[0].windowId).toBe(windowId);
+      f.p.setInspection({ status: "ready", binding: "authorized-target" });
+      await f.service.tick(scope);
+      expect(sent(f)).toHaveProperty("coordinatorScopeOrigin", undefined);
+
+      const g = queue({ ...port(), steer });
+      g.p.setInspection({ status: "busy", binding: "authorized-target" });
+      steer.mockClear();
+      await g.service.execute(fullDevice, enqueue());
+      await g.service.tick(scope);
+      await vi.waitFor(() => expect(steer).toHaveBeenCalled());
+      expect(steer.mock.calls[0]?.[0].coordinatorScopeOrigin).toEqual({
+        deviceId: String(fullDevice),
+      });
+    });
+
+    it("never shows the origin to who reads the queue", async () => {
+      const f = queue();
+      f.p.setInspection({ status: "busy", binding: "authorized-target" });
+      await f.service.execute(windowId, enqueue());
+      expect(JSON.stringify(await snapshot(f.service))).not.toContain("coordinatorScopeOrigin");
+    });
   });
 
   it("holds on a second restart in a row and on a failure that follows a restart", async () => {

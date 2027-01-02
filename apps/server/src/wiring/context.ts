@@ -79,6 +79,7 @@ import type { FolderThreadWiring } from "./folderThreads";
 import type { HarnessWiring } from "./harness";
 import type { HarnessStateWiring } from "./harnessState";
 import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
+import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 export type ContextDependencies = Pick<ServerStart, "persistence"> &
   Pick<
@@ -126,6 +127,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
     | "providerRuntimeRegistry"
     | "folderThreadProjection"
     | "folderTurnProjection"
+    | "threadModelRule"
     | "threadWakeups"
   > &
   Pick<FoundationsWiring, "browserAuthority" | "resolveThreadStrict"> & {
@@ -432,13 +434,11 @@ export function wireContext(deps: ContextDependencies) {
           // policy, allowed".
           const project = persistence.readProject(thread.projectId);
           if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
-          const providerPolicy = project.providerPolicy;
           return {
             mode: THREAD_ROUTE.folder,
             projectId: String(thread.projectId),
             providerInstanceId: thread.providerInstanceId,
             modelId: thread.modelId,
-            ...(providerPolicy === undefined ? {} : { providerPolicy }),
             ...(thread.modelOptionValues === undefined
               ? {}
               : { modelOptionValues: thread.modelOptionValues }),
@@ -513,17 +513,13 @@ export function wireContext(deps: ContextDependencies) {
               read: (threadId) => {
                 const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 if (thread === undefined || thread.lifecycle !== "active") return undefined;
-                // A checkout turn passes its Project's provider policy, so the
-                // compaction passes the same one.
                 const project = persistence.readProject(thread.projectId);
                 if (project?.type !== THREAD_ROUTE.checkout) return undefined;
-                const providerPolicy = project.providerPolicy;
                 return {
                   mode: THREAD_ROUTE.checkout,
                   projectId: String(thread.projectId),
                   providerInstanceId: thread.providerInstanceId,
                   modelId: thread.modelId,
-                  ...(providerPolicy === undefined ? {} : { providerPolicy }),
                   ...(thread.modelOptionValues === undefined
                     ? {}
                     : { modelOptionValues: thread.modelOptionValues }),
@@ -601,6 +597,10 @@ export function wireContext(deps: ContextDependencies) {
       if (answer !== undefined) return answer;
       return runtimeAnsweredCapabilities(observed.readiness) ? "unsupported" : undefined;
     },
+    modelRule: deps.threadModelRule,
+    sessionsWithheld: (providerInstanceId) =>
+      harnessOffRefusal(persistence, persistence.readProviderInstance(providerInstanceId)) !==
+      undefined,
     providerFacts: (providerInstanceId, modelId) => {
       const provider = persistence.readProviderInstance(providerInstanceId);
       if (provider === undefined) return undefined;
@@ -778,6 +778,7 @@ export function wireContext(deps: ContextDependencies) {
     });
   };
   const taskAccessFacts = createTaskAccessFacts({
+    refusal: (instance) => harnessOffRefusal(persistence, instance),
     browser: (subject, windowId) => readBrowserAvailability(windowId, String(subject.aggregateId)),
     subject: createTaskAccessSubjectReader({
       [THREAD_ROUTE.checkout]: (id) => persistence.readThreadWithCheckout(id),

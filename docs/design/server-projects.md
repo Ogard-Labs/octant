@@ -741,6 +741,11 @@ Octant's window on their own computer. This placement is available in Code Proje
   binding, registry and window authority are checked again after the remote
   read. Paired-device callers are refused.
 - **Views.** Settings › Computers & devices › Your servers binds one with **Project kind: Work**.
+  While [Octant Harness is off](native-harness.md#the-switch), the form for
+  either kind says what that means for the Project's threads and has the switch
+  beside it: a Work Project's run on it and need it on, and a Code Project's
+  need an agent that runs on the server itself. Binding the Project does not
+  turn it on.
   The Work sidebar lists it under **On your servers** with its threads; the
   Work composer offers it, with only Octant Harness models choosable and no
   issue or terminal session to start from; and its thread view names its

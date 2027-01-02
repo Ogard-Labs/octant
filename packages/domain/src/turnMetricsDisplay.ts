@@ -1,5 +1,6 @@
 import type {
   NativeHarnessSessionView,
+  ProviderModelPrice,
   SessionMetrics,
   TurnMetrics,
   TurnMetricsPrecision,
@@ -181,12 +182,28 @@ export function speedFiguresOfSession(
  * the table. A provider that reports no cache figure is priced with none used,
  * which can only overstate; the result is always an estimate. Absent when the
  * model has no price or the counts are not coherent.
+ *
+ * `price` is the price a person typed for this model on this account. It wins
+ * over the table. Input written to the cache counts as ordinary input, and so
+ * does input read from it when the person gave no price for that.
  */
-export function estimateTurnCostUsd(modelId: string, usage: TurnUsage): number | undefined {
+export function estimateTurnCostUsd(
+  modelId: string,
+  usage: TurnUsage,
+  price?: ProviderModelPrice,
+): number | undefined {
   const read = usage.cacheReadInputTokens ?? 0;
   const write = usage.cacheWriteInputTokens ?? 0;
   const uncached = usage.inputTokens - read - write;
   if (uncached < 0) return undefined;
+  if (price !== undefined) {
+    return (
+      ((uncached + write) * price.input +
+        read * (price.cachedInput ?? price.input) +
+        usage.outputTokens * price.output) /
+      1_000_000
+    );
+  }
   const providers: ReadonlyArray<PricingProvider> = ["openai", "anthropic"];
   for (const provider of providers) {
     const result = estimateApiEquivalentCost(provider, {

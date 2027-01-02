@@ -976,6 +976,7 @@ describe("second-model pull request reviewer service", () => {
                 sessionId: activeSessionId as never,
                 inputTokens: 450,
                 outputTokens: 60,
+                estimatedCostUsd: 0.03,
               } as never);
               flushPending?.();
               sendStarted?.();
@@ -1039,7 +1040,10 @@ describe("second-model pull request reviewer service", () => {
     // Partial usage from the interrupted turn is settled and recorded, not abandoned.
     expect(h.ceilingEvents).toEqual(["admit:admitted", "settle"]);
     expect(h.recordedUsages).toEqual([
-      { threadId: String(THREAD_ID), usage: { inputTokens: 450, outputTokens: 60 } },
+      {
+        threadId: String(THREAD_ID),
+        usage: { inputTokens: 450, outputTokens: 60, estimatedCostUsd: 0.03 },
+      },
     ]);
   });
 

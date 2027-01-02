@@ -18,6 +18,7 @@ import {
 import {
   defaultEnvironmentPresentationState,
   connectThreadSettingsPart,
+  defaultOctantHarnessSettings,
   defaultShellSettings,
   defaultWindowWorkspace,
   resolveSurfaceDescriptors,
@@ -1940,6 +1941,23 @@ describe("ShellService", () => {
     });
   });
 
+  /** The settings the one start-up event carries, with the version it expected. */
+  function startChoice(stub: ReturnType<typeof persistenceStub>): {
+    readonly expectedVersion: number;
+    readonly settings: ReturnType<typeof decodeShellSettings>;
+  } {
+    expect(stub.append).toHaveBeenCalledTimes(1);
+    const journaled = stub.append.mock.calls[0]?.[0] as unknown as {
+      readonly expectedVersion: number;
+      readonly events: ReadonlyArray<{
+        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
+      }>;
+    };
+    const settings = journaled.events[0]?.payload.settings;
+    if (settings === undefined) throw new Error("Expected a settings event.");
+    return { expectedVersion: journaled.expectedVersion, settings };
+  }
+
   it("records no settle-after-inactivity window for a store that already holds threads and never saved settings, and records the default for a new store", () => {
     const existing = persistenceStub();
     const service = new ShellService({
@@ -1947,17 +1965,13 @@ describe("ShellService", () => {
       uuid: uuidSequence(),
       clock: () => now,
     });
-    expect(service.recordUnsavedStoreSettleRules(() => true)).toBe(true);
-    expect(existing.append).toHaveBeenCalledTimes(1);
-    const journaled = existing.append.mock.calls[0]?.[0] as unknown as {
-      readonly expectedVersion: number;
-      readonly events: ReadonlyArray<{
-        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
-      }>;
-    };
+    expect(
+      service.settleStartChoices({ holdsThreads: () => true, holdsHarnessEndpoint: () => false }),
+    ).toBe(true);
+    const journaled = startChoice(existing);
     expect(journaled.expectedVersion).toBe(0);
-    expect(journaled.events[0]?.payload.settings.threadSettleRules).toEqual({});
-    expect(journaled.events[0]?.payload.settings.putAwayThreadsWhenDone).toBe(true);
+    expect(journaled.settings.threadSettleRules).toEqual({});
+    expect(journaled.settings.putAwayThreadsWhenDone).toBe(true);
 
     const fresh = persistenceStub();
     const freshService = new ShellService({
@@ -1967,26 +1981,57 @@ describe("ShellService", () => {
     });
     // Recorded now, so threads the new store makes before any setting is saved
     // do not turn it into an existing store at the next start.
-    expect(freshService.recordUnsavedStoreSettleRules(() => false)).toBe(true);
-    const freshJournaled = fresh.append.mock.calls[0]?.[0] as unknown as {
-      readonly events: ReadonlyArray<{
-        readonly payload: { readonly settings: ReturnType<typeof decodeShellSettings> };
-      }>;
-    };
-    expect(freshJournaled.events[0]?.payload.settings).toEqual(defaultShellSettings());
-
-    const saved = persistenceStub({
-      settings: { settings: defaultShellSettings(), aggregateVersion: 2 as never },
+    expect(
+      freshService.settleStartChoices({
+        holdsThreads: () => false,
+        holdsHarnessEndpoint: () => false,
+      }),
+    ).toBe(true);
+    expect(startChoice(fresh).settings).toEqual({
+      ...defaultShellSettings(),
+      octantHarness: defaultOctantHarnessSettings(false),
     });
-    const savedService = new ShellService({
-      persistence: saved.persistence,
+  });
+
+  it("starts Octant Harness on where an endpoint is already set up and off elsewhere, once", () => {
+    const stored = { ...defaultShellSettings(), sidebarWidth: 320 };
+    for (const endpoint of [true, false]) {
+      const saved = persistenceStub({
+        settings: { settings: stored, aggregateVersion: 7 as never },
+      });
+      const service = new ShellService({
+        persistence: saved.persistence,
+        uuid: uuidSequence(),
+        clock: () => now,
+      });
+      const holdsThreads = vi.fn(() => true);
+      expect(
+        service.settleStartChoices({ holdsThreads, holdsHarnessEndpoint: () => endpoint }),
+      ).toBe(true);
+      // Saved settings already answer the settle rules, so nothing else moves.
+      expect(holdsThreads).not.toHaveBeenCalled();
+      expect(startChoice(saved)).toEqual({
+        expectedVersion: 7,
+        settings: { ...stored, octantHarness: defaultOctantHarnessSettings(endpoint) },
+      });
+    }
+
+    const settled = persistenceStub({
+      settings: {
+        settings: { ...stored, octantHarness: defaultOctantHarnessSettings(false) },
+        aggregateVersion: 8 as never,
+      },
+    });
+    const service = new ShellService({
+      persistence: settled.persistence,
       uuid: uuidSequence(),
       clock: () => now,
     });
-    const holdsThreads = vi.fn(() => true);
-    expect(savedService.recordUnsavedStoreSettleRules(holdsThreads)).toBe(false);
-    expect(holdsThreads).not.toHaveBeenCalled();
-    expect(saved.append).not.toHaveBeenCalled();
+    // An endpoint added since, for speech say, does not turn the harness on.
+    expect(
+      service.settleStartChoices({ holdsThreads: () => true, holdsHarnessEndpoint: () => true }),
+    ).toBe(false);
+    expect(settled.append).not.toHaveBeenCalled();
   });
 
   it("keeps the stored settle rules when a client that does not know them saves its settings", () => {

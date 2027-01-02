@@ -210,7 +210,7 @@ function labels(s: ConnectThreadSettingsPart): Readonly<Record<string, string>> 
       };
     case "compaction":
       return {
-        "Compact threads on Octant's agent": percent(s.autoCompactOctantWindowPercent),
+        "Compact threads on Octant Harness": percent(s.autoCompactOctantWindowPercent),
         "Compact threads on a provider's agent":
           s.autoCompactRuntimeWindowPercent === null
             ? "Provider decides"

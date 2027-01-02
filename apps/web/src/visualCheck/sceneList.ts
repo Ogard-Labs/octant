@@ -126,9 +126,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "qa-device-self-full", narrow: true },
   // New thread, from its own component; Home is a page of its own.
   { id: "new-thread", narrow: true },
-  // The same page with Coordinator on: a line under the question, Limits beside
-  // the pressed option, and the composer where it was.
+  // The same page with Coordinator on: a line under the question, Projects &
+  // folders and Limits beside the pressed option, and the composer where it was.
   { id: "new-thread-coordinator", narrow: true },
+  // Where a new coordinator's workers may start, over the draft it belongs to.
+  {
+    id: "new-thread-coordinator-places",
+    open: ".composer-option[title^='Workers may start in']",
+    waitFor: ".coordinator-places-dialog",
+  },
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   // The same menu with Octant's artifact commands, narrowed to two of them.
@@ -217,11 +223,49 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "coordinator-thread-offers", narrow: true, scrollTo: ".worker-offers" },
   // The Workers panel beside it, with how far a worker is under its title.
   { id: "coordinator-thread-panel" },
+  // Work it proposed for another Project: the card above the composer, its review,
+  // one on hold, and one a stopped coordinator left.
+  { id: "coordinator-away-proposal", narrow: true },
+  {
+    id: "coordinator-away-proposal-review",
+    narrow: true,
+    open: "[aria-label^='Proposed worker'] [data-ask-answer='proceed']",
+    waitFor: ".code-project-planner__review",
+  },
+  { id: "coordinator-away-proposal-held", narrow: true },
+  // The plan of two proposed workers, where the one on hold keeps its reason.
+  { id: "coordinator-away-plan-held", narrow: true },
+  { id: "coordinator-left-proposal", narrow: true },
+  // The same proposals in the Project overview, and workers named by their Project.
+  {
+    id: "coordinator-overview-proposals",
+    narrow: true,
+    open: ".project-overview__waiting button",
+    scrollTo: ".code-project-planner__proposals",
+  },
+  { id: "coordinator-away-workers", narrow: true },
+  // And on a paired browser: one to approve, one on hold, one only to decline.
+  { id: "coordinator-paired-proposals", narrow: true },
+  // Putting threads a person started under a coordinator: the review with three to
+  // direct and one that stays, its two other answers, and where the thread then says so.
+  { id: "coordinator-direct-review", narrow: true },
+  { id: "coordinator-direct-review-no-wake" },
+  { id: "coordinator-direct-review-refused", narrow: true },
+  { id: "coordinator-direct-panel", narrow: true },
+  { id: "coordinator-direct-sidebar" },
+  { id: "coordinator-direct-search", narrow: true },
+  { id: "coordinator-direct-board", narrow: true },
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },
   // The same dialog as the Project conversation's own, which keeps no choices.
   { id: "coordinator-model-routing-read-only", waitFor: ".coordinator-model-routing__row" },
+  // Projects & folders of a running coordinator: three Projects and a folder, and
+  // the home Project alone.
+  { id: "coordinator-places", narrow: true },
+  { id: "coordinator-places-home" },
+  // The same after the host refused a save, with the longest reason it gives.
+  { id: "coordinator-places-refused" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",
@@ -231,7 +275,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-background-picture" },
   {
     id: "settings-background-custom",
-    open: ".settings-app-background__adjust > summary",
+    scrollTo: '[data-setting-id="app-background-effect"]',
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
@@ -255,8 +299,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-coordinators", narrow: true },
   // The same roles and flows as a paired browser's page draws them.
   { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
-  // The Advisor's row among the model endpoints it belongs to.
-  { id: "settings-advisor", scrollTo: '[data-setting-id="advisor"]' },
+  // Octant Harness's own page: its switch, endpoints, models and Advisor, then
+  // what it is told, what it may use and how long it waits.
+  { id: "settings-harness", narrow: true },
+  { id: "settings-harness-tools", scrollTo: '[data-setting-id="harness-instructions"]' },
+  // Its one row among the providers.
+  { id: "settings-harness-provider" },
   // A Project's own Models opened: the roles it can choose for itself, then
   // whether its threads follow the review flows.
   { id: "project-page-models", narrow: true },
@@ -466,6 +514,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "ground-pixels-lighthouse-waits", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-undersea", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-undersea-waits", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-pines", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-snowfall", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-skyline", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-clouds", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-orbit", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-signal", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-signal-everywhere", tolerance: GROUND_TOLERANCE },
   { id: "ground-pixels-dunes-everywhere", tolerance: GROUND_TOLERANCE },
@@ -503,6 +556,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "cards-ground-pixels-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
+  // Zen's desk over a scenery of its own.
+  {
+    id: "zen-ground-scenery",
+    waitFor: '.app-backdrop[data-placement="zen"] canvas[data-ready="true"]',
+    full: true,
+    tolerance: GROUND_TOLERANCE,
+  },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
   // The composer's Outside content mark at rest in the plain window, under
@@ -919,6 +979,37 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
     waitFor: ".octant-instructions-field textarea",
     measureAt: [NARROW],
   },
+  // Octant Harness turned off, on with no endpoint yet, and where a person turns it on.
+  { id: "settings-harness-off", measureAt: [NARROW] },
+  { id: "settings-harness-empty", measureAt: [NARROW] },
+  { id: "settings-harness-provider-off", measureAt: [NARROW] },
+  { id: "settings-harness-experimental", measureAt: [NARROW] },
+  // Add provider's first step: the harness beside the accounts found on the computer.
+  {
+    id: "settings-harness-add-provider",
+    open: '.provider-settings button[aria-haspopup="dialog"]',
+    waitFor: '[aria-describedby="wizard-card-octant-harness-detail"]',
+    measureAt: [NARROW],
+  },
+  // The form that puts a Project on a server, offering the harness its threads run on.
+  // The link this scene follows opens it, and a folded form would measure nothing.
+  {
+    id: "settings-harness-server-project",
+    waitFor: ".server-projects__bind[open] .harness-offer",
+    scrollTo: ".server-projects__bind",
+    measureAt: [NARROW],
+  },
+  // What the harness's models look like where they are used: in a thread's picker
+  // while it is on, and in Chat and Model roles while it is off.
+  {
+    id: "thread-model-picker-harness",
+    open: ".composer-model-picker__trigger",
+    measureAt: [NARROW],
+  },
+  { id: "thread-harness-off", measureAt: [NARROW] },
+  { id: "settings-harness-roles-off", measureAt: [NARROW] },
+  // The same page in a browser the computer's own person paired.
+  { id: "remote-harness", measureAt: [NARROW] },
   // The connectors a person can add, which the Settings page's own scene has none of.
   { id: "connector-library", measureAt: [NARROW] },
 ];

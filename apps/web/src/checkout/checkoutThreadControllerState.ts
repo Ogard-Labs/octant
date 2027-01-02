@@ -297,9 +297,25 @@ function observedLater(first: CodeCheckoutIdentity, second: CodeCheckoutIdentity
 }
 
 /**
- * The open view over a newer read of the list. A restart leaves a checkout
- * Waiting until the host sees it again, and either read can be the one that
- * did: the later observation of the checkout stands.
+ * The open thread as a read of the list has it, unless the view has a later
+ * version. The view is read again as its thread changes and the list is not, so
+ * a list asked for before a change can answer after the view shows it.
+ */
+export function listedOpenThread(
+  current: CheckoutThreadView,
+  threads: CheckoutThreadBootstrap["threads"],
+): CheckoutThreadView["thread"] | undefined {
+  return threads.find(
+    (candidate) =>
+      String(candidate.id) === String(current.thread.id) &&
+      Number(candidate.version) >= Number(current.thread.version),
+  );
+}
+
+/**
+ * The open view and a read of the list, where either can be the newer one: the
+ * later version of the thread stands. A restart leaves a checkout Waiting until
+ * the host sees it again, so the later observation of the checkout does too.
  */
 export function refreshActiveThreadView(
   current: CheckoutThreadView | undefined,
@@ -311,9 +327,7 @@ export function refreshActiveThreadView(
   );
   const checkout =
     listed === undefined || observedLater(current.checkout, listed) ? undefined : listed;
-  const refreshedThread = next.threads.find(
-    (candidate) => String(candidate.id) === String(current.thread.id),
-  );
+  const refreshedThread = listedOpenThread(current, next.threads);
   if (checkout === undefined && refreshedThread === undefined) return current;
   if (
     (checkout === undefined || samePollingData(checkout, current.checkout)) &&
@@ -444,7 +458,7 @@ export function worthAskingAgain(error: unknown): boolean {
 
 export function checkoutThreadFailure(
   error: unknown,
-): Pick<CheckoutThreadFailure, "category" | "message"> {
+): Pick<CheckoutThreadFailure, "category" | "message" | "threadIds"> {
   if (
     typeof error === "object" &&
     error !== null &&
@@ -456,6 +470,9 @@ export function checkoutThreadFailure(
     return {
       category: error.category as CheckoutThreadFailure["category"],
       message: error.message,
+      ...("threadIds" in error && Array.isArray(error.threadIds)
+        ? { threadIds: error.threadIds as CheckoutThreadFailure["threadIds"] }
+        : {}),
     };
   }
   return { category: "disconnected", message: "The thread service is unavailable." };
@@ -562,6 +579,13 @@ export function applyResult(
       });
       return { ...current, runtime, threads: replaceById(current.threads, thread) };
     }
+    case "threads-directed":
+      return result.threads.reduce<CheckoutThreadBootstrap>((next, thread) => {
+        const previous = next.threads.find((item) => item.id === thread.id);
+        return previous !== undefined && previous.version > thread.version
+          ? next
+          : { ...next, threads: replaceById(next.threads, thread) };
+      }, current);
     case "thread-lifecycle-changed":
       return {
         ...current,
@@ -660,6 +684,10 @@ export function withUpdatedThread(
       thread: { ...current.thread, lifecycle: result.lifecycle, version: result.version },
     };
   }
+  if (result.kind === "threads-directed") {
+    const thread = result.threads.find((item) => String(item.id) === String(current.thread.id));
+    return thread === undefined ? current : { ...current, thread };
+  }
   if (result.kind !== "thread-updated") return current;
   if (String(result.thread.id) !== String(current.thread.id)) return current;
   return { ...current, thread: result.thread };
@@ -675,6 +703,10 @@ export function commandReloadsThread(command: CheckoutThreadCommand, threadId: T
   return (
     "threadId" in command &&
     command.threadId === threadId &&
+    command.kind !== THREAD_COMMAND.checkout.previewCoordinatorChange &&
+    command.kind !== THREAD_COMMAND.checkout.previewDirection &&
+    command.kind !== THREAD_COMMAND.checkout.directThreads &&
+    command.kind !== THREAD_COMMAND.checkout.handBack &&
     command.kind !== THREAD_COMMAND.checkout.changeProvider &&
     command.kind !== THREAD_COMMAND.checkout.changeDocumentDelivery
   );

@@ -48,7 +48,11 @@ import {
   type UtcTimestamp,
   type ProviderApprovalCall,
 } from "@octant/contracts";
-import { accumulateTurnUsage, defaultAgentRunAuthorityCeilingForMode } from "@octant/domain";
+import {
+  accumulateTurnUsage,
+  defaultAgentRunAuthorityCeilingForMode,
+  isNativeHarnessDriverKind,
+} from "@octant/domain";
 import {
   AgentRunPolicyRejected,
   clampAgentRunAuthority,
@@ -73,6 +77,7 @@ import {
   RUNTIME_OUTSIDE_CONTENT_REFUSAL,
   type RuntimeOutsideContentMarking,
 } from "../context/runtimeOutsideContentMark";
+import type { ReadRepositoryInstructions } from "../harness/repositoryInstructionFiles";
 import { appToolHostLines } from "../providers/appToolHostLines";
 import { subscribeThenSend } from "../providers/providerEventDelivery";
 import { usageFromRuntimeEvent } from "../providers/providerContextFacts";
@@ -389,6 +394,11 @@ export interface AgentRunSessionRuntimeOptions {
    * rebound.
    */
   readonly personMemoryBlock?: (run: AgentRun, ownerWindowId?: string) => string | undefined;
+  /**
+   * The instruction files of the repository a child on Octant Harness works
+   * in, read for every turn it takes. Every other runtime reads them itself.
+   */
+  readonly repositoryInstructions?: ReadRepositoryInstructions;
   readonly inputsCurrent?: (manifest: ConversationInputManifest) => boolean;
   readonly prepareInputs?: (input: {
     readonly run: AgentRun;
@@ -1197,6 +1207,21 @@ export function createAgentRunSessionRuntime(
             driver,
             authority,
             projectRoot,
+            // A child without a folder works in a scratch folder, which holds none.
+            // The harness composes its system prompt anew for a follow-up, so
+            // that turn carries the files too.
+            repositoryInstructions: async () =>
+              isNativeHarnessDriverKind(driver.kind) &&
+              (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout ||
+                run.workspaceReceipt.kind === THREAD_WORKSPACE.folder)
+                ? options
+                    .repositoryInstructions?.({
+                      providerInstanceId: target.providerInstanceId,
+                      modelId: target.modelId,
+                      from: { kind: "host", workingFolder: projectRoot },
+                    })
+                    .catch(() => undefined)
+                : undefined,
             // A child is told when to use each Octant tool it is offered, as a
             // lead is; a follow-up continues a session that already has them.
             context:
@@ -1653,6 +1678,8 @@ function reserveCapacity(input: {
 }
 
 interface ManagedSessionInput {
+  /** The instruction files of the child's repository, where Octant is the one to send them. */
+  readonly repositoryInstructions: () => Promise<ReadonlyArray<ProviderContextBlock> | undefined>;
   /** The child's runtime scratch, asked for as the session is about to start. */
   readonly runtimeScratch: () => Promise<ProviderRuntimeScratch | undefined>;
   readonly recordWorkingTime: (fact: AgentRunWorkingTime) => void;
@@ -2049,6 +2076,7 @@ function runSessionTurn(
       );
     const sandboxPolicy = sandboxTurn?.selection;
     const runtimeScratch = yield* Effect.promise(input.runtimeScratch);
+    const repositoryInstructions = yield* Effect.promise(input.repositoryInstructions);
     // Child runs have their own process scope, including on a continuation.
     // Native commands select at shell launch instead of widening the model's environment.
     const github =
@@ -2190,6 +2218,7 @@ function runSessionTurn(
           prompt: sandboxTurn?.summary ? `${sandboxTurn.summary}\n\n${input.prompt}` : input.prompt,
           context: [
             ...input.context,
+            ...(repositoryInstructions ?? []),
             ...(input.inputManifest === undefined
               ? []
               : [conversationInputReceiptBlock(input.inputManifest)]),

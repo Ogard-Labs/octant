@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts";
 import { usageLimitFromReading } from "@octant/domain";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
+import type { ThreadModelRule } from "../threadModelRule";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { ImageDescriber } from "../harness/imageDescription";
 import type { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
@@ -45,6 +46,8 @@ export function createHostImageDescriber(deps: {
     providerInstanceId: ProviderInstance["id"],
     modelId: ProviderModel["id"],
   ) => boolean;
+  /** Asked for an image of a thread; the Project's rule alone holds while there is none. */
+  readonly threadModelRule: ThreadModelRule;
   readonly configuredDriverOptions: () => ConfiguredProviderDriverOptions;
   readonly providerDataDirectory: string;
   /** The ceilings a describe is admitted under; absent, none applies. */
@@ -60,7 +63,7 @@ export function createHostImageDescriber(deps: {
           : deps.nativeHarnessRoutingStore.projectOverride(projectId)?.configuration,
     }),
     readProject: (projectId) => persistence.readProject(projectId),
-    candidateFacts: (project, candidate) => {
+    candidateFacts: (project, candidate, threadId) => {
       const facts = coordinatorCandidateFacts(
         {
           readProviderInstance: (id) => persistence.readProviderInstance(id),
@@ -69,7 +72,10 @@ export function createHostImageDescriber(deps: {
             persistence
               .readProviderCatalog?.(providerInstanceId)
               ?.models.find((model) => String(model.id) === String(modelId)),
-          isTargetAllowed: deps.isProjectPolicyTargetAllowed,
+          isTargetAllowed: (of, providerInstanceId, modelId) =>
+            threadId === undefined
+              ? deps.isProjectPolicyTargetAllowed(of, providerInstanceId, modelId)
+              : deps.threadModelRule(threadId, { providerInstanceId, modelId }) === undefined,
           availability: (providerInstanceId) =>
             deps.providerAvailabilityMarks.read(providerInstanceId),
           usageReading: (providerInstanceId) =>

@@ -4,7 +4,9 @@ import {
   type CheckoutPlannerThreadCreation,
   type CodePlannerView,
 } from "@octant/contracts";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { describe, expect, it, vi } from "vitest";
+import { readPlannerAttempt } from "./plannerProposalAttempt";
 import { createPlannerProposalTask } from "./plannerProposalCreation";
 
 const now = "2026-11-02T00:00:00.000Z";
@@ -59,6 +61,90 @@ function attemptStorage() {
 }
 
 describe("creating the task a person approved from a planner proposal", () => {
+  it.each([
+    ["unlocks when the host is sure nothing was made", { nothingMade: true as const }, "none"],
+    ["stays locked when the host does not say so", {}, "blocked"],
+  ])("%s", async (_name, sure, expected) => {
+    const storage = attemptStorage();
+    for (const reason of ["proposal-changed", "creation-not-started", "proposal-held"] as const) {
+      const outcome = await createPlannerProposalTask(
+        {
+          executePlannerProposal: async () => ({
+            status: "refused" as const,
+            reason,
+            message: "Not now.",
+            ...sure,
+          }),
+          thread: async () => {
+            throw new Error("No such thread.");
+          },
+        },
+        review,
+        creation,
+        storage,
+      );
+      expect(outcome).toMatchObject({ status: "unconfirmed" });
+      expect(readPlannerAttempt(review, storage).status).toBe(expected);
+    }
+  });
+
+  it.each([
+    [400, "none"],
+    [401, "none"],
+    [403, "none"],
+    [500, "blocked"],
+    [503, "blocked"],
+  ])("answers a host that turned the approval away with %i", async (status, expected) => {
+    const storage = attemptStorage();
+    const outcome = await createPlannerProposalTask(
+      {
+        executePlannerProposal: async () => {
+          throw new CheckoutThreadClientFailure(
+            { category: "unauthorized", message: "This window can't decide here." },
+            status,
+          );
+        },
+        thread: async () => {
+          throw new Error("No such thread.");
+        },
+      },
+      review,
+      creation,
+      storage,
+    );
+    expect(readPlannerAttempt(review, storage).status).toBe(expected);
+    if (expected === "none")
+      expect(outcome).toEqual({
+        status: "unconfirmed",
+        message: "This window can't decide here. This approval made no worker.",
+      });
+    else expect(outcome).toMatchObject({ message: expect.stringContaining("reply was lost") });
+  });
+
+  it("offers no new decision on a proposal another window already approved", async () => {
+    const storage = attemptStorage();
+    const outcome = await createPlannerProposalTask(
+      {
+        executePlannerProposal: async () => ({
+          status: "refused" as const,
+          reason: "proposal-not-pending" as const,
+          message: "This proposal was already decided.",
+          nothingMade: true as const,
+        }),
+        thread: async () => {
+          throw new Error("No such thread.");
+        },
+      },
+      review,
+      creation,
+      storage,
+    );
+    expect(outcome).toEqual({
+      status: "unconfirmed",
+      message: "This proposal was already decided. This approval made no worker.",
+    });
+  });
+
   it("releases a retained identity only after a newer authoritative noncreation result for explicit retry", async () => {
     const storage = attemptStorage();
     const executePlannerProposal = vi.fn(async () => {
@@ -171,6 +257,32 @@ describe("creating the task a person approved from a planner proposal", () => {
       creation,
     });
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sent", true],
+    ["not-sent", undefined],
+  ] as const)("says whether the host sent the first message: %s", async (firstMessage, sent) => {
+    const outcome = await createPlannerProposalTask(
+      {
+        executePlannerProposal: vi.fn(async () => ({
+          status: "confirmed" as const,
+          proposal: {
+            ...review.proposal,
+            status: "confirmed" as const,
+            resolvedAt: thread.createdAt,
+            createdThreadId: thread.id,
+          },
+          creation: { kind: "thread-created" as const, thread },
+          firstMessage,
+        })),
+        thread: vi.fn(),
+      },
+      review,
+      creation,
+      attemptStorage(),
+    );
+    expect(outcome.status === "confirmed" && outcome.firstMessageSent).toBe(sent);
   });
 
   it.each(["lost reply", "concurrent decline"])(

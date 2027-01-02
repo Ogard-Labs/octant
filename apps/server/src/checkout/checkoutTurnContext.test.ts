@@ -395,6 +395,23 @@ describe("octantWindowBreakdown", () => {
     );
   });
 
+  // Octant Harness says nothing of what it keeps, but writes its system prompt anew for each request.
+  it("counts the repository's instruction files once, under the name other runtimes report theirs by", () => {
+    const file = { kind: "repository-instructions", text: "x".repeat(400) } as const;
+    expect(
+      octantWindowBreakdown({ tools: [], account: { ...account, instructionFiles: [file] } }),
+    ).toEqual({
+      parts: [
+        {
+          kind: "memory-files",
+          tokens: Math.ceil(JSON.stringify(file).length / 4),
+          accuracy: "conservative-heuristic",
+        },
+      ],
+      sentContext: { status: "uncounted", reason: "retention-unknown" },
+    });
+  });
+
   it("counts a session that sent nothing as counted, so a later turn can start from it", () => {
     expect(
       octantWindowBreakdown({

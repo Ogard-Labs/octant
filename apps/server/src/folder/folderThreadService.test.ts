@@ -1,6 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { stopLeftToUsageLimitHandoff, threadActivityTime } from "@octant/domain";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  defaultOctantHarnessSettings,
+} from "@octant/domain/octant-harness-policy";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,6 +53,7 @@ import {
   type EventEnvelope,
   type Project,
   type FolderTurnState,
+  type ShellSettings,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
@@ -1773,6 +1778,37 @@ describe("FolderThreadService", () => {
     );
   });
 
+  it("starts no thread on an endpoint while Octant Harness is off, and asks the endpoint nothing", async () => {
+    const probeProvider = vi.fn<NonNullable<FolderThreadServiceDependencies["probeProvider"]>>();
+    const fixture = serviceFixture({ threads: [], probeProvider });
+    fixture.persistence.readShellSettings.mockReturnValue({
+      settings: {
+        folderThreadsEnabled: true,
+        octantHarness: defaultOctantHarnessSettings(false),
+      },
+    });
+
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.folder.create,
+        threadId: ids.thread,
+        projectId: ids.project,
+        title: "Draft brief",
+        providerInstanceId: ids.provider,
+        modelId: "model-a",
+        hostId: "local",
+        bindingRevisionId: ids.binding,
+      }),
+    ).rejects.toEqual(
+      new FolderThreadServiceError({
+        category: "unavailable",
+        message: OCTANT_HARNESS_OFF_MESSAGE,
+      }),
+    );
+    expect(probeProvider).not.toHaveBeenCalled();
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
   it("rejects a create when the selected model lacks verified Work tool authority", async () => {
     const probeProvider = vi.fn(
       async () =>
@@ -3491,7 +3527,11 @@ function serviceFixture(
   };
   const persistence = {
     status: vi.fn(() => ({ state: "current", integrity: "ok" })),
-    readShellSettings: vi.fn(() => ({ settings: { folderThreadsEnabled: true } })),
+    readShellSettings: vi.fn(
+      (): { settings: Pick<ShellSettings, "folderThreadsEnabled" | "octantHarness"> } => ({
+        settings: { folderThreadsEnabled: true },
+      }),
+    ),
     readProject: vi.fn(() => options.project ?? workProject()),
     readProviderInstance: vi.fn(() => {
       const driverKind = options.providerDriverKind ?? "openai-compatible";
@@ -5376,6 +5416,22 @@ describe("forking a folder thread from one of its turns", () => {
 
     await expect(fixture.service.execute(ids.window, forkThrough(first))).rejects.toMatchObject({
       failure: { category: "unauthorized" },
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    expect(fixture.projection.read(forkId)).toBeUndefined();
+  });
+
+  it("refuses a fork on an endpoint while Octant Harness is off, creating nothing", async () => {
+    const fixture = forkFixture();
+    fixture.persistence.readShellSettings.mockReturnValue({
+      settings: {
+        folderThreadsEnabled: true,
+        octantHarness: defaultOctantHarnessSettings(false),
+      },
+    });
+
+    await expect(fixture.service.execute(ids.window, forkThrough(first))).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
     });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(fixture.projection.read(forkId)).toBeUndefined();

@@ -4,6 +4,7 @@ import type {
   ProjectId,
   ProviderExecutionPolicy,
 } from "@octant/contracts";
+import { plannerDecisionRefusal } from "@octant/client-runtime/planner-decision-refusal";
 import { useEffect, useRef, useState } from "react";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
@@ -21,7 +22,9 @@ import type { CodeOverviewProps } from "./CodeOverview";
 import { CheckoutComposerAdapter } from "./composer/CheckoutComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
 import { plannerReply, type PlannerProposalReview } from "./plannerProposalCreation";
+import { AwayProposalReviewDialog } from "./AwayProposalReviewDialog";
 import { readPlannerAttempt, settlePlannerAttempt } from "./plannerProposalAttempt";
+import { proposalDestination } from "./proposalDestination";
 
 /** The Project-scoped props a planner review needs, as the Project overview receives them. */
 export type PlannerReviewProps = Extract<CodeOverviewProps, { readonly projectId: ProjectId }>;
@@ -175,9 +178,11 @@ export function usePlannerState(props: {
                 decidedAmong: new Set(openProposalIds(view)),
               },
         );
-      } catch {
+      } catch (error) {
         setNotice({
-          text: "The decision reply was lost. Refresh and inspect current proposals before trying again; nothing is retried automatically.",
+          text:
+            plannerDecisionRefusal(error) ??
+            "The decision reply was lost. Refresh and inspect current proposals before trying again; nothing is retried automatically.",
         });
       } finally {
         inFlight.current = false;
@@ -207,20 +212,55 @@ function openProposalIds(view: CodePlannerView | undefined): ReadonlyArray<strin
     .map((entry) => String(entry.proposal.id));
 }
 
+interface PlannerReviewDialogProps extends PlannerReviewProps {
+  readonly planner: PlannerState;
+  readonly review: PlannerProposalReview;
+  readonly heading: string;
+  readonly onClose: () => void;
+  /** Approves work for another Project as the coordinator proposed it. */
+  readonly onApproveAsProposed: (entry: PlannerProposalReview) => void;
+}
+
+/** The review of one proposal, in the coordinator's own Project or for another one. */
+export function PlannerProposalReviewDialog(props: PlannerReviewDialogProps) {
+  const { planner, review } = props;
+  const { asProposed, name } = proposalDestination(review, props, props.projects);
+  if (!asProposed) return <HomeProposalReviewDialog {...props} />;
+  const entry = planner.view?.proposals.find(
+    ({ proposal }) =>
+      String(proposal.id) === String(review.proposal.id) && proposal.status === "pending",
+  );
+  return (
+    <AwayProposalReviewDialog
+      coordinator={props.controller.bootstrap?.threads.find(
+        ({ id }) => String(id) === String(review.proposal.plannerThreadId),
+      )}
+      waitingFor={
+        !planner.current
+          ? "Refresh the proposals first. This window's list may be out of date."
+          : planner.busy || props.creating === true
+            ? "Another decision is being recorded. Wait for it to finish."
+            : undefined
+      }
+      entry={entry}
+      heading={props.heading}
+      onApprove={props.onApproveAsProposed}
+      onClose={props.onClose}
+      projectName={name}
+      providerGroups={props.providerGroups}
+      reviewed={review}
+      unresolved={readPlannerAttempt(entry ?? review).status !== "none"}
+    />
+  );
+}
+
 /**
  * The ordinary Code creation review for one planner proposal, with the
  * proposal's intent and Project fixed. Approving sends the proposal through
  * the window's creation path, which confirms it on the versioned planner
  * proposal route.
  */
-export function PlannerProposalReviewDialog(
-  props: PlannerReviewProps & {
-    readonly planner: PlannerState;
-    readonly review: PlannerProposalReview;
-    readonly heading: string;
-    readonly onClose: () => void;
-  },
-) {
+function HomeProposalReviewDialog(props: PlannerReviewDialogProps) {
   const { planner, review } = props;
   const ready = props.controller.status === "ready";
   const { remoteFacts } = useWorktreeRemoteFacts({

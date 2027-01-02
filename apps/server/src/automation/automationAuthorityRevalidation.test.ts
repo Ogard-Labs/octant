@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import {
   automationPromptDigest,
   revalidateAutomationAuthority,
@@ -52,6 +53,19 @@ describe("revalidateAutomationAuthority", () => {
     expect(revalidateAutomationAuthority({ definition, run, facts: facts() })).toEqual({
       kind: "ok",
     });
+  });
+
+  it("finds nothing wrong with an automation whose account waits for Octant Harness", () => {
+    const definition = automationDefinitionFixture();
+    const run = automationRunForDefinition(definition);
+
+    expect(
+      revalidateAutomationAuthority({
+        definition,
+        run,
+        facts: facts({ providerRefusal: OCTANT_HARNESS_OFF_MESSAGE }),
+      }),
+    ).toEqual({ kind: "ok" });
   });
 
   it("fails closed on host, project, binding, profile, provider, and digest mismatches", () => {
@@ -171,6 +185,40 @@ describe("revalidateAutomationAuthority", () => {
     expect(
       judge(definition.updatedBy, { kind: "thread-finished", armedBy: device } as never),
     ).toMatchObject({ authorAuthorized: true, waitAuthorAuthorized: false });
+  });
+
+  it("asks the conversation a run goes into why nothing answers there, and the account for any other run", () => {
+    const definition = { ...automationDefinitionFixture(), originThreadId: "its own" as never };
+    const { definitionSnapshot } = automationRunForDefinition(definition);
+    const refusal = (mode: string, targetPolicy: string, recorded?: string, asked = false) =>
+      resolveAutomationAuthorityLiveFacts(
+        {
+          hostId: "local",
+          readProject: () => undefined,
+          readProviderInstance: () => facts().providerInstance,
+          providerRefusal: () => "the account",
+          conversationRefusal: (threadId, accountsAsked) =>
+            accountsAsked ? `${threadId}, just asked` : threadId,
+          providerSupportsModel: () => true,
+          readExecutionProfileVersion: () => undefined,
+          readCodeCheckoutAvailable: () => true,
+        },
+        {
+          definition,
+          run: {
+            definitionSnapshot: { ...definitionSnapshot, mode, targetPolicy } as never,
+            ...(recorded === undefined ? {} : { dispatchIntent: { threadId: recorded } as never }),
+          },
+          accountsAsked: asked,
+        },
+      ).providerRefusal;
+
+    const recorded = "the one it recorded";
+    expect(refusal("chat", "same-thread")).toBe("its own");
+    expect(refusal("chat", "same-thread", recorded)).toBe(recorded);
+    expect(refusal("chat", "same-thread", recorded, true)).toBe(`${recorded}, just asked`);
+    expect(refusal("chat", "new-thread")).toBe("the account");
+    expect(refusal("work", "same-thread")).toBe("the account");
   });
 
   it("never runs a Work routine saved without the shell and Git every folder turn now holds", () => {

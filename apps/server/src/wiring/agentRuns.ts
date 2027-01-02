@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { readAgentThread } from "../threadReadAuthority";
 import { projectGithubLaunch, ProjectGithubLoginUnavailable } from "../github/projectGithubLaunch";
@@ -15,6 +16,7 @@ import {
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   folderAccessOf,
+  type CoordinatorReach,
 } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
@@ -84,6 +86,8 @@ import {
   createAgentRunChildToolHosts,
 } from "../agentRun/agentRunChildTools";
 import { isRoutineHostScope } from "../routineHostScope";
+import { readCoordinatorScopeOrigin } from "../checkout/codeProviderTurnRecordedState";
+import { coordinatorScopeOriginOf } from "../turnScope";
 import { stableCodeFileId } from "./checkoutThreads";
 import { readFolderlessThreadView } from "../folderless/folderlessThreadService";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
@@ -142,6 +146,7 @@ import {
 } from "../agentRun/agentRunChildWorktreePort";
 import { AgentRunWorkspaceReceiptStore } from "../agentRun/agentRunWorkspaceReceiptStore";
 import { AgentRunWorkspaceService } from "../agentRun/agentRunWorkspaceService";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import { AgentRunSettingsStore } from "../agentRun/agentRunSettingsStore";
 import { currentParentAuthorityForWaiter } from "../agentRun/agentRunWaiterAuthority";
 import { createAgentRunSettingsRouteHandler } from "../agentRun/agentRunSettingsRoutes";
@@ -211,6 +216,7 @@ import type { ManagedWorktreeRepositoryPort } from "../checkout/managedWorktreeS
 import type { FoundationsWiring } from "./foundations";
 import type { HarnessStateWiring } from "./harnessState";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 /**
  * Whether the child's thread has Full access now. Read for each attempt, so
@@ -865,6 +871,7 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     | "readResourceMemory"
     | "codeBoardEventStore"
     | "isProjectPolicyTargetAllowed"
+    | "threadModelRule"
     | "providerRuntimeRegistry"
     | "selectCheckoutConversation"
     | "workCoordinatorProjection"
@@ -1126,6 +1133,16 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // coordinator.
   const coordinatorWorkersHolder: {
     read?: NonNullable<AgentRunRouteDependencies["coordinatorWorkers"]>;
+    /** Whether a window that holds the coordinator may read facts about this worker of its. */
+    readableBy?: (
+      coordinatorThreadId: string,
+      workerThreadId: string,
+      windowId: WindowId,
+    ) => boolean;
+    /** What joins two threads as coordinator and worker now, for messages between them. */
+    reach?: (callerId: string, targetId: string) => CoordinatorReach | undefined;
+    /** Whether an origin holds the scope now: a device's does while it stays paired at Full. */
+    scopeOriginStands?: (origin: CoordinatorScopeOrigin) => boolean;
     /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
     isCoordinator?: (threadId: string) => boolean;
     /**
@@ -1481,6 +1498,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           },
         ),
       sessionStore: agentRunSessionStore.sessions,
+      repositoryInstructions: createRepositoryInstructionsReader({
+        modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+      }),
       verifyCodeWorkspace: async ({ run, signal }) => {
         const workspace = run.workspaceReceipt;
         const refused = {
@@ -1565,10 +1585,16 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         if (run.workspaceReceipt.kind === THREAD_WORKSPACE.text) return true;
         const project = persistence.readProject(run.workspaceReceipt.projectId);
         if (project?.type !== run.workspaceReceipt.mode) return false;
-        return isProjectPolicyTargetAllowed(project, providerInstanceId, modelId);
+        return (
+          isProjectPolicyTargetAllowed(project, providerInstanceId, modelId) &&
+          deps.threadModelRule(String(run.parentThreadId), { providerInstanceId, modelId }) ===
+            undefined
+        );
       },
-      helperRunRefusal: (providerInstanceId) =>
-        helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),
+      helperRunRefusal: (providerInstanceId) => {
+        const instance = persistence.readProviderInstance(providerInstanceId);
+        return harnessOffRefusal(persistence, instance) ?? helperRunRefusalOf(instance);
+      },
       reviewerRefusal: (run) =>
         agentRunReviewerUnavailable(
           run,
@@ -1797,7 +1823,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         ),
       isReady: ({ providerInstanceId, modelId, executionPolicy }) => {
         const instance = persistence.readProviderInstance(providerInstanceId as never);
-        if (instance === undefined || !instance.enabled) return false;
+        if (instance === undefined || !accountRunsThreads(persistence, instance)) return false;
         const observed = providerRuntimeRegistry.observedState(providerInstanceId as never);
         return (
           observed !== undefined &&
@@ -1930,6 +1956,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ...(executionPolicy === undefined ? {} : { level: { executionPolicy } }),
       project: projectId === undefined ? undefined : persistence.readProject(projectId),
       instances: persistence.readProviderInstances(),
+      refusal: (instance) => harnessOffRefusal(persistence, instance),
       observedState: (instanceId) => providerRuntimeRegistry.observedState(instanceId),
       // Deferred: the policy check is declared later in this scope.
       isTargetAllowed: (project, instanceId, modelId) =>
@@ -2158,11 +2185,21 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ),
     standingAnswers: threadStandingAnswers,
   };
+  const scopeOriginOfWindow = (windowId: string) =>
+    coordinatorScopeOriginOf(decodeWindowId(windowId), {
+      registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+      isPairedDeviceScope,
+      isRestrictedDeviceScope,
+    });
   // The one agent a person starts by hand, from a side-task offer of a
   // thread, through that thread's own gates.
   const sideTaskAgents = createSideTaskAgents({
     admission: agentRunAdmission,
-    gatesFor: (scope) => agentRunDelegationGates(agentRunDelegationHost, scope),
+    gatesFor: (scope) => ({
+      ...agentRunDelegationGates(agentRunDelegationHost, scope),
+      // The person started it, from this window or device.
+      coordinatorScopeOrigin: () => scopeOriginOfWindow(scope.windowId),
+    }),
     orchestration: agentRunOrchestration,
     runs: agentRunPersistence,
   });
@@ -2218,6 +2255,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
                 (await ask(question, signal)) === "approved",
             }),
       }),
+      ...(input.mode !== THREAD_ROUTE.checkout || input.parentTurnId === undefined
+        ? {}
+        : {
+            coordinatorScopeOrigin: () =>
+              readCoordinatorScopeOrigin(persistence.journal, String(input.parentTurnId)),
+          }),
       orchestration: agentRunOrchestration,
       persistence: agentRunPersistence,
       authorizeCancel: (run) =>
@@ -2405,6 +2448,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // The routes are built where they are dispatched, with the Canvas snapshot
   // the Canvas area provides.
   const agentRunRouteDependencies: Omit<AgentRunRouteDependencies, "snapshotCanvas"> = {
+    scopeOriginOfWindow,
     liveTurnConnection: (threadId) => liveTurns.connection(threadId),
     readObservations: ({ parentThreadId }) => {
       const thread = readAgentThread(persistence, parentThreadId);
@@ -2447,6 +2491,12 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     resultHeldBecause: (run) => agentResultHolds.read?.(run),
     coordinatorWorkers: (coordinatorThreadId) =>
       coordinatorWorkersHolder.read?.(coordinatorThreadId),
+    coordinatorWorkerReadable: ({ coordinatorThreadId, workerThreadId, windowId }) =>
+      coordinatorWorkersHolder.readableBy?.(
+        coordinatorThreadId,
+        workerThreadId,
+        decodeWindowId(windowId),
+      ) === true,
     resolveCenterContext: ({ parentThreadId, mode, requestId, workspaceReceipt }) =>
       resolveAgentRunCenterContext({
         persistence,
@@ -2487,7 +2537,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     }
     const instance = persistence.readProviderInstance(candidate.providerInstanceId as never);
     if (instance === undefined) return ineligible("unconfigured", false);
-    if (!instance.enabled) return ineligible(instance.driverKind, true);
+    if (!accountRunsThreads(persistence, instance)) return ineligible(instance.driverKind, true);
     const observed = providerRuntimeRegistry.observedState(candidate.providerInstanceId as never);
     return {
       candidate,

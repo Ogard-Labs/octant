@@ -17,7 +17,10 @@ import {
 import type { TurnAcceptance } from "../hostDrain";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import { TurnOwnership } from "../turnOwnership";
-import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
+import {
+  octantInstructionsCategory,
+  type OctantInstructionsBlock,
+} from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
@@ -224,6 +227,12 @@ import type { FolderTurnFileObserver, FolderTurnObservation } from "./folderTurn
 import type { WorkProjectStatusFiles } from "./workProjectStatusFiles";
 import { designSystemFolders, type DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
+import type {
+  ReadRepositoryInstructions,
+  RepositoryInstructionsRequest,
+  ServerInstructionFiles,
+} from "../harness/repositoryInstructionFiles";
+import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import {
   DEFAULT_WORK_STATUS_STALE_AFTER_DAYS,
   WORK_STATUS_FILE_NAME,
@@ -260,6 +269,7 @@ import {
   backgroundSummarySpendOption,
   type RecordBackgroundSummaryUsage,
 } from "../context/backgroundSummarySpend";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -325,7 +335,8 @@ export class FolderTurnServiceError extends Error {
 /**
  * A folder turn's admission as the host sees it: the person's own start reads
  * a drain as an unavailable failure, while a host caller that retries (a due
- * wake-up) waits for the drain to lift instead of ending its schedule.
+ * wake-up) waits for the drain to lift instead of ending its schedule. Octant
+ * Harness turned off while the turn was prepared answers the same way.
  */
 export type FolderTurnAdmission =
   | FolderTurnLookupResult
@@ -490,6 +501,8 @@ export interface ServerFolderTurns {
         readonly status: "bound";
         readonly folder: string;
         readonly tools: AppManagedToolSet;
+        /** The folder there, for the instruction files it keeps for agents. */
+        readonly instructionFiles?: ServerInstructionFiles;
         /** Copies files the turn names by path to the thread's attachments folder on the server. */
         readonly transferAttachments: (
           files: ReadonlyArray<ProviderAttachmentInput>,
@@ -522,7 +535,7 @@ export interface FolderTurnServiceDependencies {
   readonly pinnedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
   /** The plugins suppressed for a Project, omitted from inherited thread offers unless named with `@`. */
   readonly suppressedExtensionIds?: (projectId: string) => ReadonlyArray<string>;
-  readonly persistence: {
+  readonly persistence: OctantHarnessSwitchStore & {
     readonly status: () => { readonly state: string; readonly integrity: string };
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     /** The Project's memory, whose active entries every turn in it carries. */
@@ -888,6 +901,11 @@ export interface FolderTurnServiceDependencies {
    * none, which sends the turn without design-system context.
    */
   readonly designSystemFiles?: Pick<DesignSystemFiles, "primary">;
+  /**
+   * The repository's own instruction files for a turn Octant Harness runs.
+   * Asked only for such a turn: every other runtime reads them itself.
+   */
+  readonly repositoryInstructions?: ReadRepositoryInstructions;
   /** Days before a status counts as stale and a new task opens by taking stock. */
   readonly statusStaleAfterDays?: number;
   /**
@@ -1077,6 +1095,7 @@ export class FolderTurnService {
   readonly #onProjectHookTurnSettled: FolderTurnServiceDependencies["onProjectHookTurnSettled"];
   readonly #projectStatusFiles: WorkProjectStatusFiles | undefined;
   readonly #designSystemFiles: Pick<DesignSystemFiles, "primary"> | undefined;
+  readonly #repositoryInstructions: ReadRepositoryInstructions | undefined;
   readonly #statusStaleAfterDays: number;
   readonly #resolveSideChatReturns: SideChatReturnResolver | undefined;
   readonly #resolveThreadMentionContext: FolderTurnServiceDependencies["resolveThreadMentionContext"];
@@ -1170,6 +1189,7 @@ export class FolderTurnService {
     this.#onProjectHookTurnSettled = dependencies.onProjectHookTurnSettled;
     this.#projectStatusFiles = dependencies.projectStatusFiles;
     this.#designSystemFiles = dependencies.designSystemFiles;
+    this.#repositoryInstructions = dependencies.repositoryInstructions;
     this.#statusStaleAfterDays =
       dependencies.statusStaleAfterDays ?? DEFAULT_WORK_STATUS_STALE_AFTER_DAYS;
     this.#resolveThreadMentionContext = dependencies.resolveThreadMentionContext;
@@ -1747,6 +1767,11 @@ export class FolderTurnService {
     const driver = this.#resolveDriver(latest.authority.providerInstanceId);
     if (driver === undefined)
       return { ...owed, cannotResume: "This thread's provider is unavailable." };
+    const harnessOff = harnessOffRefusal(
+      this.#persistence,
+      this.#persistence.readProviderInstance(latest.authority.providerInstanceId),
+    );
+    if (harnessOff !== undefined) return { ...owed, cannotResume: harnessOff };
     if (driver.conversationOwnership === "provider" && latest.resumeCursor === undefined)
       return {
         ...owed,
@@ -2277,6 +2302,17 @@ export class FolderTurnService {
         "unavailable",
         `${admission.status === "paused-by-advisor" ? "The advisor paused this thread" : "This thread is paused"}: ${admission.detail} Resume the harness session to continue.`,
       );
+    }
+    // Asked before the turn request below, so a message Octant Harness keeps
+    // back leaves a snoozed or settled thread as it was. A request whose turn
+    // was already taken goes on, and is answered with that turn.
+    const harnessOff =
+      thread === undefined ? undefined : harnessOffRefusal(this.#persistence, providerInstance);
+    if (
+      harnessOff !== undefined &&
+      this.#priorTurn(command, authenticatedWindowId, externalInput) === undefined
+    ) {
+      throw this.#failure("unavailable", harnessOff);
     }
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
@@ -3042,6 +3078,18 @@ export class FolderTurnService {
               command.threadId,
               previous === undefined,
             )),
+        ...(isNativeHarnessDriverKind(driver.kind)
+          ? await this.#repositoryInstructionsContributions({
+              providerInstanceId: command.authority.providerInstanceId,
+              modelId: command.authority.modelId,
+              from:
+                server === undefined
+                  ? { kind: "host", workingFolder: projectRoot }
+                  : server.instructionFiles === undefined
+                    ? undefined
+                    : { kind: "server", files: server.instructionFiles },
+            })
+          : []),
         // A server Project's folder is on another machine; its runtime reads it there.
         ...(project === undefined ||
         (thread !== undefined && this.#serverProjects?.holds(thread) === true)
@@ -3211,6 +3259,17 @@ export class FolderTurnService {
       // From this check through spend admission and journal append there is
       // no await. A competing turn cannot claim the first send in between.
       this.#requireFirstTurn(command, thread);
+
+      // Octant Harness turned off while the turn was prepared refuses it here,
+      // as a drain does, so what the turn carries stays owed to the thread.
+      const harnessOffNow =
+        thread === undefined ? undefined : harnessOffRefusal(this.#persistence, provider);
+      if (harnessOffNow !== undefined) {
+        return {
+          kind: "draining",
+          failure: decodeFolderTurnFailure({ category: "unavailable", message: harnessOffNow }),
+        };
+      }
 
       // A drain that began while the turn was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.
@@ -4244,7 +4303,11 @@ export class FolderTurnService {
             modelId: input.thread.modelId,
             projectId: input.thread.projectId,
           };
-    if (harnessScope !== undefined) this.#nativeHarness?.turnStarted(harnessScope);
+    if (harnessScope !== undefined)
+      this.#nativeHarness?.turnStarted({
+        ...harnessScope,
+        sessionId: String(input.providerSessionId),
+      });
     const prediction =
       harnessScope !== undefined &&
       input.runtimeTurn !== true &&
@@ -5002,6 +5065,34 @@ export class FolderTurnService {
       });
     }
     return contributions;
+  }
+
+  /**
+   * The repository's own instruction files. Their text outlasts the earlier
+   * conversation in a turn that is over its budget, and the block that names
+   * them always goes, so the model can read a file whose text did not fit.
+   */
+  async #repositoryInstructionsContributions(
+    request: Pick<RepositoryInstructionsRequest, "providerInstanceId" | "modelId"> & {
+      readonly from: RepositoryInstructionsRequest["from"] | undefined;
+    },
+  ): Promise<ReadonlyArray<FolderTurnContextContribution>> {
+    const { from } = request;
+    if (from === undefined) return [];
+    const blocks = await this.#repositoryInstructions?.({
+      ...request,
+      inputBudgetTokens: this.#safeInputBudgetTokens,
+      from,
+    }).catch(() => undefined);
+    return (blocks ?? []).map((block, index) => ({
+      text: block.text,
+      sourceKind: "file",
+      referenceId: block.key ?? `repository-instructions:${index}`,
+      category: "workspace-context",
+      label: "Repository instructions",
+      posture: index === 0 ? "required" : "compressible-last",
+      block,
+    }));
   }
 
   /**
@@ -5865,7 +5956,8 @@ function octantInstructionsContributions(
     text: block.text,
     sourceKind: "instruction",
     referenceId: block.key,
-    category: block.kind,
+    category: octantInstructionsCategory(block),
+    ...(block.kind === "harness-instructions" ? { label: "Octant Harness instructions" } : {}),
     posture: "required",
     block,
   }));

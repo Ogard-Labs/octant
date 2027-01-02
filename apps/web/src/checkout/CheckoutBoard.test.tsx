@@ -66,6 +66,7 @@ function card(overrides: {
   readonly lastMeaningfulActivityAt?: CodeBoardCard["lastMeaningfulActivityAt"];
   readonly outsideContent?: CodeBoardCard["outsideContent"];
   readonly coordinatorThreadId?: string;
+  readonly directorThreadId?: string;
 }): CodeBoardCard {
   return {
     threadId: `00000000-0000-4000-8000-0000000051${overrides.id}`,
@@ -119,6 +120,9 @@ function card(overrides: {
     ...(overrides.coordinatorThreadId === undefined
       ? {}
       : { coordinatorThreadId: overrides.coordinatorThreadId }),
+    ...(overrides.directorThreadId === undefined
+      ? {}
+      : { directorThreadId: overrides.directorThreadId }),
   } as unknown as CodeBoardCard;
 }
 
@@ -1393,6 +1397,33 @@ describe("CheckoutBoard", () => {
         name: "Worker of Backlog coordinator",
       }),
     ).toBeVisible();
+  });
+
+  it("names the coordinator a person put a thread under, without a worker's mark or hiding it", async () => {
+    render(
+      <CheckoutBoard
+        coordinators={{
+          titleByCoordinator: new Map([[COORDINATOR_ID, "Backlog coordinator"]]),
+          projectByCoordinator: new Map([[COORDINATOR_ID, String(projects[0]?.id)]]),
+          workersOnBoard: () => false,
+        }}
+        loadBoard={vi.fn(async () =>
+          view([
+            card({
+              id: "02",
+              status: "in-progress",
+              title: "Fix the login",
+              directorThreadId: COORDINATOR_ID,
+            }),
+          ]),
+        )}
+        projects={projects}
+        storage={memoryStorage()}
+      />,
+    );
+    await screen.findByText("Fix the login");
+    expect(cardFor("Fix the login")).toHaveTextContent("Backlog coordinator");
+    expect(within(cardFor("Fix the login")).queryByRole("img", { name: /Worker of/ })).toBeNull();
   });
 
   it("filters the board to one coordinator's workers from the filter bar", async () => {

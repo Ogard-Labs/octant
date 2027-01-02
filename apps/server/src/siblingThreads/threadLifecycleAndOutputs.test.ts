@@ -57,6 +57,7 @@ import {
   validateQuestionnaireAnswer,
 } from "@octant/domain";
 import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { createFolderThreadReadPort, folderTranscriptEntries } from "./folderThreadReadPort";
 import {
   CHECKOUT_REQUIRED_MESSAGE,
@@ -2166,6 +2167,39 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(executeCodeOperation).not.toHaveBeenCalled();
   });
 
+  it("refuses a model a coordinator's other Project refuses before it asks or changes anything", async () => {
+    const caller = makeThread();
+    const execute = vi.fn();
+    const askApproval = vi.fn(async () => "approved" as const);
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const lifecycle = createCheckoutThreadLifecyclePort({
+      uuid: () => "99000000-0000-4000-8000-000000000099",
+      clock: () => "2026-11-01T00:00:00.000Z",
+      readThread: () => caller,
+      listThreads: () => [caller],
+      readProjectRoot: () => "/repo/root",
+      readCheckoutPath: async () => ({ path: "/repo/root", branch: "main" }),
+      executeCheckoutThreadCommand: execute,
+      executeCodeOperation: async () => ({}) as never,
+      stagePrompt: async () => ({}) as never,
+      readTranscript: () => [],
+      askApproval,
+      modelRule: (_id, model) =>
+        model.modelId === "model-b" ? { message, assignment: message } : undefined,
+    });
+    expect(
+      await lifecycle.configure({
+        windowId,
+        callerThreadId: String(caller.id),
+        strict: true,
+        reference: `${String(caller.id)}@${String(projectId)}`,
+        modelSelection: { modelId: "model-b" },
+      }),
+    ).toMatchObject({ isError: true, result: { error: "model-not-allowed", message } });
+    expect(askApproval).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("derives a fresh branch on branchless worktree launches, rejects freshContext queue/steer, and resolves reasoning options in configure", async () => {
     const baseThread = makeThread();
     const caller = makeThread({
@@ -4227,6 +4261,147 @@ describe("thread actions for every running turn", () => {
     return { port, commands, askApproval };
   }
 
+  describe("a coordinator and its own worker", () => {
+    const reference = `${String(siblingThreadId)}@${String(projectId)}`;
+    const base = { windowId, callerThreadId: String(threadId), strict: false, reference };
+    const question = {
+      mode: "code",
+      threadId: siblingThreadId,
+      kind: "question",
+      text: "Which one?",
+      requestedAt: "2026-12-08T00:00:00.000Z",
+      answer: { requestId: "q1" },
+    };
+    const paired = (
+      reach: () => "directs" | "closed" | undefined,
+      now: (thread: ThreadWithCheckout) => ThreadWithCheckout = (thread) => thread,
+    ) => {
+      const delivered: string[] = [];
+      const caller = makeThread({ title: "Coordinator" });
+      const made = codePort(caller, {
+        readThread: (id) =>
+          [caller, makeThread({ id: siblingThreadId })]
+            .filter((thread) => String(thread.id) === String(id))
+            .map(now)[0],
+        coordinatorReach: reach,
+        readProjectRoot: () => process.cwd(),
+        readCheckoutPath: async () => undefined,
+        readCompletedOperations: () => [
+          { operationId: String(completedOpId), status: "completed" },
+        ],
+        askApproval: async () => "approved",
+        executeCodeOperation: async (_w, command) => {
+          delivered.push(command.kind);
+          return { kind: "operation-accepted" } as never;
+        },
+        queue: {
+          read: async () => ({ version: 1, paused: false, items: [] }) as never,
+          execute: async (command) => {
+            delivered.push(command.kind);
+            return { status: "applied" } as never;
+          },
+        },
+        pendingRequests: {
+          listForWindow: async () => [question as never],
+          answerQuestion: async () => {
+            delivered.push("answer");
+            return { status: "answered" };
+          },
+        },
+      });
+      return { ...made, delivered };
+    };
+    const messageId = "24000000-0000-4000-8000-000000000001";
+    const content = {
+      send: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.sendDirect({ ...base, strict, message: "Hi", mode: "auto" }),
+      queue: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.sendDirect({ ...base, strict, message: "Hi", mode: "queue" }),
+      attach: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.attach({ ...base, strict, paths: ["package.json"] }),
+      edit: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.queue({ ...base, strict, action: "edit", queuedId: messageId, text: "New" }),
+      answer: (port: ReturnType<typeof codePort>["port"], strict: boolean) =>
+        port.pendingRequests({
+          ...base,
+          strict,
+          action: "respond",
+          requestId: "q1",
+          answers: { q1: "A" },
+        }),
+    };
+
+    it.each(Object.entries(content))(
+      "carries content only while the pair is open: %s",
+      async (_name, act) => {
+        const open = paired(() => undefined);
+        expect(await act(open.port, false)).toMatchObject({ isError: false });
+        expect(open.delivered).toHaveLength(1);
+
+        const closed = paired(() => "closed");
+        expect(await act(closed.port, false)).toMatchObject({
+          isError: true,
+          result: { error: "worker-closed" },
+        });
+        expect(closed.delivered).toEqual([]);
+      },
+    );
+
+    it.each(Object.entries(content))(
+      "sends nothing once the scope changed while the person was asked: %s",
+      async (_name, act) => {
+        for (const after of ["closed", undefined] as const) {
+          let reach: "directs" | "closed" | undefined = "directs";
+          const pair = paired(() => reach);
+          const outcome = act(pair.port, true);
+          reach = after;
+          expect(await outcome).toMatchObject({ result: { error: "worker-closed" } });
+          expect(pair.delivered).toEqual([]);
+        }
+      },
+    );
+
+    it.each(Object.entries(content))(
+      "sends nothing once the thread was handed back while the person was asked: %s",
+      async (_name, act) => {
+        const under = {
+          directionId: "50000000-0000-4000-8000-0000000000a1",
+          coordinatorThreadId: threadId,
+          since: "2026-12-08T00:00:00.000Z",
+        } as never;
+        for (const handedBack of [false, true]) {
+          let direction: object = { coordinatorDirection: under };
+          const pair = paired(
+            () => undefined,
+            (thread) =>
+              String(thread.id) === String(siblingThreadId) ? { ...thread, ...direction } : thread,
+          );
+          const outcome = act(pair.port, true);
+          if (handedBack) direction = {};
+          expect(await outcome).toMatchObject(
+            handedBack ? { result: { error: "worker-closed" } } : { isError: false },
+          );
+          expect(pair.delivered).toHaveLength(handedBack ? 0 : 1);
+        }
+      },
+    );
+
+    it("makes no fork of a worker in another Project, and still forks one at home", async () => {
+      const transfer = (port: ReturnType<typeof codePort>["port"], action: "fork" | "merge-back") =>
+        port.transfer({ ...base, action });
+      const away = paired(() => "directs");
+      for (const action of ["fork", "merge-back"] as const) {
+        expect(await transfer(away.port, action)).toMatchObject({
+          result: { error: "cross-project-refused" },
+        });
+      }
+      expect(away.commands).toEqual([]);
+      const home = paired(() => undefined);
+      expect(await transfer(home.port, "fork")).toMatchObject({ isError: false });
+      expect(home.commands).toHaveLength(1);
+    });
+  });
+
   it("an agent's settle of a checkout thread the person set to Never goes through as an agent's settle, with a note naming that choice", async () => {
     const contexts: Array<unknown> = [];
     const commands: Array<Record<string, unknown>> = [];
@@ -4281,11 +4456,39 @@ describe("thread actions for every running turn", () => {
     };
 
     // Archiving cancels a thread's queue as settling does, so it is marked too.
-    expect(await run("archive", false)).toEqual([{ agentUnasked: true }]);
+    expect(await run("archive", false)).toEqual([{ archivedBy: "agent", agentUnasked: true }]);
     // Under Strict the person approved this very action, so it is theirs.
-    expect(await run("archive", true)).toEqual([undefined]);
+    // Who did it is still told, since only the person may end a direction.
+    expect(await run("archive", true)).toEqual([{ archivedBy: "agent" }]);
     expect(await run("settle", true)).toEqual([{ settledBy: "agent" }]);
   });
+
+  it.each([true, false])(
+    "refuses to archive a coordinator that directs threads before anyone is asked, with Strict %s",
+    async (strict) => {
+      const { port, commands, askApproval } = codePort(
+        makeThread({ executionPolicy: "approval-gated" }),
+        { agentEndingRefusal: (id) => (String(id) === siblingThreadId ? "Ask them." : undefined) },
+      );
+      const act = (action: "archive" | "settle") =>
+        port.organize({
+          windowId,
+          callerThreadId: String(threadId),
+          strict,
+          reference: `${String(siblingThreadId)}@${String(projectId)}`,
+          action,
+        });
+      expect(await act("archive")).toMatchObject({
+        isError: true,
+        result: { error: "organize-failed", message: "Ask them." },
+      });
+      expect(askApproval).not.toHaveBeenCalled();
+      expect(commands).toEqual([]);
+      // A settle ends no direction, so it goes on as before.
+      await act("settle");
+      expect(askApproval).toHaveBeenCalledTimes(strict ? 1 : 0);
+    },
+  );
 
   it("a checkout turn's settle and archive run with no card below Full access", async () => {
     const { port, commands, askApproval } = codePort(
@@ -4408,6 +4611,35 @@ describe("thread actions for every running turn", () => {
       { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
       { providerInstanceId: "endpoint-1", ready: false, modelIds: [] },
     ]);
+    // One whose harness is off says so, and nothing starts on it.
+    const withheld = offeredProviderModels(
+      [{ id: "openai-1" }, { id: "endpoint-1" }],
+      () => ({ readiness: "ready", models: [{ id: "m-1" }] }),
+      (instance) => (instance.id === "endpoint-1" ? OCTANT_HARNESS_OFF_MESSAGE : undefined),
+    );
+    expect(withheld).toEqual([
+      { providerInstanceId: "openai-1", ready: true, modelIds: ["m-1"] },
+      {
+        providerInstanceId: "endpoint-1",
+        threadsRefused: OCTANT_HARNESS_OFF_MESSAGE,
+        ready: true,
+        modelIds: ["m-1"],
+      },
+    ]);
+    const toWithheld = codePort(makeThread(), { providerModels: () => withheld });
+    expect(
+      await toWithheld.port.launch({
+        windowId,
+        callerThreadId: String(threadId),
+        posture: "approval-gated",
+        strict: false,
+        threads: [{ title: "Endpoint", providerInstanceId: "endpoint-1", modelId: "m-1" }],
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { message: `"Endpoint": ${OCTANT_HARNESS_OFF_MESSAGE}` },
+    });
+    expect(toWithheld.commands).toHaveLength(0);
     const toEndpoint = codePort(makeThread(), { providerModels: () => unprobed });
     await toEndpoint.port.launch({
       windowId,

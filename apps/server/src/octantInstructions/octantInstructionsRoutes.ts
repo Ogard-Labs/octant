@@ -29,13 +29,14 @@ function json(body: unknown, status: number, origin: string | null): Response {
 }
 
 export interface OctantInstructionsRouteDependencies {
-  readonly store: Pick<OctantInstructionsStore, "view" | "projectView" | "change">;
+  readonly store: Pick<OctantInstructionsStore, "view" | "harnessView" | "projectView" | "change">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }
 
 /**
- * Your instructions (Settings › General) and each Project's (its settings).
+ * Your instructions (Settings › General), the ones for Octant Harness alone
+ * (its page) and each Project's (its settings).
  * Only the host's own person changes them, from a window on this host or a
  * device that person paired. Any other authenticated client reads them
  * read-only, except an agent grant's session: agents read the texts only as
@@ -92,16 +93,21 @@ export function createOctantInstructionsRouteHandler(
       } catch {
         return json(refusedOctantInstructions("malformed"), 400, origin);
       }
-      if (command.kind !== "read-project-instructions" && !actsAsPerson) {
+      const reads =
+        command.kind === "read-project-instructions" ||
+        command.kind === "read-harness-instructions";
+      if (!reads && !actsAsPerson) {
         return json(refusedOctantInstructions("not-the-person"), 403, origin);
       }
       const result = decodeOctantInstructionsResult(
         command.kind === "read-project-instructions"
           ? dependencies.store.projectView(String(command.projectId), actsAsPerson)
-          : dependencies.store.change(command, {
-              actor: eventActorForPrincipal(principal),
-              actsAsHostPerson: actsAsPerson,
-            }),
+          : command.kind === "read-harness-instructions"
+            ? dependencies.store.harnessView(actsAsPerson)
+            : dependencies.store.change(command, {
+                actor: eventActorForPrincipal(principal),
+                actsAsHostPerson: actsAsPerson,
+              }),
       );
       const status =
         result.kind !== "octant-instructions-refused"

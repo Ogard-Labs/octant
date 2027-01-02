@@ -1,9 +1,11 @@
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
+  type OctantHarnessSettings,
   type ProviderModelId,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
+import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
@@ -35,11 +37,15 @@ interface EndpointKind {
 }
 
 /** The host's harness around a direct endpoint, retrying on the test's clock. */
-function onHarness(runtimeRegistry: ProviderRuntimeRegistry, retry: EndpointRetryOptions) {
+function onHarness(
+  runtimeRegistry: ProviderRuntimeRegistry,
+  retry: EndpointRetryOptions,
+  limits?: () => OctantHarnessSettings,
+) {
   return {
     instanceId,
     runtimeRegistry,
-    harness: { retry },
+    harness: { retry, ...(limits === undefined ? {} : { limits }) },
     clock: () => "2026-10-06T12:00:00.000Z",
     correlationId: () => "80000000-0000-4000-8000-000000000703",
   };
@@ -47,7 +53,11 @@ function onHarness(runtimeRegistry: ProviderRuntimeRegistry, retry: EndpointRetr
 
 const openAiDriver =
   (protocol: "chat-completions" | "responses") =>
-  (fetch: Fetch, retry: EndpointRetryOptions): ProviderDriver => {
+  (
+    fetch: Fetch,
+    retry: EndpointRetryOptions,
+    limits?: () => OctantHarnessSettings,
+  ): ProviderDriver => {
     const runtimeRegistry = new ProviderRuntimeRegistry();
     return runOnNativeHarness(
       makeOpenAiCompatibleDriver({
@@ -64,7 +74,7 @@ const openAiDriver =
         runtimeRegistry,
         clock: () => "2026-10-06T12:00:00.000Z",
       }),
-      onHarness(runtimeRegistry, retry),
+      onHarness(runtimeRegistry, retry, limits),
     );
   };
 
@@ -252,6 +262,51 @@ function runTurn(
 
 const retrying = (events: readonly ProviderRuntimeEvent[]) =>
   events.flatMap((event) => (event.kind === "retrying" ? [event] : []));
+
+describe("the number of tries the person set", () => {
+  const down = (attempts: { count: number }) => async () => {
+    attempts.count += 1;
+    return status(503);
+  };
+
+  it("counts for the next request without a restart", async () => {
+    const { options, waits } = instantRetry();
+    const attempts = { count: 0 };
+    let requestTries = 2;
+    const driver = openAiDriver("chat-completions")(down(attempts), options, () => ({
+      ...defaultOctantHarnessSettings(true),
+      requestTries,
+    }));
+    const kind: EndpointKind = { ...openAi, driver: () => driver };
+
+    const twice = await runTurn(kind, down(attempts), options);
+    expect(attempts.count).toBe(2);
+    expect(retrying(twice)).toMatchObject([{ attempt: 2, maxAttempts: 2 }]);
+
+    attempts.count = 0;
+    waits.length = 0;
+    requestTries = 10;
+    await runTurn(kind, down(attempts), options);
+    expect(attempts.count).toBe(10);
+    // Ten tries wait about a minute in all: no wait grows past ten seconds.
+    expect(waits).toEqual([500, 1_000, 2_000, 4_000, 8_000, 10_000, 10_000, 10_000, 10_000]);
+  });
+
+  it("sends a request once when it is one", async () => {
+    const { options, waits } = instantRetry();
+    const attempts = { count: 0 };
+    const driver = openAiDriver("chat-completions")(down(attempts), options, () => ({
+      ...defaultOctantHarnessSettings(true),
+      requestTries: 1,
+    }));
+
+    const events = await runTurn({ ...openAi, driver: () => driver }, down(attempts), options);
+
+    expect(attempts.count).toBe(1);
+    expect(waits).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ kind: "failed", failure: { category: "unavailable" } });
+  });
+});
 
 describe.each([openAi, anthropic])("$name endpoint retries", (kind) => {
   it("succeeds after two overloaded responses and shows both retries before the answer", async () => {

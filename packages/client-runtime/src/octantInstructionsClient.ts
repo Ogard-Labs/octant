@@ -22,9 +22,14 @@ export class OctantInstructionsClientFailure extends Error {
   }
 }
 
-/** Settings › General: the instructions the person writes for Octant on this host. */
+/**
+ * The instructions the person writes for Octant on this host: everyone's in
+ * Settings › General, and the ones for Octant Harness alone on its own page.
+ */
 export interface OctantInstructionsClient {
   read(signal?: AbortSignal): Promise<OctantInstructionsView>;
+  /** The text for Octant Harness alone. A host older than it refuses the read. */
+  readHarness(signal?: AbortSignal): Promise<OctantInstructionsResult>;
   /** One Project's instructions; a refusal when the Project is not on this host. */
   readProject(projectId: string, signal?: AbortSignal): Promise<OctantInstructionsResult>;
   change(
@@ -71,6 +76,8 @@ export function createOctantInstructionsClient(
       );
       return decodeHostAnswer(OctantInstructionsView)(body);
     },
+    readHarness: (signal) =>
+      change(decodeOctantInstructionsCommand({ kind: "read-harness-instructions" }), signal),
     readProject: (projectId, signal) =>
       change(
         decodeOctantInstructionsCommand({ kind: "read-project-instructions", projectId }),

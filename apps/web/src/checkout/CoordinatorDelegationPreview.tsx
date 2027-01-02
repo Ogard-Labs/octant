@@ -1,17 +1,17 @@
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
-  approveCoordinatorProposalBatch,
+  coordinatorProposalPlaceFacts,
   declineCoordinatorProposal,
   declineCoordinatorProposalBatch,
   editCoordinatorProposal,
   setCoordinatorProposalBatchHold,
-  type CoordinatorProposalBatchOutcome,
   type CoordinatorProposalEntry,
   type CoordinatorProposalNotStartedWorker,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import type {
   CodePlannerWorkProposal,
   ProjectAccessLimit,
+  ProjectSummary,
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModelId,
@@ -34,14 +34,16 @@ import {
   WORKER_ROLE_NAMES,
   type PickerGroup,
 } from "@octant/domain";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { coordinatorChoiceNote } from "../agents/coordinatorWorkers";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { useCoordinatorConversationNavigation } from "./coordinatorWorkersPanelStore";
+import { approveAsProposed } from "./approveAsProposed";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
+import { proposalDestination } from "./proposalDestination";
 
 const MODEL_OPTION_DELIMITER = "::";
 
@@ -193,6 +195,8 @@ export interface CoordinatorDelegationPreviewProps {
   readonly projectName: string;
   readonly projectRoot?: string;
   readonly projectAccessLimit?: ProjectAccessLimit;
+  /** Every Project the window lists, to name where work for another one goes. */
+  readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly proposals: ReadonlyArray<CoordinatorProposalEntry>;
   /**
    * Approved proposals that wait in the queue. Their worker does not exist
@@ -229,51 +233,14 @@ export interface CoordinatorDelegationPreviewProps {
  * a model.
  */
 
-/**
- * What an Approve all did. An approved worker started, waits for earlier
- * work, or was created without its first turn, and the answer counts each,
- * so none reads as started when it is not.
- */
-export function batchApprovalResult(outcome: CoordinatorProposalBatchOutcome): {
-  readonly status: "confirmed" | "refused";
-  readonly message: string;
-} {
-  const queuedCount = outcome.queued ?? 0;
-  const summaryParts: string[] = [];
-  if (outcome.approved > 0) {
-    summaryParts.push(`${String(outcome.approved)} started`);
-  }
-  if (queuedCount > 0) {
-    summaryParts.push(`${String(queuedCount)} queued for prerequisites`);
-  }
-  if (outcome.notStarted > 0) {
-    summaryParts.push(`${String(outcome.notStarted)} created but did not start`);
-  }
-  if (outcome.failure !== undefined) {
-    const prefix = summaryParts.length > 0 ? `${summaryParts.join(", ")}; ` : "";
-    return {
-      status: "refused",
-      message: `${prefix}${String(outcome.remaining)} remaining: ${outcome.failure}`,
-    };
-  }
-  if (outcome.notStarted > 0) {
-    return {
-      status: "refused",
-      message: `${summaryParts.join(", ")}. Open each affected worker to retry its first turn.`,
-    };
-  }
-  return {
-    status: "confirmed",
-    message: summaryParts.length > 0 ? `${summaryParts.join(", ")}.` : "Assignments approved.",
-  };
-}
-
 export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreviewProps) {
   const { proposals, graphSnapshot } = props;
   const blockReasonId = useId();
   const [draftIssues, setDraftIssues] = useState<Readonly<Record<string, LocalDraftIssue>>>({});
   const [fallbackBusyId, setFallbackBusyId] = useState<string>();
   const [fallbackNotice, setFallbackNotice] = useState<string>();
+  // The worker to open where this window may not decide for its Project.
+  const [decideInWorker, setDecideInWorker] = useState<ThreadId>();
   const [forcedOpen, setForcedOpen] = useState(false);
   const stackRef = useRef<HTMLDivElement>(null);
   const lastNavigationNonce = useRef(0);
@@ -330,12 +297,27 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   );
 
   const coordinatorLevel = props.coordinatorThread?.executionPolicy ?? "approval-gated";
+  const homeId = props.coordinatorThread?.projectId;
+  const destinationOf = useCallback(
+    (entry: CoordinatorProposalEntry) =>
+      proposalDestination(
+        entry,
+        {
+          projectId: homeId ?? entry.proposal.projectId,
+          projectName: props.projectName,
+          accessLimit: props.projectAccessLimit,
+        },
+        props.projects,
+      ),
+    [homeId, props.projectName, props.projectAccessLimit, props.projects],
+  );
   const defaultBranchBase = props.coordinatorThread?.deliveryTarget.proposedBaseBranch;
 
   const analyzed = useMemo(() => {
     return proposals.map((entry) => {
       const id = String(entry.proposal.id);
       const options = entry.proposal.workerOptions;
+      const destination = destinationOf(entry);
       const draftIssue = draftIssues[id];
       const providerInstanceId =
         options?.providerInstanceId ?? props.coordinatorThread?.providerInstanceId;
@@ -358,7 +340,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
         coordinatorLevel,
         coordinatorMarked: false,
         fixedWorkerLevel: fixedLevel,
-        projectAccessLimit: props.projectAccessLimit,
+        projectAccessLimit: destination.accessLimit,
         ...(catalogItem === undefined
           ? {}
           : {
@@ -374,7 +356,9 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       });
 
       const blockedReason =
-        draftIssue?.message ?? (validation.valid ? undefined : validation.message);
+        entry.approvalBlocked ??
+        draftIssue?.message ??
+        (validation.valid ? undefined : validation.message);
 
       const afterIds = (options?.after ?? []).map(String);
       const hasUnsettledPrerequisites = afterIds.some(
@@ -385,6 +369,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
         entry,
         id,
         options,
+        destination,
         fixedLevel,
         catalogItem,
         effectiveModelKey,
@@ -401,7 +386,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     props.coordinatorThread,
     catalogByKey,
     coordinatorLevel,
-    props.projectAccessLimit,
+    destinationOf,
     pendingIdSet,
     settledIds,
   ]);
@@ -508,8 +493,10 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   }
 
   const batchEligible = proposals.filter((entry) => readPlannerAttempt(entry).status === "none");
+  // A proposal that cannot be approved any more is only there to be declined.
+  const holdable = batchEligible.filter((entry) => entry.approvalBlocked === undefined);
   const allHeld =
-    proposals.length > 0 && proposals.every((entry) => entry.proposal.held !== undefined);
+    holdable.length > 0 && holdable.every((entry) => entry.proposal.held !== undefined);
   const anyHeld = proposals.some((entry) => entry.proposal.held !== undefined);
   const canEdit = !props.disabled && props.client.executePlannerProposal !== undefined;
 
@@ -590,7 +577,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
       coordinatorLevel,
       coordinatorMarked: false,
       fixedWorkerLevel: fixedLevelOf(entry.proposal.workerOptions),
-      projectAccessLimit: props.projectAccessLimit,
+      projectAccessLimit: destinationOf(entry).accessLimit,
     });
     if (!localValidation.valid) {
       setDraftIssues((current) => ({
@@ -650,20 +637,24 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
   }
 
   function handleHoldToggle(): void {
-    if (props.client.executePlannerProposal === undefined || batchEligible.length === 0) return;
+    if (props.client.executePlannerProposal === undefined || holdable.length === 0) return;
     const executePlannerProposal = props.client.executePlannerProposal;
     const holdNext = !allHeld;
+    // One already on hold keeps the reason it is held for.
+    const changing = holdNext
+      ? holdable.filter((entry) => entry.proposal.held === undefined)
+      : holdable;
     props.onDecide(async () => {
       const outcome = await setCoordinatorProposalBatchHold({
         port: { executePlannerProposal },
-        entries: batchEligible,
+        entries: changing,
         held: holdNext,
       });
       props.onRefreshGraph?.();
       if (outcome.failure !== undefined) {
         return {
           status: "refused",
-          message: `${holdNext ? "Held" : "Resumed"} ${String(outcome.updated)} of ${String(batchEligible.length)}: ${outcome.failure}`,
+          message: `${holdNext ? "Held" : "Resumed"} ${String(outcome.updated)} of ${String(changing.length)}: ${outcome.failure}`,
         };
       }
       return {
@@ -683,24 +674,18 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     ) {
       return;
     }
-    const executePlannerProposal = props.client.executePlannerProposal;
     const coordinatorThread = props.coordinatorThread;
     props.onDecide(async () => {
-      const outcome = await approveCoordinatorProposalBatch({
-        port: {
-          execute: (command) => props.client.execute(command),
-          executePlannerProposal,
-          putEvidence: (id, text) => props.client.putEvidence(id, text),
-          executeOperation: (command) => props.client.executeOperation(command),
-          readBranchPrefix: async () => props.branchPrefix,
-        },
-        entries: batchEligible,
+      const { answer, notStarted } = await approveAsProposed({
+        client: props.client,
         coordinator: coordinatorThread,
+        entries: batchEligible,
         settledIds,
+        branchPrefix: props.branchPrefix,
       });
-      props.onBatchNotStarted(outcome.notStartedWorkers ?? []);
+      props.onBatchNotStarted(notStarted);
       props.onRefreshGraph?.();
-      return batchApprovalResult(outcome);
+      return answer;
     });
   }
 
@@ -711,6 +696,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
     if (props.client.executeCoordinatorFallback === undefined) return;
     setFallbackBusyId(review.fallbackId);
     setFallbackNotice(undefined);
+    setDecideInWorker(undefined);
     try {
       const outcome = await props.client.executeCoordinatorFallback(
         decision === "approve"
@@ -735,6 +721,9 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
         setFallbackNotice(`Declined replacement model for ${outcome.review.workerTitle}.`);
       } else {
         setFallbackNotice(outcome.message);
+        if (outcome.status === "refused" && outcome.reason === "fallback-not-eligible") {
+          setDecideInWorker(review.workerThreadId);
+        }
       }
       props.onRefreshGraph?.();
     } catch (caught) {
@@ -834,6 +823,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                           ? "Branches from prerequisite"
                           : `Base: ${options?.branchBase ?? defaultBranchBase ?? "default branch"}`;
                       const folderLabel = options?.destinationFolder ?? props.projectRoot;
+                      const { destination } = item;
                       const prereqTitles = item.afterIds.map(
                         (depId) => titleById.get(depId) ?? depId,
                       );
@@ -877,15 +867,19 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                         ...(item.fixedLevel === undefined
                           ? {}
                           : { fixedWorkerLevel: item.fixedLevel }),
-                        ...(props.projectAccessLimit === undefined
+                        ...(destination.accessLimit === undefined
                           ? {}
-                          : { projectAccessLimit: props.projectAccessLimit }),
+                          : { projectAccessLimit: destination.accessLimit }),
                         ...(options?.executionPolicy === undefined
                           ? {}
                           : { originalProposedLevel: options.executionPolicy }),
                       });
 
-                      const rowEditable = canEdit && attempt.status === "none" && !isHeld;
+                      const rowEditable =
+                        canEdit &&
+                        attempt.status === "none" &&
+                        !isHeld &&
+                        entry.approvalBlocked === undefined;
 
                       return (
                         <li
@@ -907,9 +901,15 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
 
                           <p className="delegation-preview__meta">
                             {[
-                              `Project: ${props.projectName}`,
-                              folderLabel === undefined ? undefined : `Folder: ${folderLabel}`,
-                              branchBaseLabel,
+                              `Project: ${destination.name}`,
+                              ...(destination.away
+                                ? coordinatorProposalPlaceFacts(entry.proposal)
+                                : [
+                                    folderLabel === undefined
+                                      ? undefined
+                                      : `Folder: ${folderLabel}`,
+                                    branchBaseLabel,
+                                  ]),
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -928,9 +928,9 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                               item.fixedLevel === undefined
                                 ? undefined
                                 : `Fixed at ${accessLevelName(item.fixedLevel)}`,
-                              props.projectAccessLimit === undefined
+                              destination.accessLimit === undefined
                                 ? undefined
-                                : `Project limit: ${projectAccessLimitName(props.projectAccessLimit)}`,
+                                : `Project limit: ${projectAccessLimitName(destination.accessLimit)}`,
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -975,6 +975,12 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                             </div>
                           ) : null}
 
+                          {entry.proposal.held?.reason === undefined ? null : (
+                            <p className="delegation-preview__meta">
+                              {`On hold. ${entry.proposal.held.reason}`}
+                            </p>
+                          )}
+
                           {item.blockedReason === undefined ? null : (
                             <p className="delegation-preview__error" role="status">
                               {item.blockedReason}
@@ -1018,7 +1024,7 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                     <OctantButton
                       disabled={
                         props.disabled ||
-                        batchEligible.length === 0 ||
+                        holdable.length === 0 ||
                         props.client.executePlannerProposal === undefined
                       }
                       onClick={handleHoldToggle}
@@ -1274,6 +1280,18 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
                 {fallbackNotice}
               </p>
             )}
+            {decideInWorker === undefined ? null : (
+              <div className="delegation-preview__actions">
+                <OctantButton
+                  onClick={() => props.onOpenThread(decideInWorker)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Open worker
+                </OctantButton>
+              </div>
+            )}
             <ul aria-label="Replacement model proposals" className="delegation-preview__list">
               {fallbackReviews.map((review) => {
                 const busy = fallbackBusyId === review.fallbackId;
@@ -1358,10 +1376,10 @@ export function CoordinatorDelegationPreview(props: CoordinatorDelegationPreview
 export function hasBlockedOrHeldProposal(
   proposals: ReadonlyArray<CoordinatorProposalEntry>,
   coordinatorLevel: ProviderExecutionPolicy,
-  projectAccessLimit?: ProjectAccessLimit,
+  accessLimitOf: (entry: CoordinatorProposalEntry) => ProjectAccessLimit | undefined,
 ): boolean {
   return proposals.some((entry) => {
-    if (entry.proposal.held !== undefined) return true;
+    if (entry.proposal.held !== undefined || entry.approvalBlocked !== undefined) return true;
     const options = entry.proposal.workerOptions;
     const validation = validateCoordinatorProposalConfig({
       task: options?.task,
@@ -1369,7 +1387,7 @@ export function hasBlockedOrHeldProposal(
       coordinatorLevel,
       coordinatorMarked: false,
       fixedWorkerLevel: fixedLevelOf(options),
-      projectAccessLimit,
+      projectAccessLimit: accessLimitOf(entry),
     });
     return !validation.valid;
   });

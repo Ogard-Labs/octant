@@ -18,9 +18,11 @@ import {
   FolderPlus,
   Mail,
   MailOpen,
+  Network,
   Pin,
   PinOff,
   RotateCcw,
+  Undo2,
   type IconComponent,
 } from "../ui/icons";
 import {
@@ -90,6 +92,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
     offers.reopen ||
     offers.wake ||
     offers.snooze;
+  const hasDirection = offers.coordinate || offers.handBack;
   return (
     <OctantContextMenuContent
       aria-label={`Actions for ${String(entries.length)} selected threads`}
@@ -189,9 +192,34 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
           ) : null}
         </OctantContextMenuGroup>
       ) : null}
-      {offers.archive ? (
+      {hasDirection ? (
         <>
           {hasPlacement || hasState ? <OctantContextMenuSeparator /> : null}
+          <OctantContextMenuGroup>
+            {offers.coordinate ? (
+              <Item
+                icon={Network}
+                label="Coordinate…"
+                onClick={together(() =>
+                  entries[0]?.actions.onCoordinateThreads?.(entries.map(commandId)),
+                )}
+              />
+            ) : null}
+            {offers.handBack ? (
+              <Item
+                icon={Undo2}
+                label="Hand back"
+                onClick={together(() =>
+                  entries[0]?.actions.onHandBackThreads?.(entries.map(commandId)),
+                )}
+              />
+            ) : null}
+          </OctantContextMenuGroup>
+        </>
+      ) : null}
+      {offers.archive ? (
+        <>
+          {hasPlacement || hasState || hasDirection ? <OctantContextMenuSeparator /> : null}
           <Item
             icon={Archive}
             label="Archive"

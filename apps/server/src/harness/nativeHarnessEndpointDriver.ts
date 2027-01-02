@@ -142,6 +142,11 @@ export function runOnNativeHarness(
             ?.models.find((candidate) => String(candidate.id) === String(modelId));
           return model === undefined ? undefined : resolveModelContextWindow(model)?.contextWindow;
         },
+        modelPrice: (target) =>
+          host.runtimeRegistry
+            .observedState(target.providerInstanceId)
+            ?.models.find((candidate) => String(candidate.id) === String(target.modelId))
+            ?.priceOverride,
         onSessionCountChange: (delta) => {
           if (delta > 0) {
             activeSessions.push(host.runtimeRegistry.beginActiveSession(host.instanceId));
@@ -198,7 +203,12 @@ function hostedTransport(
           return sendWithEndpointRetry({
             signal: stream.signal,
             onEvent: stream.onEvent,
-            options: host.harness?.retry,
+            options: {
+              ...(host.harness?.limits === undefined
+                ? {}
+                : { maxAttempts: host.harness.limits().requestTries }),
+              ...host.harness?.retry,
+            },
             attempt: async (attempt) => {
               let response: HarnessEndpointResponse;
               try {

@@ -31,6 +31,7 @@ import {
 import type { PersistenceService } from "./persistence/persistenceService";
 import { ProjectionApplicationFailed } from "./persistence/projection";
 import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
+import { accountRunsThreads } from "./harness/octantHarnessSwitch";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -132,10 +133,15 @@ export class AgentProfileService implements AgentProfileServiceApi {
     try {
       const profiles = this.#persistence.readAgentProfiles();
       const providers = this.#persistence.readProviderInstances();
-      const catalogs = this.#persistence.readProviderCatalogs?.() ?? [];
-
       const profileById = new Map(profiles.map((p) => [String(p.id), p]));
-      const providerIds = providers.filter((p) => p.enabled).map((p) => p.id);
+      const providerIds = providers
+        .filter((provider) => accountRunsThreads(this.#persistence, provider))
+        .map((provider) => provider.id);
+      // The first catalog gives the default its model, so an account that runs
+      // no threads now must not stand first with its own.
+      const catalogs = (this.#persistence.readProviderCatalogs?.() ?? []).filter((catalog) =>
+        providerIds.some((id) => String(id) === String(catalog.instanceId)),
+      );
 
       const oneOffProfile = request.oneOffOverride
         ? profileById.get(String(request.oneOffOverride.profileId))

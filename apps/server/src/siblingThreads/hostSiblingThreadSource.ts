@@ -25,7 +25,13 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
-import { crossProjectThreadsOpen, permissionModeOf, folderAccessOfMode } from "@octant/domain";
+import {
+  type CoordinatorReach,
+  crossProjectThreadsOpen,
+  directorOf,
+  permissionModeOf,
+  folderAccessOfMode,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { activeWorkRow, type ActiveWorkFacts } from "../activeWork/activeWorkRow";
 
@@ -144,6 +150,10 @@ export interface HostSiblingThreadSourceInput {
   readonly hubReads: boolean;
   readonly callerProviderInstanceId: ProviderInstance["id"];
   readonly callerModelId: ProviderModel["id"];
+  /** What joins the calling thread to this one as coordinator and worker now. */
+  readonly coordinatorReach?: (threadId: string) => CoordinatorReach | undefined;
+  /** Whether this turn acts with its coordinator's scope; absent, it does not. */
+  readonly holdsCoordinatorScope?: () => boolean;
   /** Fallback same-mode source if the unified slot is not bound (e.g. unit tests). */
   readonly fallback: SiblingThreadSource;
 }
@@ -204,21 +214,33 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
     };
   };
 
-  const codeSnapshot = (
-    thread: ThreadWithCheckout,
-    row?: ActiveWorkRow,
-  ): SiblingThreadSnapshot => ({
-    threadId: decodeSiblingThreadId(String(thread.id)),
-    projectId: thread.projectId,
-    mode: THREAD_ROUTE.checkout,
-    closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
-    title: thread.title,
-    ...checkoutSiblingThreadState(thread, host[THREAD_ROUTE.checkout]),
-    ...projectAdmission(thread.projectId),
-    ...(row === undefined
-      ? {}
-      : rowFactsFromActiveWork(row, thread.coordinatorThreadId !== undefined)),
-  });
+  // A turn that is not the person's gains nothing from the scope they recorded.
+  // What the scope shuts stays shut for it.
+  const reachOf = (threadId: string): CoordinatorReach | undefined => {
+    const reach = input.coordinatorReach?.(threadId);
+    return reach === "closed" || input.holdsCoordinatorScope?.() === true ? reach : undefined;
+  };
+
+  const scopeWithheldFrom = (threadId: SiblingThreadId): boolean => {
+    if (input.holdsCoordinatorScope?.() === true) return false;
+    // One answer for all three, so the turn does not learn which is closed.
+    return input.coordinatorReach?.(String(threadId)) !== undefined;
+  };
+
+  const codeSnapshot = (thread: ThreadWithCheckout, row?: ActiveWorkRow): SiblingThreadSnapshot => {
+    const coordinatorReach = reachOf(String(thread.id));
+    return {
+      threadId: decodeSiblingThreadId(String(thread.id)),
+      projectId: thread.projectId,
+      mode: THREAD_ROUTE.checkout,
+      closed: thread.lifecycle === "archived" || thread.completedAt !== undefined,
+      title: thread.title,
+      ...checkoutSiblingThreadState(thread, host[THREAD_ROUTE.checkout]),
+      ...projectAdmission(thread.projectId),
+      ...(coordinatorReach === undefined ? {} : { coordinatorReach }),
+      ...(row === undefined ? {} : rowFactsFromActiveWork(row, directorOf(thread) !== undefined)),
+    };
+  };
 
   const workSnapshot = (
     thread: ThreadWithFolderGrant,
@@ -260,6 +282,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
           memberActs: actionsRecord.threadActionsLevel,
         }),
     thread: lookupThread,
+    scopeWithheldFrom,
     threadLevel: (threadId) => {
       const code = host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId)));
       if (code !== undefined) return folderAccessOfMode(permissionModeOf(code));
@@ -311,7 +334,7 @@ export function hostSiblingThreadSource(input: HostSiblingThreadSourceInput): Si
       const id = decodeMentionableThreadId(String(threadId));
       if (host[THREAD_ROUTE.checkout].thread(decodeThreadId(String(threadId))) !== undefined) {
         return await host[THREAD_ROUTE.checkout].mentions.readTranscript(
-          input.windowId,
+          reachOf(String(threadId)) === "directs" ? ROUTINE_HOST_SCOPE_ID : input.windowId,
           id,
           options,
         );

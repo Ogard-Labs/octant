@@ -1,4 +1,9 @@
 import {
+  readCodeProviderTurnQuietFacts,
+  readCoordinatorScopeOrigin,
+} from "../checkout/codeProviderTurnRecordedState";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
+import {
   THREAD_PROTOCOL,
   THREAD_ROUTE,
   THREAD_NAVIGATION_TOPIC,
@@ -7,7 +12,9 @@ import {
 import {
   readCheckoutThreadsWithIssueHistory,
   readCodePlannerProposals,
+  readCoordinatorEndedSinceApproval,
   readPullRequestSettleCandidates,
+  readUnsettledApprovalIds,
 } from "../persistence/checkoutThreadProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { olderFollowUpSenders } from "../automation/automationMessageSender";
@@ -33,6 +40,14 @@ import {
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
 import { isProtectedSecretPath } from "../process/secretGuard";
+import { createCoordinatorWorkerAccess } from "./coordinatorWorkerAccess";
+import { createPlannerThreadCreation } from "./plannerThreadCreation";
+import {
+  coordinatorScopeOriginOf,
+  scopeOriginUnder,
+  turnHoldsCoordinatorScope,
+  type TurnScopeFacts,
+} from "../turnScope";
 import { textNamesProtectedPath } from "../threadToolCallRecorder";
 import { cleanedUpWorktreeOf } from "../checkout/cleanedUpWorktrees";
 import { decodeBrowserThreadId, decodeProviderInstanceId, type ProjectId } from "@octant/contracts";
@@ -53,6 +68,7 @@ import {
 } from "@octant/domain/code-pull-request-switch-policy";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
+import { createRepositoryInstructionsReader } from "../harness/repositoryInstructionFiles";
 import {
   browserToolTransport,
   threadReachesCheckout,
@@ -175,7 +191,6 @@ import { createThreadVideoAgentTools } from "../video/videoAgentTools";
 import type { NarrationForTurn } from "../speech/narrationTool";
 import type { TranscriptionForTurn } from "../speech/transcriptionTool";
 import { attachedImageSources, workspaceImageSources } from "../image/threadImageSourcePorts";
-import { INHERITED_MARK_REFUSAL } from "../context/inheritedExternalContentMark";
 import {
   createCodeProfileSkillResolver,
   createStoredCodeProfileSkillTextLoader,
@@ -250,11 +265,9 @@ import type {
 import { CoordinatorService } from "../coordinator/coordinatorService";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
+import { createCoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
-import {
-  createCoordinatorStagedStartJournal,
-  queuedStartsStanding,
-} from "../coordinator/coordinatorStagedJournal";
+import { createCoordinatorStagedStartJournal } from "../coordinator/coordinatorStagedJournal";
 import {
   createCoordinatorEscalationJournal,
   escalationWait,
@@ -593,6 +606,11 @@ import { privateListenerHostId } from "../remote/privateListenerHostIdentity";
 import type { ProjectHookService } from "../projectHooks/projectHookService";
 import { reviewFlowsBlockFor, type ReviewFlowsBlockSources } from "../reviewFlows/reviewFlowsBlock";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import {
+  accountRunsThreads,
+  harnessOffRefusal,
+  runsOnOctantHarness,
+} from "../harness/octantHarnessSwitch";
 
 export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly storage?: StorageToolPort;
@@ -702,7 +720,6 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "codeProjectAccess"
     | "codeTestDiscovery"
     | "discoverExternalLinkedWorktreesForProject"
-    | "isCodeProviderModelAllowed"
     | "onPullRequestSnapshotRefreshed"
     | "bindPullRequestSwitchReconciler"
     | "bindGitlabAgentStanding"
@@ -775,6 +792,8 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
     | "codeEvidence"
     | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
+    | "threadModelRule"
+    | "threadModelRuleSlot"
     | "providerRuntimeRegistry"
     | "selectCheckoutConversation"
     | "codeSessionConversation"
@@ -805,6 +824,7 @@ export type CheckoutRuntimeDependencies = Pick<ServerStart, "options" | "persist
           windowId: WindowId,
           command: ThreadMessageQueueCommand,
           sender?: MessageSender,
+          actingTurn?: { readonly origin: CoordinatorScopeOrigin | undefined },
         ) => Promise<ThreadMessageQueueResult>;
       };
     };
@@ -879,7 +899,6 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
     forgeRouter,
     linearReadToolService,
     linkedIssues,
-    isCodeProviderModelAllowed,
     liveTurns,
     machineChangeFeed,
     hostShield,
@@ -1838,7 +1857,12 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
        * turn's acting on a checkout thread in another Project (`outsideCaller`),
        * whose cards show on the caller's own thread.
        */
-      checkoutThreadActionsFor = ({ windowId, askApproval, outsideCaller }) =>
+      checkoutThreadActionsFor = ({
+        windowId,
+        askApproval,
+        outsideCaller,
+        coordinatorScopeOriginOn,
+      }) =>
         builtCheckoutThreadService !== undefined &&
         boardRouteCheckoutThreadService.executeOperation !== undefined &&
         boardRouteCheckoutThreadService.stageEvidence !== undefined
@@ -1900,19 +1924,36 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   .observedState(providerInstanceId)
                   ?.models.find((model) => String(model.id) === String(modelId))?.options,
               providerModels: () =>
-                offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-                  providerRuntimeRegistry.observedState(instanceId),
+                offeredProviderModels(
+                  persistence.readProviderInstances(),
+                  (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+                  (instance) => harnessOffRefusal(persistence, instance),
                 ),
+              agentEndingRefusal: (threadId) =>
+                checkoutThreadService instanceof CheckoutThreadService
+                  ? checkoutThreadService.agentEndingRefusal(threadId)
+                  : undefined,
               executeCheckoutThreadCommand: async (targetWindowId, command, _signal, context) =>
                 // The context holds host-only facts about an agent's settle
                 // or archive, and goes through whole.
-                await checkoutThreadService.execute(targetWindowId, command, undefined, context),
+                await checkoutThreadService.execute(targetWindowId, command, undefined, {
+                  ...context,
+                  coordinatorScopeOrigin:
+                    "threadId" in command
+                      ? coordinatorScopeOriginOn?.(String(command.threadId))
+                      : undefined,
+                }),
               executeCodeOperation: async (targetWindowId, command, context) => {
                 const execute = boardRouteCheckoutThreadService.executeOperation;
                 if (execute === undefined) {
                   throw new Error("Operation execution is unavailable.");
                 }
-                return await execute(targetWindowId, command, context);
+                // Named also when the calling turn holds nothing, so the
+                // window it runs under lends this one no more.
+                return await execute(targetWindowId, command, {
+                  ...context,
+                  coordinatorScopeOrigin: coordinatorScopeOriginOn?.(String(command.threadId)),
+                });
               },
               stagePrompt: async (targetWindowId, targetThreadId, text) => {
                 const stage = boardRouteCheckoutThreadService.stageEvidence;
@@ -1922,6 +1963,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                 return await stage(targetWindowId, targetThreadId, text);
               },
               readTranscript: readCheckoutTranscript,
+              coordinatorReach: (callerId, targetId) =>
+                coordinatorWorkersHolder.reach?.(callerId, targetId),
+              modelRule: deps.threadModelRule,
               ...(deps.threadQueueSlot === undefined
                 ? {}
                 : {
@@ -1947,7 +1991,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                             message: "Thread message queue is unavailable.",
                           };
                         }
-                        return await queue.execute(windowId, command, sender);
+                        return await queue.execute(windowId, command, sender, {
+                          origin: coordinatorScopeOriginOn?.(String(command.scope.threadId)),
+                        });
                       },
                     },
                   }),
@@ -2415,7 +2461,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         conversationInputTransfer,
         shield: hostShield,
         octantInstructionBlocks: ({ thread, orchestrates }) =>
-          octantInstructions.contextBlocks({ projectId: String(thread.projectId), orchestrates }),
+          octantInstructions.contextBlocks({
+            projectId: String(thread.projectId),
+            orchestrates,
+            harness: runsOnOctantHarness(persistence, thread.providerInstanceId),
+          }),
         reviewFlowsBlock: ({ thread, coordinates }) =>
           reviewFlowsBlockFor(
             reviewFlowsSources,
@@ -2450,6 +2500,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           }),
         projectMemoryEntries: (thread) =>
           persistence.readProjectMemory(thread.projectId).active.map((entry) => entry.content),
+        repositoryInstructions: createRepositoryInstructionsReader({
+          modelsOf: (instanceId) => providerRuntimeRegistry.observedState(instanceId)?.models,
+        }),
         designSystemContext: ({ thread, root, extraFolders }) => {
           const project = persistence.readProject(thread.projectId);
           const choice = project?.type === THREAD_ROUTE.text ? undefined : project?.designSystem;
@@ -2554,6 +2607,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         runtimeScratch: deps.threadRuntimeScratch,
         persistence: {
           journal: persistence.journal,
+          readShellSettings: persistence.readShellSettings,
           readThreadWithCheckout: persistence.readThreadWithCheckout,
           readCodeCheckout: persistence.readCodeCheckout,
           readCheckoutRuntimeWorkAggregateVersion:
@@ -2565,12 +2619,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           readReviewFindings: persistence.readCodeReviewFindings,
         },
         probeProvider: probeProviderForThreads,
-        isProviderModelAllowed: (thread) =>
-          isCodeProviderModelAllowed({
-            projectId: thread.projectId,
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          }),
+        modelRule: deps.threadModelRule,
         projectAccessLimit: (thread) => {
           const project = persistence.readProject(thread.projectId);
           return project?.type === THREAD_ROUTE.checkout ? project.accessLimit : undefined;
@@ -2846,7 +2895,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         // The result is not read either: a provider account that takes no
         // unattended turn refuses this one, and the thread waits for the
         // person's next message as it did before plans continued.
-        onPlanApproved: async (threadId) => {
+        onPlanApproved: async (threadId, origin) => {
           const thread = persistence.readThreadWithCheckout(threadId);
           if (
             thread === undefined ||
@@ -2870,7 +2919,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               sessionId: decodeProviderSessionId(randomUUID()),
               prompt: staged,
             },
-            { coordinatorHostTurn: true, sender: { kind: "wake" } },
+            {
+              coordinatorHostTurn: true,
+              sender: { kind: "wake" },
+              coordinatorScopeOrigin: origin,
+            },
           );
         },
         // The agent's ask to plan, or to leave Plan, changes the level the way
@@ -2923,6 +2976,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
                   // The thread's own agent left itself this follow-up.
                   sender: { kind: "wake", threadId: String(threadId) },
                   ...(input.coordinatorHostTurn === true ? { coordinatorHostTurn: true } : {}),
+                  coordinatorScopeOrigin: input.coordinatorScopeOrigin,
                 },
               );
               if (result.kind === "operation-failed") {
@@ -3476,6 +3530,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           planner,
           askPerson,
           worktreeMove,
+          coordinatorScopeOrigin,
         }) =>
           checkoutThreadsToolsFor({
             windowId,
@@ -3493,6 +3548,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               ),
             reader: { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId },
             hubReads: checkoutTurnReadsHub(windowId, thread),
+            ...(coordinatorScopeOrigin === undefined ? {} : { coordinatorScopeOrigin }),
             ...(askPerson === undefined ? {} : { askApproval: askPerson }),
             ownTurn: {
               ...(operationId === undefined ? {} : { operationId }),
@@ -3501,7 +3557,13 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             },
           }),
         isCoordinatorThread: (threadId) => coordinatorService.isCoordinator(threadId),
-        coordinatorContext: (threadId) => coordinatorService.contextFor(threadId),
+        coordinatorContext: (threadId, origin) =>
+          coordinatorService.turnContext(threadId, {
+            holdsScope: turnHoldsCoordinatorScope(origin, turnScopeFacts),
+          }),
+        coordinatorScopeOriginOf: (windowId) => scopeOriginOfWindow(windowId),
+        coordinatorScopeOriginOfTurn: (operationId) =>
+          readCoordinatorScopeOrigin(persistence.journal, operationId),
         carryAgentMessages: (threadId) => agentMessageService.carryIntoTurn(threadId),
         confirmAgentMessagesDelivered: (messageIds) =>
           agentMessageService.confirmDelivered(messageIds),
@@ -3918,13 +3980,38 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       clock: () => new Date().toISOString(),
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
     });
+    const turnScopeFacts: TurnScopeFacts = {
+      registeredWindowIds: () => deps.windowAuthorityStore.listWindowIds(),
+      isPairedDeviceScope: deps.isPairedDeviceScope,
+      isRestrictedDeviceScope: deps.isRestrictedDeviceScope,
+    };
+    const scopeOriginOfWindow = (windowId: WindowId) =>
+      coordinatorScopeOriginOf(windowId, turnScopeFacts);
+    const scopeOriginStands = (origin: CoordinatorScopeOrigin) =>
+      turnHoldsCoordinatorScope(origin, turnScopeFacts);
+    const coordinatorScopeOrigins = createCoordinatorScopeOrigins(persistence);
     const { checkoutCompletedThreadSource, checkoutInactiveThreadSource, checkoutThreadService } =
       buildCheckoutThreadService(
         codeOperationRuntime,
         (threadIds) =>
           deps.threadsWaitingSince?.(threadIds) ?? threadsWaitingSince?.() ?? new Map(),
         (threadId) => escalationWait(coordinatorEscalations.openFor(threadId)),
-        (threadId) => queuedStartsStanding(coordinatorStagedStarts.openFor(threadId)),
+        (threadId) => coordinatorService.startsStanding(threadId),
+        (windowId, coordinator, change) =>
+          coordinatorService.planChange({
+            coordinator,
+            change,
+            canRead: (projectId) =>
+              canAccessCheckoutProject(windowId, projectId) ||
+              personReadsScopedWorker(windowId, projectId),
+          }),
+        ({ threadId, work, windowId, named }) =>
+          coordinatorScopeOrigins.record(
+            threadId,
+            work,
+            scopeOriginUnder(windowId, named, scopeOriginOfWindow),
+          ),
+        (coordinator, thread) => coordinatorService.directionRefusal(coordinator, thread),
         deps.threadsWithAgentsAtWork,
       );
     builtCheckoutThreadService =
@@ -4246,43 +4333,26 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       canAccessProject: canAccessCheckoutProject,
-      createThread: async (windowId, creation, signal, executionContext) => {
-        if (checkoutThreadService instanceof CheckoutThreadService) {
-          let creationStarted = false;
-          try {
-            return await checkoutThreadService.execute(windowId, creation, signal, {
-              ...executionContext,
-              onCreationBoundary: () => {
-                creationStarted = true;
-              },
-            });
-          } catch (error) {
-            if (
-              !creationStarted &&
-              checkoutThreadService.execute === CheckoutThreadService.prototype.execute &&
-              error instanceof CheckoutThreadServiceError
-            )
-              return { kind: "creation-not-started", failure: error.failure };
-            throw error;
-          }
-        }
-        if (executionContext.inheritedMark !== undefined) {
-          return {
-            kind: "creation-not-started",
-            failure: decodeCheckoutThreadFailure({
-              category: "unavailable",
-              message: INHERITED_MARK_REFUSAL,
-            }),
-          };
-        }
-        return checkoutThreadService.execute(windowId, creation, signal);
-      },
+      createThread: createPlannerThreadCreation(() => checkoutThreadService),
       isMarkedWithOutsideContent: (threadId) =>
         readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
       // Use Builder instead re-runs the coordinator's model choice; the
       // coordinator service is wired just below.
-      rechooseAsBuilder: (coordinatorThreadId, filters) =>
-        coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters),
+      rechooseAsBuilder: (coordinatorThreadId, filters, destinationId) =>
+        coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters, destinationId),
+      approvedCreation: (input) => coordinatorService.approvedCreation(input),
+      proposalInScope: (proposal) => coordinatorService.proposalInScope(proposal),
+      approvalBlocked: (proposal) => coordinatorService.approvalBlocked(proposal),
+      refusingProviderRule: (proposal, model) =>
+        coordinatorService.refusingProviderRule(proposal, model),
+      approvalHoldReason: (proposal) => coordinatorService.approvalHoldReason(proposal),
+      hostWindowId: ROUTINE_HOST_SCOPE_ID,
+      approvedWorkerMade: (proposal, workerId, sending) =>
+        coordinatorService.approvedWorkerMade(proposal, workerId, sending),
+      startApprovedWorker: (proposal, workerId, approvedFrom) =>
+        coordinatorService.startApprovedWorker(proposal, workerId, approvedFrom),
+      prerequisiteInReach: (coordinatorThreadId, workerThreadId) =>
+        coordinatorService.prerequisiteInReach(coordinatorThreadId, workerThreadId),
       validateProposalForHost: (input) => coordinatorService.validateProposalForHost(input),
       queueStagedProposal: (input) => coordinatorService.queueApprovedProposalStart(input),
       cancelQueuedProposalStart: (proposal) =>
@@ -4352,11 +4422,30 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         ),
       queuedMessageReached: (messageId) => queuedMessageReached(persistence.connection, messageId),
       onAnswerMoved: () => machineChangeFeed.publish([THREAD_NAVIGATION_TOPIC.checkout]),
-      sendEscalationMessage: async ({ fromThreadId, toThreadId, text }) => {
+      turnOnRecord: (threadId) =>
+        codeBoardEventStore.conversation({
+          threadId: decodeThreadId(threadId),
+          afterCursor: 0,
+          limit: 1,
+          includeRewound: true,
+        }).turns.length > 0,
+      scopeOriginOfTurn: (operationId) =>
+        readCoordinatorScopeOrigin(persistence.journal, operationId),
+      turnBegan: (operationId) => {
+        const turn = readCodeProviderTurnQuietFacts(persistence.journal, operationId);
+        return turn?.startedAt === undefined
+          ? undefined
+          : { at: turn.startedAt, byPerson: turn.sender === undefined };
+      },
+      scopeOriginOfWindow,
+      scopeOriginStands,
+      scopeOrigins: coordinatorScopeOrigins,
+      sendEscalationMessage: async ({ fromThreadId, toThreadId, text, scopeOrigin }) => {
         const outcomes = await agentMessageService.send({
           senderThreadId: fromThreadId as never,
           recipients: [{ threadId: toThreadId as never }],
           body: text,
+          coordinatorScopeOrigin: scopeOrigin,
         });
         const first = outcomes[0];
         if (first?.status === "sent") return { status: "sent" as const };
@@ -4454,6 +4543,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         }
       },
       readProject: (projectId) => persistence.readProject(projectId),
+      isModelAllowed: (project, model) =>
+        project.type !== THREAD_ROUTE.text &&
+        deps.isProjectPolicyTargetAllowed(project, model.providerInstanceId, model.modelId),
       readSettings: () => persistence.readCheckoutSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),
       isDesignatedPlanner: (threadId) =>
@@ -4511,8 +4603,10 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           .readProviderInstances()
           .some((instance) => String(instance.id) === providerInstanceId),
       providerModels: () =>
-        offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
-          providerRuntimeRegistry.observedState(instanceId),
+        offeredProviderModels(
+          persistence.readProviderInstances(),
+          (instanceId) => providerRuntimeRegistry.observedState(instanceId),
+          (instance) => harnessOffRefusal(persistence, instance),
         ),
       readModelOptions: (providerInstanceId, modelId) => {
         try {
@@ -4533,6 +4627,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         coordinatorCandidateFacts(
           {
             readProviderInstance: (id) => persistence.readProviderInstance(id),
+            runsThreads: (instance) => accountRunsThreads(persistence, instance),
             observedState: (id) => providerRuntimeRegistry.observedState(id),
             catalogModel: (providerInstanceId, modelId) =>
               persistence
@@ -4567,6 +4662,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         playbookCount: (projectId) => deps.playbookService.playbooksOf(projectId).length,
         changedThreads: () => deps.playbookService.changedThreads(),
         settleChanged: (threadId) => deps.playbookService.settleChanged(threadId),
+        changeOrigin: (threadId) => deps.playbookService.changeOrigin(threadId),
       },
       // The host moves a worker whose first request failed before any work as
       // the host, like the usage-limit hand-off, never as the person.
@@ -4626,7 +4722,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         }
         return await checkoutThreadService.execute(windowId, command, undefined, executionContext);
       },
-      startHostTurn: async (threadId, prompt, sender) => {
+      startHostTurn: async (threadId, prompt, sender, scopeOrigin) => {
         const thread = persistence.readThreadWithCheckout(threadId);
         if (
           thread === undefined ||
@@ -4651,7 +4747,11 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             sessionId: decodeProviderSessionId(randomUUID()),
             prompt: staged,
           },
-          { coordinatorHostTurn: true, sender },
+          {
+            coordinatorHostTurn: true,
+            sender,
+            coordinatorScopeOrigin: scopeOrigin,
+          },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
@@ -4665,6 +4765,13 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             };
       },
       readAssignmentProposal: (id) => codePlannerService.assignmentProposal(id),
+      holdProposal: (proposalId, reason, actor) =>
+        codePlannerService.holdForReview(proposalId, reason, actor),
+      inUnit: (body) => persistence.journal.transaction(body),
+      recoverApproval: (proposalId) => codePlannerService.recoverApproval(proposalId),
+      unsettledApprovals: () => readUnsettledApprovalIds(persistence.connection),
+      coordinatorEndedSinceApproval: (proposalId) =>
+        readCoordinatorEndedSinceApproval(persistence.connection, proposalId),
       proposalStarted: (proposalId, workerThreadId) =>
         codePlannerService.markQueuedProposalStarted(proposalId, decodeThreadId(workerThreadId)),
       readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),
@@ -4753,12 +4860,13 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             : { checksHeadSha: cachedRemote.checksHeadSha }),
         };
       },
-      propose: (coordinatorThreadId, draft, workerOptions, assignmentId) => {
+      propose: (coordinatorThreadId, draft, workerOptions, assignmentId, destinationId) => {
         const outcome = codePlannerService.proposeForCoordinator(
           coordinatorThreadId,
           draft,
           workerOptions,
           assignmentId,
+          destinationId,
         );
         return outcome.status === "proposed"
           ? { status: "proposed", proposalId: String(outcome.proposal.id) }
@@ -4838,6 +4946,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       reader,
       ownTurn,
       helper,
+      coordinatorScopeOrigin,
     }) => {
       // The facts come from the host's own records on every call. The
       // Code runtime, the decision reader, and the mention directory are
@@ -4867,6 +4976,16 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         escalate: (input) => coordinatorService.escalate(input),
         saw: (threadId, reference, state) => coordinatorService.saw(threadId, reference, state),
       };
+      // Asked at each use, so a device that is not paired at Full any more
+      // takes the scope from what its turn does next.
+      const standingScopeOrigin = () => {
+        const origin = coordinatorScopeOrigin?.();
+        return turnHoldsCoordinatorScope(origin, turnScopeFacts) ? origin : undefined;
+      };
+      const coordinatorScopeOriginOn = (targetId: string) =>
+        targetId === String(thread.id) || coordinatorService.joins(String(thread.id), targetId)
+          ? standingScopeOrigin()
+          : undefined;
       const source =
         deps.hostSiblingThreadsSlot === undefined
           ? fallback
@@ -4881,6 +5000,9 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
               hubReads,
               callerProviderInstanceId: reader.providerInstanceId,
               callerModelId: reader.modelId,
+              coordinatorReach: (threadId) =>
+                coordinatorService.coordinatorReach(String(thread.id), threadId),
+              holdsCoordinatorScope: () => standingScopeOrigin() !== undefined,
               fallback,
             });
       // Every running turn outside Plan gets the thread actions: a
@@ -4890,14 +5012,25 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       const lifecycle = checkoutThreadActionsFor?.({
         windowId,
         callerProviderInstanceId: reader.providerInstanceId,
+        coordinatorScopeOriginOn,
         ...(askApproval === undefined ? {} : { askApproval }),
       });
       return createThreadsTools({
         ...(ownTurn?.operationId === undefined ? {} : { operationId: ownTurn.operationId }),
         deviceRestricted: deps.isRestrictedDeviceScope(windowId),
+        coordinatorScopeOrigin: standingScopeOrigin,
         ...(helper === true ? { helper: true } : {}),
         ...(ownTurn?.worktreeMove === undefined ? {} : { worktreeMove: ownTurn.worktreeMove }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
+        workerLifecycle: () => {
+          const port = checkoutThreadActionsFor?.({
+            windowId: ROUTINE_HOST_SCOPE_ID,
+            callerProviderInstanceId: reader.providerInstanceId,
+            coordinatorScopeOriginOn,
+            ...(askApproval === undefined ? {} : { askApproval }),
+          });
+          return port === undefined ? undefined : { windowId: ROUTINE_HOST_SCOPE_ID, port };
+        },
         // A checkout turn that searches and pages checkout threads does the same for
         // the folder threads its plain read admits.
         ...(lifecycle === undefined || deps.folderThreadReadsSlot?.current === undefined
@@ -4976,7 +5109,25 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         personMessages: () => liveTurns.personMessages(String(thread.id)),
       });
     };
+    const {
+      personReads: personReadsScopedWorker,
+      readableBy,
+      graph: coordinatorGraph,
+    } = createCoordinatorWorkerAccess({
+      coordinator: coordinatorService,
+      liveWindowIds: () => deps.windowAuthorityStore.listWindowIds(),
+      projectActive: (projectId) => codeProjectAccess.hasActiveCheckoutProject(projectId),
+      canAccessProject: canAccessCheckoutProject,
+      readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
+    });
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
+    coordinatorWorkersHolder.readableBy = readableBy;
+    coordinatorWorkersHolder.reach = (callerId, targetId) =>
+      coordinatorService.coordinatorReach(callerId, targetId);
+    deps.threadModelRuleSlot.assignment = (threadId, model) =>
+      coordinatorService.assignmentModelRefusal(threadId, model);
+    deps.threadModelRuleSlot.showsProject = canAccessCheckoutProject;
+    coordinatorWorkersHolder.scopeOriginStands = scopeOriginStands;
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);
     coordinatorWorkersHolder.modelRolesInForce = (threadId) =>
@@ -5745,15 +5896,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         codePlannerService.execute(windowId, command, actor),
       executePlannerProposal: (windowId, command, signal, actor) =>
         codePlannerService.resolveProposal(windowId, command, signal, actor),
-      readCoordinatorGraph: (windowId, coordinatorThreadId) => {
-        const thread = persistence.readThreadWithCheckout(coordinatorThreadId);
-        if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
-          return undefined;
-        }
-        return coordinatorService.workspaceGraphSnapshot(String(coordinatorThreadId), {
-          canViewProject: (projectId) => canAccessCheckoutProject(windowId, projectId),
-        });
-      },
+      readCoordinatorGraph: coordinatorGraph,
       executeCoordinatorFallback: async (windowId, command, actor) => {
         const thread = persistence.readThreadWithCheckout(command.coordinatorThreadId);
         if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
@@ -5767,6 +5910,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
           String(command.coordinatorThreadId),
           command,
           actor,
+          (projectId) => canAccessCheckoutProject(windowId, projectId),
+          windowId,
         );
       },
       queryProjectPullRequests: async (windowId, query) =>
@@ -5912,7 +6057,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       journal: persistence.journal,
       readProviderInstances: () => persistence.readProviderInstances(),
       observedProviderState: (instanceId) => providerRuntimeRegistry.observedState(instanceId),
-      isProviderModelAllowed: isCodeProviderModelAllowed,
+      modelRule: deps.threadModelRule,
       createDriver: (instance) => makeConfiguredProviderDriver(instance, configuredDriverOptions),
       executeOperation: async (windowId, command) => {
         const execute = boardRouteCheckoutThreadService.executeOperation;

@@ -11,9 +11,12 @@ import {
   endpointB,
   exampleFlows,
   flowsClient,
+  local,
+  router,
   routingClient,
   routingSettings,
   someRoles,
+  type EndpointFixture,
 } from "./reviewFlows.test-support";
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -23,6 +26,7 @@ function renderSection(
     readonly flows?: ReturnType<typeof flowsClient>;
     readonly routing?: ReturnType<typeof routingClient>;
     readonly agentsOn?: boolean;
+    readonly fixtures?: ReadonlyArray<EndpointFixture>;
   } = {},
 ) {
   const flows = input.flows ?? flowsClient();
@@ -32,6 +36,7 @@ function renderSection(
       flows={flows}
       routing={routing}
       {...(input.agentsOn === undefined ? {} : { agentsOn: input.agentsOn })}
+      {...(input.fixtures === undefined ? {} : { fixtures: input.fixtures })}
     />,
   );
   return { flows, routing };
@@ -628,6 +633,31 @@ describe("Review flows: a role edited from a stage", () => {
     expect(await box("UI", /^Live QA: Browser checks, Router Vision/)).toBeVisible();
     expect(screen.queryByRole("group", { name: "New role" })).not.toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Browser checks models" })).toBeVisible();
+  });
+
+  it("gives a new role no endpoint's model while Octant Harness is off, and keeps a saved one's name", async () => {
+    const user = userEvent.setup();
+    renderSection({
+      fixtures: [
+        { ...router, off: true },
+        { ...local, driverKind: "claude" },
+      ],
+    });
+
+    // The Reviewer's saved model is an endpoint's: the box still says which.
+    await user.click(await box("UI", /^Live QA: Reviewer, Router Text/));
+    expect(await screen.findByRole("group", { name: "Reviewer models" })).toHaveTextContent(
+      "Octant Harness is off",
+    );
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Live QA, done by" }),
+      "New role…",
+    );
+    const form = await screen.findByRole("group", { name: "New role" });
+    await user.click(within(form).getByRole("button", { name: "New role, main model" }));
+    expect(await screen.findByRole("option", { name: "Scribe 2" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Router Vision" })).toBeNull();
   });
 
   it("asks before a role of the person's own goes with its last model, naming the flows", async () => {

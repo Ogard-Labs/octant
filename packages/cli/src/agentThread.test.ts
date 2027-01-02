@@ -10,7 +10,7 @@ import {
   attachAgentThread,
   pendingQuestionOf,
 } from "./agentThread";
-import { changeAgentThreadModel, listAgentModels } from "./agentHost";
+import { agentModelsHere, changeAgentThreadModel, listAgentModels } from "./agentHost";
 import { statusLineFrom, transcriptFrom } from "./agentTuiModel";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
 
@@ -225,6 +225,31 @@ it("filters unverified models from Work while keeping them available to Chat", a
 
   expect(work.map((model) => model.modelId)).toEqual(["loopback-model"]);
   expect(chat.map((model) => model.modelId)).toEqual(["loopback-model", "chat-only-model"]);
+});
+
+it("marks an endpoint's models while Octant Harness is off and names none of them as a choice", async () => {
+  const observation = providers.observedStates[0];
+  if (observation === undefined) throw new Error("Missing provider state");
+  const listedBy = (body: unknown) =>
+    listAgentModels(
+      {
+        kind: "opened",
+        windowId: "11111111-1111-4111-8111-111111111111",
+        send: async () => ({ status: 200, body }),
+        close: async () => undefined,
+      },
+      "chat",
+    );
+  const on = await listedBy(providers);
+  const off = await listedBy({
+    ...providers,
+    observedStates: [{ ...observation, threadsOff: "octant-harness-off" }],
+  });
+
+  expect(on.map((model) => model.threadsOff)).toEqual([undefined]);
+  expect(agentModelsHere(on)).toContain("/loopback-model");
+  expect(off.map((model) => [model.modelId, model.threadsOff])).toEqual([["loopback-model", true]]);
+  expect(agentModelsHere(off)).toBe("none");
 });
 
 function workHost() {

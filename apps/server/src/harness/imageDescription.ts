@@ -73,6 +73,8 @@ export interface ImageDescriberSources {
   readonly candidateFacts: (
     project: Project | undefined,
     candidate: NativeHarnessSlotCandidate,
+    /** The thread whose image it is; none for a composer with no thread yet. */
+    threadId: string | undefined,
   ) => ImageDescriberCandidateFacts;
   /**
    * Whether Octant can send this model an image of this type and get text
@@ -164,11 +166,12 @@ export class ImageDescriber {
    * read this.
    */
   available(input: {
+    readonly threadId?: string | undefined;
     readonly projectId?: ProjectId | undefined;
     readonly threadModel: string;
     readonly mediaType?: string;
   }): ImageDescriptionAvailability {
-    const route = this.#route(input.projectId, input.mediaType ?? "image/png", new Set());
+    const route = this.#route(input, input.mediaType ?? "image/png", new Set());
     return route.kind === "chosen"
       ? { kind: "available", describedBy: route.describedBy }
       : {
@@ -203,7 +206,11 @@ export class ImageDescriber {
           reason: "The request was stopped before the image was described.",
         };
       }
-      const route = this.#route(input.projectId, image.mediaType, tried);
+      const route = this.#route(
+        { projectId: input.projectId, threadId: input.scope?.threadId },
+        image.mediaType,
+        tried,
+      );
       if (route.kind !== "chosen") {
         return {
           kind: "refused",
@@ -239,7 +246,10 @@ export class ImageDescriber {
   }
 
   #route(
-    projectId: ProjectId | undefined,
+    asker: {
+      readonly projectId?: ProjectId | undefined;
+      readonly threadId?: string | undefined;
+    },
     mediaType: string,
     tried: ReadonlySet<string>,
   ):
@@ -249,6 +259,7 @@ export class ImageDescriber {
         readonly describedBy: ImageDescribedBy;
       }
     | { readonly kind: "none"; readonly skipped: ReadonlyArray<Skipped> } {
+    const { projectId, threadId } = asker;
     const project = projectId === undefined ? undefined : this.#sources.readProject(projectId);
     // A Project that is gone has no rules to read, so nothing is sent for it.
     if (projectId !== undefined && project === undefined) return { kind: "none", skipped: [] };
@@ -258,7 +269,7 @@ export class ImageDescriber {
       const key = nativeHarnessSlotCandidateKey(candidate);
       const cached = known.get(key);
       if (cached !== undefined) return cached;
-      const fresh = this.#sources.candidateFacts(project, candidate);
+      const fresh = this.#sources.candidateFacts(project, candidate, threadId);
       known.set(key, fresh);
       return fresh;
     };
