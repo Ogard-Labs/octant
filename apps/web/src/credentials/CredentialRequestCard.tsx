@@ -98,15 +98,13 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
   const managedBindings = props.card.managedBindings ?? [];
   const hasManaged = managedBindings.length > 0;
   const [mode, setMode] = useState<InputMode>(hasManaged ? "managed" : "manual");
-  const [selectedBinding, setSelectedBinding] = useState<SelectedManagedBinding | undefined>(
-    () => {
-      if (props.initialSelectedBinding !== undefined) return props.initialSelectedBinding;
-      const first = managedBindings[0];
-      return first === undefined
-        ? undefined
-        : { bindingId: first.bindingId, bindingRevision: first.bindingRevision };
-    },
-  );
+  const [selectedBinding, setSelectedBinding] = useState<SelectedManagedBinding | undefined>(() => {
+    if (props.initialSelectedBinding !== undefined) return props.initialSelectedBinding;
+    const first = managedBindings[0];
+    return first === undefined
+      ? undefined
+      : { bindingId: first.bindingId, bindingRevision: first.bindingRevision };
+  });
   const onSelectBindingRef = useRef(props.onSelectBinding);
   onSelectBindingRef.current = props.onSelectBinding;
   useEffect(() => {

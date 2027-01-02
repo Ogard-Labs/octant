@@ -373,9 +373,7 @@ describe("ManagedOnePasswordSettings", () => {
     expect(retry).toBeEnabled();
     await user.click(retry);
 
-    await waitFor(() =>
-      expect(commands).toContainEqual({ kind: "remove", cleanupOnly: true }),
-    );
+    await waitFor(() => expect(commands).toContainEqual({ kind: "remove", cleanupOnly: true }));
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Retry cleanup" })).not.toBeInTheDocument(),
     );

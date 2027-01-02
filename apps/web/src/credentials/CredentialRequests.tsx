@@ -149,7 +149,9 @@ class CredentialRequestsFeed {
         const view = await this.#source.read(abort.signal);
         if (!abort.signal.aborted) {
           const pendingIds = new Set(
-            view.requests.filter((card) => !isSettledCredentialRequest(card)).map((card) => card.id),
+            view.requests
+              .filter((card) => !isSettledCredentialRequest(card))
+              .map((card) => card.id),
           );
           for (const cardId of this.#selectedBindings.keys()) {
             if (!pendingIds.has(cardId)) this.#selectedBindings.delete(cardId);

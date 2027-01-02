@@ -1345,10 +1345,7 @@ async function handleManagedOnePasswordRoute(
     );
   }
   if (operation === "remove") {
-    if (
-      keys !== "" &&
-      (keys !== "cleanupOnly" || typeof value.cleanupOnly !== "boolean")
-    ) {
+    if (keys !== "" && (keys !== "cleanupOnly" || typeof value.cleanupOnly !== "boolean")) {
       return failure("invalid-request", 400);
     }
     return Response.json(
