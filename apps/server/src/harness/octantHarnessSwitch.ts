@@ -123,6 +123,21 @@ export function harnessOffConversationRefusal(
     : undefined;
 }
 
+/** How long a turn that waits goes by what an account last reported. */
+const RECENT_REPORT_MS = 15 * 60_000;
+
+/**
+ * The reports that still say how an account is. Nothing renews one until the
+ * account is used or checked, so an old one could keep a turn waiting for an
+ * account that has been signed in to again since.
+ */
+export function recentAccountReports(
+  reports: ReadonlyArray<ProviderObservedState>,
+  now: number,
+): ReadonlyArray<ProviderObservedState> {
+  return reports.filter(({ observedAt }) => now - Date.parse(observedAt) < RECENT_REPORT_MS);
+}
+
 /** Whether an account that is on would run threads again with Octant Harness on. */
 function keptBackByHarness(store: OctantHarnessAccountStore, id: ProviderInstanceId): boolean {
   const instance = store.readProviderInstance(id);

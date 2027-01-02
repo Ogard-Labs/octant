@@ -70,7 +70,8 @@ and remove the endpoints.
   change nothing. A pool that waits for anything else says so as it does with
   the harness on. Neither the model the thread shows nor Chat's fallback steps
   in for a pool without a model. A routine or a follow-up into the thread goes
-  by the pool as well.
+  by the pool as well. A follow-up that waits goes by what the pool's accounts
+  last reported, for a quarter of an hour, and then has them checked again.
 - **What runs, finishes.** Turning it off ends no turn that is running and its
   answer is kept; the next one is refused. A turn runs from the moment its start
   is recorded, also before its session has opened. Such a turn stays on the model

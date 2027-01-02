@@ -4,6 +4,7 @@ import {
   type MultiModelRouteDecisionReceipt,
   type ProviderDriverKind,
   type ProviderInstance,
+  type ProviderObservedState,
   type ThreadWithoutFolder,
 } from "@octant/contracts";
 import {
@@ -19,6 +20,7 @@ import {
   harnessOffConversationRefusal,
   harnessOffRefusal,
   harnessOffRouteRefusal,
+  recentAccountReports,
   runsOnOctantHarness,
   withOctantHarnessSwitch,
   type OctantHarnessSwitchStore,
@@ -159,6 +161,14 @@ describe("Octant Harness's switch on the host", () => {
         OCTANT_HARNESS_OFF_POOL_MESSAGE,
       );
       expect(harnessOffConversationRefusal(host(true), pooled, signedOut)).toBeUndefined();
+    });
+
+    it("lets an account's report count for a quarter of an hour", () => {
+      const reportedAt = (observedAt: string) => ({ observedAt }) as ProviderObservedState;
+      const recent = reportedAt("2027-01-02T10:00:01.000Z");
+      const old = reportedAt("2027-01-02T10:00:00.000Z");
+      const now = Date.parse("2027-01-02T10:15:00.000Z");
+      expect(recentAccountReports([old, recent], now)).toEqual([recent]);
     });
 
     it("waits for nothing where its pool has a model, or where the harness would give it none", () => {
