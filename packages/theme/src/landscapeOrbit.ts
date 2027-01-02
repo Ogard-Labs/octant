@@ -85,7 +85,7 @@ export function orbit(frame: Grid, scene: Space): Scene {
   const limb = limbOf(grid, horizon, scene.fall);
   const x = places(grid, 0.5 / unit);
 
-  // A strip behind a phone's tabs is too low for more than the limb.
+  // The lowest strips, in coarse dots on a phone, have room for the limb alone.
   const bare = near > 1 && frame.unit < 24;
   // The words of an upright picture go from side to side up there.
   const aloft = grid.aside < 0.7 ? undefined : scene.aloft;
