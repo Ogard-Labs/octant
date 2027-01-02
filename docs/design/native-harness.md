@@ -74,10 +74,11 @@ and remove the endpoints.
   waits has them checked again every quarter of an hour.
 - **What runs, finishes.** Turning it off ends no turn that is running and its
   answer is kept; the next one is refused. A turn runs from the moment its start
-  is recorded, also before its session has opened. Such a turn stays on the model
-  it has: its Advisor and a [lead fallback](#native-harness) would start another
-  endpoint, so neither is there for the rest of it. A turn the host would carry
-  on after a restart says the sentence instead.
+  is recorded, also before its session has opened, and the same request sent
+  again gets that turn as its answer. Such a turn stays on the model it has: its
+  Advisor and a [lead fallback](#native-harness) would start another endpoint,
+  so neither is there for the rest of it. A turn the host would carry on after a
+  restart says the sentence instead.
 - **What was chosen stays.** A default or a fallback already on an endpoint is
   kept, and what is saved together with it can still be saved. Only choosing an
   endpoint's model anew is refused.

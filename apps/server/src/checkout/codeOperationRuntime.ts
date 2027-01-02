@@ -2213,16 +2213,28 @@ export function createCodeOperationRuntime(
     runtimeWork,
     observeRuntimeWorkOutcome,
   });
-  /** Refuses to start a turn on an endpoint while Octant Harness is off. */
-  const requireAccountRunsThreads = (thread: ThreadWithCheckout): void => {
+  /**
+   * Refuses to start a turn on an endpoint while Octant Harness is off. A
+   * request whose turn was already taken goes on, and is answered with that
+   * turn.
+   */
+  const requireAccountRunsThreads = (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ): void => {
     const message = harnessOffRefusal(
       options.persistence,
       options.readProviderInstance?.(thread.providerInstanceId),
     );
-    if (message !== undefined)
-      throw new CheckoutThreadServiceError(
-        decodeCheckoutThreadFailure({ category: "unavailable", message }),
-      );
+    if (message === undefined) return;
+    if (
+      requested !== undefined &&
+      (ownership.running(requested) !== undefined || service.answersStart(thread.id, requested))
+    )
+      return;
+    throw new CheckoutThreadServiceError(
+      decodeCheckoutThreadFailure({ category: "unavailable", message }),
+    );
   };
   const service = new CodeOperationService({
     authority: authorityForTurn,
@@ -3395,7 +3407,7 @@ export function createCodeOperationRuntime(
             }),
           );
         }
-        if (thread !== undefined) requireAccountRunsThreads(thread);
+        if (thread !== undefined) requireAccountRunsThreads(thread, command.operationId);
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
           const probe = await options
             .probeProvider?.(thread.providerInstanceId)

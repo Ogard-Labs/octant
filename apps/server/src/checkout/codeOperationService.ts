@@ -2383,6 +2383,19 @@ export class CodeOperationService {
     return { status: outcome.status };
   }
 
+  /**
+   * Whether the journal answers a repeated request to start this turn, so that
+   * asking again launches nothing.
+   */
+  answersStart(threadId: ThreadId, operationId: CodeOperationId): boolean {
+    const { frames } = this.#replay(threadId, operationId, 0, 256);
+    for (const { event } of frames) {
+      if (event.kind === "operation-result")
+        return !isStaleRunningProviderTurn(event.result, frames);
+    }
+    return false;
+  }
+
   async execute(
     windowId: WindowId,
     rawCommand: unknown,
