@@ -18,6 +18,7 @@ import {
   emptyRoleLabel,
   hasCandidate,
   roleModelGroups,
+  roleRunsAgents,
   slotWithCandidates,
   slotWithFlag,
   slotWithReasoning,
@@ -113,6 +114,17 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
         }))
         .filter((group) => group.sections.length > 0)
     : offered;
+
+  // An endpoint is not offered while Octant Harness is off, yet a model chosen
+  // on one before keeps the name that endpoint gives it.
+  const waitingAccount = (chosen: NativeHarnessSlotCandidate | undefined) =>
+    roleRunsAgents(role.id)
+      ? props.groups.flatMap((group) =>
+          group.threadsOff === true && group.instance.id === chosen?.providerInstanceId
+            ? [{ ...group, keptBack: true as const }]
+            : [],
+        )
+      : [];
 
   const candidateFrom = (selection: {
     readonly providerInstanceId: ProviderInstanceId;
@@ -229,7 +241,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
       <ComposerModelPicker
         ariaLabel={input.ariaLabel}
         disabled={busy}
-        groups={groups}
+        groups={[...groups, ...waitingAccount(input.candidate)]}
         menuSide="bottom"
         onSelect={(selection) => input.onSelect(candidateFrom(selection))}
         rememberChoice={false}

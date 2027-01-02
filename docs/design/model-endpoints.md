@@ -275,6 +275,9 @@ web search of its own. A device that may change the list may use the switches.
 **Limits** holds four numbers. [Octant Harness](native-harness.md#limits) says
 what each one stops. A number is saved when the person leaves it or presses
 Enter, never while it is typed, because the next request already goes by it.
+Numbers changed one after another all last, however slowly the computer answers.
+One it does not take goes back to the number it holds, and that row says why,
+since the top of the page is out of sight from there.
 
 | Limit                          | Standard | Range      |
 | ------------------------------ | -------- | ---------- |

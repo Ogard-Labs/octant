@@ -816,7 +816,15 @@ describe("NativeHarnessRoutingPanel model tags", () => {
 });
 
 describe("NativeHarnessRoutingPanel while Octant Harness is off", () => {
-  const offRouter: EndpointFixture = { ...router, off: true };
+  const offRouter: EndpointFixture = {
+    ...router,
+    models: [
+      // Called something its id does not say, so a guessed name is told apart.
+      { id: "router-text", name: "Fast Writer" },
+      { id: "router-vision", name: "router-vision", images: true },
+    ],
+    off: true,
+  };
 
   it("keeps an endpoint model's name in a role that runs agents, says why it waits, and offers the others", async () => {
     const user = userEvent.setup();
@@ -832,11 +840,11 @@ describe("NativeHarnessRoutingPanel while Octant Harness is off", () => {
     expect(fallback).not.toHaveTextContent("Octant Harness is off");
     expect(screen.queryByText("Not offered by a ready provider")).toBeNull();
     const chooser = screen.getByRole("button", { name: "Builder, main" });
-    expect(chooser).toHaveTextContent("Router Text");
+    expect(chooser).toHaveTextContent("Fast Writer");
 
     await user.click(chooser);
     expect(await screen.findByRole("option", { name: "Opus 5.5" })).toBeVisible();
-    expect(screen.queryByRole("option", { name: "Router Text" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Fast Writer" })).toBeNull();
   });
 
   it("says its models run no agents, and neither suggests nor offers one, where there is nothing else", async () => {
@@ -899,7 +907,7 @@ describe("NativeHarnessRoutingPanel while Octant Harness is off", () => {
     });
 
     const chooser = await screen.findByRole("button", { name: "Advisor, main" });
-    expect(chooser).toHaveTextContent("Router Text");
+    expect(chooser).toHaveTextContent("Fast Writer");
     expect(screen.queryByText("Octant Harness is off")).toBeNull();
     await user.click(chooser);
     expect(await screen.findByRole("option", { name: "Router Vision" })).toBeVisible();

@@ -1487,7 +1487,18 @@ describe("SettingsView", () => {
       },
     );
 
-    it.each(["sign in with chatgpt", "verify tools", "price", "ollama"])(
+    it.each([
+      "sign in with chatgpt",
+      "verify tools",
+      "price",
+      "ollama",
+      "harness instructions",
+      "system prompt",
+      "bash",
+      "command output",
+      "retry",
+      "silent model",
+    ])(
       "answers a search for %s with its switch, until the page is in the list and answers alone",
       (search) => {
         const found = () =>
@@ -1498,13 +1509,51 @@ describe("SettingsView", () => {
           providerController: providerControllerFixture(),
           search,
         });
-        expect(found()).toContainEqual(expect.stringMatching(/^Octant Harness\s*in Experimental/));
+        expect(found()).toContainEqual(
+          expect.stringMatching(/^Octant Harness\s*in General › Experimental/),
+        );
 
         rerender(<SettingsView {...props} settings={shellSettings(true)} />);
-        expect(found()).toContainEqual(expect.stringMatching(/in Octant Harness/));
-        expect(found()).not.toContainEqual(expect.stringMatching(/in Experimental/));
+        expect(found()).toContainEqual(expect.stringMatching(/in Models › Octant Harness/));
+        expect(found()).not.toContainEqual(expect.stringMatching(/› Experimental/));
       },
     );
+
+    it("says by the limit that a change was not saved, and not again over the page", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        onSettingsChange: vi.fn(async () => false),
+        readSettingsRefusal: () => "This computer does not have that setting.",
+        providerController: providerControllerFixture(),
+        settings: shellSettings(true),
+        initialDeepLink: { section: "harness" },
+      });
+      const tries = screen.getByRole("spinbutton", { name: "Tries when a service is busy" });
+      await user.clear(tries);
+      await user.type(tries, "7{Enter}");
+
+      const row = screen.getByRole("group", { name: "Tries when a service is busy setting" });
+      expect(await within(row).findByRole("alert")).toHaveTextContent(
+        "This change was not saved. This computer does not have that setting.",
+      );
+      expect(tries).toHaveValue(5);
+      expect(screen.getAllByText(/was not saved/)).toHaveLength(1);
+    });
+
+    it("says over the Experimental page that the switch there was not saved", async () => {
+      const user = userEvent.setup();
+      renderSettings({
+        onSettingsChange: vi.fn(async () => false),
+        providerController: providerControllerFixture(),
+        initialDeepLink: { section: "experimental" },
+      });
+      const own = screen.getByRole("switch", { name: "Octant Harness" });
+      await user.click(own);
+      expect(
+        await screen.findByText("Your last change here was not saved. Make it again to save it."),
+      ).toBeVisible();
+      expect(own).not.toBeChecked();
+    });
 
     it("opens its endpoints from Voice while it is off and not in the list, and stays there", async () => {
       const user = userEvent.setup();

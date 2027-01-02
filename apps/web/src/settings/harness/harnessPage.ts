@@ -17,7 +17,13 @@ export interface OctantHarnessControl {
   /** A change is on its way. */
   readonly busy: boolean;
   /** Why the computer does not hold what was asked for, where the row that asked has to say it. */
-  readonly refusal?: { readonly message: string; readonly reload: () => void } | undefined;
+  readonly refusal?:
+    | {
+        readonly message: string;
+        /** Absent where the settings are read again by themselves. */
+        readonly reload?: () => void;
+      }
+    | undefined;
   /** Changes part of the setting. Answers whether the computer took it. */
   readonly onChange: (change: Partial<OctantHarnessSettings>) => Promise<boolean>;
 }

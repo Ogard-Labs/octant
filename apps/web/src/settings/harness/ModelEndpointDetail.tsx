@@ -436,10 +436,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
     <SettingsSection
       {...(props.observed?.threadsOff === undefined
         ? {}
-        : {
-            description:
-              "Shown models appear in Model roles, and in the model picker once Octant Harness is on.",
-          })}
+        : { description: "The model picker offers shown models once Octant Harness is on." })}
       title="Models"
     >
       {/* One group: Use this endpoint is its first row and the models follow

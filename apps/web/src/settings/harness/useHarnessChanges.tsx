@@ -7,8 +7,8 @@ import type { OctantHarnessControl } from "./harnessPage";
 /**
  * Changes made in the rows of the harness's page, and what a row says when the
  * computer did not take its change: the page is long, so a reason at its top
- * is out of sight from the limits. A change that waited behind a refused one is
- * dropped with it, and then both rows say so.
+ * is out of sight from the limits. Where a change that waited behind a refused
+ * one is dropped with it, both rows say so.
  */
 export function useHarnessChanges(harness: OctantHarnessControl): {
   readonly change: (change: Partial<OctantHarnessSettings>) => void;
@@ -23,15 +23,18 @@ export function useHarnessChanges(harness: OctantHarnessControl): {
         if (!taken) setRefused((rows) => [...rows, ...Object.keys(change)]);
       });
     },
-    problemAt: (setting) =>
-      refusal === undefined || !refused.includes(setting) ? undefined : (
+    problemAt: (setting) => {
+      if (refusal === undefined || !refused.includes(setting)) return undefined;
+      const { message, reload } = refusal;
+      if (reload === undefined) return message;
+      return (
         <>
-          {refusal.message}{" "}
+          {message}{" "}
           <OctantButton
             onClick={(event) => {
               // The button goes with the reason, so the field it is about takes the focus.
               focusRowControl(event.currentTarget);
-              refusal.reload();
+              reload();
             }}
             type="button"
             variant="link"
@@ -39,6 +42,7 @@ export function useHarnessChanges(harness: OctantHarnessControl): {
             Reload settings
           </OctantButton>
         </>
-      ),
+      );
+    },
   };
 }

@@ -11,7 +11,7 @@ const HARNESS_SWITCH = settingId("octant-harness");
 
 /** What people look for on Octant Harness's page, in the words they type. */
 const HARNESS_PAGE_WORDS =
-  "model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter api key base url sign in with chatgpt plan subscription verify check tools price advisor";
+  "model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter api key base url sign in with chatgpt plan subscription verify check tools price context window advisor instructions system prompt agents.md claude.md commands bash shell output time limit timeout retry tries busy rate limit silent stopped answering";
 
 /**
  * Durable Octant Settings registry.

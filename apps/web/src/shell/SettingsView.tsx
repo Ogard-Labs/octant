@@ -208,13 +208,10 @@ import { VoiceSettingsView } from "../settings/VoiceSettingsView";
 import { ImageGenerationSettingsView } from "../settings/ImageGenerationSettingsView";
 import { VideoGenerationSettingsView } from "../settings/VideoGenerationSettingsView";
 import type { AddEndpointLinks, EndpointOpening } from "../settings/harness/AddProviderFlow";
-import {
-  harnessPageListed,
-  octantHarnessControl,
-  type OctantHarnessControl,
-} from "../settings/harness/harnessPage";
+import { harnessPageListed, type OctantHarnessControl } from "../settings/harness/harnessPage";
 import { OctantHarnessSettings } from "../settings/harness/OctantHarnessSettings";
 import { useHarnessAmongProviders } from "../settings/harness/useHarnessAmongProviders";
+import { useLocalHarnessControl } from "../settings/harness/useLocalHarnessControl";
 import { ComputerUseSettingsView } from "../settings/ComputerUseSettingsView";
 import { WebSearchSettingsView } from "../settings/WebSearchSettingsView";
 import { DesktopLeaseSettings } from "../settings/DesktopLeaseSettings";
@@ -772,6 +769,8 @@ export function SettingsView(props: SettingsViewProps) {
   const [unsaved, setUnsaved] = useState<{
     readonly page: SettingsSectionId;
     readonly refusal: string | undefined;
+    /** The row that asked says so itself, on a page so long that its top is out of sight. */
+    readonly saidByRow: boolean;
   }>();
   const onSettingsChange = useCallback(
     (patch: Partial<ShellSettings>): SettingsWriteResult => {
@@ -780,13 +779,27 @@ export function SettingsView(props: SettingsViewProps) {
       if (!(written instanceof Promise)) return acknowledge(written);
       return acknowledge(
         written.then((accepted) => {
-          setUnsaved(accepted ? undefined : { page, refusal: readRefusal.current?.() });
+          setUnsaved(
+            accepted
+              ? undefined
+              : {
+                  page,
+                  refusal: readRefusal.current?.(),
+                  saidByRow: page === "harness" && patch.octantHarness !== undefined,
+                },
+          );
           return accepted;
         }),
       );
     },
     [acknowledge],
   );
+  const harness = useLocalHarnessControl({
+    settings: props.settings,
+    save: onSettingsChange,
+    providers: props.providerController,
+    readRefusal: props.readSettingsRefusal,
+  });
   const sourceThemeController = props.themeController;
   const themeController = useMemo(
     () =>
@@ -1275,7 +1288,7 @@ export function SettingsView(props: SettingsViewProps) {
                   settingId={route.focusedSetting}
                 />
               )}
-              {hasQuery || unsaved?.page !== route.activeSection ? null : (
+              {hasQuery || unsaved?.page !== route.activeSection || unsaved.saidByRow ? null : (
                 <OctantAlert className="settings-view__error" tone="danger">
                   Your last change here was not saved.{" "}
                   {unsaved.refusal ?? "Make it again to save it."}
@@ -1319,6 +1332,7 @@ export function SettingsView(props: SettingsViewProps) {
                                   focusedSetting={route.focusedSetting}
                                   localProviderComputerLabel={localProviderComputerLabel}
                                   endpointOpening={endpointOpening}
+                                  harness={harness}
                                   onApplyDeepLink={followLink}
                                   onOpenHarness={openHarness}
                                   onHarnessEndpointChange={setHarnessEndpoint}
@@ -1480,6 +1494,8 @@ interface ActiveSectionContentProps {
   readonly activeSection: SettingsSectionId;
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly onApplyDeepLink: (link: SettingsDeepLink) => void;
+  /** Octant Harness's switch and limits on this computer. */
+  readonly harness: OctantHarnessControl;
   /** Shows Octant Harness's page, on an endpoint's own when one is named. */
   readonly onOpenHarness: (opening?: EndpointOpening) => void;
   readonly endpointOpening: EndpointOpening | undefined;
@@ -1513,6 +1529,7 @@ function WorktreeAdministrationNotice() {
 function ActiveSectionContent({
   activeSection,
   focusedSetting,
+  harness,
   onApplyDeepLink,
   onOpenHarness,
   endpointOpening,
@@ -1546,11 +1563,6 @@ function ActiveSectionContent({
     onApplyDeepLink({ section: "harness", setting: settingId("model-endpoints") });
   // A row that needs a provider or an account nobody has set up leads there.
   const openProviders = () => onApplyDeepLink({ section: "providers" });
-  const harness = octantHarnessControl({
-    settings: props.settings,
-    save: props.onSettingsChange,
-    providers: props.providerController,
-  });
   const voiceLinks: AddEndpointLinks["voice"] = {
     settings: props.settings.voice,
     instances: props.providerController?.instances ?? [],
