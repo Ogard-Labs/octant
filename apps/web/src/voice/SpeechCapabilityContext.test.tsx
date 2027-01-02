@@ -543,12 +543,15 @@ describe("speech capability", () => {
       // Focus fires before the initial request settles.
       window.dispatchEvent(new Event("focus"));
       await waitFor(() => expect(status).toHaveBeenCalledTimes(2));
-      resolveFirst({
-        transcription: { ...unavailable, reason: LOCAL_SPEECH_DOWNLOADING_REASON },
-        synthesis: {
-          status: "unconfigured",
-          settingsTarget: { section: "voice", setting: "synthesis" as never },
-        },
+      await act(async () => {
+        resolveFirst({
+          transcription: { ...unavailable, reason: LOCAL_SPEECH_DOWNLOADING_REASON },
+          synthesis: {
+            status: "unconfigured",
+            settingsTarget: { section: "voice", setting: "synthesis" as never },
+          },
+        });
+        await Promise.resolve();
       });
 
       // Download polling must still start and pick up the completed download.
