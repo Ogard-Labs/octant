@@ -175,6 +175,8 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   bounds and Use flows in), with anything in a name, a "when" line or a note
   that looks like a secret redacted as it is everywhere in the export. A
   Project's own Review flows choice is a Code setting and is not in the page.
+  Octant Harness's text is named only while there is one: a window older than
+  the field refuses such an export rather than save one without the text.
 - Deleting a Project deletes its Project instructions. A Project is archived
   rather than removed, so this is the Project-scoped purge that already erases
   Project memory: it erases the `project-instructions` aggregate from the

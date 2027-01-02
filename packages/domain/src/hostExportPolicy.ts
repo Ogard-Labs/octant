@@ -12,6 +12,7 @@ import {
   decodeHostExportBundle,
   decodeHostExportCanvas,
   decodeHostExportPage,
+  decodeHostExportPageAnswer,
   decodeHostExportProject,
   decodeHostExportSettingsSummary,
   type HostExportBundle,
@@ -228,7 +229,7 @@ export function assembleHostExportBundle(pages: ReadonlyArray<unknown>): Assembl
       return { kind: "refused", reason: "unrepresentable" };
     let decoded: HostExportPage;
     try {
-      decoded = decodeHostExportPage(page);
+      decoded = decodeHostExportPageAnswer(page);
     } catch {
       return { kind: "refused", reason: "incomplete" };
     }

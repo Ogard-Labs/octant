@@ -260,7 +260,9 @@ export class HostExportService {
                 ORCHESTRATION_INSTRUCTIONS_MAX_CHARACTERS,
               ),
             }),
-        ...(instructions.harness === undefined
+        // A window from before this text refuses a page that names it rather than
+        // save an export without it, so a host that has none doesn't name it.
+        ...(instructions.harness === undefined || instructions.harness === ""
           ? {}
           : {
               harness: redactHostSecrets(instructions.harness).slice(
