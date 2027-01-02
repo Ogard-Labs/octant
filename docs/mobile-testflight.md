@@ -142,7 +142,7 @@ Trust the test certificate only in that Simulator; never disable TLS verificatio
 
 1. Cold-launch the app and unlock the vault. A build alone does not prove launch.
 2. Pair through a fresh ticket and host approval, then read the real inbox.
-3. Create Chat, send a prompt, and verify the response in both mobile and the
+3. Create a text thread, send a prompt, and verify the response in both mobile and the
    host's thread API. A deterministic local provider is sufficient to isolate
    transport and journal behavior; real-provider behavior remains a separate check.
 4. Verify NDJSON event replay, terminate/relaunch, and resume with the saved
@@ -170,11 +170,11 @@ token remains possible on a connected host. Device-integrity status remains
 unknown and does not block pairing. Installing a TestFlight build does not enable
 any of these missing adapters.
 
-## Code connection validation
+## Checkout connection validation
 
-A paired device uses authenticated request-scoped Code Project access.
+A paired device uses authenticated request-scoped checkout Project access.
 The host checks active Projects and the thread's checkout, provider, and approval
-policy without creating a desktop workspace for the device. Code prompt evidence
+policy without creating a desktop workspace for the device. Checkout prompt evidence
 uses the route's bounded plain-text upload with the ordinary device proof.
 
 Validate creation, completed provider response, follow-up, and transcript reload
@@ -233,10 +233,9 @@ physical Android phone, plus the Android items at its end.
   prompt. Relaunch, unlock and confirm the choice persisted. Repeat at the
   one-minute cutoff and restore the original choice.
 - Lock and unlock the vault; exercise passcode fallback and cancel paths.
-- Read Chat, Work, and Code threads and send only mutations the host advertises
+- Read all threads and send only mutations the host advertises
   as remotely available.
-- Attach a camera photo, a library photo, and a document-picker file to a
-  Chat, a Work, and a Code thread; grant and then deny the camera and the
+- Attach a camera photo, a library photo, and a document-picker file to a text, a folder and a checkout thread; grant and then deny the camera and the
   photo library and confirm the permission text names both camera uses.
   Confirm the photo the host stored carries no location or camera model, and
   that a thread whose model takes no images offers no camera.

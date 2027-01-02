@@ -61,31 +61,31 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   [guardrail level](approvals.md#guardrail-levels-and-strict): Guarded asks, Reviewed's
   reviewer decides, Full access runs without asking. The person may turn it
   off for an account or a thread; an account turned off also keeps the
-  runtime's own web search and fetch off in every mode, Work and Code
+  runtime's own web search and fetch off in every thread, folder and checkout threads
   included (maintainer decision, 2026-11-15); a Project's own hooks, MCP servers, and
   plugins load in every Project the person added, because adding it is their
   trust decision, and under Strict only once they allow that Project's code
   (maintainer decision, 2026-11-18; [Project trust](approvals.md#approval-policies)).
-  Plan stays read-only and Chat's filesystem and shell stay withheld at
+  Plan stays read-only and a text thread's filesystem and shell stay withheld at
   every level. Octant still journals and shows a native child
   run, marks outside content a native web tool read, and reports each
   feature's capability honestly. A trusted Project, for this rule, is every
-  Work or Code Project the person added, and under Strict one whose code the
+  folder or checkout Project the person added, and under Strict one whose code the
   person allowed; only the Project's Trusted providers list turns a provider's
   setup on for an account the person turned off. Where the provider keeps its
   own folder-trust list that Octant does not set at launch, that list applies
   as well.
 
-  | Provider     | With the setup off                                                                                                                                                                            | Rule                                                                                                                                                                                                     | Built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-  | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | Claude Code  | Own subagents off; `WebSearch` and `WebFetch` kept only in Work and Code outside Plan, asking below Full access; Project skills off; no setting sources, so home config and skills never read | All on by default: native subagents, web search and fetch, Project and home skills, home settings and a trusted Project's hooks, MCP servers, and plugins; automatic mode as Reviewed's default reviewer | Reviewed with its own reviewer, in Work and Code; subagents (shown as child runs), web search and fetch, home skills, home settings and hooks, and a trusted Project's settings, hooks, skills, MCP servers, and plugins. The account's own MCP servers, claude.ai connectors, and installed plugins start in every Project at every level but Plan, where only the servers the person marked "Read-only — allowed with Plan access" start ([Plan and Chat tool parity](approvals.md#approval-policies)); a Project's `.mcp.json` waits for that Project's trust (maintainer decision, 2026-11-14; [detail](provider-runtimes.md#key-providers)). `EnterWorktree`, `ExitWorktree`, and `REPL` are offered outside Plan and take the shell's approval rules. In Work and Code outside Plan, Claude Code's whole built-in tool set less a short withheld list, with any tool Octant has no rule of its own for asking below Full access (the account's claude.ai service tools included) and session-internal tools such as `ToolSearch` and the task tools running unasked, and no cap on tool calls in a turn ([detail](runtime-claude.md#full-built-in-tool-set)); background commands and `Monitor` command watches, which in Code keep running as live tasks after the person's turn completes, each turn the runtime then starts opened as a runtime-started turn, and in Work are held inside the person's turn ([detail](runtime-claude.md#background-commands-and-runtime-started-turns)); `Workflow` with subagents on, its agents shown as child runs under the call and its run held inside the person's turn ([detail](runtime-claude.md#workflows)); `ScheduleWakeup`, `CronCreate`, `CronList`, and `CronDelete`, answered from the thread's Octant-owned wake-ups ([detail](runtime-claude.md#wake-ups-the-model-schedules)); Claude Code's own `EnterPlanMode` and `ExitPlanMode` in Work and Code as level changes the person approves, applied from the next session, except that entering Plan applies inside the running turn, the gate holding the session to Plan, and that the host itself starts the turn that carries an approved plan out ([detail](runtime-claude.md#plan-mode-as-level-changes)); an empty Code thread started from a session of the same account and folder begun outside Octant, adopted only by the person, journaled, and marked as carrying outside content ([detail](runtime-claude.md#sessions-started-outside-octant)) |
-  | Codex        | Own subagents off (the app-server leased with its subagent switches false); Project skills disabled by path; in Chat every person-added tool server switched off by name                      | Own subagents, Project skills, and the person's tool servers on, Chat included; its own approval review as Reviewed's default reviewer                                                                   | Reviewed with its own reviewer, in Work and Code; with the setup on, Project skills on, the person's tool servers on in Chat, and its own subagents at every level, each shown as a child run with its approvals and app-tool calls answered through the parent's approval path; with the account's setup off, its own subagents stay off (the app-server leased with its subagent switches false) unless the thread chose On, the Project lists Codex under Trusted providers, or a Work or Code thread runs at Full access                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-  | Mistral Vibe | Project and home skills off; Project context off. It runs through the ACP bridge either way                                                                                                   | Its own skills, a trusted Project's tools and MCP servers, and its auto-approve mode as Reviewed's default reviewer; first-class with the same promise                                                   | Reviewed with its auto-approve mode, in Work and Code; with the setup on, its skills (registry skills included where the person's configuration opts in), Project context, the account's MCP servers, connectors, and hooks, and a trusted Project's `.vibe` tools, MCP servers, hooks, plugins, and agents; its own subagents in Work and Code outside Plan, shown as child runs; a subagent's request names no tool (3.0.3 source, read 2026-11-14), so its approval says "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which." with Allow and Deny under the thread's level; a subagent runs as one of the person's own custom or installed agents at every level there, and may approve its own tools as in Vibe itself; Octant cannot see those calls, so each child run names the agent and says so, and a run as any agent but Vibe's read-only `explore` marks the thread as having read outside content (maintainer decisions, 2026-11-14); its `accept-edits` mode at Accept edits in Work and Code; its questions on 3.0.3 through the shared questionnaire (maintainer decision, 2026-11-14). Stays on the ACP bridge by choice ([why](provider-runtimes.md#mistral-vibe-surface))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-  | OpenCode     | Project skills off; Octant's denies outrank the person's saved OpenCode grants; approvals answered `once`. Shell and delegation follow the level in Work as in Code either way                | The person's own OpenCode permission rules apply; "always" allowed; its delegation on; its skills on; Reviewed through Octant Shield                                                                     | With the setup on: its skills on, and a remembered approval in Work answered `always` and saying the grant lives in OpenCode's own store. its delegation followed as child runs, the MCP servers and permission rules in the person's own OpenCode configuration, and a tool the person's rules allow running without a card; Reviewed through Octant Shield at Auto. At every level, Plan included, it reads, finds, searches and lists inside the Project and its extra folders without asking, as Octant's Claude Code file gate allows, with `.env` files and Octant's protected files refused (at Full access only the provider sign-ins, as Octant's own file tools; maintainer decision, 2026-11-15); any other outside folder asks below Full access and is refused in Plan (maintainer decision, 2026-11-14). At Full access it reaches outside folders, and in a trusted Project outside Plan it loads the Project's own `opencode.json(c)` and `.opencode` agents, commands, plugins, and tools as on its own, `OPENCODE_DISABLE_PROJECT_CONFIG` unset, accepting that their rules can override Octant's in that Project ([why](provider-runtimes.md#key-providers); maintainer decision, 2026-11-14). In Plan on both runtimes, its other read-only tools (task list, code search, language server, web fetch and search) run without asking, web reads still marking the thread; edits, shell, delegation and outside folders stay denied (maintainer decision, 2026-11-14)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+  | Provider     | With the setup off                                                                                                                                                                                          | Rule                                                                                                                                                                                                     | Built                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+  | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Claude Code  | Own subagents off; `WebSearch` and `WebFetch` kept only in folder and checkout threads outside Plan, asking below Full access; Project skills off; no setting sources, so home config and skills never read | All on by default: native subagents, web search and fetch, Project and home skills, home settings and a trusted Project's hooks, MCP servers, and plugins; automatic mode as Reviewed's default reviewer | Reviewed with its own reviewer, in folder and checkout threads; subagents (shown as child runs), web search and fetch, home skills, home settings and hooks, and a trusted Project's settings, hooks, skills, MCP servers, and plugins. The account's own MCP servers, claude.ai connectors, and installed plugins start in every Project at every level but Plan, where only the servers the person marked "Read-only — allowed with Plan access" start ([Plan and text tool parity](approvals.md#approval-policies)); a Project's `.mcp.json` waits for that Project's trust (maintainer decision, 2026-11-14; [detail](provider-runtimes.md#key-providers)). `EnterWorktree`, `ExitWorktree`, and `REPL` are offered outside Plan and take the shell's approval rules. In folder and checkout threads outside Plan, Claude Code's whole built-in tool set less a short withheld list, with any tool Octant has no rule of its own for asking below Full access (the account's claude.ai service tools included) and session-internal tools such as `ToolSearch` and the task tools running unasked, and no cap on tool calls in a turn ([detail](runtime-claude.md#full-built-in-tool-set)); background commands and `Monitor` command watches, which in checkout threads keep running as live tasks after the person's turn completes, each turn the runtime then starts opened as a runtime-started turn, and in folder threads are held inside the person's turn ([detail](runtime-claude.md#background-commands-and-runtime-started-turns)); `Workflow` with subagents on, its agents shown as child runs under the call and its run held inside the person's turn ([detail](runtime-claude.md#workflows)); `ScheduleWakeup`, `CronCreate`, `CronList`, and `CronDelete`, answered from the thread's Octant-owned wake-ups ([detail](runtime-claude.md#wake-ups-the-model-schedules)); Claude Code's own `EnterPlanMode` and `ExitPlanMode` in folder and checkout threads as level changes the person approves, applied from the next session, except that entering Plan applies inside the running turn, the gate holding the session to Plan, and that the host itself starts the turn that carries an approved plan out ([detail](runtime-claude.md#plan-mode-as-level-changes)); an empty checkout thread started from a session of the same account and folder begun outside Octant, adopted only by the person, journaled, and marked as carrying outside content ([detail](runtime-claude.md#sessions-started-outside-octant)) |
+  | Codex        | Own subagents off (the app-server leased with its subagent switches false); Project skills disabled by path; in text threads every person-added tool server switched off by name                            | Own subagents, Project skills, and the person's tool servers on, text threads included; its own approval review as Reviewed's default reviewer                                                           | Reviewed with its own reviewer, in folder and checkout threads; with the setup on, Project skills on, the person's tool servers on in text threads, and its own subagents at every level, each shown as a child run with its approvals and app-tool calls answered through the parent's approval path; with the account's setup off, its own subagents stay off (the app-server leased with its subagent switches false) unless the thread chose On, the Project lists Codex under Trusted providers, or a folder or checkout thread runs at Full access                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+  | Mistral Vibe | Project and home skills off; Project context off. It runs through the ACP bridge either way                                                                                                                 | Its own skills, a trusted Project's tools and MCP servers, and its auto-approve mode as Reviewed's default reviewer; first-class with the same promise                                                   | Reviewed with its auto-approve mode, in folder and checkout threads; with the setup on, its skills (registry skills included where the person's configuration opts in), Project context, the account's MCP servers, connectors, and hooks, and a trusted Project's `.vibe` tools, MCP servers, hooks, plugins, and agents; its own subagents in folder and checkout threads outside Plan, shown as child runs; a subagent's request names no tool (3.0.3 source, read 2026-11-14), so its approval says "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which." with Allow and Deny under the thread's level; a subagent runs as one of the person's own custom or installed agents at every level there, and may approve its own tools as in Vibe itself; Octant cannot see those calls, so each child run names the agent and says so, and a run as any agent but Vibe's read-only `explore` marks the thread as having read outside content (maintainer decisions, 2026-11-14); its `accept-edits` mode at Accept edits in folder and checkout threads; its questions on 3.0.3 through the shared questionnaire (maintainer decision, 2026-11-14). Stays on the ACP bridge by choice ([why](provider-runtimes.md#mistral-vibe-surface))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+  | OpenCode     | Project skills off; Octant's denies outrank the person's saved OpenCode grants; approvals answered `once`. Shell and delegation follow the level in folder threads as in checkout threads either way        | The person's own OpenCode permission rules apply; "always" allowed; its delegation on; its skills on; Reviewed through Octant Shield                                                                     | With the setup on: its skills on, and a remembered approval in folder threads answered `always` and saying the grant lives in OpenCode's own store. its delegation followed as child runs, the MCP servers and permission rules in the person's own OpenCode configuration, and a tool the person's rules allow running without a card; Reviewed through Octant Shield at Auto. At every level, Plan included, it reads, finds, searches and lists inside the Project and its extra folders without asking, as Octant's Claude Code file gate allows, with `.env` files and Octant's protected files refused (at Full access only the provider sign-ins, as Octant's own file tools; maintainer decision, 2026-11-15); any other outside folder asks below Full access and is refused in Plan (maintainer decision, 2026-11-14). At Full access it reaches outside folders, and in a trusted Project outside Plan it loads the Project's own `opencode.json(c)` and `.opencode` agents, commands, plugins, and tools as on its own, `OPENCODE_DISABLE_PROJECT_CONFIG` unset, accepting that their rules can override Octant's in that Project ([why](provider-runtimes.md#key-providers); maintainer decision, 2026-11-14). In Plan on both runtimes, its other read-only tools (task list, code search, language server, web fetch and search) run without asking, web reads still marking the thread; edits, shell, delegation and outside folders stay denied (maintainer decision, 2026-11-14)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
   A turn has an origin. A person's send starts one; a runtime may also
   start one by itself when background work it ran finishes or reports.
-  Octant never lets the runtime's turn run unseen. In Work and Code the
+  Octant never lets the runtime's turn run unseen. In folder and checkout threads the
   person's turn completes when the model's reply is done, and the host keeps
   the session while its background tasks run, shown as live tasks in the
   thread; when the runtime starts a turn by itself on the idle thread, the
@@ -100,13 +100,13 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   started the work is held open until the work ends, and each turn the
   runtime starts inside it is folded in, bounded by a cap and the
   stalled-turn limit. Either way the turn is marked by the runtime event
-  `runtime-turn-started`; Code also journals the operation frame of the same
-  name, and Work journals the opened turn as the system's with the host's
+  `runtime-turn-started`; a checkout thread also journals the operation frame of the same
+  name, and a folder thread journals the opened turn as the system's with the host's
   fixed prompt, so the journal records that it was the runtime's and replay
   rebuilds it; it passes the same gate at the same level, and the person's
   stop ends it with the session and every background task in it (maintainer
   decisions, 2026-11-14; built for Claude Code's background commands and
-  `Monitor` watches, in Work as in Code, [detail](runtime-claude.md#background-commands-and-runtime-started-turns)).
+  `Monitor` watches, in folder threads as in checkout threads, [detail](runtime-claude.md#background-commands-and-runtime-started-turns)).
   A wake-up the runtime asks for at a later time (`ScheduleWakeup`,
   `CronCreate`) is the host's, never the runtime's: the driver records it
   with the host and the runtime's scheduler holds nothing, so nothing fires
@@ -120,16 +120,15 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   2026-11-14): a trusted Project loads the Project entries its launch
   otherwise holds back, Kimi Code reads its home skills, servers, plugins,
   and hooks with the setup, Kilo its own skills, each agent's own subagents
-  run in Work and Code outside Plan with an honest approval card for a
+  run in folder and checkout threads outside Plan with an honest approval card for a
   request naming no call Octant saw, and Kimi Code's own reviewed slash
-  commands run in every mode; each reports only those features
+  commands run in every thread; each reports only those features
   ([detail](runtime-acp.md#acp-agents-run-as-themselves)).
-  Outside Strict an ACP agent's launch holds back none of those entries, in
-  any mode, wherever the session carries the person's setup, as the agent
+  Outside Strict an ACP agent's launch holds back none of those entries, in any thread, wherever the session carries the person's setup, as the agent
   loads them on its own (maintainer decision, 2026-11-21, as Google
   Antigravity's profile already did); under Strict the entries stay held
   until the person allows the Project's code. Pi, not a key provider, loads the person's own home Pi skills,
-  prompt templates and context files in Work and Code, and their extensions
+  prompt templates and context files in folder and checkout threads, and their extensions
   outside Plan, by default with no switch yet, with the tools those
   extensions register asking by the thread's level on Pi 1.1.0 and later;
   a Project's own `.pi` resources stay out ([detail](provider-runtimes.md#pi); maintainer
@@ -137,8 +136,8 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   memory, telemetry, or self-update: telemetry and self-update follow the
   person's two provider switches ([Security and authority](../architecture.md#security-and-authority)),
   which Strict overrides, and the provider's own memory
-  follows its own per-account setting, on by default in Work and Code
-  outside Plan ([Modes](../architecture.md#modes-chat-work-and-code)).
+  follows its own per-account setting, on by default in folder and checkout threads
+  outside Plan ([One thread](../architecture.md#one-thread-and-its-bindings)).
 
   How the person turns it off, and trusts a Project (built):
 
@@ -156,7 +155,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
     again if they want (maintainer decision, 2026-11-14). An older build
     cannot decode `nativeSetup: false`, so downgrading past this change is
     not supported.
-  - **Project.** A Work or Code Project's **Trusted providers** lists the key
+  - **Project.** A folder or checkout Project's **Trusted providers** lists the key
     providers whose Project code the person allowed (`nativeProviders` on the
     Project, set by
     `change-project-native-providers` from a local window or a device the host's own person paired, and journaled as
@@ -165,14 +164,14 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
     and tools, because adding the Project is the person's trust decision
     (maintainer decision, 2026-11-18); under Strict only a listed provider
     does. Listing a provider also turns its own setup on in that Project for
-    an account the person turned off. A Chat Project has no folder and holds
+    an account the person turned off. A memory Project has no folder and holds
     no trust.
   - **Strict prompt.** No trust prompt outside Strict: adding a Project, or
     an extra folder, is the person's trust decision for every agent on its
     threads (maintainer decision, 2026-11-18, replacing the one trust prompt
     per Project of 2026-11-14). Under Strict one prompt per Project asks
     before the Project's own code that can run loads; its instruction files
-    load either way. A Work or Code thread reads `project-code` on
+    load either way. A folder or checkout thread reads `project-code` on
     `POST /api/providers/thread-native-setup`, which a local window and a
     paired device may read and which changes nothing; the host answers from
     the thread's Project and provider account whether the Project root holds
@@ -199,7 +198,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
     prompt for that Project in this viewer's browser storage. The thread's
     next session or turn loads the Project's code, because the host resolves
     trust for every session it starts or resumes.
-  - **Thread.** Each Chat, Work, and Code thread of a key provider carries its
+  - **Thread.** Each thread of a key provider carries its
     own choice: Account default, On, or Off (the **Provider tools** row of the
     thread's info panel). `set` on `POST /api/providers/thread-native-setup`
     sends it, from a local window or a device the host's own person paired (maintainer decision, 2026-11-12; the host refuses a provider account that is not a key provider's), and
@@ -208,17 +207,17 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
     next turn. On counts like the account switch but never grants a Project's
     code, which still needs the Project's trust. Off loads none of the
     provider's own setup in that thread at any level, Full access included.
-  - **Resolution.** For every Chat, Work, and Code session it starts or
+  - **Resolution.** For every session it starts or
     resumes, the host reads both from the journal and resolves one
     `ProviderNativeSetup` (`resolveProviderNativeSetup` in
     `@octant/domain`): nothing for a provider that is not a key provider;
     nothing at Guarded and Reviewed unless the account, the Project, or the
     thread's On choice allows it; on at Full access unless the thread chose
     Off. An account turned off never resolves the runtime's own web search
-    and fetch (`webTools`) on, in any mode and at any level: Full access, a
+    and fetch (`webTools`) on, in any thread and at any level: Full access, a
     trusted Project, and the thread's On turn the rest on without them
     (maintainer decision, 2026-11-15). Plan leaves the account's tool servers, hooks,
-    and the Project's code off; Chat leaves hooks and the Project's code off
+    and the Project's code off; a text thread leaves hooks and the Project's code off
     and keeps the account's tool servers, which is the switch's own note.
     The Project's code loads in every Project the person added outside
     Strict (`projectAddedTrusts`), which never turns the rest of the setup on
@@ -233,7 +232,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   an explicit list of provider instances, or `eu-zdr`: a provider instance or
   its selected model must carry an `eu` or a `zdr` data tag. Either tag
   suffices, as the Project page says; `eu-zdr` does not by itself guarantee
-  zero retention. The host checks the policy before every Work and Code turn
+  zero retention. The host checks the policy before every folder and checkout turn
   and handoff, including child runs, and refuses a disallowed provider.
 
 - **Driver interface.** A `ProviderDriver` exposes `probe` (readiness and
@@ -366,9 +365,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   broker-resolved key. Each Codex account has its own
   app-server processes and never shares one with another
   account. Below Full access each runs under Octant's profile under
-  Strict, in Plan and in Chat. That launch receives the account
+  Strict, in Plan and in text threads. That launch receives the account
   `CODEX_HOME`, and an inherited `CODEX_SQLITE_HOME` for the first account.
-  Outside Strict, a Plan or Chat launch may also read the person's AWS
+  Outside Strict, a Plan or text launch may also read the person's AWS
   profile files. Extra Claude accounts are a
   maintainer-approved exception to the rule that a CLI uses its
   documented host profile and does not take a second login:
@@ -442,8 +441,8 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   it, the runtime retries for about six seconds, longer than the sign-in probe
   waits.
   A thread stays on its instance until the person moves it: the thread's
-  **Move to account…** action (Chat's thread menu; the thread info panel in
-  Work and Code) or the model picker moves it to another account, and the
+  **Move to account…** action (a text thread's menu; the thread info panel in
+  folder and checkout threads) or the model picker moves it to another account, and the
   next turn starts there. Until that turn, the move dialog and the composer's
   boundary ([Thread view: Context handoffs](thread-view.md#context-handoffs))
   say the session is copied when it can be and the conversation goes as text
@@ -452,7 +451,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   (a branch or fork that has run no turn of its own, a thread rewound since
   its last turn, one whose last turn stopped before its session started or
   before its own handoff finished, one whose session ran in another folder
-  (a Code thread moved into its own worktree), a Code thread in a Project on
+  (a checkout thread moved into its own worktree), a checkout thread in a Project on
   a server, or
   a thread whose last reply ran on another provider than the account it is on
   now), they say a new session starts from text, which is all the host does
@@ -472,7 +471,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   host. The new account's driver then takes the copy up as it takes up any
   session begun outside Octant (`nativeSessions.adopt`), and the turn resumes
   it through the ordinary exact-resume checks; the handoff record is
-  `account-move` (Chat and Work) or `account-move-native-session` (Code),
+  `account-move` (text and folder threads) or `account-move-native-session` (checkout threads),
   with `nativeSessionTransferred: true` and the account it came from, so the
   marker still names the change. The copy runs in the host process, never in
   an agent's sandbox, so no sandbox profile grants one account's directory to
@@ -508,8 +507,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   2026-12-13). After such a move the host sends the stopped turn's own prompt
   once on the named account, as the host and journaled as the `system` actor,
   through the mode's ordinary turn admission, the same path Resume at reset
-  takes. The spend ceiling, the level or Plan the stopped turn was held at,
-  Work's mode switch, Project access and compaction all still apply. The host
+  takes. The spend ceiling, the level or Plan the stopped turn was held at, the switch that turns folder threads off, Project access and compaction all still apply. The host
   records on the thread whether the turn continued or why not. It never
   continues on any other account. It does not continue when a newer turn has
   replaced the stopped one, the thread moved again, or the account's sign-in
@@ -608,8 +606,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   compatible, each with a key or the organization's own sign-in, Azure AI
   Foundry with an API key or a directory sign-in, Ollama),
   image HTTP profiles
-  (OpenAI Image and Gemini native image — never selectable as Chat, Work, or
-  Code turn drivers), SDK/RPC drivers (Claude Agent SDK, Codex app-server,
+  (OpenAI Image and Gemini native image — never selectable as turn drivers), SDK/RPC drivers (Claude Agent SDK, Codex app-server,
   OpenCode, Pi, and [Oh My Pi](provider-runtimes.md#oh-my-pi)), and ACP-based agent CLIs
   (Kilo, Devin, Mistral Vibe, Kimi Code, Grok Build, Goose, GLM Agent, Gemini CLI,
   GitHub Copilot, Cline, Qwen Code, fx).
@@ -629,17 +626,17 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   outside-folder deny included, hold at every level; app-managed tools are
   reported `supported` only for the exact releases the
   hostile-configuration check covered, and as mixed at Full access and, for a
-  Work or Code thread, outside Strict below it
+  folder or checkout thread, outside Strict below it
   ([detail](provider-runtimes.md#octants-tools-outside-strict)); under
   Strict the launch receives a fixed environment list plus the names the
   person let through
   ([detail](provider-runtimes.md#opencodes-environment-under-strict));
   and an event Octant
-  does not map is ignored. From 2.4.1, outside Strict, a Work or Code session
+  does not map is ignored. From 2.4.1, outside Strict, a folder or checkout session
   outside Plan runs on the person's own OpenCode configuration with Octant's
   permission rules layered on top
   ([detail](provider-runtimes.md#opencode-2-on-the-persons-own-configuration)). fx runs in a per-instance managed
-  home because its ACP entrypoint exposes no profile-path variable. fx is refused in Chat
+  home because its ACP entrypoint exposes no profile-path variable. fx is refused in text threads
   and Plan before any process starts, runs its `ask` mode below Full access
   and `code` only on Full access, authenticates only with a broker-held AI
   Gateway API key, and cannot read or write the Project root's `AGENTS.md`,
@@ -732,7 +729,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   through `/api/image/` when an enabled image profile exists. This can be a
   dedicated image provider or a custom image source named in Settings ›
   Voice, images & video. Every renderer surface lists both. The
-  composer of an open Chat, Work, or Code thread also carries a **Create
+  composer of an open thread also carries a **Create
   image…** icon beside attach and dictate. It opens the same generation sheet,
   scoped to that thread, so the result lands there as a thread artifact. The
   sheet asks for the prompt first; the profile, model, quality, size or shape
@@ -740,7 +737,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   in a frame of the shape that was asked for. The Image generator's page opens
   with the same questions, the prompt first and the rest on one line under it,
   and shows what was made below as pictures.
-  The agent's tool is offered in Chat, Work, and Code turns whose provider
+  The agent's tool is offered in all turns whose provider
   carries app-managed tools (never a Side Chat; in a turn the host runs as
   itself, such as a routine's, only in a thread with a folder or a checkout
   whose Project holds a kept choice when the turn starts, since nobody could
@@ -771,9 +768,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   with "Ask again", which drops it. A local window or a Full person-paired
   device sets or drops it and answers the card (maintainer decision,
   2026-11-12; built for local windows and Full person-paired browsers under
-  Default access and Chat generation choices, journaled as that device, while
+  Default access and memory Project generation choices, journaled as that device, while
   restricted, read-only, unproved, and agent-grant sessions are refused).
-  A Chat thread
+  A text thread
   outside a Project has no Project to hold a choice and keeps it for that
   thread in host memory, so a restart asks again there. At Full access a
   call with no kept choice also skips the card when exactly one image
@@ -797,12 +794,12 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   each image job after the turn the person opened at or before the job was
   queued, by the rule its Canvases use, and lists only the jobs it cannot
   place below the transcript.
-  In a Work or Code thread the same tool's `save` operation stores a finished
+  In a folder or checkout thread the same tool's `save` operation stores a finished
   image of that thread as a new file under the folder the turn works in: the
-  Work thread's bound folder, or the Code turn's own checkout. The turn's
+  folder thread's bound folder, or the checkout turn's own checkout. The turn's
   level decides as for any file edit: Plan refuses it, Ask first and Auto show
   the person a card naming the path (Auto's reviewer does not answer it), and
-  Accept edits and Full access write at once; for Code the stricter of the
+  Accept edits and Full access write at once; for checkout threads the stricter of the
   journaled and running posture applies, so a session-only grant still asks.
   On every host the same tool's `icon-set` operation turns a finished image
   of the thread into an icon set under a directory of that folder: an Xcode
@@ -838,7 +835,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   the agent to place: Octant edits no HTML or manifest file.
   Generation can also take up to four reference images, including a combined
   parent image: pictures attached to the person's latest message, finished
-  images of this thread, and, in Work and Code only, screenshots kept by this
+  images of this thread, and, in folder and checkout threads only, screenshots kept by this
   thread's Browser or images inside the turn's current folder. The offer
   lists what the selected image provider will receive, and labels captures
   made in a signed-in profile. Explicit references always need this answer,
@@ -848,24 +845,23 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   detects PNG, JPEG, WebP or GIF from the bytes, and checks the selected model
   again before enqueueing. A refused or unreadable reference is not silently
   dropped. A client that cannot show the disclosure cannot approve the offer.
-  The write runs the Work confinement sequence (resolve for create inside the
+  The write runs the folder confinement sequence (resolve for create inside the
   folder, then an exclusive create through the proved parent), so a path that
   leaves the folder, a symlinked component, or an existing file is refused.
-  Chat threads have no folder and are never offered it. A person's Save to
-  Project uses the same confined write: in Work it saves under the bound
-  Project folder, and in Code it saves under the thread's checkout, including
-  its own worktree. A Code thread in Plan cannot save an image.
+  Text threads have no folder and are never offered it. A person's Save to
+  Project uses the same confined write: in folder threads it saves under the bound
+  Project folder, and in checkout threads it saves under the thread's checkout, including
+  its own worktree. A checkout thread in Plan cannot save an image.
   With no image profile ready the icon opens Settings › Voice, images & video
-  instead, and it is absent where the host serves no image generation. Work and
-  Code keep their existing saves of a result: a Save click is the consent in
-  Work, and Code confirms. The start-screen and draft composers have no
+  instead, and it is absent where the host serves no image generation. Folder and checkout threads keep their existing saves of a result: a Save click is the consent in
+  folder threads, and a checkout thread confirms. The start-screen and draft composers have no
   thread to scope a job to and carry no such action. A custom source is a provider plus a model, so
   several sources on one provider share one profile: the profile view names the
   provider when it holds more than one source, and carries each source's own
   label by model, which names the source a generated image ran on.
   Agent-generated images preview in the thread by
   opaque attachment id, chain edits through `parentArtifactRef`, export with the thread, and
-  never grant Chat filesystem authority.
+  never grant a text thread filesystem authority.
   **Voice** is an app-managed capability rather than a provider kind: speech
   to text and text to speech each resolve against one enabled OpenAI-compatible
   instance named in Settings › Voice, images & video and reuse its base URL, authentication,
@@ -985,7 +981,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   there and the fetch named in the host data map; no audio or text is sent.
   The helper uses no `SFSpeechRecognizer`, so Apple's speech recognition
   permission is not asked; the microphone permission is the app's, as before.
-  An attended Work or Code agent outside Plan can use `octant_transcribe`
+  An attended folder or checkout agent outside Plan can use `octant_transcribe`
   only when its provider carries Octant tools and transcription is ready.
   The host checks that a file under the turn's current folder contains supported
   audio (WAV, WebM, Ogg, MPEG, MP4 or FLAC, at most 10 MiB). Before sending
@@ -1000,10 +996,10 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   are cached in host memory by thread, content, destination and language.
   Pages carry at most 32,000 characters; a missing continuation refuses
   rather than silently making another paid call.
-  An attended Work or Code agent outside Plan can also use `octant_narrate`
+  An attended folder or checkout agent outside Plan can also use `octant_narrate`
   when its provider carries Octant tools and Voice synthesis is ready with a
   voice. It accepts text of at most 4,096 characters, a confined relative path
-  under the turn's folder (the Work folder or the Code thread's own checkout,
+  under the turn's folder (the folder thread's folder or the checkout thread's own checkout,
   including a linked worktree), and a format (`mp3` default, `wav`, or `opus`)
   whose extension matches (`.mp3`, `.wav`, or `.ogg`); longer text, mismatched
   extensions, paths outside the folder, protected secret paths, existing files,
@@ -1014,13 +1010,12 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   with synthesis running on the host and writing the file there without
   streaming audio to the phone. A remembered answer lives only in host memory
   for this thread, provider instance, endpoint address, model and voice, and
-  skips the card only at Accept edits and Full access; Ask first and Work Auto
-  still ask on the card because it is also the write confirmation. A changed
+  skips the card only at Accept edits and Full access; Ask first and a folder thread's Auto still ask on the card because it is also the write confirmation. A changed
   folder, posture, destination or lost authority while the card waits or
   synthesis runs writes nothing, and the write is confined and create-only so
   it never overwrites. Agent narration and paired-device read-aloud share at most one synthesis slot,
   leaving one for local read-aloud.
-  Every desktop composer (Chat, Work, Code, the welcome and draft composers) and
+  Every desktop composer (text, folder and checkout threads, the welcome and draft composers) and
   Navigator show a microphone just before Send only while
   transcription is `ready`; the clip is recorded by the browser's own encoder
   from the microphone Voice settings name on this computer (kept in the app's
@@ -1088,7 +1083,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   Disabled or incompatible driver plugins contribute no models, tools, or
   capabilities. Provider-specific wire payloads never leave the adapter — the
   rest of the system sees only normalized runtime events.
-- **Honest capability.** Each driver reports, per mode and per model, whether
+- **Honest capability.** Each driver reports, per binding and per model, whether
   app-managed tools, images, resume, approvals, and subagents are supported.
   The server disables what is unsupported instead of emulating it, and a
   composer reads the same probe before offering an app-managed tool — an
@@ -1312,7 +1307,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   sign-in guidance. The reads run in the host process, only
   for an enabled instance of that provider. Only a refresh a person asks for
   waits on the endpoint. Every other caller, the limits service's
-  five-minute schedule and the service-limits read before each Chat turn,
+  five-minute schedule and the service-limits read before each text turn,
   gets the last reading at once and starts at most one background read per
   five minutes, so a turn never waits on the endpoint and frequent turns
   never multiply the calls. The request sends nothing else and follows no

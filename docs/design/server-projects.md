@@ -1,24 +1,24 @@
 # Server Projects
 
-This topic specification owns Code and Work Projects bound to a folder on one
+This topic specification owns checkout and folder Projects bound to a folder on one
 of the person's registered servers, reached over SSH. Architecture owns the boundary
-([Modes: Chat, Work, and Code](../architecture.md#modes-chat-work-and-code),
+([One thread and its bindings](../architecture.md#one-thread-and-its-bindings),
 [Octant Shield: servers over SSH](shield.md#octant-shield-1), and the
 [Current Release Boundary](../architecture.md#current-release-boundary)).
 
 **Delivery state.** Built: the server Project catalog, its journal and replay,
 the SSH connection, and the folder check at binding (`/api/server-projects`);
-Code threads there on the Octant Harness, or on Codex or Claude Code running on
+checkout threads there on the Octant Harness, or on Codex or Claude Code running on
 the server, with file tools, commands, and Git
 on the server at every level; thread terminals there; the Project terminal;
 the Git tab and the dock's Review tool, whose Git runs on the server; the
 Files panel and file editor, and the Tests panel, which read, write and run
 on the server; a thread's own worktree on the server and its pull request
-([Worktrees and pull requests](#worktrees-and-pull-requests)); and the Code
-sidebar, composer, and thread view that open them; and Work Projects there,
-whose Work threads run on the Octant Harness with file tools and commands on
-the server, with the Work sidebar, composer, and thread view that open them
-([Work Projects](#work-projects)); routines that target a server Project,
+([Worktrees and pull requests](#worktrees-and-pull-requests)); and the checkout
+sidebar, composer, and thread view that open them; and folder Projects there,
+whose folder threads run on the Octant Harness with file tools and commands on
+the server, with the folder sidebar, composer, and thread view that open them
+([folder Projects](#work-projects)); routines that target a server Project,
 chosen in Automation Center's editor or confirmed from a thread there and
 run by this host's scheduler ([Routines](#routines)); person-operated
 loopback dev-server previews ([Previews](#person-operated-dev-server-previews))
@@ -30,8 +30,8 @@ Remaining items are under [Not built yet](#not-built-yet).
 
 ## Outcome
 
-A person who keeps code on their own server binds a Code Project to a folder
-there. A Code thread in that Project reads and edits files, runs commands, uses
+A person who keeps code on their own server binds a checkout Project to a folder
+there. A checkout thread in that Project reads and edits files, runs commands, uses
 Git, and opens terminals on the server, under the same guardrail levels,
 approvals, and journal as a Project on this computer. Inference, approvals,
 every authority check, and the journal stay on this host; only the thread's
@@ -114,7 +114,7 @@ checks never change registry/configuration or journal state.
 - **Registered server.** A server in the person's Octant Shield registry
   (Settings › Computers & devices › Your servers): a host alias from their SSH config and a user
   ([Octant Shield](shield.md#octant-shield-1)).
-- **Server Project.** A Code Project whose folder is an absolute path on one
+- **Server Project.** A checkout Project whose folder is an absolute path on one
   registered server. It has no folder on this host.
 - **Hands.** The file tools, shell, and terminals a thread acts through.
 
@@ -141,12 +141,12 @@ checks never change registry/configuration or journal state.
   well over a hundred places; a separate catalog keeps every one of them
   unable to reach a server Project, instead of auditing each for a path that
   is not local.
-- A binding names its mode: Code (the default, and the only mode a binding
-  journaled before Work Projects names) or Work (`mode: "work"` on the bound
-  Project). A Code Project's record carries no mode at all, so it is exactly
-  what an older build journaled and reads. A Work Project's record names its
+- A binding names its kind: checkout (the default, and the only kind a binding
+  journaled before folder Projects names) or folder (`mode: "work"` on the bound
+  Project). A checkout Project's record carries no mode at all, so it is exactly
+  what an older build journaled and reads. A folder Project's record names its
   mode, so an older build cannot decode it and binds nothing for it rather
-  than reading it as a Code Project. A Project's mode never changes.
+  than reading it as a checkout Project. A Project's mode never changes.
 - **A bound server stays that host.** While a Project is bound to a server, the
   server's alias and user cannot change: the edit is refused with a message
   naming the Projects. Its profile and deploy commands stay editable, since they
@@ -249,7 +249,7 @@ checks never change registry/configuration or journal state.
 
 ### Threads
 
-- A server Project's thread is an ordinary Code thread on this host's journal.
+- A server Project's thread is an ordinary checkout thread on this host's journal.
   Its checkout is a `remote-root` checkout whose ids are digests of the
   Project, server, and folder under labels of their own, so it can never name a
   retired checkout, and every host-side Git, file, test, checkpoint, and
@@ -259,7 +259,7 @@ checks never change registry/configuration or journal state.
   ([Worktrees and pull requests](#worktrees-and-pull-requests)).
 - **Octant Harness, or a provider on the server.** A thread there runs on the
   Octant Harness, whose inference stays on this host and whose hands are on
-  the server, or in a Code Project on a provider runtime that runs on the
+  the server, or in a checkout Project on a provider runtime that runs on the
   server itself ([Providers running on the server](#providers-running-on-the-server)).
   Every other runtime is refused before it launches, naming why: its own tools
   act on this host's files. Delegation, Browser, Computer, and forks are not
@@ -287,7 +287,7 @@ checks never change registry/configuration or journal state.
   providers report capabilities honestly and fail closed
   ([Hard lines](../architecture.md#hard-lines)).
 - **Providers running on the server.** A provider runtime that reports
-  `serverPlacement: "supported"` runs a Code turn on the server with no Octant
+  `serverPlacement: "supported"` runs a checkout turn on the server with no Octant
   installed there (maintainer decisions, 2026-11-19 and 2026-11-20). Built for
   Codex and Claude Code. OpenCode, Pi and the ACP agents report it
   unsupported, because their Octant tools reach this host's loopback, and
@@ -414,7 +414,7 @@ checks never change registry/configuration or journal state.
     the waiting tool reply over the existing connection. The runtime can
     retain them in its own history on the server. Checkpoints and change
     observation stay off, as for any server thread.
-  - The composer offers such a runtime in a Code Project on a server, and the
+  - The composer offers such a runtime in a checkout Project on a server, and the
     first time a person picks it for a server, says once what it means: the
     provider runs there as itself with its own sandbox and plan mode; its
     model requests leave from the server, so this computer's network limits
@@ -424,7 +424,7 @@ checks never change registry/configuration or journal state.
     host's catalog for it.
   - Not built yet: a Claude Code account this host has not signed in (its
     model list is this host's probe, so the turn is refused until it is),
-    stopping what a recorded program started and left behind, and Work
+    stopping what a recorded program started and left behind, and folder
     Projects, which stay on the Octant Harness.
 - **Attached files.** A file the turn names by path rather than sends (any
   file but an image or a file the model takes natively) is copied before the
@@ -451,10 +451,10 @@ checks never change registry/configuration or journal state.
   unreachable or no longer registered, Project removal still succeeds and
   returns a notice naming the folder left on the server
   (`~/.octant/thread-attachments/` or the specific thread folder(s)) so the
-  person knows what to clean up. The same holds for a Work thread there
-  ([Plan and Chat tool parity](approvals.md#approval-policies)).
+  person knows what to clean up. The same holds for a folder thread there
+  ([Plan and text tool parity](approvals.md#approval-policies)).
 - **The same levels.** The thread's guardrail level is resolved as it is for
-  any Code thread (thread, then the account default), and decides each call as
+  any checkout thread (thread, then the account default), and decides each call as
   it does locally for Octant's own tools: Plan is read-only, Guarded asks for
   every command and edit, Accept edits waives edits inside the folder, Reviewed
   hands each request to the chosen reviewer, and Full access asks nobody. A
@@ -548,21 +548,21 @@ checks never change registry/configuration or journal state.
   Full access. _Rationale:_ the posture says what holds the shell, and on a
   server nothing does: Octant has no sandbox there, and the person opening
   their own shell is the approval, as it is for a local Project terminal.
-  A Code Project opens it in Zen. A Work Project opens
+  A checkout Project opens it in Zen. A folder Project opens
   **Open terminal** in its Settings → Computers & devices → Your servers row, only while this
-  live local window holds that Work Project. Outside Strict it is offered
+  live local window holds that folder Project. Outside Strict it is offered
   whatever the default-off **Developer tools** choice says; under Strict
-  (Work's default in Settings, since a server Project has no Strict choice of
+  (the default for folder threads in Settings, since a server Project has no Strict choice of
   its own) it waits for that choice to be on (maintainer decision,
-  2026-12-08). Another Work Project offers its existing explicit
+  2026-12-08). Another folder Project offers its existing explicit
   **Open Project** transition first. The login user, alias, canonical folder
-  and Full remote access are shown before launch. No folder override or Work
+  and Full remote access are shown before launch. No folder override or folder
   task context is accepted: this person's shell starts at the Project root,
   and grants no task, provider, credential or Browser authority.
-  The host checks the window, Work enablement, Project binding, registry
+  The host checks the window, that folder threads are on, Project binding, registry
   login/profile, and under Strict Developer tools, before dispatch and after
   acquisition. Switching/closing the window, hiding tools under Strict,
-  turning Strict on while tools are hidden, disabling Work or removing or
+  turning Strict on while tools are hidden, disabling folder threads or removing or
   changing that binding/registry retires its owned local SSH session. Stop
   during a pending start cancels only that window's exact Project/session
   and closes any late acquisition. Closing or unmounting the panel does the
@@ -576,12 +576,12 @@ checks never change registry/configuration or journal state.
   are suggestions from the existing bounded remote file reader, never from
   this host. Reading or adding a suggestion does not save or run it.
   The Project header, command palette and Settings open the existing action
-  review. In Settings, a different or unbound Code Project offers an explicit
+  review. In Settings, a different or unbound checkout Project offers an explicit
   Open Project transition through the existing server-task draft flow; its
   action editor stays usable, but reads no suggestions and offers no Run until
   this window holds that Project. Before launch the review shows the exact server login and action profile,
   canonical folder, branch, current task policy and the absence of OS confinement
-  on the server. A Code task defaults to its actual remote checkout; choosing
+  on the server. A checkout task defaults to its actual remote checkout; choosing
   the server Project folder is explicit. There is no similarly named local
   folder fallback. Plan and paired-device launches refuse.
 
@@ -606,35 +606,35 @@ checks never change registry/configuration or journal state.
   host restart never replay a command; preparing another run is a fresh person
   decision after checking the server.
 
-  Work server Projects use the same dedicated saved-action runs, with their
-  own real Work binding rather than a Code checkout or local Project. A Work
+  Folder server Projects use the same dedicated saved-action runs, with their
+  own real folder binding rather than a checkout or local Project. A folder
   task's current access, provider/model/options, binding and relative working
-  directory bind the review; changing them, completing the task, disabling Work,
-  closing its window or switching that window to another Work Project retires
+  directory bind the review; changing them, completing the task, disabling folder threads,
+  closing its window or switching that window to another folder Project retires
   its admitted action authority. A mixed-mode or stale task is refused before
   remote reads or effects. Project-level runs still require that live window's
-  persisted Work Project. An explicit local-person Run approves only its saved
+  persisted folder Project. An explicit local-person Run approves only its saved
   SSH command; it grants no additional agent, terminal or credential authority.
-  Settings uses this window's Work binding for its suggestions and Run controls;
-  a different or unbound Work Project offers the same explicit Open Project
-  transition as Code, while manual action edits remain available.
+  Settings uses this window's folder binding for its suggestions and Run controls;
+  a different or unbound folder Project offers the same explicit Open Project
+  transition as a checkout Project, while manual action edits remain available.
 
-  The Work server Project's **Show developer tools** switch is off by default
+  The folder server Project's **Show developer tools** switch is off by default
   in its existing Settings → Computers & devices → Your servers row. A
   `set-server-work-developer-tools` command, from a local window or a paired
   device (maintainer decision, 2026-11-12; built), journals who and when as
   `server-projects.work-developer-tools-changed@1`. It reveals the action editor,
   saved-action buttons, under Strict the person's Project terminal in this
-  Settings row, and active Work header/palette entries. It changes no task authority and
-  enables no general Developer tools pane or other absent server Work surfaces.
+  Settings row, and active folder header/palette entries. It changes no task authority and
+  enables no general Developer tools pane or other absent surfaces of a server folder Project.
   Hiding it under Strict closes the person's SSH session; a person may turn it off while an
-  already admitted command keeps its separate execution authority. Work actions
+  already admitted command keeps its separate execution authority. Folder actions
   have closed standard input, refuse interactive terminal writes, and keep their
   output in the action dialog without a terminal handoff. This is an input/UI
   boundary, not confinement of the saved command's SSH-user authority.
   They
   retain the same honest no-confinement review and uncertain remote completion
-  after connection loss or Stop as Code.
+  after connection loss or Stop as checkout threads.
 
 - **Fail closed in a turn.** A file call that cannot reach the server is
   refused `target-unavailable` and a command reports the shell unavailable;
@@ -654,7 +654,7 @@ checks never change registry/configuration or journal state.
 
 Decided 2026-11-19 (maintainer): a person who does not want Octant installed
 on a server can still run Claude Code or Codex there, as the real CLI, with
-Octant's window on their own computer. This placement is available in Code Projects.
+Octant's window on their own computer. This placement is available in checkout Projects.
 
 - **How it runs.** Octant starts the provider's own process on the server
   over the Project's SSH connection, through a long-lived pipe with no
@@ -692,25 +692,27 @@ Octant's window on their own computer. This placement is available in Code Proje
   judged on the server's real paths. Checkpoints and forks of such a thread
   are not offered until their own design.
 
-### Work Projects
+<a id="work-projects"></a>
 
-- **A Work Project on a server** is bound as a Code one is (same command,
+### Folder Projects
+
+- **A folder Project on a server** is bound as a checkout one is (same command,
   same folder check, same person-only rule, same catalog) with `mode: "work"`.
-  Its threads are Work threads; no Code thread, checkout, Git service, or
-  terminal resolves it, and a Code Project there holds no Work thread.
-- **Threads.** A Work thread there is an ordinary Work thread on this host's
+  Its threads are folder threads; no checkout thread, checkout, Git service, or
+  terminal resolves it, and a checkout Project there holds no folder thread.
+- **Threads.** A folder thread there is an ordinary folder thread on this host's
   journal, created against a binding revision derived from the Project alone
   under a label of its own (`octant.server-work-project-binding.v1`), which
   the catalog shows as the Project's `workBindingRevisionId`. It starts in the
-  Project's folder at the account's default Work access (a server Project
+  Project's folder at the account's default folder access (a server Project
   has no access override of its own) and stays there: moving it to another
   Project or folder is refused. It takes no GitHub or Linear issue and no
   terminal session at creation. _Rationale:_ the issue readers and the session
   reader read this host's accounts and folders on the thread's behalf; the
   narrower choice keeps the thread's sources on the server it works on.
-- **Turns.** A turn runs on the Octant Harness only (a Code Project may also
-  run a provider on the server; Work stays on the Harness), with the same file tools
-  and shell on the server as a Code thread there ([Threads](#threads)): the
+- **Turns.** A turn runs on the Octant Harness only (a checkout Project may also
+  run a provider on the server; a folder thread stays on the Harness), with the same file tools
+  and shell on the server as a checkout thread there ([Threads](#threads)): the
   same access levels and approvals, every command asking again below Full
   access, every command journaled as `shield-remote-commands.ran@1`, and no
   delegation. No tool of this host is offered: no Browser, Computer, side
@@ -718,20 +720,20 @@ Octant's window on their own computer. This placement is available in Code Proje
   names one is refused. The routine tools are an exception, since they act
   only on this host's routine records ([Routines](#routines)), and so are
   connectors reached over an address, named or pinned, which run from this
-  computer as on a Code thread there ([Threads](#threads)). Nothing watches the folder for written files, and the Project's
+  computer as on a checkout thread there ([Threads](#threads)). Nothing watches the folder for written files, and the Project's
   status file and extra folders are not read, since each is a folder of this
   host. A turn that cannot bind (a removed server, a runtime other than the
   Octant Harness) is refused before it starts, and a call that cannot reach
   the server runs nothing anywhere.
-- **Windows.** A window binds a server Work Project, and its threads, with no
+- **Windows.** A window binds a server folder Project, and its threads, with no
   folder of this host (`boundRoot: null`). Its Files panel reads only server
   metadata through the bound server connection; Browser and other surfaces
   that need a folder of this host stay unavailable.
-- **Files.** The local window admitted to an active Work thread can list names
+- **Files.** The local window admitted to an active folder thread can list names
   and byte sizes in that thread's exact server Project folder. Refresh reads
   again; there is no watcher, preview, download, reveal, editing, or attribution
-  of files to Work output. Rows stay inert. The listing uses the same resolved
-  root and protected-path checks as server Code files, skips links and hidden
+  of files to folder output. Rows stay inert. The listing uses the same resolved
+  root and protected-path checks as server checkout files, skips links and hidden
   entries, and is capped at 1,000 entries and eight levels below the requested
   folder, with an incomplete notice when bounded output is truncated. Sizes
   come from the server's GNU or BSD `stat`, without reading file contents.
@@ -740,14 +742,14 @@ Octant's window on their own computer. This placement is available in Code Proje
   window's access withholds the result; no local folder is tried instead. The
   binding, registry and window authority are checked again after the remote
   read. Paired-device callers are refused.
-- **Views.** Settings › Computers & devices › Your servers binds one with **Project kind: Work**.
+- **Views.** Settings › Computers & devices › Your servers binds one with **Project kind: Folder threads**.
   While [Octant Harness is off](native-harness.md#the-switch), the form for
   either kind says what that means for the Project's threads and has the switch
-  beside it: a Work Project's run on it and need it on, and a Code Project's
+  beside it: a folder Project's run on it and need it on, and a checkout Project's
   need an agent that runs on the server itself. Binding the Project does not
   turn it on.
-  The Work sidebar lists it under **On your servers** with its threads; the
-  Work composer offers it, with only Octant Harness models choosable and no
+  The folder sidebar lists it under **On your servers** with its threads; the
+  folder composer offers it, with only Octant Harness models choosable and no
   issue or terminal session to start from; and its thread view names its
   server and folder and offers no Browser, image generation, or file mention.
   Both composers list only hosted connectors in `@`, the others shown as
@@ -755,11 +757,11 @@ Octant's window on their own computer. This placement is available in Code Proje
   Canvas, Plan, Agents, and Files. Files names the server location and explains
   that it shows names and sizes only. The person's server Project terminal opens
   only from the bound Settings row above; the general dock tools still have no
-  server Work form.
+  server folder form.
 
 ### Routines
 
-A Code or Work routine may target a server Project (maintainer decision,
+A checkout or folder routine may target a server Project (maintainer decision,
 2026-11-14). This host's scheduler runs it, and its turn runs in the Project
 exactly as a person-started turn there would: on the Octant Harness, over the
 Project's connection, under the same levels, approvals, and journal.
@@ -767,22 +769,22 @@ Project's connection, under the same levels, approvals, and journal.
 - **Revalidation.** Every occurrence revalidates the routine against the server
   catalog, as a local routine's revalidates against the local one. A server
   Project's binding has no revisions: it is the one the Project derives from
-  its id, server, and folder (a Code routine binds the Project's own folder
-  checkout, a Work routine its derived Work binding), so a folder bound again
+  its id, server, and folder (a checkout routine binds the Project's own folder
+  checkout, a folder routine its derived folder binding), so a folder bound again
   is a new Project and never matches. The occurrence is refused, and the
   routine paused, with a reason naming the cause when the person removed the
   Project (`project-mismatch`), when its server left the registry
   (`binding-mismatch`), or when its mode or binding no longer matches; host,
   profile, provider, model, and authority are revalidated as for any routine.
 - **Reaching the server.** A run's first act is on the server, before any
-  thread is created: a Code run reads the branch the Project's folder has
-  checked out there, which its own worktree starts from; a Work run checks the
+  thread is created: a checkout run reads the branch the Project's folder has
+  checked out there, which its own worktree starts from; a folder run checks the
   folder answers. A server that cannot be reached, or a folder that is gone,
   fails that run with a reason naming the server, creates no thread, and runs
   nothing anywhere; the routine stays enabled for its next occurrence.
-- **Threads.** A Code run makes its own worktree on the server
-  ([Worktrees and pull requests](#worktrees-and-pull-requests)); a Work run's
-  thread works in the Project's folder ([Work Projects](#work-projects)). The
+- **Threads.** A checkout run makes its own worktree on the server
+  ([Worktrees and pull requests](#worktrees-and-pull-requests)); a folder run's
+  thread works in the Project's folder ([folder Projects](#work-projects)). The
   run's level is chosen as for a local routine; with no Project level on a
   server Project, an opted-in routine takes the account default.
 - **Routine tools.** A server Project's turns are offered the routine tools a
@@ -798,8 +800,8 @@ Project's connection, under the same levels, approvals, and journal.
   Projects of the chosen mode beside local ones, named with their
   `alias:folder`, from the server catalog the window already reads, so a
   restricted device, whose read is refused, lists none. A chosen server
-  Project binds the binding its host derives (the catalog reports a Code
-  Project's own folder checkout and a Work Project's binding revision, at
+  Project binds the binding its host derives (the catalog reports a checkout
+  Project's own folder checkout and a folder Project's binding revision, at
   version 1), its execution profile is offered Octant Harness models only,
   and the routine is saved and edited through the same Automation route as
   any other, so every occurrence revalidates it as above.
@@ -810,7 +812,7 @@ Project's connection, under the same levels, approvals, and journal.
 
 ### Panels
 
-- **Git tab.** A server thread's Git tab is the Git tab of any Code thread:
+- **Git tab.** A server thread's Git tab is the Git tab of any checkout thread:
   status, diff, stage, unstage, discard, commit, and push. This host's own Git service runs it, and every command that
   service runs goes to the server as `git` in the folder, through the same
   connection rules; nothing is read from or written to this host's disk. **Git on
@@ -948,7 +950,7 @@ Project's connection, under the same levels, approvals, and journal.
 Built (maintainer request, 2026-11-18). A device the host's own person paired
 reads the catalog and a server's load and does what a local window does with a
 server Project: bind, rename and remove one, edit and run its saved actions,
-switch a Work Project's Developer tools, run the read-only setup check, open
+switch a folder Project's Developer tools, run the read-only setup check, open
 the Project's own terminal, open a dev-server preview, and act on machines in
 the person's cloud account.
 
@@ -993,12 +995,12 @@ the person's cloud account.
   and runs one after the same review on the device (server login, action
   profile, canonical folder, branch, task policy and the absence of OS
   confinement). The reviewed placement binds the device's id, session and
-  credential generation in place of the window; the Code task or Work binding
+  credential generation in place of the window; the checkout task or folder binding
   it names must be one the device reaches. Plan still refuses. Output follows
   the existing bounded terminal transcript stream.
 - **Developer tools.** `set-server-work-developer-tools` from a device is
   journaled as above. The terminal and saved-action buttons it reveals are the
-  device's to use while it holds that Work Project open in its own view; no
+  device's to use while it holds that folder Project open in its own view; no
   window binding is required of a device.
 - **Setup check.** `/api/remote-setup-check` admits a person-paired device
   with the same strict input, the four-check limit, the twelve-second deadline
@@ -1032,11 +1034,11 @@ the person's cloud account.
 
 ## Not built yet
 
-- Work file previews and editing, research sources, the status file and due
-  dates for a Work Project on a server; its threads and person-operated Project
-  terminal are built. A local Work Project shows its terminal whatever its
-  Developer tools switch says, and a server Work Project's terminal needs it
-  only under Strict. A server Work Project uses the
+- Folder file previews and editing, research sources, the status file and due
+  dates for a folder Project on a server; its threads and person-operated Project
+  terminal are built. A local folder Project shows its terminal whatever its
+  Developer tools switch says, and a server folder Project's terminal needs it
+  only under Strict. A server folder Project uses the
   Settings row above, which also offers a saved-action presentation switch; a
   general Developer tools pane remains absent.
 - Extra folders in a server Project.
@@ -1081,7 +1083,7 @@ service stays out of scope
   plugin host offers a target only once its plugin is installed, trusted and
   enabled, read again at every act, and withholds every target that shares an
   id (`@octant/plugin-host/cloud-machine-targets`). A target is never offered
-  to a thread in any mode. The host loads no external cloud machine packages.
+  to any thread. The host loads no external cloud machine packages.
 - **Credentials stay in the broker.** The cloud credential lives in its own
   credential broker namespace (`cloud-machine-credential`, served on
   `/v1/cloud-machine-credentials/*` under its own OS keyring service/attribute,
@@ -1196,7 +1198,7 @@ service stays out of scope
   to its server is refused before ssh starts, with "This machine is suspended;
   resume it first in Settings › Computers & devices › Your servers." instead of failing as
   an unreachable server. Opening that server Project (a new draft, an existing
-  Code or Work thread, a thread's Terminal/Git/Files/Tests tab, or Project
+  checkout or folder thread, a thread's Terminal/Git/Files/Tests tab, or Project
   tools) at a local window or a person-paired device sends
   `wake-cloud-machine-for-project` once per observed suspension, shows a live
   waking notice inline (in the composer's pill, inside the tab, or in Project
@@ -1243,7 +1245,7 @@ cannot stand in for the person's answer.
   (re-authorizing on resume), pins Boat's API-reported SSH host key, and
   deletes with `X-Ascii-Confirm-Delete` plus deletion-operation polling. Because
   Boat's API does not report an hourly rate per sandbox, `costPerHour` stays
-  absent. Once bound as a Code or Work Server Project (typically `/home/user`),
+  absent. Once bound as a checkout or folder Server Project (typically `/home/user`),
   Octant Harness, Codex, or Claude Code runs directly on the Boat VM over the
   pinned `octant-key` SSH connection. Boat.dev wake-on-open for suspended cloud
   machines is built: opening a bound Boat.dev Server Project wakes a suspended
@@ -1370,9 +1372,11 @@ closing names its reason (`stopped`, `expired`, `revoked`, `lost`,
 `host-stopped`), and a starting host records closed (`host-stopped`) every
 forward the journal still shows open, since no forward outlives its run.
 
-## Binding a Code Project to a server folder
+<a id="binding-a-code-project-to-a-server-folder"></a>
 
-A Code Project may be bound to a folder on one of the person's registered
+## Binding a checkout Project to a server folder
+
+A checkout Project may be bound to a folder on one of the person's registered
 servers over SSH (maintainer decision, 2026-10-31, replacing the 2026-10-29
 removal; [Server Projects](#server-projects) owns the detail).
 Inference, approvals, every authority check, and the journal stay on this
@@ -1387,21 +1391,21 @@ Octant connects with this host's own `ssh`, the person's SSH config, and their
 agent: keys stay with the host, nothing is forwarded, an unknown host key is
 refused, and a call that cannot reach the server fails with nothing run on
 this host instead. Built: the catalog, the connection, and the folder check
-at binding (Settings › Computers & devices › Your servers); Code threads there, on the
+at binding (Settings › Computers & devices › Your servers); checkout threads there, on the
 Octant Harness or on Codex or Claude Code running on the server, with file tools, commands, and Git on the server under
 the same levels, approvals, and journal as a local Project; thread
 terminals that are logins on the server; the Git tab, whose Git runs on
 the server; the dock's Review tool; the Files panel, file editor, and Tests
 panel, which read, write, and run on the server; the Project terminal; one
 shared SSH connection per server; and a thread's own worktree, made with Git on the server, and its
-pull request, opened by repository and branch name. A Work Project may be
-bound there too, in the same catalog: its Work threads run on the Octant
+pull request, opened by repository and branch name. A folder Project may be
+bound there too, in the same catalog: its folder threads run on the Octant
 Harness with file tools and commands on the server under the same rules, opened from the
-Work sidebar and composer. A local window's Work Files panel lists names and
+folder sidebar and composer. A local window's folder-thread Files panel lists names and
 sizes on the server with explicit Refresh and inert rows, without previews,
-editing, watching, or output attribution. Not built: Work file previews and
+editing, watching, or output attribution. Not built: Folder file previews and
 editing, research sources, the status
-file and due dates for a Work Project on a server;
+file and due dates for a folder Project on a server;
 extra folders; a Project-level guardrail level or
 reviewer. It is tested only against a throwaway local `sshd`, never a real
 server. Octant has no sandbox on the server,

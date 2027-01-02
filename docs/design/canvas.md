@@ -104,8 +104,8 @@ guided kind, how common requests map to recipes, what preview measures, and a
 creation example; describe for up to three block kinds returns their canonical
 schemas, plus authoring guidance and worked examples for the kinds that carry
 them; a plain kind such as `rich-text` returns its schema alone. The `design`
-guidance names the frame kit classes, the images the thread's mode can show
-(generated images in every mode, and Project files in Work and Code), when a
+guidance names the frame kit classes, the images the thread's binding can show
+(generated images in every thread, and Project files in folder and checkout threads), when a
 design should declare that it runs script, and the limits its bridge keeps;
 its examples are a phone flow, a deck, a themed spec, and a prototype that
 runs, one finished example of each frame tier. The same guidance lays a
@@ -150,7 +150,7 @@ document frame holding the recipe's title and section headings that wait for
 content (the recipe's words are written into the frame as text, never as
 markup), and every other role as an info callout naming the
 block kind it waits for, never a data block with invented values. The create
-request keeps its ordinary scope and authority checks. In a Chat thread's menu,
+request keeps its ordinary scope and authority checks. In a text thread's menu,
 **Show artifact** opens the thread's newest Canvas when it has one; a thread
 without one offers **New artifact…** instead, which opens the Create Canvas
 panel as a dialog over the thread. It offers starting points in groups
@@ -161,7 +161,7 @@ is the one empty page offered. **New presentation** and **New sheet** are
 offered too. These quick
 starts are offered on every host, recipes or none. The Artifacts page offers
 them too, in its [New menu and start tiles](#artifact-library-and-tags): each
-starts a Chat thread, in the Chat Project on screen when one is active, and
+starts a text thread, in the memory Project on screen when one is active, and
 opens the blank artifact, because an artifact carries the thread it was made in.
 The window names one by a
 template id the host keeps for itself and the host builds its blocks, so it
@@ -187,34 +187,34 @@ it in: after the Canvas exists, the renderer sends an ordinary turn on the
 thread with the new Canvas attached as whole-canvas context, so the agent
 revises it with its own tools under the thread's existing authority.
 
-Every Chat thread is offered `octant_canvas`, as people expect of an
+Every text thread is offered `octant_canvas`, as people expect of an
 assistant that makes documents. A Side Chat is not: it only reads (see
-[Architecture: Side Chat reads](thread-messaging.md#side-chat-reads)). A Chat thread in a Chat Project writes into
-that Project, through the window's active Chat Project as before. A Chat
-thread in no Chat Project owns its Canvas itself: the Canvas's provenance
+[Architecture: Side Chat reads](thread-messaging.md#side-chat-reads)). A text thread in a memory Project writes into
+that Project, through the window's active memory Project as before. A text
+thread in no memory Project owns its Canvas itself: the Canvas's provenance
 names the thread and no Project (`projectId: null`, Canvas schema version 20,
 so an older runtime refuses it as a future version rather than reading the
 missing Project as corruption), its workspace scope is `chat-virtual` with no
-Project, and the tool's description says it is bound to this Chat thread. The
+Project, and the tool's description says it is bound to this text thread. The
 host decides the owner from the thread alone and never reads the window's
 Project for it; the create request names no Project, the window must have
-none open, and the thread must be active and in no Chat Project, or the
-create is refused `unavailable`. Such a Canvas carries exactly what a Chat
+none open, and the thread must be active and in no memory Project, or the
+create is refused `unavailable`. Such a Canvas carries exactly what a memory
 Project Canvas carries and no more: no file, shell, Git, or network
 authority (`chat-implicit-authority` refuses any of them), a design that
 names a Project file is refused, and a design's generated images resolve
 only from the thread itself rather than from a Project's threads. A managed
-child run in Chat mode or with no Project is still not offered the tool: a
-child's Canvas appears in its parent thread's dock, and a Chat parent has no
+child run in text threads or with no Project is still not offered the tool: a
+child's Canvas appears in its parent thread's dock, and a text parent has no
 workspace the host resolves for the run.
 
 A thread-owned Canvas belongs to its thread for life, and the thread's data
 rules decide it: it is listed in the thread's cards and dock wherever the
-thread is, and a thread moved into a Chat Project keeps showing the
+thread is, and a thread moved into a memory Project keeps showing the
 Canvases it owned, revisable by that thread's agent, while they never join
 the Project's inventory or memory scope and are never re-homed (a Canvas's
 provenance is immutable). It is reached only by its own thread's agent and
-by a person's window in Chat, whatever Project that window shows, because
+by a person's window on a text thread, whatever Project that window shows, because
 the thread itself has no Project authority to match; another thread's agent
 cannot read it by id, since no Project makes it a neighbour's. A Clear of
 the thread's outside-content mark leaves the Canvas's own recorded mark, as
@@ -233,7 +233,7 @@ window on this host, under no Project, while its thread still holds it — the
 same rule that authorizes its tab — and a paired device sees none of it,
 having no Project to be clamped to (see
 [Artifact library and tags](#artifact-library-and-tags)). A
-Canvas tab that opens it names no Project and rests in the Chat layout
+Canvas tab that opens it names no Project and rests in the text layout
 whatever Project the pane's context binds. The shell opens and restores that
 tab under the rule the Canvas routes authorize by: the Canvas still belongs
 to its thread, and the thread, read from the Canvas's own provenance, exists
@@ -261,15 +261,15 @@ such as **Save as HTML file**, already work there.
 Canvas and the tool refusing a publish or a share.
 
 The delivery rule also reaches the model as an instruction, not only as the
-tool description. Every turn that offers `octant_canvas` (Work, Code, and
-every Chat thread) carries one short, provider-neutral,
+tool description. Every turn that offers `octant_canvas` (folder and checkout threads, and
+every text thread) carries one short, provider-neutral,
 budgeted entry in its required context: deliver a document, report, memo,
 plan, deck, dashboard, page, or prototype the person will keep or share as a
 Canvas with `octant_canvas`, not as a file written with the runtime's own file
 tools and not as a long reply, unless the person asks for a file or for plain
 text. The entry grants no tools or authority, is attributed as Octant policy
-like the Work artifact instruction, and is absent from every turn that does
-not offer the tool. Work's file instruction makes no delivery choice of its
+like the folder artifact instruction, and is absent from every turn that does
+not offer the tool. A folder thread's file instruction makes no delivery choice of its
 own: it says only that files the agent writes go in the task folder, so the
 model never reconciles two blocks that restate the same rule. The rule stands in
 required context because a runtime with its own file tools reads the tool
@@ -278,7 +278,7 @@ description and may still write the memo as a Markdown file.
 Canvas stays the default delivery everywhere. On a Claude Code account whose
 person enabled **Claude artifacts** (off by default; see
 [Providers and model endpoints](model-endpoints.md#claude-artifacts)), each
-Work or Code thread may choose them instead, and only a thread that chose them
+folder or checkout thread may choose them instead, and only a thread that chose them
 gets a different rule in that place for its turns outside Plan: write the
 document as one `.html` or `.md` file in the working folder and publish it
 with Claude's own `Artifact` tool, which puts it on the person's claude.ai
@@ -287,7 +287,7 @@ when the runtime leaves the tool out of its session, and `octant_canvas` stays
 offered. The driver names its artifact tool through the provider-neutral
 `nativeArtifactTool` seam and the turn starts its session with the thread's
 `nativeArtifacts` choice, so the host chooses the rule without naming a
-provider; every other thread, every other provider, Chat, and Plan keep the
+provider; every other thread, every other provider, text threads, and Plan keep the
 Canvas rule. Naming the tool grants nothing: the driver's gate decides each
 call (see [Architecture: security and authority](../architecture.md#security-and-authority)).
 
@@ -296,7 +296,7 @@ decides. The first time a thread that may choose artifacts shows a Canvas, a
 one-time offer sits beneath that first Canvas: "Use Claude artifacts for this
 thread instead?", repeating that it turns on Claude Code's usage telemetry to
 Anthropic for the thread's turns, with **Use Claude artifacts** and **Keep artifact**. Either answer is journaled, so the offer never returns. The thread's
-composer menu (Work's task actions; Code's document control beside the access
+composer menu (a folder thread's task actions; a checkout thread's document control beside the access
 picker) switches it either way at any time; turning artifacts on there asks
 in a confirmation that repeats the warning. A change applies from the next
 turn. A paired device may choose Canvas but not artifacts.
@@ -309,7 +309,7 @@ through the same importer and design policy as an
 [imported HTML page](#html-import): a static design frame with no
 network, and a page with script waits for Run, whose single-use page the host
 builds from that thread's own journal under the window's read check (never
-from what the request carries). A Markdown snapshot is read as Markdown. A running Work turn shows the link card at once and the
+from what the request carries). A Markdown snapshot is read as Markdown. A running folder turn shows the link card at once and the
 snapshot once the turn settles. A
 file that is neither, too large, or unreadable keeps only the link card.
 Octant never fetches, frames, or signs in to claude.ai, and the card and
@@ -328,7 +328,7 @@ version 13, the funnel, radar, and sankey chart types at version 14, the
 dashboard block at version 15, a design's `document` size or `theme` at
 version 16, a design's image `assets` at version 17, a design's
 `runsScript` at version 18, the `tabs` and `columns` layout groups,
-diagram styles, and the plan's `gantt` view at version 19, and a Chat
+diagram styles, and the plan's `gantt` view at version 19, and a text
 Canvas owned by its thread (a chat provenance with no Project) at version
 20, the design and diagram fields below at version 21, a chart's
 `title`, `subtitle`, and point `note` and `emphasis` at version 22, the
@@ -414,7 +414,7 @@ following, all optional, so every version 20 document still decodes:
 | -------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `notes`                          | each design frame | Non-empty plain text, at most 2,000 characters; shown as text, never as markup                                                                                                                                                     |
 | `theme: "brand"` with `brand`    | design block      | At most 32 tokens named `color-*`, `font-*`, `radius-*`, or `space-*` (lowercase slug), each value at most 128 characters                                                                                                          |
-| `source.kind: "browser-capture"` | design asset      | A `captureId`; allowed in Work and Code, refused in Chat like a Project file (`design-asset-refused`)                                                                                                                              |
+| `source.kind: "browser-capture"` | design asset      | A `captureId`; allowed in folder and checkout threads, refused in text threads like a Project file (`design-asset-refused`)                                                                                                        |
 | `icon`, `detail`                 | diagram node      | `icon` is one of `client`, `browser`, `mobile`, `server`, `service`, `database`, `cache`, `queue`, `storage`, `cdn`, `gateway`, `auth`, `function`, `external`, `user`, `analytics`; `detail` is non-empty, at most 120 characters |
 | `parentGroupId`                  | diagram group     | A group of the same diagram, nested at most 3 levels                                                                                                                                                                               |
 
@@ -452,7 +452,7 @@ asset resolves under the owning thread's authority (see the design-asset rules
 below).
 
 A Project holds a **brand kit** of the same shape (`brandKit` on the Project
-record, any Project type, including a Chat Project, which gains no folder or
+record, any Project type, including a memory Project, which gains no folder or
 shell authority from it). It is set with `change-project-brand-kit`, journaled
 as `project.brand-kit-changed@1`, validated by the same rule as a design's
 brand (`invalid-brand-kit`), and cleared by saving an empty kit; the Project
@@ -463,7 +463,7 @@ no Project, or a Project without a kit, is told nothing. The kit is looked up
 by the Project the host bound the thread to, never by a name the model gives,
 and `describe` still reads no window state. The agent's design carries its own
 copy of the tokens, so later edits to the kit change new designs, not ones
-already made. A Work or Code Project whose own `DESIGN.md` carries tokens lends
+already made. A folder or checkout Project whose own `DESIGN.md` carries tokens lends
 those instead: `describe` returns them as `designSystem` (path, name, `brand`)
 with guidance that every design kind follows the design system, and the kit is
 not returned. A Canvas the agent creates there carries that design system, so
@@ -716,7 +716,7 @@ library stays on this host, and a Canvas made from it holds its own copy.
   becomes a callout that keeps its label, and one that attaches a selection
   keeps only the parts in the Canvas. A design's own pictures become a
   placeholder, and Project faces leave its designs, their brands, and its
-  look. **Your templates** in the **New** dialog a Chat thread opens (**New
+  look. **Your templates** in the **New** dialog a text thread opens (**New
   artifact…** in its menu, while it has none) and in From a template lists them,
   with their block count and look, and removes one. Creating from a template
   copies its blocks and look into a new
@@ -735,18 +735,18 @@ from the picker a new thread uses, and references. It offers only
 models that can call tools and that are set up and available. It adds no tool
 and no authority: the thread runs under its own ordinary authority.
 
-- **Where.** With Chat on screen, **Start** opens an ordinary Chat thread in
-  the active Chat Project with that provider, uploads the chosen pictures as
+- **Where.** With text threads on screen, **Start** opens an ordinary text thread in
+  the active memory Project with that provider, uploads the chosen pictures as
   the thread's own attachments, and sends the request with them as its first
   turn. A picture that cannot be attached takes the others with it: none is
   kept, the thread opens with the request in its draft, and it says to attach
-  them there. With a Work or Code Project on screen, **Where** offers that
-  Project, the default, or a new Chat thread, and the picker lists the
+  them there. With a folder or checkout Project on screen, **Where** offers that
+  Project, the default, or a new text thread, and the picker lists the
   models that Project's mode offers under its provider policy. **Open the
   thread** fills that Project's New thread draft with the request, the
   pictures, and the model for that draft alone, keeping a draft already open
   among Drafts first, as any fill does; a draft that cannot be kept changes
-  nothing and the dialog says so. The person sends it, so a Code thread
+  nothing and the dialog says so. The person sends it, so a checkout thread
   starts only on the delivery they confirm in its composer, and the agent
   has the Project's files in reach under that thread's authority.
 - **References.** **Add a generated picture…** shows the person's generated
@@ -989,7 +989,7 @@ and every export are unchanged.
   in one pass over the text: a link that opens inside an address ends where
   that address ends, so the address is read once for every link in it, and
   the search for other addresses goes on past each address it reads.
-- **Project files.** From Canvas schema version 57, text in a Work or Code
+- **Project files.** From Canvas schema version 57, text in a folder or checkout
   Canvas may name a file of the Canvas's own Project inline, as a link to
   `octant:file/<path>`: the path relative to the Project's folder, each
   segment percent-encoded. The policy refuses a path that climbs (`..`),
@@ -1000,11 +1000,11 @@ and every export are unchanged.
   (`/api/canvas/project-files`). Before it reads a single name the host checks
   that the caller is this computer's own person (a device paired at a narrower
   level, an unproved device, or an agent grant is refused), that the
-  window may read the Canvas, and that the Canvas belongs to a Work or Code
-  Project with a folder; a Chat Canvas has none. It searches the folder the
+  window may read the Canvas, and that the Canvas belongs to a folder or checkout
+  Project with a folder; a text Canvas has none. It searches the folder the
   Canvas's own thread opens a cited file from, so a path it offers opens that
-  same file: a Code thread's own checkout, a managed worktree included, and a
-  Work thread's working folder (its approved extra folder, or the Project's
+  same file: a checkout thread's own checkout, a managed worktree included, and a
+  folder thread's working folder (its approved extra folder, or the Project's
   own once that one is removed) and the sub-folder it works in, compared by
   where each really leads, so a sub-folder that a link takes outside the
   working folder, or one that is gone, leaves the working folder itself. A
@@ -1017,7 +1017,7 @@ and every export are unchanged.
   walking the folder for it. A reader opens a named file through
   the file surface of the thread the Canvas belongs to, the same surface that
   opens a file a reply cites, which checks the reader again before it reads;
-  a window without that surface, a Chat Canvas, a share, a public link, the
+  a window without that surface, a text Canvas, a share, a public link, the
   phone, and every export draw the name alone, and the path stays behind.
   Shares need no new version: they already write every inline reference as
   its name.
@@ -1356,7 +1356,7 @@ reading, since no page was drawn. A preview's result also hands the tool row
 a reference to the version it drew (`canvasPreview`: the Canvas id and
 version id), journaled on the call's step like a routine receipt
 (`ThreadCanvasPreviewReceipt`); the picture the agent was shown is never
-journaled. Opening that row in Chat, Work, or Code draws the version as an
+journaled. Opening that row in any thread draws the version as an
 inert miniature, read under the window's own Canvas authority with its images
 resolved by the host for that version (always comparing recorded Project image
 digests, even when the previewed version is still the newest, and labelling an
@@ -1395,12 +1395,12 @@ Canvas records a marked writer other than the reader or the thread it belongs
 to is marked now. A reader that cannot be marked gets a refusal instead of the
 Canvas. Architecture owns the rule, including how a Canvas records a marked
 writer at write time
-([Architecture: modes](../architecture.md#modes-chat-work-and-code)).
+([Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings)).
 The mark follows the Canvas tool only. A Canvas's mirrored or exported files
 carry no marker, so a thread that reads one with its own file tools is not
 marked, as for any file a marked thread writes; this residual is kept on
 purpose, because a file tool cannot tell a mirror from any other file.
-Chat marks a reader by this same rule, not on every Canvas tool result.
+A text thread marks a reader by this same rule, not on every Canvas tool result.
 The dock and transcript share a reference card read while open on the same
 client, mode, Project and thread. A settled turn refreshes both, even if the
 opening read is still in flight. The latest read wins. Release the result
@@ -2401,19 +2401,19 @@ Allow network switch
 ## Shares
 
 A share names the Project it is taken from, and a reader's access is judged
-against that Project, so a Canvas owned by a Chat thread outside every
+against that Project, so a Canvas owned by a text thread outside every
 Project takes no Project share: the share overview answers no authority for it, and a
 share request is refused `scope-mismatch` with the reason. The person can
 share it through the export destinations instead, which need no Project
-(maintainer request, 2026-11-12): **Export…** offers a window in Chat the same
+(maintainer request, 2026-11-12): **Export…** offers a window on a text thread the same
 destinations for it as for any Canvas (the folder, which is the host's export
 folder, and the link destinations such as a gist or a sharehtml.org page), each
 behind the same approval card, and the export is journaled with the Canvas. A
-window in another mode is offered none, as it cannot open the Canvas.
+window on a thread with another binding is offered none, as it cannot open the Canvas.
 
 A [thread snapshot](canvas-public-links.md#thread-snapshots) is a private
 document owned by its source thread. The host resolves the current binding
-or verified checkout as for a hand-off document. Chat keeps its current
+or verified checkout as for a hand-off document. A text thread keeps its current
 Project or the unfiled scope. The document has no source manifest or execution
 authority. The person can review and edit the private copy before approving
 a public export.
@@ -2696,16 +2696,18 @@ must be a plan, the task must exist, the sequence must be the head). As with a
 drag, the host stamps the actor itself and the renderer shows the
 change at once, putting it back with the host's reason when refused. Agent
 revisions and person changes share one history, so the agent reads the change
-when it next reads the Canvas. In a Work or Code Canvas, an open task offers
+when it next reads the Canvas. In a folder or checkout Canvas, an open task offers
 Start, which opens a new-thread draft in the Canvas's own Project with the task
 (and its acceptance notes) written in. It creates nothing and grants nothing: the
-person sends the draft like any new thread, and the thread gets that mode's
-ordinary authority. A Chat Canvas offers no Start, because a Chat Project has no
+person sends the draft like any new thread, and the thread gets that binding's
+ordinary authority. A text Canvas offers no Start, because a memory Project has no
 folder to bind.
 
-### Code plan execution preview
+<a id="code-plan-execution-preview"></a>
 
-In a Code Canvas tab or side panel with a verified checkout in the same
+### Checkout plan execution preview
+
+In a checkout Canvas tab or side panel with a verified checkout in the same
 Project, **Preview** reads one plan block. It is a local view choice alongside
 Checklist, Board, Timeline and Gantt. It does not change the saved view.
 Opening it refreshes version history. The block ID, full version ID and
@@ -2797,8 +2799,7 @@ for ([Making a look or a template with an
 agent](#making-a-look-or-a-template-with-an-agent)); long or
 sectioned decision forms stay read-only if expanded inline so their saved-answer
 workflow stays in the sidebar. Choosing
-edits a draft in that view only; **Send** / **Send to the Chat thread** (or Work, or
-Code) sends it. Sending enqueues one message on the Canvas's owning thread
+edits a draft in that view only; **Send** / **Send to this thread** sends it. Sending enqueues one message on the Canvas's owning thread
 (the thread its provenance names) through that thread's message queue from
 the window the person is in, the same queue a composer send uses: an idle
 thread takes it as its next turn through the mode's ordinary turn admission,
@@ -2815,7 +2816,7 @@ My answer to "Which rollout should we take?" in the Canvas "Rollout plan" (canva
 - Regions first: written answer: Start with staff.
 ```
 
-In Chat, Work and Code alike the message also carries the Canvas as a
+In every thread, whatever it works in, the message also carries the Canvas as a
 whole-canvas context selection, as a comment sent to the agent does. The queued
 message's ids are derived from
 the Canvas, the block, the answer, and the count of this view's confirmed
@@ -3370,7 +3371,7 @@ renderer queues one follow-up turn through the thread's message queue, so the
 turn runs under that thread's own authority and no new authority exists; the
 prompt names the Canvas, the anchor by block, node, edge, row or region id, and
 the text, and asks for a change to that part alone with every other block kept
-identical. A Chat thread also carries the Canvas as a context selection. The
+identical. A text thread also carries the Canvas as a context selection. The
 action is absent when the Canvas has no thread the person can reach, when a
 version older than the head is on screen, and while a request is already with
 the agent. The host marks the comment sent only after the thread took the
@@ -3719,22 +3720,22 @@ device is admitted to read it clamped to the Projects the remote catalog
 allows, and an artifact it may not see is absent rather than shown
 unavailable.
 
-A Code thread started with **No Project** keeps its Canvas under the
+A checkout thread started with **No Project** keeps its Canvas under the
 thread's private [scratch Project](workspace.md#scratch-folders). The library
 omits the Project name and filter entry but keeps the Project ID. Opening
 the thread after a restart restores the same document and its version
 history from the journal. The thread card and document read use the same
 host-resolved checkout when available, including a plain folder without
-a Git head. A document edit adds a Canvas version. It creates no Work
+a Git head. A document edit adds a Canvas version. It creates no folder
 artifact and needs no Project promotion.
 
-A Canvas a Chat thread owns outside every Project is listed for
+A Canvas a text thread owns outside every Project is listed for
 a window on this host only, under **No Project**, while its thread still
-holds it, and opens in a Chat tab; a paired device has no Project to be
+holds it, and opens in a text tab; a paired device has no Project to be
 clamped to, so it sees none of them.
 
 Creation stays thread-scoped: an artifact carries the thread it was made in, so
-everything started from the library starts a Chat thread, in the Chat Project on
+everything started from the library starts a text thread, in the memory Project on
 screen when one is active, and opens. **New** offers what can be made:
 **Document**, **Sheet**, **Presentation**, **Design**, **Image**, **From a
 template…** and **New look…**. A card, a row and the kind filter call a kind by
@@ -3766,7 +3767,7 @@ host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
 bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
-rather than in a tab. A Chat Canvas outside every
+rather than in a tab. A text Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open artifact
 has the one bar every Canvas has, with **All artifacts** first as the way back,
 at every width. A held Share says why. Its list is the library's List, and keeps
@@ -3848,10 +3849,10 @@ spreadsheet and the others an account offers, since claude.ai sets them per
 account) sit beside Canvas's kinds, read from the type the publishing call
 named, and a plain page publish reads as Page. An account filter narrows
 Claude entries. Scoping is the library's: a paired device sees only the
-Projects it may, and a Chat thread's entries follow its rule above.
+Projects it may, and a text thread's entries follow its rule above.
 Opening a page uses whatever claude.ai account the browser is signed in to,
-and claude.ai decides whether it shows. Built: the host reads each Work turn's
-published steps and each Code thread's summarized history, which keeps every
+and claude.ai decides whether it shows. Built: the host reads each folder turn's
+published steps and each checkout thread's summarized history, which keeps every
 frame that published a page, so a deleted thread takes its pages with it; the
 listing carries `claude`, `claudeTypes` and `claudeAccounts` beside the Canvas
 entries, filtered by `source`, `claudeType` and `account`, and a Claude page
@@ -3860,9 +3861,9 @@ through `/api/artifacts/claude-snapshot`, under the publishing thread's own read
 check, by a local window or a device the host's own person paired; any other
 device sees the card and opens the page on claude.ai. Which publish to a page is
 newest is read from its
-thread's journal order, not a time: a Work step has no time of its own, so a
+thread's journal order, not a time: a folder step has no time of its own, so a
 publish and the update after it in one turn are ordered by the turn's place
-and the step's place in it, and a Code publish by its frame's cursor.
+and the step's place in it, and a checkout publish by its frame's cursor.
 
 Copy into Artifacts is built for an HTML snapshot. The library has no thread
 of its own for a create to name, so the copy is created where the page was
@@ -3908,12 +3909,12 @@ took. Each resolves exactly as a design's asset does (see
 that version and block, as one asset named `image`, under the window
 authorization `get` runs and the version's own provenance. A generated image
 resolves only when the image job's thread belongs to the Canvas's Project, or
-is the Canvas's own thread when a Chat thread owns it. A kept copy and a
-capture are refused in Chat (`image-source-refused`). Among designs, only a
+is the Canvas's own thread when a text thread owns it. A kept copy and a
+capture are refused in text threads (`image-source-refused`). Among designs, only a
 published inline document can name a kept copy (`design-asset-refused`). The definition holds only the reference,
 so a replayed version keeps it and a reader is asked again each time the block
 is drawn. The image is named on the block rather than in the source manifest
-because a manifest entry names a Project, and a Canvas its Chat thread owns
+because a manifest entry names a Project, and a Canvas its text thread owns
 has none.
 
 **Framing** (Canvas version 37). An image may name its `focus`, the point
@@ -4015,25 +4016,25 @@ author rather than a generic failure. The sandbox is the boundary and the
 link rule is part of it, because a link is the one way a page with no script
 can leave. Version 17 lets a design declare up to 12 image `assets`, each a
 `generated-image` (a completed image job's attachment id), a `project-file`
-(a path relative to the Work thread's folder or the Code thread's checkout),
+(a path relative to the folder thread's folder or the checkout thread's checkout),
 or, from version 21, a `browser-capture` (the id of a screenshot the Browser
 kept; see below),
 and markup names one as `octant-asset:<id>` in `src`, `srcset`, a `url()`, or
 an `image-set()` candidate. The markup policy admits a reference only for a
-declared id spelled literally and refuses a Project file in a Chat Canvas or
+declared id spelled literally and refuses a Project file in a text Canvas or
 a path that is not confined. The definition holds references only. Each time
 a reader draws the design it asks `GET /api/canvas/design-assets` for that
 version and block; the route runs the same window authorization as `get`
 (paired devices included, under their Canvas read grant) and the server
 resolves each asset under that version's provenance, with nothing cached: a
 generated image only when its job's thread belongs to the Canvas's Project
-(never the host-wide image library), a Work file through the Work confinement
+(never the host-wide image library), a folder file through the folder confinement
 sequence under the Project root while the thread is bound to its current
-revision, and a Code file the same way under the thread's checkout. A
-`browser-capture` resolves only for a Work or Code Canvas, and only to a
+revision, and a checkout file the same way under the thread's checkout. A
+`browser-capture` resolves only for a folder or checkout Canvas, and only to a
 capture the Canvas's own thread kept and its journal still retains
 ([Browser captures](browser-captures.md)): another thread's capture id, a
-dropped capture, and any capture in Chat are not found or refused, and a
+dropped capture, and any capture in text threads are not found or refused, and a
 missing one draws the usual placeholder with the `design-asset-unavailable`
 warning. The picture is the screenshot the capture already stores (the model
 envelope, about 40 KiB), so the 3 MiB asset cap needs no change and the
@@ -4275,8 +4276,8 @@ or without script, may be asked for `inline`. An authored
 revision declares the current schema version on the version and its
 definition, so a Canvas written under an earlier version moves forward and can
 gain a design; a version append never moves a Canvas back. Agents writing
-a design can be silent for minutes while composing the tool call, so Chat and Work
-wait the stalled-turn limit for a provider event before cutting a turn off, as Code does.
+a design can be silent for minutes while composing the tool call, so text and folder threads
+wait the stalled-turn limit for a provider event before cutting a turn off, as a checkout thread does.
 The limit is a setting in Settings › Orchestration › Stalled turns, 30 minutes by default,
 which may be turned off (maintainer request, 2026-11-12); see
 [Provider runtimes](provider-runtimes.md).
@@ -5105,7 +5106,7 @@ through the person's address; widening that is a later decision.
 
 A person can bring a single HTML page they already have, such as a page an AI
 assistant made for them, into a new Canvas. **Import HTML…** is offered wherever
-a person can create a Canvas (today the Chat thread's Canvas tools); it takes a
+a person can create a Canvas (today the text thread's Canvas tools); it takes a
 file the person chooses or markup they paste. The artifact library's **Copy into
 Artifacts** runs the same import on a
 Claude page's kept snapshot ([Artifact library and tags](#artifact-library-and-tags)). It opens a new Canvas in the same thread and Project a create there
@@ -5122,14 +5123,14 @@ artifact format and copies no other product's identifiers.
   mode a create could not. A device the host's own person paired imports too
   (maintainer decision, 2026-11-12): it has no window context on the host, so
   the route reads the mode and Project from the request's own workspace scope,
-  checks that Project is active and of that mode (a Chat import in no Project
+  checks that Project is active and of that mode (a text import in no Project
   stays owned by the thread it names, which the create policy checks), and
   journals the create with the device as actor while the version keeps the
   person as its author. An unproved device has no window
   context and is refused. The paired browser offers the Create Canvas form and
-  **Import HTML…** together in a Chat thread's Canvas tools to a device that
+  **Import HTML…** together in a text thread's Canvas tools to a device that
   acts as the host's person, using the same named-Project scope check and
-  device-actor journaling. The phone offers the same import from a Chat thread's
+  device-actor journaling. The phone offers the same import from a text thread's
   Views and panes, from a file or pasted markup with an optional title, and
   shows the host's summary of what was taken out or its refusal.
 - **Bounds and refusals.** The page is at most 256 KiB of UTF-8
@@ -5228,7 +5229,7 @@ keeps an import from adding an unmarked channel to an agent's context.
   `packages/domain/src/artifactLibraryPolicy.test.ts` and `canvasTagsPolicy.test.ts`,
   and the page and its tags in `apps/web/src/artifacts/ArtifactLibraryView.test.tsx`
   and `ArtifactLibrarySurface.test.tsx`.
-- A Chat thread's own Canvas: offered and bound in
+- A text thread's own Canvas: offered and bound in
   `apps/server/src/canvas/canvasAgentTools.test.ts`, created, listed,
   revised, and replayed in `canvasService.test.ts` and
   `canvasProjection.test.ts`, served and listed over the API in
@@ -5370,8 +5371,7 @@ sure the agent is and any decision, without repeating the page.
 ### Preview and publication
 
 `octant_html` accepts a self-contained page or a confined HTML file. The page
-may be 256 KiB. A file may also embed pictures, up to 8 MiB in all. In Work
-and Code a local image path needs Full access outside Strict,
+may be 256 KiB. A file may also embed pictures, up to 8 MiB in all. In folder and checkout threads a local image path needs Full access outside Strict,
 both for a preview and when the host publishes the visual. The ordinary
 Project boundary, protected-file checks, raster formats and design image
 budgets still apply. Otherwise use embedded data URIs. Embedded bytes arrive
@@ -5379,7 +5379,7 @@ with the page, so keeping them reads no file and needs no Full access. A
 PNG, JPEG, GIF or WebP in a `src` or `url()` is kept beside the page, the
 largest first, within the design's 12 pictures, 3 MiB each and 5 MiB in all.
 A picture past that budget, or in a script, stays in the page and counts
-toward the design's markup bound. Chat keeps no copies, so its embedded
+toward the design's markup bound. A text thread keeps no copies, so its embedded
 pictures always count. At publication the host keeps a verified copy of
 each picture with the Project, outside the journal, as it does for an image block. The visual names it by digest and
 length. Renaming a file, editing it or removing a checkout leaves the reply
@@ -5407,7 +5407,7 @@ At creation the host renders the imported page with its kept pictures and
 records up to 16,384 characters of visible text for
 [thread search](host-reads-and-commands.md). This snapshot includes labels
 created by scripts. A host without Chromium can still publish a visual.
-The host records the publishing turn or Code operation on the creation
+The host records the publishing turn or checkout operation on the creation
 event independently of the snapshot. The thread card uses that identity
 for placement, including a delayed publication or a jump to older turns.
 If a rewind removes that prompt, the visual stays in Artifacts. Search opens
@@ -5427,11 +5427,11 @@ show the reason and **Run again**. Ignore late results from a previous run.
 
 ### Visual reply acceptance
 
-For each tool-enabled provider in Chat, Work and Code, ask for an interactive
+For each tool-enabled provider in text, folder and checkout threads, ask for an interactive
 cost comparison and verify the controls, theme, mobile width, and **Stop**.
 Search for a label created by a script, open the hit from another thread,
-and check the outlined visual after reopening the thread. In Work and Code
-verify a screenshot survives moving its source and that a path is refused
+and check the outlined visual after reopening the thread. In folder and checkout
+threads verify a screenshot survives moving its source and that a path is refused
 below Full access. Verify denial and approval for a public preview asset
 and that the published answer makes no outside request.
 
@@ -5482,8 +5482,8 @@ and `octant_canvas` keep their existing names for continuity.
   history. Version comparison renders both visual side-by-side panes
   and structural summaries, and opening an older version says which
   one it is over the document, read-only, without disturbing local head drafts. A part
-  the person selects (`block`, `frame`, `node`) goes with a Chat message as its
-  context; a Work or Code message names the artifact and the part in its text.
+  the person selects (`block`, `frame`, `node`) goes with a text message as its
+  context; a folder or checkout message names the artifact and the part in its text.
   Comments anchor to `frame` targets with versioned context replay.
 - **Rich Markdown documents, outline, and exports.** `rich-text` and `callout`
   blocks render safe Markdown (zero raw HTML, safe http(s) links, clickable task
@@ -5538,8 +5538,8 @@ agent co-editing cues without widening frame isolation.
      alongside `Geist Variable` and `Geist Mono Variable`), lazy-loaded only
      when a design frame opens so initial renderer startup weight does not grow.
   2. Project-confined `.woff2` files declared in `design.fonts`
-     (`source.kind === "project-file"`), resolved under Work/Code confinement
-     only (refused in Chat), verified by `wOF2` magic bytes, capped at 512 KiB
+     (`source.kind === "project-file"`), resolved under folder/checkout confinement
+     only (refused in text threads), verified by `wOF2` magic bytes, capped at 512 KiB
      per font and 2 MiB across up to 8 fonts per design, and stripped from
      public shares so Project paths never leave the computer.
   3. Host-downloaded Google Fonts (`source.kind === "google-font"`), listed via
@@ -5649,8 +5649,8 @@ agent co-editing cues without widening frame isolation.
   **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open
   one) alone, as PNGs or one PDF approved like any export, for a design that
   runs no script and is not document-size, on the Canvas's current version;
-  starts a Code thread draft
-  in the Canvas's Project with **Build in Code**; shows **Open on phone**, a
+  starts a checkout thread draft
+  in the Canvas's Project with **Build in a new thread**; shows **Open on phone**, a
   QR code of the owning thread's `octant://hosts/…/threads/…` address for the
   phone app; and offers **Continue on phone…**, which saves Studio's edits
   and offers the design to a phone already paired with this computer, as
@@ -5660,7 +5660,7 @@ agent co-editing cues without widening frame isolation.
   and at Open the host checks what the phone's own Canvas read checks: the
   Canvas came from that thread and still holds that design, the thread is
   still filed in the Canvas's Project, and that Project is active and of the
-  Canvas's mode, so an archived Project or one of another mode refuses both.
+  Canvas's kind, so an archived Project or one of another kind refuses both.
   The phone opens the Canvas at that design, under the Canvas's title,
   through its own Canvas read, running a running design through its own
   single-use ticket. A phone
@@ -5704,7 +5704,7 @@ agent co-editing cues without widening frame isolation.
   different frames, and otherwise a count in the order they were picked, as in
   "Button · Choose plan (2)", and one whose layer is gone is named "Deleted
   layer"), **Critique**, **Explore
-  directions**, and, in Work and Code, **Start from a picture**. Each saves the
+  directions**, and, in folder and checkout threads, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own
   authority, naming the version the save made; the design and every picked
@@ -5720,7 +5720,7 @@ agent co-editing cues without widening frame isolation.
   composer's picture. A frame the host cannot draw, a window that cannot
   stage a picture, or a thread whose model cannot read one while Sees images
   cannot describe it leaves its marks as text alone. The window reads the
-  thread's model and asks the picker of the thread's own mode, wherever the
+  thread's model and asks the picker of the thread's own binding, wherever the
   Canvas is open; a model the picker does not describe counts as one that
   cannot read a picture, as the host counts it. A message the host refuses
   drops the pictures it staged. One the host never answered is held under
@@ -5789,10 +5789,9 @@ thread.
 
 Descriptions explain the existing presentation flows and distinguish creation,
 queued jobs, and work proposals from opened previews or completed work.
-Work also includes a short, budgeted artifact instruction in its required
+A folder thread also includes a short, budgeted artifact instruction in its required
 context, so runtimes that use their own file tools know how written documents
-appear in Files and Document, and every turn that offers `octant_canvas` (Work,
-Code, and every Chat thread) includes a short, budgeted Canvas
+appear in Files and Document, and every turn that offers `octant_canvas` (folder and checkout threads, and every text thread) includes a short, budgeted Canvas
 delivery instruction, so a runtime delivers kept or shared work as a Canvas
 rather than as its own file or a long reply; its text is owned by
 [Canvas](#agent-tool-and-recipes). Neither instruction offers
@@ -5816,14 +5815,13 @@ rule holds. Each tier is a Canvas schema bump, so an older runtime refuses the
 document as a future version. Frames follow the
 [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md).
 
-- **A Canvas belongs to its thread's Project, or to the thread.** A Work or
-  Code Canvas belongs to the thread's Project and the root or worktree the
-  host resolves for it; a Chat Canvas to the thread's Chat Project, or, when
+- **A Canvas belongs to its thread's Project, or to the thread.** A folder or checkout Canvas belongs to the thread's Project and the root or worktree the
+  host resolves for it; a text Canvas to the thread's memory Project, or, when
   the thread is in none, to the thread alone, with no Project in its
   provenance (Canvas schema version 20). A thread-owned Canvas holds what a
-  Chat Project Canvas holds and no more (no file, shell, Git, or network
+  memory Project Canvas holds and no more (no file, shell, Git, or network
   authority; images only from its own thread), is reached by its own thread's
-  agent and by a window in Chat, follows its thread into a Chat Project
+  agent and by a window on a text thread, follows its thread into a memory Project
   without joining that Project's inventory or memory, is erased with the
   thread's purge, exports to the host folder, can be shared through the
   export destinations (maintainer request, 2026-11-12), and is never mirrored
@@ -5846,8 +5844,7 @@ document as a future version. Frames follow the
   workspace theme (semantic tokens, light or dark, the bundled fonts, and a
   first-party stylesheet for articles, cards, CSS-only tabs, badges, metric
   tiles, tables, callouts, and code), unthemed by default at device sizes,
-  and images named by asset id, which the server resolves under the thread's
-  mode and Project authority and the host inlines before drawing; all three
+  and images named by asset id, which the server resolves under the thread's binding and Project authority and the host inlines before drawing; all three
   have shipped. The frame itself loads nothing.
 - **Running frames carry behavior.** A `design` may declare that it runs
   script. Its page comes from a host route fetched with a single-use ticket
@@ -5906,10 +5903,10 @@ document as a future version. Frames follow the
   (maintainer decision, 2026-11-12). Built for both plain create and HTML
   import: a device the host's own person paired has no window context, so both
   routes check the mode and Project the request's workspace scope names (an
-  active Project of that mode, or a Chat thread's own Canvas in no Project) and
+  active Project of that mode, or a text thread's own Canvas in no Project) and
   journal the create with the device as actor while the version keeps the
   person as author; the paired browser offers both Create Canvas and
-  **Import HTML…** in a Chat thread's Canvas tools. The host
+  **Import HTML…** in a text thread's Canvas tools. The host
   bounds the page (256 KiB, and one frame and stylesheet after the import)
   and answers `too-large`, `not-html`, `unparseable`, `empty`, or
   `unsupported` before anything is journaled. The tier is the design policy's
@@ -6472,9 +6469,8 @@ other destination's.
 - **Canvas design images.** A design frame never loads anything itself. The
   server resolves the images a design declares on every read, through the
   authorized Canvas read and under the version's mode, Project, and thread: a
-  Chat Project reaches only images generated in its own threads, a Chat
-  thread outside every Project only images generated in that thread, and Work
-  and Code files pass the Work confinement sequence. Only sniffed raster images
+  memory Project reaches only images generated in its own threads, a text
+  thread outside every Project only images generated in that thread, and folder and checkout files pass the folder confinement sequence. Only sniffed raster images
   within the per-image and per-design budgets are returned, the renderer
   inlines them as `data:` images, and the journal holds references only
   ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md), F5).

@@ -39,7 +39,7 @@ Core built foundation:
   lead bot.
 - **[Direct computer links](design/hub-and-spokes.md#direct-computer-links)**
   — pair each computer independently over private HTTPS. Choose where new
-  Code drafts run and approve worker access, shared services and
+  checkout drafts run and approve worker access, shared services and
   [pull request access](design/pull-requests.md#sharing-a-pull-request-between-personal-computers)
   separately. Paired browsers support host administration. The iOS and
   Android apps are companion clients.
@@ -122,6 +122,6 @@ change:
   capabilities depending on optional extensions, Apple physical devices and App
   Store Connect release, file/event routines without a folder, `readOnlyHint`
   pre-suggestion, multi-repo submodule commits/rewinds, deferred board
-  stack/host badges, a separate Chat background-task origin marker, non-driver
+  stack/host badges, a separate background-task origin marker for text threads, non-driver
   package admission through the provider-driver flow, and Octant-managed
   Claude subscription sign-in.**

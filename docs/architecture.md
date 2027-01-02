@@ -110,7 +110,7 @@ stands.
   and a spend ceiling the person set holds at every level.
 - Plan access is read-only. That is the definition of Plan, not a guardrail: in
   Plan an agent may look and propose, and changes nothing in the workspace (the
-  Code checkout or the Work folder), on the host, or in the outside world.
+  checkout or the folder thread's folder), on the host, or in the outside world.
   Looking includes the page already open in the thread's own Browser
   ([Browser in Plan](design/browser-agent-tool.md#plan-access)), and proposing
   includes offers the person confirms (a side task, a routine) and a Tier-1
@@ -314,8 +314,8 @@ The codebase rests on a small set of invariants that every package obeys:
   _Rationale for a person-operated provider terminal_ (maintainer decision,
   2026-11-21): keystrokes typed into a provider's own terminal program reach
   the provider directly, bypassing Octant's approvals and journal, while
-  blocking it locked out workflows only a provider's own CLI offers. A Code
-  thread's terminal tab or a Work task's terminal may therefore run its
+  blocking it locked out workflows only a provider's own CLI offers. A checkout
+  thread's terminal tab or a folder task's terminal may therefore run its
   provider's program only as a person-operated terminal: only the person opens
   or types into it, it runs under the thread's posture (outside Strict without
   Octant's sandbox; under Strict confined like the thread's terminals), and the
@@ -346,7 +346,7 @@ The codebase rests on a small set of invariants that every package obeys:
 - **Threads and evidence.** The host reports live work and requests for input.
   Settle puts a thread aside, Snooze defers it and Archive takes it out of use
   until restored. A turn result and its checks are evidence for review.
-  The optional Board reads this same state for Work and Code. Historical
+  The optional Board reads this same state for folder and checkout threads. Historical
   completion marks remain reversible. See [Thread lifecycle](design/thread-lifecycle.md#thread-hierarchy-finish-receipts-and-done).
 - [Remote clients and the host's person](design/remote-client-authority.md#remote-clients-and-the-hosts-person).
 - [Paired Browser control](design/browser-agent-tool.md#paired-browser-control).
@@ -377,7 +377,7 @@ Key built runtime components in this topology:
   control.
 - **Code language services and debugger.** Confined LSP language servers and
   DAP debug adapters (`launch` and `attach`, plus child-process debugging) for
-  Code threads.
+  checkout threads.
 - **Device workbench.** Native iOS Simulator (macOS, including `describe-ui`
   and tap-by-element) and Android emulator panes with managed streaming tools
   and host-admitted agent device tools.
@@ -554,9 +554,9 @@ writing.
 
 ### Projects with several folders
 
-A Work or Code Project has one bound root and may grant extra folders the same
+A folder or checkout Project has one bound root and may grant extra folders the same
 thread access through host-issued picker receipts, supporting multi-repository
-Code Projects and linked worktree sets.
+checkout Projects and linked worktree sets.
 
 [Projects with several folders](design/workspace.md#projects-with-several-folders).
 
@@ -567,18 +567,20 @@ running work stays legible across desktop, paired browser, and mobile.
 
 [Agent task display](design/thread-view.md#agent-task-display).
 
-## Tool calls in Chat and Work
+<a id="tool-calls-in-chat-and-work"></a>
+
+## Tool calls in text and folder threads
 
 The transcript projects tool activity from the host's records, each call where
-it happened in the reply. Chat and child
+it happened in the reply. Text threads and child
 runs fold runtime-started turns directly into the thread without maintaining a
 separate background-task origin marker (maintainer decision, 2026-12-11).
 
-[Tool calls in Chat and Work](design/thread-view.md#tool-calls-in-chat-and-work).
+[Tool calls in text and folder threads](design/thread-view.md#tool-calls-in-chat-and-work).
 
 ### Tool-call records
 
-A host preference controls bounded, separately stored Chat and Work tool input
+A host preference controls bounded, separately stored text and folder tool input
 and output, redacted and readable from both desktop windows and paired
 browsers. Built-in tools of runtimes that emit no structured payloads (Codex,
 OpenCode, Pi, and ACP agents) keep no payload records as an upstream runtime
@@ -600,7 +602,7 @@ by Octant because ACP exposes no switch for it (upstream protocol limit).
 [Workspace presentation](design/workspace-presentation.md), and
 [Workspace tool lifecycles](design/workspace-tool-lifecycles.md) own
 navigation, Projects, panes, content tabs, dock tools, rendered file previews
-(HTML, Markdown, images) with clickable citations across modes, Home and its
+(HTML, Markdown, images) with clickable citations across threads, Home and its
 custom widgets, and presentation lifecycle. [DESIGN.md](../DESIGN.md) owns the
 visual system. Board cards and Project lists intentionally omit extra stack
 and host badges to keep high-density views readable (maintainer decision,
@@ -608,7 +610,7 @@ and host badges to keep high-density views readable (maintainer decision,
 
 ### Zen assistant tool
 
-The Zen assistant acts on the space bound to that Chat thread and window.
+The Zen assistant acts on the space bound to that text thread and window.
 
 [Zen assistant tool](design/workspace.md#zen-assistant-tool).
 
@@ -672,7 +674,7 @@ so engineering effort matches real protocol depth:
   and CLIs keeping private folder-trust lists — are documented plainly as
   upstream limits.
 - **External servers.** [External OpenCode servers](design/provider-runtimes.md#opencode) run under
-  the operator's control. Only trusted Work and Code Projects with native
+  the operator's control. Only trusted folder and checkout Projects with native
   setup outside Strict, Plan and the host sandbox can use them.
 - **Provider subscription sign-ins stay with each provider.** The proposed
   `Subscription sign-in inside the provider's terms` design is retired
@@ -696,7 +698,7 @@ Owning topic specifications:
 - [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting)
 - [Compacting a session on request](design/provider-sessions.md#compacting-a-session-on-request)
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
-- [Work fork](design/thread-lifecycle.md#work-fork)
+- [Folder fork](design/thread-lifecycle.md#work-fork)
 - [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
 - [Providers and model endpoints](design/model-endpoints.md)
 
@@ -789,7 +791,7 @@ records losslessly.
   require a separate choice. Host replay and replica sync perform no saves.
 - [Cloud documents](design/connectors.md#cloud-document-access) stay with
   their provider. The host brokers direct access separately from agent
-  grants. A selection in Work or Code confers no plugin authority and
+  grants. A selection in folder or checkout threads confers no plugin authority and
   creates no Canvas, artifact or replica.
 - [Canvas export destinations](design/canvas.md#canvas-export-destinations)
 - [Computer use plugin](design/computer-use.md#computer-use-plugin)
@@ -814,7 +816,7 @@ comment, resolve, review, request-changes, line-comment, unapprove and
 reviewer capabilities. It also supports merging, auto-merge, merge trains
 and retargeting a stack layer. The host observes active watches and merge
 waits through the adapter. A routine may follow newly opened merge requests
-in an active Code Project. A phone paired by the host's own person at Full
+in an active checkout Project. A phone paired by the host's own person at Full
 can review and merge through the same host authority. The phone can read
 account names for review filters while credentials stay on the host.
 The host scopes trace reads and retries to the linked
@@ -859,11 +861,11 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   secret store — are intentionally local-host only rather than remote gaps.
 - **Move a personal conversation.** A local window or a directly paired
   [phone acting as its person](design/hub-and-spokes.md#moving-from-a-phone) may transfer an idle
-  [personal Chat, Work or Code conversation](design/hub-and-spokes.md#moving-a-personal-conversation)
+  [personal conversation](design/hub-and-spokes.md#moving-a-personal-conversation)
   between two of the person's own computers with a direct move grant.
-  Review supported sent text and image attachments, Chat research,
+  Review supported sent text and image attachments, text research,
   scratch documents and self-contained Canvas histories before moving.
-  Code moves may include reviewed linear text commits, tracked text edits
+  Checkout moves may include reviewed linear text commits, tracked text edits
   and individually selected new text files on a shared base. The recipient
   restores the index and working files separately in a fresh managed checkout.
   A durable source release precedes activation. The destination uses its
@@ -872,7 +874,7 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   always pause. For eligible moves the person can confirm one message
   during review. The confirming client sends it separately after activation
   under its ordinary turn permissions.
-  A refused Code move can instead lead to a separately approved
+  A refused checkout move can instead lead to a separately approved
   [Git handover](design/code-worktrees.md#git-handover). This publishes
   a branch and note and keeps the original thread independent. Historical
   cross-member moves remain retired.
@@ -913,7 +915,7 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   See [Direct computer links](design/hub-and-spokes.md#direct-computer-links).
 - **One coordinator can use the person's other computers.** A desktop,
   paired browser or phone with authority to send work can direct an existing
-  Work or Code coordinator. Its host tracks assignments and wakes. Each
+  folder or checkout coordinator. Its host tracks assignments and wakes. Each
   destination runs a thread in its own Project under its own grants. The
   client may disconnect. This uses signed thread actions between linked
   computers and requires no shared checkout or transfer of a running thread.
@@ -1085,7 +1087,7 @@ Windows:
   Auto-fix, Babysit, job logs, retries, event routines and phone review), and
   Navigator as the built-in lead bot.
 - **Workspace, Canvas, and media:** Home with custom widgets, rendered
-  file previews (HTML, Markdown, images) with clickable citations across modes,
+  file previews (HTML, Markdown, images) with clickable citations across threads,
   Canvas documents/designs/prototypes with opt-in self-hosted public links
   (`apps/share`, and one beside the public Octant Connect for people signed in there), image generation, and video generation
   (Gemini Omni Flash, Runway, fal) on the person's own keys.
@@ -1151,8 +1153,8 @@ require an approved design change to revisit:
   [reviewed Vibe operations](design/provider-runtimes.md#mistral-vibe-surface),
   and the proposed `Subscription sign-in inside the provider's terms`
   mechanism (settled 2026-12-11).
-- File/event routines in Chat, `readOnlyHint` pre-suggestion, multi-repo
-  submodule commits/rewinds, deferred board stack/host badges, a separate Chat
+- File/event routines in text threads, `readOnlyHint` pre-suggestion, multi-repo
+  submodule commits/rewinds, deferred board stack/host badges, a separate text
   background-task origin marker, and non-driver package admission through the
   provider-driver path (retired 2026-12-11).
 
@@ -1162,7 +1164,7 @@ explicit maintainer action.
 
 ### Windows Strict, phase 1
 
-Windows Strict covers Codex Work and Code turns at Full access (using Codex's
+Windows Strict covers Codex folder and checkout turns at Full access (using Codex's
 own elevated sandbox) and Strict Codex catalog reads (using Octant's
 AppContainer launcher), alongside AppContainer confinement for Octant's
 confined MCP servers. Arbitrary Windows shells and non-Codex CLIs below Full

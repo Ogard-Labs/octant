@@ -1,13 +1,13 @@
 # Coordinator threads
 
-This topic specification owns coordinator threads: long-lived Code threads whose
+This topic specification owns coordinator threads: long-lived checkout threads whose
 agent splits a Project's work into worker threads, starts them, talks to them,
 and brings their questions back to the person, so the person can talk to one
 thread per line of work instead of tracking many. It covers what makes a
 coordinator different from an ordinary thread, the `start` operation and the
 setting that restricts it, how a coordinator and its workers reach each other,
 and its bounds. Architecture owns the boundaries it extends:
-[modes and thread authority](../architecture.md#modes-chat-work-and-code)
+[thread bindings and authority](../architecture.md#one-thread-and-its-bindings)
 (the Project planner, `octant_threads`, agent-to-agent messaging and its wake),
 [outside-content marks](thread-data.md#untrusted-content-taint), and
 [security and authority](../architecture.md#security-and-authority). The
@@ -34,7 +34,7 @@ Strict's read-only gate is a maintainer live check.
 
 ## Project-owned conversation
 
-Each active Code Project has one lasting conversation. The host binds the
+Each active checkout Project has one lasting conversation. The host binds the
 Project to its own coordinator on first open, at expected version zero, in the
 same journal transaction as thread creation. Concurrent opens and restarts
 resolve the committed binding. Opening and reading start no provider turn.
@@ -58,15 +58,15 @@ direct a different coordinator’s worker.
 
 The Project conversation has no delivery or Done action, while still allowing
 host-checked **Done when** watches on pull requests and worker threads. Its
-backing Code thread carries checkout and delivery defaults for the workers it
+backing checkout thread carries checkout and delivery defaults for the workers it
 starts. The Project owns its lifecycle: archive, settle, snooze, rename, move and
 Done are refused. Pinning it in Activity is allowed and is separate from the
 icon rail, and its working folder can change inside the Project like any
 thread's. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
-Work Projects support the same lasting Project conversation binding
+Folder Projects support the same lasting Project conversation binding
 (`work-project-conversation` / `folder.project-conversation-bound@1`, opened via
-`open-work-project-conversation`) without consuming a Project's manual Work
+`open-work-project-conversation`) without consuming a Project's manual folder
 coordinator designation. Settled worker turns supply reports linked to the
 worker, including blockers and decisions. A completed turn uses its recorded
 finished summary when available. A long reply without a finished summary shows
@@ -81,10 +81,10 @@ unanswered request until the person answers it.
 
 ## What a coordinator is
 
-- **A role on a Code thread.** A person makes a coordinator either with the
+- **A role on a checkout thread.** A person makes a coordinator either with the
   **Coordinator** option on New thread
   ([Start screen](start-screen.md#the-coordinator-option)), which **New
-  coordinator** in the palette, on its key and in a Code Project's sidebar menu
+  coordinator** in the palette, on its key and in a checkout Project's sidebar menu
   opens turned on, and which creates a thread that is one from the start, or with **Make coordinator** in an existing
   thread's header or row menu. **Stop coordinating** in the same menus makes it
   an ordinary thread again. Only a person does any of this, from a local window
@@ -95,12 +95,11 @@ unanswered request until the person answers it.
   `set-code-thread-coordinator-done-when`,
   `set-code-thread-coordinator-scope`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
-  `set-code-thread-coordinator-wake`), a stale version is refused, and the Code
-  commands route refuses all of them from anything but a local window or a device
+  `set-code-thread-coordinator-wake`), a stale version is refused, and the checkout commands route refuses all of them from anything but a local window or a device
   the host's own person paired. A new thread's creation command may not carry
   the role, lineage, switches, bounds, done-when condition, workers' level, or
   [the coordinator's own choices](#a-coordinators-own-choices).
-- **Several per Project.** A Code Project may have as many coordinators at
+- **Several per Project.** A checkout Project may have as many coordinators at
   once as Settings › Orchestration › Coordinators per Project allows
   (default 4, 1 to 32), for separate lines of work (one for the backlog, one for a
   dependency audit). Each coordinator has its own workers. The host reads the
@@ -120,24 +119,24 @@ unanswered request until the person answers it.
   arrives** switch. The planner's `board` read and board offers keep working;
   since the board leaves coordinators out, that read no longer lists the
   planner's own card.
-- **Code and Work.** Both Code Projects and Work Projects support coordinator
+- **Checkout and folder threads.** Both checkout Projects and folder Projects support coordinator
   threads while preserving strict mode and Project boundaries
-  ([Architecture: modes](../architecture.md#modes-chat-work-and-code)). A Code
+  ([Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings)). A checkout
   Project allows multiple coordinators (up to Settings › Orchestration ›
-  Coordinators per Project) with Code worktree/checkout and model-role options.
-  A Work Project allows one designated coordinator thread at a time (person-designated
-  or cleared on the Project overview). Local Work workers stay inside that
+  Coordinators per Project) with worktree/checkout and model-role options.
+  A folder Project allows one designated coordinator thread at a time (person-designated
+  or cleared on the Project overview). Local folder workers stay inside that
   Project's confined folders. [Linked workers](#workers-on-linked-computers)
-  stay in their destination Work Project. Both keep their Work thread kind
-  and gain no Code worktree or pull-request authority. Below Full access,
-  starting a local Work worker creates a proposal with an idempotent creation
+  stay in their destination folder Project. Both keep their folder thread kind
+  and gain no worktree or pull-request authority. Below Full access,
+  starting a local folder worker creates a proposal with an idempotent creation
   identity. A person must approve it before work starts. At Full access the
   coordinator follows the same
   server-enforced start setting (`start-without-asking` vs
   `propose-for-approval`), access ceiling, open-worker and hourly bounds,
   outside-content taint cap, Strict read-only coordinator turn gate, roster
   context, state notices, and worker wake policy (`Wake for coordinator`) as
-  Code.
+  checkout threads.
 
 Rationale: a role on an existing thread, rather than a fourth thread kind, keeps
 the mode's authority and the thread's posture exactly as they were, which
@@ -194,7 +193,7 @@ make changes itself.
   on the board, and a person reaches them from the coordinator's Workers panel,
   its transcript, and Needs you. The **Show workers**
   setting lists them in the sidebar, on the board, or both. A worker is
-  still an ordinary Code thread on its own worktree, with its own branch and
+  still an ordinary checkout thread on its own worktree, with its own branch and
   review, and a person can open it from the panel and stop, settle, or archive
   it as any other thread. On local host-started turns of a
   coordinator or worker thread (worker starts, coordinator/worker wakes, child
@@ -215,8 +214,7 @@ review, which the person already knows how to check and settle.
 
 ## Projects and folders
 
-A named Code coordinator has one home Project and may span other active Code
-Projects on the same computer. Its home Project is where its thread lives and is
+A named coordinator on a checkout thread has one home Project and may span other active checkout Projects on the same computer. Its home Project is where its thread lives and is
 never listed in the scope. A coordinator with no scope recorded works in its
 home Project alone.
 
@@ -235,7 +233,7 @@ home Project alone.
 - **Saving it.** `set-code-thread-coordinator-scope` names the whole scope and
   replaces the stored one under the thread's expected version. The host writes
   the entry ids, the dates and the list of removed Projects. A Project can be
-  added while it is an active Code Project on this computer and lets agents in
+  added while it is an active checkout Project on this computer and lets agents in
   other Projects in, a folder while it is approved in its Project. Every
   Project in the new scope must allow the models of the coordinator and of its
   open workers, home workers included. No Project is added while a worker is
@@ -559,12 +557,11 @@ home Project alone.
   is no longer approved refuses the start and is never swapped for another.
   Extra folders in the home Project keep the coordinator in one Project.
 
-A Project conversation stays with its own Project, and so does a Work
-coordinator.
+A Project conversation stays with its own Project, and so does a coordinator on a folder thread.
 
 ## Directing an existing thread
 
-A person may put an ordinary Code thread under one coordinator in the same
+A person may put an ordinary checkout thread under one coordinator in the same
 Project and take it back. The coordinator is a named one or the Project
 conversation. Direction is separate from who started the thread. The starter is
 history and never changes.
@@ -696,8 +693,7 @@ checkout choices below apply to local workers.
   whose person gave it more places may name a Project and an extra folder from
   [its scope](#projects-and-folders). The model supplies no path, checkout, or
   window.
-- **What it creates.** An ordinary Code thread in the coordinator's own
-  Project, or in the Project in scope the call names, through the ordinary Code creation command, on a new managed worktree
+- **What it creates.** An ordinary checkout thread in the coordinator's own Project, or in the Project in scope the call names, through the ordinary checkout creation command, on a new managed worktree
   from the Project's main directory at its committed revision. The worker's
   opening prompt is its first message, sent through the normal first-message
   path. Its first turn has the `agent` initiator with the kind
@@ -777,8 +773,8 @@ its original ID. A missing reply never moves the assignment elsewhere.
 
 - **Discovery.** `octant_threads list` reports eligible Projects in
   `members[].mayDo.workerProjects` under the destination's
-  [thread grants](hub-and-spokes.md#messaging-between-computers). A Code
-  coordinator starts Code workers and a Work coordinator starts Work workers.
+  [thread grants](hub-and-spokes.md#messaging-between-computers). A checkout
+  coordinator starts checkout workers and a folder coordinator starts folder workers.
   A restricted device, helper, Plan turn or thread held to another computer
   cannot start linked workers.
 - **Placement.** A single `start` takes the usual title, prompt and optional
@@ -791,7 +787,7 @@ its original ID. A missing reply never moves the assignment elsewhere.
 - **Authority.** Role, starting policy, worker level, profile, Strict, open
   worker and hourly limits apply before dispatch. A proposed or Strict start
   asks on the caller thread with the selected computer, Project, ceiling and
-  complete assignment. A Work coordinator below Full access always asks.
+  complete assignment. A folder coordinator below Full access always asks.
   The host rechecks the caller before sending. Replacing or ending the
   outgoing link invalidates a pending approval, even for the same computer.
   A destination that loses its incoming grant during a launch records the
@@ -801,7 +797,7 @@ its original ID. A missing reply never moves the assignment elsewhere.
   its default model, or when `start` passes `providerInstanceId` (UUID or
   unique account `displayName`), `modelId`, `reasoning`, or `options`, resolves
   and validates them on the destination computer against that Project's policy
-  and provider catalog, using its Project's folders or, for Code, a fresh managed
+  and provider catalog, using its Project's folders or, for checkout threads, a fresh managed
   worktree. Local model-role handles, folder choices and uncommitted edits never
   cross the link.
 - **Tracking.** Before sending, the coordinator records a pending assignment.
@@ -1027,7 +1023,7 @@ on). The person's fallback list is their consent (maintainer decision,
   before (a Needs you row), and the coordinator hears of it as an ordinary
   state notice. With the box off it pauses too, and the coordinator may start
   a worker on the fallback itself.
-- **Staged starts (`after` and `baseFromDependency`).** A local Code `start`
+- **Staged starts (`after` and `baseFromDependency`).** A local checkout worker's `start`
   may pass `after` (1–8 references to sibling workers or pending sibling
   proposals of this coordinator) and, with one dependency,
   `baseFromDependency: true`. While any prerequisite is still open under Start
@@ -1079,11 +1075,11 @@ on). The person's fallback list is their consent (maintainer decision,
   person holds, or a local command-line session without a grant. That session
   holds the person's own window authority, and the host cannot tell its
   commands from the person's.
-- **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
+- **Worker escalation (`escalate`).** A checkout worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
 - **Automatic worker review.** Off by default. A person turns it on in Settings
-  › Orchestration › Coordinators › **Automatic worker review**, and a Code
+  › Orchestration › Coordinators › **Automatic worker review**, and a checkout
   Project's overview has the same choice with **Use Settings**, **On** and
   **Off**. While it is on, a
   coordinator under Start without asking starts a cross-provider
@@ -1110,7 +1106,7 @@ restrict that can do it for the whole host or for one Project.
 
 - **Settings › Orchestration › Coordinators** has **Starting workers**, with two values:
   **Start without asking** (the default) and **Propose for approval**.
-- A Code Project's overview has the same choice with a third value, **Use
+- A checkout Project's overview has the same choice with a third value, **Use
   Settings**, which is that Project's default. A Project choice wins over
   Settings.
 - Only a person changes either, from a local window on the host or a device the host's own person paired (maintainer decision, 2026-11-12); an agent, a routine, or a peer cannot. Each change is journaled with
@@ -1181,7 +1177,7 @@ approval flow with one switch.
 A worker started by a marked coordinator starts marked, by the rule that already
 marks follow-ups and planner proposals (label `coordinator-start`, content
 reference `coordinator-start-<coordinator thread>-<worker thread>`). The host
-reads the coordinator's mark at the start and hands it to the Code creation as
+reads the coordinator's mark at the start and hands it to the checkout creation as
 the same host-only input; a mark that cannot be journaled refuses the start and
 creates nothing. Under **Propose for approval**, the mark is read again at the
 confirm, as for a planner proposal.
@@ -1197,7 +1193,7 @@ capped ([Starting workers](#starting-workers)).
 
 ## Talking to workers
 
-- **Coordinator to worker.** The coordinator uses `send`, as any Code thread
+- **Coordinator to worker.** The coordinator uses `send`, as any checkout thread
   does, with the messaging rules unchanged. A worker wakes for a message from its
   own coordinator without the person turning on its **Wake when a message
   arrives** switch: turning on starting workers is the person's consent for a
@@ -1210,12 +1206,12 @@ capped ([Starting workers](#starting-workers)).
   thread a coordinator turns on its **Wake when a message arrives** switch, as
   part of the person's journaled change; the person can turn it off as on any
   thread.
-- **Local worker outcomes.** The Code and Work rosters and state notices say
+- **Local worker outcomes.** The checkout and folder rosters and state notices say
   `last turn failed` only when the latest provider turn in that thread failed.
   A new turn replaces that fact. After a conversation rewind the roster uses
   the last kept turn, without triggering a new wake. Interruptions, cancellations and a turn
   copied into a fork do not count. A settled worker carries the recorded
-  `settledBy` reason when available. Work also reports `marked-done` for
+  `settledBy` reason when available. A folder thread also reports `marked-done` for
   confirmed completion or the inactive lifecycle (`archived` or `deleting`)
   when that explains why the worker is done. An older settlement
   without a recorded reason stays unqualified. These facts carry no error
@@ -1227,7 +1223,7 @@ capped ([Starting workers](#starting-workers)).
   person (an approval, a question, or a usage-limit pause), and when it becomes
   Done, the host queues a notice for its coordinator: the worker's reference,
   the new state, the closed-set outcome facts observed at that change, and
-  the time. A recovered Code wake keeps that notice as recorded, even if
+  the time. A recovered checkout wake keeps that notice as recorded, even if
   the fresh roster now shows a later turn. Earlier notices without outcome
   facts replay as written. When the host moved a running
   worker on to its role's next model, the notice says `continued-on-fallback`
@@ -1284,7 +1280,7 @@ coordinator unmarked until it chooses to read.
 
 ## Worker escalation
 
-A Code worker outside Plan calls `octant_threads escalate` with a closed-set
+A checkout worker outside Plan calls `octant_threads escalate` with a closed-set
 `kind` (`blocked`, `ambiguous`, `scope-change`, or `needs-decision`), a bounded
 `summary`, and optional `options`. The request is for its coordinator, and an
 unanswered one always reaches the person (maintainer request, 2026-12-26).
@@ -1378,8 +1374,7 @@ workers itself.
 - **Closed set of conditions.** One coordinator holds at most 16 unique items,
   each from a closed set: a pull request merged (`pull-request-merged`), a pull
   request's required checks green (`pull-request-checks-green`), or an active
-  non-coordinator Code thread settled or
-  carrying a legacy manual mark (`thread-done`). That thread stands in the
+  non-coordinator checkout thread settled or carrying a legacy manual mark (`thread-done`). That thread stands in the
   coordinator's own Project, or is the coordinator's own worker in a Project
   in [its scope](#projects-and-folders). A turn result or Git state
   cannot satisfy this condition. Unknown kinds, duplicate
@@ -1454,7 +1449,7 @@ workers itself.
   carrying only closed-set host facts for the unmet items (never PR titles,
   comments, check logs, or agent-written thread titles, so checking does not
   mark the coordinator). The host never starts or proposes workers itself.
-- **Controls.** **Coordinator → Limits and Done when…** in a running Code
+- **Controls.** **Coordinator → Limits and Done when…** in a running checkout
   coordinator opens **Coordinator limits**, where the person views, adds, removes, or clears done-when items
   alongside the coordinator's bounds.
 
@@ -1476,7 +1471,7 @@ each step's helper through `octant_agents` and drives the run with
   playbook again leaves a live run as it started. Run events name their thread,
   so a thread purge takes its runs; a Project purge takes its playbooks. Saved
   text and every result are redacted before they are journaled.
-- **Who may do what.** Only a Code thread that is a coordinator at that call
+- **Who may do what.** Only a checkout thread that is a coordinator at that call
   gets `octant_playbooks`, and it re-reads the role on every call; helpers and
   workers never get it. A profile with a tool allowlist must name the tool;
   every other profile gets it. `list` and `read` mark the thread; a write answers with host facts only (run id, step numbers, states, attempts and helper run ids), never a result, failure text or title, so it marks nothing. `list`
@@ -1582,8 +1577,8 @@ never starts work the coordinator's agent did not start.
 - **The person's side.** **Coordinator → Playbooks** in the
   pane header ([Workspace: Coordinators](workspace.md#coordinators)) and the
   contextual **Playbooks** control in Automation Center (for eligible named
-  Code coordinators in the window's authorized Projects, including linked
-  same-thread Code routines and coordinators without a schedule) open the same
+  checkout coordinators in the window's authorized Projects, including linked
+  same-thread checkout routines and coordinators without a schedule) open the same
   lazy dialog. It
   shows each live run and the Project's playbooks, and the person stops a
   run, answers or withdraws a waiting step, and deletes a playbook there, and
@@ -1613,7 +1608,7 @@ never starts work the coordinator's agent did not start.
   helper itself. A failed step may be begun again until its attempts reach one
   plus its retries; past that `begin` is refused (`retries-used`) until the
   person grants one more attempt with **Retry step** in the Playbooks dialog.
-- **An automation that starts a run** (maintainer decision, 2026-12-07). A Code
+- **An automation that starts a run** (maintainer decision, 2026-12-07). A checkout
   automation that continues in its coordinator thread may name one of the
   Project's playbooks (`playbookName`). The host accepts the name only while
   the thread coordinates and the Project keeps the playbook, whichever way the
@@ -2014,7 +2009,7 @@ edits them is described in
   and Done when…**. After
   **Stop coordinating** the menu, the item and an open dialog are gone.
 
-Not built: the choices on a Work Project's coordinator, and changing them from
+Not built: the choices on a folder Project's coordinator, and changing them from
 a phone or the CLI.
 
 ## Not in this design
@@ -2183,7 +2178,7 @@ llama-server --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b-q4 \
 ## Coordinator and planner threads
 
 **Coordinator threads start and direct worker threads.** A person may make a
-Code thread a coordinator: a long-lived thread whose own actions follow its
+checkout thread a coordinator: a long-lived thread whose own actions follow its
 thread's level outside Strict and are read-only under Strict (maintainer
 decision, 2026-11-25; built;
 [Coordinator threads](#coordinator-threads)),
@@ -2197,7 +2192,7 @@ does not lower a fixed level (maintainer request, 2026-11-12). The planner below
 coordinator whose starts always need approval: the designated planner's turns
 take the coordinator's roster and, under Strict, its read-only gate, its `start` proposes through
 the planner's proposal path whatever the start setting, and designation also
-refuses a worker, or a coordinator past the number the Project allows. The Code navigation and
+refuses a worker, or a coordinator past the number the Project allows. The checkout navigation and
 bootstrap reads carry `plannerThreadIds`, derived from the designation, so the
 renderer lists the planner among coordinators. The board read leaves the
 planner out like any coordinator, so the planner's own `board` read no longer
@@ -2221,12 +2216,12 @@ limit or an outage continues on its role's next model under the role's
 [Coordinator threads](#coordinator-threads).
 
 **A board survey is a coordinator designation.** A person can designate
-one Code thread of the Project to survey its board and propose work. Every
+one checkout thread of the Project to survey its board and propose work. Every
 start needs approval, whatever the ordinary worker start setting. The designation
 is independent of the Project conversation and the Planner model role.
 The existing planner identifiers remain in storage and on the wire. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
-client-runtime transport implement it. On the Code Project overview,
+client-runtime transport implement it. On the checkout Project overview,
 **Board survey** lets a person choose an
 existing same-Project thread (**Use this thread**), inspect proposals, approve or
 decline them, and end the designation (**Stop using it**). Designation is the word
@@ -2246,7 +2241,7 @@ CLI designation or resolution are not added. The rules are:
   paired while refusing agent grants and unproved devices. Every command
   carries the expected aggregate version, and a stale one is refused, never
   merged. A body cannot supply window identity.
-- **Designation.** Only an active Code Project, one planner per Project, and
+- **Designation.** Only an active checkout Project, one planner per Project, and
   only a non-archived thread of that same Project. Designating while one is
   designated refuses, even for the same thread; undesignate first.
 - **Agent tools.** The planner reads its board with the `board` operation of
@@ -2264,17 +2259,17 @@ CLI designation or resolution are not added. The rules are:
   executes nothing: it is journaled as pending (at most ten unresolved per
   Project) with the planner thread as actor, and is not a side-task card, so
   the side-task cap of five does not apply. Neither needs an approval or
-  passes the Code posture gate, because neither touches the checkout. A
+  passes the checkout posture gate, because neither touches the checkout. A
   non-empty profile allowlist must name `octant_threads.board` for the board
   read and `octant_offer_side_task.board` for board offers: each was a tool of
   its own a profile could leave out, and folding them in must not hand an
   existing allowlist either.
 - **Resolution.** Only a person confirms or declines. A confirm creates its
-  thread through the ordinary Code creation command, inside the proposal's own
+  thread through the ordinary checkout creation command, inside the proposal's own
   Project only; the planner has no creation authority of its own.
 - **Review and execution.** The overview shows the proposal's title, exact
   intent, rationale and current status. **Review and approve** opens the ordinary
-  Code creation controls for provider/model, checkout and access, with the Project
+  checkout creation controls for provider/model, checkout and access, with the Project
   and proposal text fixed, under a heading that names the decision. **Approve and start described task** sends the current
   proposal version and ordinary creation command, then starts the exact intent
   as the first message only after confirmed creation, through the normal thread
@@ -2313,7 +2308,7 @@ CLI designation or resolution are not added. The rules are:
   `POST /api/speech/coordinator/briefing` and
   `POST /api/speech/coordinator/follow-up` exposed to host windows via the call
   panel's **Brief me** control and spoken follow-up commands) read strictly from
-  linked, active-grant, caller-visible Code (`coordinatorService`) and Work
+  linked, active-grant, caller-visible checkout (`coordinatorService`) and folder
   (`workCoordinatorService` + `linkedWorkers`) workers across permitted
   Projects, disambiguate duplicate worker titles with Project and short ID,
   report stale or disconnected hosts honestly, suppress duplicate announcements

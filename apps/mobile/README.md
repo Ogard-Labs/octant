@@ -77,12 +77,12 @@ this is what lives here.
 
 ## Threads and storage
 
-Chat / Work / Code threads are **host-owned**. The phone is a remote client:
+Threads are **host-owned**. The phone is a remote client:
 creates and follow-ups go to the host over authenticated remote-access routes and land
 in the host’s SQLite journal (`octant.sqlite3` under `OCTANT_DATA_DIR` /
 Application Support). The phone does not keep a separate IndexedDB/SQLite thread
 database — only device keys, host registry, and session material locally.
-A Code thread opens on its newest 20 turns through the host's conversation
+A checkout thread opens on its newest 20 turns through the host's conversation
 window read; the phone has no Load earlier.
 
 Remove on a host works without a connection to it. After the person confirms, it
@@ -222,7 +222,7 @@ bun run --filter @octant/mobile start:mock:stale
 ```
 
 The full workspace places its threads relative to the device's clock, so each
-row's age is counted from now. Its Code thread "Speed up the sync worker"
+row's age is counted from now. Its checkout thread "Speed up the sync worker"
 stopped at a usage limit and offers Resume when it resets. Searching "keychain"
 finds a turn older than the review thread's first page, which opens that page
 with Jump to latest.

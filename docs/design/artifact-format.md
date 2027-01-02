@@ -248,7 +248,7 @@ most 256 units that does not start with `file:` in any mix of upper and lower
 case. The ids in `provenance` and the manifest name things on the computer
 that wrote the version and resolve nowhere else.
 
-`projectId` in `provenance` is `null` for a Canvas of a Chat thread that is in
+`projectId` in `provenance` is `null` for a Canvas of a text thread that is in
 no Project, and only there. The host neither mirrors nor publishes such a
 version, so a bundle it wrote names a Project in its header and in its
 provenance.

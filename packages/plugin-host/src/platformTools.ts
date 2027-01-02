@@ -2473,7 +2473,7 @@ export const builtinConnectorsToolPlugin: PlatformToolPluginDefinition = {
               result: {
                 error: "unsupported",
                 message:
-                  "Project connector suggestions are only available in Work and Code threads.",
+                  "Project connector suggestions are only available in threads with a folder or checkout.",
               },
             };
           }

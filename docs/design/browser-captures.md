@@ -170,17 +170,16 @@ the Browser pane
   authority as well, and the context must belong to the named thread. An
   archived thread shows its captures and takes no new one.
 - The product route classifier forwards all three under its `/api/browser/`
-  prefix, so a device the host's own person paired reaches them. Its Chat,
-  Work and Code threads list the captures and answer the Browser prompts, and
+  prefix, so a device the host's own person paired reaches them. Its threads list the captures and answer the Browser prompts, and
   the device shows the page, takes it over and hands it back ([A paired device
   holds the page](browser-agent-tool.md#a-paired-device-holds-the-page)).
 
 ## Canvas design assets
 
-- A Work or Code Canvas design may declare a `browser-capture` asset and draw
+- A folder or checkout Canvas design may declare a `browser-capture` asset and draw
   the stored screenshot in its preview. The server reads it through the
   service's `read`, which finds only a retained capture of the Canvas's own
-  thread, so another thread's capture and a dropped one are missing, and a Chat
+  thread, so another thread's capture and a dropped one are missing, and a text
   Canvas refuses the source.
 - The stored picture is already a screenshot, so the size bound stays the
   screenshot envelope (about 40 KiB); the design asset caps are far above it. A
@@ -199,7 +198,7 @@ the Browser pane
 
 ## Strip
 
-- A thread with captures shows them in its transcript (Chat, Work, and Code);
+- A thread with captures shows them in its transcript (text, folder and checkout threads);
   there is nothing until there is one.
 - Each is a small picture, the page title (the origin when there is none), and
   the origin. Choosing it opens the full picture with its URL and time.
@@ -235,9 +234,9 @@ The marked-up picture is an attachment of that message, not a capture.
 - **Where it is offered.** **Draw on page** is an item of the Browser toolbar's
   More menu. It is offered for a thread's Browser with a live page when the
   client can both take and read a capture, and only where the Browser is shown
-  beside a Work or Code thread's composer: the thread's dock and its Browser
+  beside a folder or checkout thread's composer: the thread's dock and its Browser
   tab. A Project's Browser, Zen's research Browser, and a paired device have no
-  such composer, so the item is absent there, not dead. Chat has none. It is
+  such composer, so the item is absent there, not dead. A text thread has none. It is
   disabled while a capture is being taken, while a drawing is open, and while an
   element is being pointed at.
 - **The still is the person's own capture.** Choosing it takes a screenshot
@@ -297,7 +296,7 @@ The marked-up picture is an attachment of that message, not a capture.
   was drawn. The file goes to the composer of that thread, in this window,
   through the composer's own image attach: its limits (PNG, JPEG, WebP, GIF; 10
   MiB each; at most 8 a turn), its refusal when the model reads no images, its
-  upload to the host's staging area in Code, and its thumbnail apply unchanged.
+  upload to the host's staging area in checkout threads, and its thumbnail apply unchanged.
   Nothing is sent until the person sends the message. The composer answers
   whether it attached the picture, and the toolbar reports that answer. An
   attached picture ends drawing, the toolbar says "Added to the message", and
@@ -312,7 +311,7 @@ The marked-up picture is an attachment of that message, not a capture.
   says it will be, and focus returns to where **Draw on page** was opened. If
   the composer then refuses it, the composer shows its ordinary refusal. A
   thread's pictures are handed to its composer one at a time, each after the
-  composer answered for the last: handed over together, the Code composer's
+  composer answered for the last: handed over together, the checkout composer's
   uploads overlapped and a message could go out with only the first. A drawing
   the person closed while a picture was still being attached is not reopened,
   closed again or told about that picture's outcome. A thread holds at most 8
@@ -347,10 +346,10 @@ thread's message (maintainer decision, 2026-11-14). Nothing is kept: the
 description exists only in the composer's draft.
 
 - **Where it is offered.** **Pick element** is an item of the Browser toolbar's
-  More menu, offered where Draw on page is: a Work or Code thread's Browser with
+  More menu, offered where Draw on page is: a folder or checkout thread's Browser with
   a live page, beside
   that thread's composer. A Project's Browser, Zen's research Browser, a
-  paired device and Chat have none. It is disabled, with the reason as its
+  paired device and text threads have none. It is disabled, with the reason as its
   description, wherever pointing at an element for a note is unavailable
   (sign-in hold, a drawing open, an embedded presentation, a headless page
   with no preview yet), and while a note's pointing is armed; Draw on page and
@@ -524,7 +523,7 @@ request, and only by choosing to.
 - Rationale: the proof names pages and elements the person browsed and sits
   beside the pictures, so reading it is the same authority as reading a capture,
   not wider. A device the host's own person paired reads it as a window does;
-  the paired shell has no pull-request form yet, so Code threads'
+  the paired shell has no pull-request form yet, so checkout threads'
   pull-request flow reads it from the person's own window.
 - **The agent.** It reads its own step list only as it reads any tool result
   today (`changed` and the failure it gets back). No new operation reads the
@@ -534,7 +533,7 @@ request, and only by choosing to.
   that took it; a capture no retained step names (the person's own, or one whose
   step has aged out) appears under the last step recorded before it. A failed
   step is marked in words.
-- **Attaching to a pull request.** The Code pull-request form, which writes a
+- **Attaching to a pull request.** The checkout pull-request form, which writes a
   pull request body, offers "Include Browser proof", off by default. Choosing
   it reads the proof, says how many steps it will add, and on Create adds a
   "Browser check" section to the body after the person's text: the numbered
@@ -565,14 +564,14 @@ request, and only by choosing to.
   picker is the person's consent for the one folder.
 - **Paired devices.** A paired device reads and attaches the proof as a window
   does (maintainer decision, 2026-11-12). The host reads the proof for a
-  device its own person paired and refuses it to every other. The paired Code
+  device its own person paired and refuses it to every other. The paired checkout
   shell offers the **Pull request** tool with the same form and proof choice
   for a Full person-paired device, and omits the proof option for every other
   device; a form reached from a device that cannot read the proof says "Browser
   proof can be attached only from a window on this computer." and creates
   nothing until the person turns the choice off. "Save screenshots…" exists only
   where the desktop app's bridge does. The product route classifier already lets
-  a paired device send other Code commands; this adds nothing to what it may do
+  a paired device send other checkout commands; this adds nothing to what it may do
   there.
 - **Signed-in pages.** A capture or step of a page in a Project or Personal
   profile follows the capture rules: it is kept, names its profile, and is read
@@ -728,7 +727,7 @@ attached the same way.
   the service answers it without the page.
 - **A turn's end ends it.** A recording the agent started and did not stop (a
   standalone `record-start` with no `record-stop`) ends when the agent's turn
-  ends, in any mode and for any provider, and what was recorded is kept with
+  ends, in any thread and for any provider, and what was recorded is kept with
   the turn's end as its ending (`turn-ended`). This is the recording's owner
   ending, not a limit on its length (it has none): the agent that asked for
   it is gone, and the video is kept. The end of every turn counts, also one

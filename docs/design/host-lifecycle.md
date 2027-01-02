@@ -387,9 +387,9 @@ every listed file before it opens the store, and reports that version on
 version is missing or unusable, the CLI still sets `OCTANT_ARTIFACT_VERSION`
 to empty so a value inherited from the parent process cannot replace it. The
 host treats an empty or over-long value as unset and reports the package
-version a development script exports, or `0.0.0-dev` when that is absent. For Code,
+version a development script exports, or `0.0.0-dev` when that is absent. For checkout threads,
 verified remote requests carry their principal through an async request scope:
-the paired device may reach existing active Code Projects without a desktop
+the paired device may reach existing active checkout Projects without a desktop
 workspace, while services retain thread, checkout, provider, and approval checks.
 This admission ends on cancellation or dispatch completion. Local windows retain
 their selected-Project restriction. A killed start can leave the
@@ -666,7 +666,7 @@ row, has no such request.
 - **Choosing.** **Move…** opens the system folder picker. The data goes into
   the picked folder when it is empty, otherwise into an `Octant Data` folder
   inside it (not `Octant`: `~/Octant` is the host's default folder, so picking
-  the home folder would put Work and Code without a Project inside the data).
+  the home folder would put folder and checkout threads without a Project inside the data).
   The top of a disk always gets that folder, because on Linux the empty folder
   a disk mounts on stays when the disk is gone. The desktop refuses a folder
   inside the current data folder or holding it, one that already holds files,
@@ -882,7 +882,7 @@ polkit, sudoers change, UAC elevation or Windows service.
   for the desktop bridge principal alone (`x-octant-desktop-secret`, no `Origin`,
   no forwarded remote principal, no Nightly native-main token). The response
   carries only the effective keep-awake setting, running counts by kind (active
-  Chat, Work, and Code turns, running child runs, and running coordinator
+  turns, running child runs, and running coordinator
   workers), the earliest enabled routine `nextDueAt` (or `null`), and the host's
   observation timestamp — never thread titles, routine names, or paths. The
   desktop polls it every 5 seconds while attached to a running host. The host's
@@ -962,7 +962,7 @@ through the CLI's local control session and `POST /api/host-control/drain`,
 to refuse new turns and let running ones go on. The host decides admission,
 never the client:
 
-- **New turns.** The turn admission every Chat send, Work turn and Code turn
+- **New turns.** The turn admission every text thread send, folder turn and checkout turn
   asks before it starts, the one a paused harness session answers, refuses
   with "This computer is about to update. Try again in a few minutes." A
   subagent's result delivered to its parent is refused the same way.
@@ -973,12 +973,12 @@ never the client:
   cancels a turn; only the update's stop does, after the wait or at once when
   the person chose Stop now.
 
-The host counts running turns from the start and end every mode reports for a
+The host counts running turns from the start and end every thread reports for a
 turn, one per thread. A prepared turn counts from its final acceptance; one
 that ends before its provider starts (a spend ceiling refusal, a failed
 journal write) releases that acceptance, which forgets only its own
 registration, never a later turn's on the same thread. A drain that begins
-while a due Work wake-up prepares its turn refuses it as busy, so the wake-up
+while a due folder wake-up prepares its turn refuses it as busy, so the wake-up
 is offered again once the drain lifts. The CLI reads the drain once a second and prints
 `drained` once no turn runs, or `timed-out` with the count still running once
 the wait passes. The drain keeps refusing until the host stops, `octant server
@@ -988,7 +988,7 @@ back. It lives in the host process and journals nothing: a restart admits
 turns again, and restart continuation resumes the turns a stop cut off. Only
 the host's own person drains (`host.service.drain`, beside
 `host.service.stop`: a local window, or a device that person paired), and the
-private listener does not forward the route, so in practice that computer's own CLI is the caller. A Chat Retry or resumed attempt, a context compaction, and
+private listener does not forward the route, so in practice that computer's own CLI is the caller. A text thread Retry or resumed attempt, a context compaction, and
 helper-agent starts, follow-ups, retries, and resumes are also refused while
 draining, and queued helpers wait until the drain lifts.
 
@@ -1049,7 +1049,7 @@ own copy, data and evidence. A change to shared packaging or the smoke
 launcher runs both checks. A change to the Canvas seed, or to the Canvas and
 Settings screens the check walks through, runs Canvas alone.
 Canvas always drives Settings through the native controller. Manual runs
-can select either check or both. Work confinement retains its own workflow.
+can select either check or both. Folder confinement retains its own workflow.
 
 The macOS checks run on up to three Macs. The first runs tab recording
 and desktop tests. The second runs the Nightly client alongside the native
@@ -1117,51 +1117,50 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   per-window state registers its revocation with the authority, and an area
   that reacts to another's change subscribes to it (GitHub sign-in, pull
   request refreshes, harness questions, a person's harness pause stopping a
-  Work goal loop, Chat's attachment purge and tools) instead of holding it.
+  folder goal loop, a text thread's attachment purge and tools) instead of holding it.
   A value written at runtime has one owned holder with a read-only accessor:
-  the access each running Work turn holds is recorded in `workRequestState`,
-  written by the Work turn service and read by the native harness, and the
-  Code runtime's running turns are kept in a registry the authority area
+  the access each running folder turn holds is recorded in `workRequestState`,
+  written by the folder turn service and read by the native harness, and the
+  checkout runtime's running turns are kept in a registry the authority area
   builds and reads a running turn's posture from. The gateway and listener
   the remote area rebuilds at runtime live in that area behind `remoteHost`.
-  The Code runtime is built from the Code and device areas, which also need
-  it: the Code area hands over a builder for the Code service, which asks the
+  The checkout runtime is built from the checkout and device areas, which also need
+  it: the checkout area hands over a builder for the checkout service, which asks the
   runtime for fork points and merge-backs, and the device area hands over a
   binder for its context resolvers and routes, which ask the runtime to check
   a device action's approval. The runtime's area calls both once the runtime
   exists, so every approval and fork answer still comes from the runtime. Canvas is built right after
-  the Code area, from the Work artifact projection (a foundation) and the
-  image jobs the providers area owns, so Chat, Work, and the Code runtime
+  the checkout area, from the folder artifact projection (a foundation) and the
+  image jobs the providers area owns, so text and folder threads, and the checkout runtime
   take its agent tool port as a value. Agent runs come before it: Canvas adds
   a managed child's Canvas tools through the agent-run area's tool
   contributions, and the agent-run routes are built where they are
   dispatched, with the Canvas snapshot. Thread hand-off, which writes a
-  Canvas from a thread export, is built with thread export in Work. The
-  native harness is built right after the providers area and before Code:
+  Canvas from a thread export, is built with thread export in the folder area. The
+  native harness is built right after the providers area and before the checkout area:
   its lead fallback lives in the providers area, beside the driver options it
   builds drivers from and whose lead hook asks it; the harness owns the
-  per-turn hooks every mode's turns pass through; it adds a managed child's
+  per-turn hooks every binding's turns pass through; it adds a managed child's
   harness tools through the agent-run tool contributions, ahead of Canvas;
-  it reads a running Code turn's posture the way the authority does; and the
-  Code runtime subscribes to a session leaving recovery. An agent run reads
-  its Chat parent through the same persistence-only read `FolderlessThreadService.read`
+  it reads a running checkout turn's posture the way the authority does; and the
+  checkout runtime subscribes to a session leaving recovery. An agent run reads
+  its text parent through the same persistence-only read `FolderlessThreadService.read`
   uses.
 - No module assigns a value after another has captured it (the composition
   root has no late cells). One forward reference remains, and
   `bun run wiring:check` pins its number so one can be removed but not added:
   dependency getters marked "Wired by wireX; read only after startup", which
   read a value a later module creates per use. Each marks a cycle between
-  areas that needs a seam of its own to remove (Chat and the Code runtime
-  against Work and Chat's thread-mention and Side Chat reads, and agent runs
+  areas that needs a seam of its own to remove (text threads and the checkout runtime
+  against folder and text threads' thread-mention and Side Chat reads, and agent runs
   against the provider driver options); lower the ceiling in
   `scripts/check-module-wiring.ts` in the change that removes one.
 - A headless Linux station: `octant server run`, then `octant web` (or
   `octant web --dev` for Vite), run as the OS user that started the host so
   it can read the bridge secret and mint the browser's launch link. Linux requires `bubblewrap` and Git 2.36 or
-  newer; without `bubblewrap`, Work and Code fail closed. Stored provider
+  newer; without `bubblewrap`, folder and checkout threads fail closed. Stored provider
   credentials also need an unlocked freedesktop Secret Service session and
-  the `secret-tool` client; without them the host still runs Chat, Work, and
-  Code but reports its secret store unavailable. ADE and other boot-managed hosts should run
+  the `secret-tool` client; without them the host still runs text, folder and checkout threads but reports its secret store unavailable. ADE and other boot-managed hosts should run
   `scripts/ade/start-secret-service-session.sh` on each start so the session
   bus and keyring are live (never a snapshotted socket path alone). The start
   script writes `~/.config/octant-host/session.env`; when `start` and

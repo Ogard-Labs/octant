@@ -11,7 +11,7 @@
   guard and a credential command.
   The Linux client-trust job installs Bubblewrap and proves a provider
   runtime's capsule cannot read the person's credentials beside its Project
-  or inside a home opened as one. The packaged Work confinement gate (App
+  or inside a home opened as one. The packaged folder confinement gate (App
   Sandbox, its XPC broker and a security-scoped folder) runs as
   `bun run smoke:packaged-work-confinement` in its own macOS workflow, on the
   hosted macOS runner for branch pushes that touch the gate, its workflow
@@ -158,12 +158,12 @@
   systemd-tmpfiles may remove it, so each launch checks it and makes another
   when it is gone or when anyone but the server could change it; a launch
   that cannot cover a denied file is refused.
-  Plan and Chat also load a seccomp filter that denies process-creating
+  Plan and text threads also load a seccomp filter that denies process-creating
   fork/clone (while allowing `clone` with `CLONE_THREAD` for pthreads) and
   `execveat` after start, because Bubblewrap cannot block the first `execve`,
-  except a launch whose Chat and Plan capsule admits processes, which keeps
+  except a launch whose text-thread or Plan capsule admits processes, which keeps
   the read-only binds and leaves the filter off
-  ([Plan and Chat tool parity](approvals.md#approval-policies)).
+  ([Plan and text tool parity](approvals.md#approval-policies)).
   A launch that needs that filter fails closed as `incompatible` on a CPU
   other than x64 or arm64 or without an executable `/bin/sh`.
   Sensitive system roots remain denied even where runtime compatibility
@@ -208,11 +208,11 @@
   **Providers run in their own sandbox** (maintainer decision, 2026-11-15;
   built for Claude Code, Codex, ACP agents, OpenCode and Pi). Octant's sandbox becomes the opt-in and the fallback:
   - **Outside Strict the provider holds the level** (maintainer decision,
-    2026-11-21). A Work or Code launch outside Strict and outside Plan, with
+    2026-11-21). A folder or checkout launch outside Strict and outside Plan, with
     no sandbox kept at Full access, no chosen sandbox policy, and not a
     readiness check, starts with no Octant sandbox at every level, as it does
     on Windows: the provider's own sandbox and permission modes enforce the
-    thread's level, and Octant's approval gate answers what they ask. Chat
+    thread's level, and Octant's approval gate answers what they ask. Text threads
     and Plan keep Octant's sandbox, which there enforces the mode itself, and
     Strict changes nothing. One shared rule decides it for every driver
     (`providerHoldsLevelWithoutSandbox`). Built for Codex (its own
@@ -246,8 +246,8 @@
     asked every time (below). The setting is built: a thread's choice
     (`Thread.strict`, changed with the access level), a
     Project's default (`defaultStrict`, changed with the Project's default
-    mode) and the Code and Work defaults in Settings (`defaultStrict`; a
-    Chat thread, which has neither, is Strict when either Settings default
+    mode) and the checkout and folder defaults in Settings (`defaultStrict`; a
+    text thread, which has neither, is Strict when either Settings default
     is), each shown with the trade-off it makes. The host reads it at each
     launch and each call through one resolver (`createStrictResolver`),
     never stamping it on the thread, so a thread that never chose follows
@@ -258,14 +258,14 @@
     provider's own sandbox outside Strict, per runtime, below) and for Claude
     Code (outside Strict Claude's own sandbox runs as the person's settings
     configure it). Outside Strict OpenCode, Pi and the ACP agents run in
-    Work and Code below Full access with no Octant sandbox, on their own
+    folder and checkout threads below Full access with no Octant sandbox, on their own
     approvals (`providerHoldsLevelWithoutSandbox`), apart from the ACP
     agents the notes after the table name; under Strict they run in
     the sandbox the table below shows. Not built yet: Octant configuring the
     native sandbox of a provider other than Codex.
   - **Octant's sandbox stays the default** for providers with no sandbox of
     their own: OpenCode, Mistral Vibe and Pi. That default holds only in
-    Chat, Plan and under Strict: in Work and Code outside Strict their own
+    text threads, Plan and under Strict: in folder and checkout threads outside Strict their own
     approvals hold the level with no Octant sandbox (maintainer decision,
     2026-11-21; Mistral Vibe as an ACP agent; below).
   - **Per provider.** Codex runs its native workspace-write sandbox and its
@@ -285,12 +285,12 @@
     `autoAllowBashIfSandboxed: false`, and Claude's own request to run one
     command outside it still asks every time, as today (maintainer decision,
     2026-11-16). Built for Claude Code (`claudeOctantConfiguresSandbox`):
-    outside Strict a Work or Code launch outside Plan carries no `sandbox`
+    outside Strict a folder or checkout launch outside Plan carries no `sandbox`
     option: one that reads the person's own Claude settings runs as those
     settings decide, and one that reads none runs with no sandbox on Claude's
     own permission mode and Octant's gate, which keeps every per-call rule
     (protected paths, folders the session holds, the asks for a command, a
-    publish or a level change) (maintainer decision, 2026-11-21). Chat, Plan
+    publish or a level change) (maintainer decision, 2026-11-21). Text threads, Plan
     and a legacy chosen sandbox policy in a launch that reads none of the
     person's settings keep Octant's configuration, and a Full access thread
     that kept its sandbox keeps Octant's configuration. A provider's own sandbox
@@ -302,7 +302,7 @@
     records: Gemini CLI, Qwen Code, Copilot CLI, Cursor and Grok Build. Each
     runs in Octant's profile wherever a launch below Full access keeps one.
   - **Unchanged.** Server-side approval authority and journaling; Plan's
-    read-only enforcement and no shell in Chat; the paired-device and
+    read-only enforcement and no shell in text threads; the paired-device and
     routine rules; signing a provider in as the account chosen for it in
     Octant, never with a key the host's environment holds for it;
     marking and showing outside content; and Full access, which keeps no
@@ -331,14 +331,14 @@
   Octant sandbox, on the provider's own approvals, carries the cost the notes
   after the table state.
 
-  | Runtime (module)                                                          | Plan                                                                        | Approval-gated, auto-accept-edits                                                                                                  | OS egress below Full access                          | Plan's read-only enforced by                                                                                                                                                                                                               |
-  | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; Work and Code outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork (except Grok Build 2.0+ on macOS, noted below)                                                                                                                                              |
-  | Claude Agent SDK (`claudeProcess.ts`)                                     | Wrapped; Chat children run here                                             | Unwrapped; under Strict the runtime's own sandbox, project root only; outside Strict no Octant-configured sandbox in Work and Code | `allow` on Plan; commands `proxied` on macOS         | Octant sandbox: project and checkout read-only; write only `sessions/` and this session's own transcript and folder; on macOS exec only zsh and listed read-only tools, which get no network and write only the launch temporary directory |
-  | Codex app-server (`codexProcess.ts`)                                      | Wrapped                                                                     | Wrapped under Strict; outside Strict unwrapped in Codex's own workspace-write sandbox                                              | `proxied` on macOS; `allow` on Linux                 | Octant sandbox: root read-only; writes only the account home (not its configuration) and a private temporary directory; Codex's own sandbox set to external                                                                                |
-  | Oh My Pi (`piProcess.ts`, `ohMyPiLaunch.ts`)                              | Wrapped                                                                     | Wrapped under Strict. Work and Code outside Strict use the thread’s approvals.                                                     | As for Pi                                            | Read-only tools and the Octant sandbox                                                                                                                                                                                                     |
-  | Codex on a server Project's server (`codexServerProcess.ts`)              | Codex's own read-only sandbox on the server; Strict refuses it              | Codex's own workspace-write sandbox on the server; Strict refuses it                                                               | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
-  | Claude Code on a server Project's server (`claudeServerProcess.ts`)       | Claude Code's own plan mode on the server, with no shell; Strict refuses it | Claude Code's own permission modes and sandbox settings on the server; Strict refuses it                                           | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
+  | Runtime (module)                                                          | Plan                                                                        | Approval-gated, auto-accept-edits                                                                                                                | OS egress below Full access                          | Plan's read-only enforced by                                                                                                                                                                                                               |
+  | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; folder and checkout threads outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork (except Grok Build 2.0+ on macOS, noted below)                                                                                                                                              |
+  | Claude Agent SDK (`claudeProcess.ts`)                                     | Wrapped; text children run here                                             | Unwrapped; under Strict the runtime's own sandbox, project root only; outside Strict no Octant-configured sandbox in folder and checkout threads | `allow` on Plan; commands `proxied` on macOS         | Octant sandbox: project and checkout read-only; write only `sessions/` and this session's own transcript and folder; on macOS exec only zsh and listed read-only tools, which get no network and write only the launch temporary directory |
+  | Codex app-server (`codexProcess.ts`)                                      | Wrapped                                                                     | Wrapped under Strict; outside Strict unwrapped in Codex's own workspace-write sandbox                                                            | `proxied` on macOS; `allow` on Linux                 | Octant sandbox: root read-only; writes only the account home (not its configuration) and a private temporary directory; Codex's own sandbox set to external                                                                                |
+  | Oh My Pi (`piProcess.ts`, `ohMyPiLaunch.ts`)                              | Wrapped                                                                     | Wrapped under Strict. Folder and checkout threads outside Strict use the thread’s approvals.                                                     | As for Pi                                            | Read-only tools and the Octant sandbox                                                                                                                                                                                                     |
+  | Codex on a server Project's server (`codexServerProcess.ts`)              | Codex's own read-only sandbox on the server; Strict refuses it              | Codex's own workspace-write sandbox on the server; Strict refuses it                                                                             | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
+  | Claude Code on a server Project's server (`claudeServerProcess.ts`)       | Claude Code's own plan mode on the server, with no shell; Strict refuses it | Claude Code's own permission modes and sandbox settings on the server; Strict refuses it                                                         | The server's own network; nothing of this host's     | Spawns nothing on this host; Octant claims no sandbox on the server                                                                                                                                                                        |
 
   Wherever a row names the root or the checkout, a Project's extra folders
   get the same rule ([Projects with several folders](workspace.md#projects-with-several-folders)).
@@ -353,10 +353,10 @@
   thread keeps the sandbox ([Opt-in sandbox at Full access](approvals.md#guardrail-levels-and-strict)). Nothing nests,
   so a program that applies a Seatbelt profile of its own works. Plan's read-only enforcement is the same at every level.
 
-  A Work thread launches exactly as a Code thread at the same level would
-  ([Modes](../architecture.md#modes-chat-work-and-code)); the launch builders read the mode only
-  to tell Chat apart, and each runtime's process tests pin that by comparing
-  a Work launch with a Code launch at every level. Per runtime:
+  A folder thread launches exactly as a checkout thread at the same level would
+  ([One thread](../architecture.md#one-thread-and-its-bindings)); the launch builders read the mode only
+  to tell text apart, and each runtime's process tests pin that by comparing
+  a folder launch with a checkout launch at every level. Per runtime:
 
   - **ACP, OpenCode, Pi:** wrapped at Guarded and Reviewed, with
     process exec and fork allowed and writes held to the Project root, so the
@@ -391,7 +391,7 @@
       Bubblewrap retains its fork/exec denials; Grok Build 2.0 unified startup
       under Bubblewrap is not yet live-verified.
   - **ACP agents, OpenCode and Pi outside Strict** (maintainer decision, 2026-11-21;
-    built): a Work or Code launch below Full access starts unwrapped, as on
+    built): a folder or checkout launch below Full access starts unwrapped, as on
     Windows, and the provider's own approvals hold the thread's level
     (`providerHoldsLevelWithoutSandbox` in the domain's `guardrailPolicy.ts`):
     an ACP agent asks through its `session/request_permission` (one whose
@@ -405,26 +405,26 @@
     OpenCode's permission rules ask Octant, as the level says, before an edit, shell command
     or outside folder below Full access, and Pi's approval bridge asks
     before every `bash`, `edit` and `write` call. Such a launch takes no egress
-    proxy and no registered-server folder, as Full access does. Chat, Plan,
+    proxy and no registered-server folder, as Full access does. Text threads, Plan,
     Strict, a kept sandbox, a chosen sandbox policy and readiness checks stay
     wrapped as above. Cost: the process may read anything the person can.
     OpenCode's rules still refuse other providers' sign-ins for its own
     tools; Pi's `read`, `grep`, `find` and `ls`, which ask nothing inside the
     launch's folders, ask before any path outside them, links resolved, so
     another provider's sign-in is never read unasked ([detail](provider-runtimes.md#opencode-and-pi-without-octants-sandbox)).
-  - **Claude Agent SDK:** unwrapped as in Code's approval-gated posture; under
-    Strict, in Chat, and for a chosen sandbox policy the runtime's own sandbox
-    holds commands to the Project root, and outside Strict a Work or Code
+  - **Claude Agent SDK:** unwrapped as in a checkout thread's approval-gated posture; under
+    Strict, in text threads, and for a chosen sandbox policy the runtime's own sandbox
+    holds commands to the Project root, and outside Strict a folder or checkout
     thread runs with none Octant configures; either way its permission
     prompts carry each command to the person at Guarded.
   - **Codex app-server:** outside Strict, unwrapped at Guarded and Reviewed in
     Codex's own workspace-write sandbox (below); under Strict, for a chosen
-    sandbox policy, and in Plan and Chat at every Strict value, wrapped as in
-    Code, with the lease keyed by
+    sandbox policy, and in Plan and text threads at every Strict value, wrapped as in
+    checkout threads, with the lease keyed by
     root, mode, posture and Strict (below); a wrapped shell runs inside
     Octant's profile, so `~/.ssh` is reachable only through the person's SSH
     agent or a server registered with Octant Shield. At Full access unwrapped.
-  - **Octant Harness:** gives the Work thread the shell port a Code harness
+  - **Octant Harness:** gives the folder thread the shell port a checkout harness
     thread has, under the same harness authority, which still asks before
     every command whatever a window's session grant says.
 
@@ -449,7 +449,7 @@
   that needs to fails there (not built yet: carrying that ask; see
   [Provider runtimes: Codex](runtime-codex.md)). Under
   [Providers run in their own sandbox](#sandbox-and-confinement-matrix) (built for
-  Codex) a Work or Code thread outside Strict, with no chosen sandbox policy,
+  Codex) a folder or checkout thread outside Strict, with no chosen sandbox policy,
   leaves Octant's profile below Full access for Codex's native workspace-write
   sandbox (`codexRunsNativeSandbox`, on the shared
   `providerHoldsLevelWithoutSandbox`), whose escalation
@@ -468,7 +468,7 @@
   Accept edits keeps `untrusted`, since `on-request` there would run every
   command unasked. That lease is keyed on
   Strict as well as root, mode and posture, so it never serves a Strict
-  session. Plan and Chat stay in Octant's read-only profile at every Strict
+  session. Plan and text threads stay in Octant's read-only profile at every Strict
   value, and Strict keeps Octant's profile as described here. From Codex
   0.169.0, outside Windows, that sandbox runs as a named Codex permissions
   profile carrying other providers' sign-ins as Codex deny rules, since the
@@ -492,7 +492,7 @@
   Reviewed, and never in Plan (maintainer decision, 2026-11-14;
   [detail](runtime-claude.md#full-built-in-tool-set)). Octant sets
   that sandbox's folders and network, and keeps sandboxed commands asking,
-  under Strict, in Plan and Chat, for a Full access thread that kept its
+  under Strict, in Plan and text threads, for a Full access thread that kept its
   sandbox, and for a legacy chosen sandbox policy in a launch that reads none
   of the person's settings; every other launch passes Claude's sandbox no
   settings at all (`claudeOctantConfiguresSandbox`).
@@ -524,12 +524,11 @@
   ([Codex sign-ins](approvals.md#approval-policies)).
   `providerProcessConfinement.test.ts` refuses a new module that launches
   without the shared builder unless it is named here. The ACP/OpenCode/Pi row has one
-  carve-out from "no exec or fork". On macOS, an OpenCode 2 Chat, Plan or Work
-  launch may fork and may exec exactly `/usr/bin/false`, which is its Git
+  carve-out from "no exec or fork". On macOS, an OpenCode 2 text, Plan or folder launch may fork and may exec exactly `/usr/bin/false`, which is its Git
   stand-in (described below). On Linux, where one exec cannot be granted
-  alone, an OpenCode 2 Chat or Plan launch may start processes inside its
+  alone, an OpenCode 2 text or Plan launch may start processes inside its
   read-only capsule, with the same stand-in first on its `PATH`
-  ([Plan and Chat tool parity](approvals.md#approval-policies)). The
+  ([Plan and text tool parity](approvals.md#approval-policies)). The
   [Oh My Pi](provider-runtimes.md#oh-my-pi) readiness probe is separate
   from its turn launch. Octant-owned tools those threads reach stay confined either
   way. A runtime's own built-in tools run under the sandbox its row names:
@@ -558,14 +557,14 @@
   default, since they are Claude Code's own general-purpose and Explore
   subagents), and marketplace auto-install. The provider's own memory
   alone has a setting per key provider account, on by default, that the
-  person turns off (maintainer decision, 2026-11-14; built for Work and Code
-  launches outside Plan, [Modes](../architecture.md#modes-chat-work-and-code)): such a launch goes
+  person turns off (maintainer decision, 2026-11-14; built for folder and checkout
+  launches outside Plan, [One thread](../architecture.md#one-thread-and-its-bindings)): such a launch goes
   without `CLAUDE_CODE_DISABLE_AUTO_MEMORY` alone, which the bundled runtime
   (Agent SDK 0.3.211) reads on no other path; its memory then lives under the
   account's configuration directory, in `projects/<session folder>/memory/`.
-  The version read keeps the guard. A Plan or Chat launch goes without it on
+  The version read keeps the guard. A Plan or text launch goes without it on
   the same setting, its memory read-only
-  ([Plan and Chat tool parity](approvals.md#approval-policies)).
+  ([Plan and text tool parity](approvals.md#approval-policies)).
   Under Strict telemetry and self-update stay off; outside it they follow the
   person's provider switches (below). The runtime's release-note,
   PR-badge, and availability checks are therefore its own traffic to
@@ -584,7 +583,7 @@
   servers, so no plugin is loaded (with it on, under
   [Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts), the account's home settings
   load with the plugins the person installed and enabled, which run as they
-  would outside Octant; Chat and Plan read them with every hook off, and the
+  would outside Octant; text threads and Plan read them with every hook off, and the
   channel switches above stay set), and
   `strictMcpConfig` keeps the account's claude.ai connectors out (2.1.304
   lists them without it, setting sources or not) while the account's tool
@@ -635,7 +634,7 @@
   **Claude artifacts (a person-authorized external publish and an opt-in
   telemetry exception).** The one place a Claude launch sends Project content
   to Anthropic other than as inference, and the one place it sends the
-  runtime's usage telemetry, is a Work or Code thread whose person chose
+  runtime's usage telemetry, is a folder or checkout thread whose person chose
   Claude artifacts, on a claude.ai account whose person enabled them
   (maintainer decisions, 2026-10-27 and 2026-10-28;
   [Providers and model endpoints](model-endpoints.md#claude-artifacts)).
@@ -647,7 +646,7 @@
   command from anyone else) makes the choice available, and each thread then
   chooses artifacts instead of Canvas for itself, journaled on the thread
   (`documentDelivery`, by `change-work-thread-document-delivery` or
-  `change-code-thread-document-delivery`; the Work and Code routes refuse
+  `change-code-thread-document-delivery`; the folder and checkout thread routes refuse
   `native-artifacts` from restricted, read-only, unproved, and agent-grant
   sessions, which may still choose Canvas where they may write).
   Canvas stays the default, and every other thread of the account keeps it.
@@ -688,7 +687,7 @@
   keeps the page's snapshot from the call itself. The person's answer can come long after the gate first ran,
   so an approved publish passes the gate again before the runtime is told to
   go on: a setting turned off, or a folder swapped for a link out of the
-  Project, while they decided refuses it. Creating a Code thread that already
+  Project, while they decided refuses it. Creating a checkout thread that already
   carries `native-artifacts` is refused, so the choice is made only through
   the change command. An answer is never reused for a later publish, even with
   session approvals remembered, because the same call republishes the file
@@ -698,8 +697,8 @@
   never asks ([Guardrail levels](approvals.md#guardrail-levels-and-strict)). The approval is
   answered like the thread's other provider approvals, a paired device
   included for the turns it may already answer. Plan, whose read-only rule
-  refuses an outward side effect, never offers the tool (Chat runs in Plan,
-  so Chat never publishes), and agent-run child sessions are never offered
+  refuses an outward side effect, never offers the tool (a text thread runs in Plan,
+  so a text thread never publishes), and agent-run child sessions are never offered
   it, since no thread chose it for them. claude.ai's answer (the page's
   address, title, and warnings) reaches the model, so each call is reported
   as outside content (`hosted-tool`). Octant keeps the `https` claude.ai
@@ -787,16 +786,15 @@
   protected file when sandboxed, the Application Default Credentials file
   `~/.config/gcloud/application_default_credentials.json`, outside Strict and
   in its readiness check only; Strict refuses that launch by name (maintainer
-  decision, 2026-11-22). In Work and
-  Code outside Strict it starts with no sandbox at all, as Windows starts ACP
+  decision, 2026-11-22). In folder and checkout threads outside Strict it starts with no sandbox at all, as Windows starts ACP
   agents below Full access; see
   [Provider runtimes: Google Antigravity](runtime-acp.md#google-antigravity).
   Linux keeps the login in
   a file inside the account directory, which the launch already holds, and
   Seatbelt rules do not apply there.
-  A Work or Code Plan turn on macOS may run read-only commands through the
+  A folder or checkout Plan turn on macOS may run read-only commands through the
   Bash tool (`claudePlanRunsCommands`, `planCommandRules`). Only a launch
-  that offers the Bash tool gets the grants below; a Chat launch and the
+  that offers the Bash tool gets the grants below; a text launch and the
   readiness probes keep no fork and no exec but their own. The
   launch may fork,
   and may exec exactly these programs, by literal and resolved path:
@@ -851,7 +849,7 @@
   command runs in a Bubblewrap capsule nested inside the runtime's, which
   holds it from the runtime's network, account state and sign-in as the
   macOS rules do; a host that cannot nest a capsule offers Plan no Bash
-  tool ([Plan and Chat tool parity](approvals.md#approval-policies)). Before a confined launch starts, the
+  tool ([Plan and text tool parity](approvals.md#approval-policies)). Before a confined launch starts, the
   `claude auth status` check that readiness uses runs inside that launch's
   sandbox: a sign-in the sandbox cannot read refuses the turn with the step
   that fixes it, instead of failing after the turn has started. Octant
@@ -874,7 +872,7 @@
   preserving native Keychain interaction without a whole-home grant. These
   probes may exec and fork for installed launchers and `security`, but their
   descendants inherit the same file boundary and no network. Oh My Pi uses its
-  confined Chat launch for the RPC check with no native tools, no extensions,
+  confined text launch for the RPC check with no native tools, no extensions,
   no skills and no saved session. The provider's SQLite account database and
   its journal files remain writable for sign-in, and the model catalog is
   read-only. For the standalone status checks above, only
@@ -888,29 +886,28 @@
   "signed in" from the standalone status check for up to 5 minutes
   ([Claude Code runtime](runtime-claude.md)); Plan still checks inside its own
   sandbox every turn.
-  OpenCode 2 runs `git rev-parse` at startup to resolve its project, and the
-  Chat, Plan, and Work jail denies fork and exec outright. Rather than widen
+  OpenCode 2 runs `git rev-parse` at startup to resolve its project, and the text, Plan, and folder jail denies fork and exec outright. Rather than widen
   the jail to a real Git binary, a macOS 2.x launch gets a private stand-in: a
   `<TMPDIR>/git-standin-*/bin/git` symlink to `/usr/bin/false` placed first on
   the child's PATH, with `allowProcessFork` and exactly one exec grant,
   `(allow process-exec (literal "/usr/bin/false"))`. The spawn succeeds and
   git exits non-zero, which OpenCode reads as "not a git project" and serves
   the directory anyway. No real git, no shell, and no other exec becomes
-  possible; Code mode is unchanged. The readiness probe
-  attests at a directory with a `.git` marker under the Chat/Plan
+  possible; checkout threads are unchanged. The readiness probe
+  attests at a directory with a `.git` marker under the text thread/Plan
   confinement and fails closed — listing-only, no turns — if a future
   OpenCode treats the failing git as fatal. Linux confinement cannot express
-  that one exec without also allowing fork, so a Linux Chat or Plan launch
+  that one exec without also allowing fork, so a Linux text thread or Plan launch
   runs in the read-only capsule that admits processes, with the same stand-in
   first on its `PATH`, and the Linux probe attests that capsule (maintainer
   decision, 2026-11-16, replacing the 2026-11-14 refusal;
-  [Plan and Chat tool parity](approvals.md#approval-policies)). On Windows it runs
-  unconfined outside Strict in every mode, Chat and Plan included
+  [Plan and text tool parity](approvals.md#approval-policies)). On Windows it runs
+  unconfined outside Strict in every thread, text threads and Plan included
   ([Windows below Full access](windows-confinement.md#windows-below-full-access)). On a host that is
   neither macOS, Linux, nor Windows, a 2.x runtime runs turns only where a
-  shell is already allowed, Work and Code outside Plan; a Chat or Plan launch
+  shell is already allowed, folder and checkout threads outside Plan; a text thread or Plan launch
   is refused before it starts, naming that reason, and the capability report
-  says so per mode (`turnModes`: Chat and Plan unsupported,
+  says so per binding (`turnModes`: Text threads and Plan unsupported,
   `host-confinement`). App-managed tools are offered on macOS, Linux and
   Windows and stay pinned to the measured releases.
   Discovery re-allowances — a runtime asking whether a path exists and what it

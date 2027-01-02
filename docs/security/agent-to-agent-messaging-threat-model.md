@@ -7,7 +7,7 @@
 **Threat model id:** `agent-to-agent-messaging-v1`
 
 **Scope:** Structured messages between AgentRuns and real threads on one Octant
-host, beyond bounded `#thread` mention excerpts and beyond Chat-only
+host, beyond bounded `#thread` mention excerpts and beyond text-only
 `octant_ask_thread`
 
 **Effective rule:**
@@ -20,7 +20,7 @@ governs; [Residual risk](#residual-risk) lists the difference.
 
 Cross-thread and cross-run messaging lets one agent petition another with a
 bounded, structured body. The host alone admits, clamps, journals, and
-delivers. The high-value assets are each thread's mode and Project authority,
+delivers. The high-value assets are each thread's binding and Project authority,
 AgentRun ceilings, approval state, the append-only journal, and the guarantee
 that foreign text cannot become instructions or widen policy.
 
@@ -60,10 +60,10 @@ power in another.
 
 - Untrusted-content rules and thread-lifetime taint remain in force.
 - Hierarchy, depth, and concurrency ceilings remain in force.
-- Chat coordination stays a separate, mention-gated path. Broader
-  messaging (this design) may target Chat, Work, Code, and AgentRuns under
+- Text coordination stays a separate, mention-gated path. Broader
+  messaging (this design) may target text, folder and checkout threads, and AgentRuns under
   Open-scope intersection; it does not widen `octant_ask_thread` beyond
-  Chat.
+  text threads.
 - Full compromise of the host user is outside containment; messaging must not
   amplify that compromise across Projects or hosts.
 
@@ -106,10 +106,10 @@ absolute paths, raw body text, credentials, or provider payloads.
 ## Sibling-thread reads
 
 The read operations of `octant_threads`, the tool whose `send` carries
-messaging, are its read-only companion. Every running Work or Code turn on a
+messaging, are its read-only companion. Every running folder or checkout turn on a
 host, routine runs, message wakes, launched threads and helpers included, may
 list, wait on and read its own Project's open threads. It may do the same in
-every other active Work or Code Project on the same host while its window is
+every other active folder or checkout Project on the same host while its window is
 open, whether or not that window shows the Project, when the Project's
 provider rule admits the reading thread's model and the Project's switch **"Agents in other Projects may read and work with threads here"** is
 on (maintainer decisions, 2026-12-07; approved 2026-12-08). The switch is on
@@ -128,7 +128,7 @@ and, between computers,
 records how its read path meets the threats above.
 
 - **Navigator as a reader (maintainer decision, 2026-11-30).** Navigator's
-  conversation, a Chat thread in no Project, is offered `list`, `read`, and
+  conversation, a text thread in no Project, is offered `list`, `read`, and
   `wait` on a person's turn and reads transcripts in every Project its window
   reaches without the per-Project switch. What it reads could carry
   instructions planted in a thread (T2), so the controls below apply to it
@@ -154,7 +154,7 @@ records how its read path meets the threats above.
 - **One-sentence refusal and key binding (T6).** Every reference outside the
   readable set (an unknown or malformed reference, ungranted Project or member,
   status-only grant on `read`, provider-ruled Project, swapped member key, the
-  caller, a child run, a Chat thread, or a completed, archived, or deleted
+  caller, a child run, a text thread, or a completed, archived, or deleted
   thread) refuses `unauthorized` in one sentence. Per-member `readThreads`
   grants bind to the member's identity key fingerprint and drop on key swap,
   and asked hosts enforce a per-member rate limit and journal
@@ -215,22 +215,20 @@ route that starts work.
 | Bodies framed as data            | Context assembly fixtures; instruction-shaped text not executed                        |
 | Events decode and bound          | Contract tests for the four event names and oversize/path labels                       |
 | Replay safe                      | Restart test rebuilds in-flight/refused projections without resurrecting purged bodies |
-| Chat coordination path unchanged | Existing Chat coordination tests remain green                                          |
+| Text coordination path unchanged | Existing text coordination tests remain green                                          |
 
 ## Residual risk
 
-- **Messages stay inside one Project or one coordinator's scope.** Code and Work turns are offered the
-  messaging operations, and a message that waits for a thread's next turn
+- **Messages stay inside one Project or one coordinator's scope.** Checkout and folder turns are offered the messaging operations, and a message that waits for a thread's next turn
   reaches only another active thread of its own Project, or, as a coordinator
   and its worker, one the scope a person recorded joins it to. The host reads
   that scope again at delivery. A helper of such a turn sends as its parent
-  thread. No AgentRun receives a message of its own, and Chat threads neither
-  send nor receive.
-- **Thread actions reach further.** Through the same tool a Work or Code turn
+  thread. No AgentRun receives a message of its own, and text threads neither send nor receive.
+- **Thread actions reach further.** Through the same tool a folder or checkout turn
   outside Plan, or its helper acting as its parent thread, may start threads,
   send to, steer or stop them, rename, settle or archive them, change their
   model and answer their ordinary questions. It may do so in its own Project
-  and, where that Project's switch is on, in another Project or the other mode
+  and, where that Project's switch is on, in another Project or on a thread with the other binding
   on this host. It may also act on a directly linked computer, as far as that
   computer's grant to this one allows
   ([Messaging between computers](../design/hub-and-spokes.md#messaging-between-computers)).

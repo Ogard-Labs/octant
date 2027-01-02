@@ -176,8 +176,8 @@ and carried in the block of every session that reads it.
   and a designated planner), to the workers it starts, and to the helpers of
   both. A worker's model comes from the roles as it does today. A helper
   started with no named model is routed by the role for its job, and a check
-  by the role its stage names. For model roles a Work Project's coordinator
-  and the workers it starts count too; flows are for Code. A worker is known
+  by the role its stage names. For model roles a folder Project's coordinator
+  and the workers it starts count too; flows are for checkout threads. A worker is known
   by the lineage the host recorded at its start, so a worker on a linked
   computer follows that computer's own settings: it reads there as a thread a
   person started.
@@ -194,7 +194,7 @@ and carried in the block of every session that reads it.
   roles**, for every such thread. **Choose agent models per thread** (off by
   default) lets one thread differ ([A thread's helper choice](#a-threads-helper-choice)).
   In Review flows, **Use flows in** is **Coordinator threads** (the default) or
-  **Every Code thread**; a thread the person starts then reads flows only while
+  **Every general thread**; a thread the person starts then reads flows only while
   its helpers use model roles, since flows are part of the same logic. All are
   a person's choices with no authority, read at each start.
 - **What does not change.** A provider's own subagents are never routed by
@@ -271,7 +271,7 @@ harness.
   waiting for its coordinator, which does it when the worker reports.
 - **A coordinator that changes files itself** runs the flow for that change
   as a worker would.
-- **An ordinary Code thread**, where **Use flows in** includes it and its
+- **An ordinary checkout thread**, where **Use flows in** includes it and its
   helpers use model roles, chooses the flow and runs it itself: it builds on
   its own model, runs the checks through its helpers, and does a check by the
   lead itself.
@@ -371,7 +371,7 @@ Common to all three:
   is reported, not looped. Once is the default of a bound the person can
   change ([What a flow is](#what-a-flow-is)). The block's sentence carries the
   number, and at 0 says to report a failed check without fixing it.
-- **Committed work.** A Code helper starts from the thread's committed revision
+- **Committed work.** A checkout helper starts from the thread's committed revision
   unless the person chose a current-edits snapshot
   ([Managed agent runs](agent-runs.md#delegation-and-managed-child-runs)), which
   is why the block says to commit before a check. Whether that commit asks the
@@ -422,7 +422,7 @@ The block follows the rules the person's texts follow
   automation's turn in a thread that reads flows gets it, as those turns get
   the person's texts.
 - **Inspector.** The context inspector lists it as **Review flows** with its
-  size. A Code window, counted by part, counts it with Octant's instructions,
+  size. A checkout window, counted by part, counts it with Octant's instructions,
   as it counts the person's texts.
 
 ## Naming a flow and a role
@@ -577,8 +577,8 @@ Agents.
   run is refused with the reason, and nothing falls back to another model,
   since the person named one.
 - **Flows.** A thread reads flows only while its helpers use model roles, by
-  this choice or by Settings, and **Use flows in** is **Every Code thread**.
-- **Where it is shown.** In Chat, Work and Code threads a person starts, since
+  this choice or by Settings, and **Use flows in** is **Every general thread**.
+- **Where it is shown.** In all threads a person starts, since
   each has helpers. Never on a coordinator or its worker, whose helpers follow
   roles; a coordinator's choices are in its
   [Model routing dialog](#a-coordinators-own-choices).
@@ -606,7 +606,7 @@ Agents.
 
 ## A Project's choice
 
-A Code Project's overview, under **Models**, gains **Review flows**: **Use
+A checkout Project's overview, under **Models**, gains **Review flows**: **Use
 Settings** (the default) or **Off**. Off sends no block to any thread of the
 Project and refuses `flow` on a `start` there. Model roles are unaffected, and
 a Project's choice per role stays as it is. Only a person changes it, and the
@@ -713,7 +713,7 @@ The section says what flows are and that they are guidance, which nothing enforc
 - **Other checks** stand apart from the flows, each with its "when" line, and
   open as a stage does.
 - **Use flows in** is **Coordinator threads** or **Every
-  Code thread**. Its sentence says that checks run as agents and use
+  general thread**. Its sentence says that checks run as agents and use
   model requests, and that a thread you start reads flows only while its
   helpers use model roles.
 - **Limits** holds the six bounds. A changed one names its default.
@@ -773,7 +773,7 @@ Each slice lands on its own:
    resolution order.
 9. **Built.** A thread's helper choice: **Choose agent models per thread**, the
    picker's Agents row, and the resolution order.
-10. **Built.** Flows in ordinary Code threads: the **Use flows in** row and the
+10. **Built.** Flows in ordinary checkout threads: the **Use flows in** row and the
     ordinary thread's block.
 
 The slices were built together and reach a person together. The order still
@@ -806,8 +806,8 @@ Each slice moved its rules into the specifications that own them:
 - **The host choosing the flow.** An agent chooses, or the person names one.
 - **A Project's own flows.** A Project turns flows off or uses Settings'.
   Project instructions can say which flow its work takes.
-- **Work and Chat threads.** Chat offers research helpers only and builds
-  nothing. A Work thread could run checks, but the same flows would not suit
+- **Folder and text threads.** A text thread offers research helpers only and builds
+  nothing. A folder thread could run checks, but the same flows would not suit
   it: its changes have no diff or branch, and a person would want other stages.
   That needs flows that say which mode they are for.
 - **A candidate's speed, newest model, or computer.** A role's candidate holds a
@@ -865,11 +865,11 @@ When built:
   decides the helper's model, a tagged model still wins, and a picked model
   that cannot start refuses the helper without a fallback; a coordinator and
   its worker have no choice to set; a new thread starts at Use Settings.
-- Server: the block reaches a new Code session of a coordinator and of a worker
+- Server: the block reaches a new checkout session of a coordinator and of a worker
   started with a flow, on a provider that keeps its own conversation and on
   Octant Harness, in its place; a worker started without one, a helper, and a
-  Chat or Work thread get none; an ordinary thread gets it only under **Every
-  Code thread** and while its helpers use model roles; a held session is not
+  text or folder thread get none; an ordinary thread gets it only under **Every
+  general thread** and while its helpers use model roles; a held session is not
   sent it again; an edit reaches a running session once as a keyed revision; a
   deleted flow, the Project's Off and the coordinator's Off each withdraw it at
   the next turn; a change to a role's models sends nothing.

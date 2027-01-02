@@ -165,7 +165,7 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     secret, window capability, no-`Origin`, and loopback checks.
 
 - **The credential tools.** An agent reaches the person-held credential paths
-  below through two app-managed tools in Code (and in Work for thread secrets):
+  below through two app-managed tools in checkout threads (and in folder threads for thread secrets):
   - `octant_request_secret` (standalone, maintainer decision 2026-12-04) opens
     Octant's private [thread-secret card](#thread-secrets) directly for a login,
     token, API key, PIN, pairing code, or `sudo` password that only the person
@@ -188,11 +188,11 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     Each side keeps its own authority check, and `list` shows only the sides that
     pass theirs. Without thread secrets, `octant_credential` is offered only when
     at least one side passes its check and has something to use: a registered
-    operation, or a command saved for this Code Project. Both are host-memory
+    operation, or a command saved for this checkout Project. Both are host-memory
     facts, so the decision is taken when the turn's tools are composed; a command
     saved during a turn is offered from the next turn, and a side that was not
     offered stays refused for the whole turn. Where thread secrets are offered,
-    which is every Code turn the profile allows and every Work turn whose person
+    which is every checkout turn the profile allows and every folder turn whose person
     can answer a card, both `octant_request_secret` and `octant_credential` are
     always there and their definitions never change, in Plan too: a provider that
     keeps a session's tools takes a changed definition for a new one, and entering
@@ -210,15 +210,14 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
   to authorize one supported integration operation.
   The first consumer is `linear-account-check`, a fixed read-only
   `viewer { id }` request to `https://api.linear.app/graphql`. The server's
-  registered-operation authority covers text threads (Chat, with or without
+  registered-operation authority covers text threads (with or without
   Project memory — strictly limited to registered operations declaring
   `readOnly: true`, with zero commands, files, reusable secrets or Side Chat
-  tool expansion, and honoring Tools off), folder threads (Work), and checkout
-  threads (Code), independently of Bots, when the provider carries app-managed
+  tool expansion, and honoring Tools off), folder threads, and checkout threads, independently of Bots, when the provider carries app-managed
   tools, the thread is active and outside Plan, the profile allowlist permits
   the tool where applicable, and the integration is effective; live turns offer
   `octant_credential` `request` only on routes whose approval card surface is
-  mounted (currently Code, until Chat and Work card surfaces mount).
+  mounted (currently checkout threads, until text and folder card surfaces mount).
   A bundled Azure integration also registers `azure-subscriptions-check`: one
   fixed read-only HTTPS GET to `https://management.azure.com/subscriptions?api-version=2022-12-01`,
   using the person's unexpired short-lived Resource Manager bearer. The card
@@ -241,7 +240,7 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
   rechecks that the same registration still exists at use. The bundled consumer
   registers from its plugin factory through this same port; server startup does
   not import its descriptor or name its operation.
-  - The card is a Sign-in card in the stack of cards that ask above the Code
+  - The card is a Sign-in card in the stack of cards that ask above the checkout
     thread's composer, never in the conversation; once the host settles the
     request, one quiet line with its outcome stays at the end of the
     conversation ([Thread view: Credential requests](thread-view.md#credential-requests)).
@@ -474,7 +473,7 @@ without reporting an empty account list as proof of revocation.
 
 <a id="thread-secrets"></a>
 
-- **Thread secrets.** An agent in a Code or Work thread may ask the person for a
+- **Thread secrets.** An agent in a checkout or folder thread may ask the person for a
   secret its work needs: a login, an API key, a token, a PIN, a pairing code, or
   an account password for `sudo` (maintainer decisions, 2026-11-24 and
   2026-12-04). Built. Three host consumers register for `handle` redemptions:
@@ -516,20 +515,19 @@ without reporting an empty account list as proof of revocation.
     placeholders are one line of visible text: no control, reordering or
     zero-width character, so the card cannot imitate Octant's own words. A setup
     page is an http or https address with no sign-in in it, shown as the browser
-    will open it. Chat is refused. A thread has at most two cards waiting, so its
+    will open it. A text thread is refused. A thread has at most two cards waiting, so its
     cards cannot keep another thread's from opening. A card never expires: it
     ends with its answer, its turn, its thread's archive, its window, its
     authority, the host, or a message sent now on its thread by anyone who may
     answer an approval card there (a window on this computer, a device paired at
     Full or at Approve and steer, or an unproved device within its Act
     item), including a decline reason the agent's runtime took. That message is never read for a value; the agent is told one was
-    sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a Code
-    or Work turn started at a window here or at a device this host's person
+    sent, and where the runtime does not steer it, it is the next turn. The agent asks with `octant_request_secret` in a checkout or folder turn started at a window here or at a device this host's person
     paired at Full, in a local host-started turn on a coordinator or worker
     thread (worker starts, coordinator/worker wakes, child and side-task
     deliveries, plan/worktree/restart continuations, and usage-limit resumes —
     never a routine run, peer-member thread action or automated PR
-    review/auto-merge wake), and in an attended Code or Work child
+    review/auto-merge wake), and in an attended checkout or folder child
     run outside
     Plan (where the card appears on the parent thread and Needs you labelled
     for the subagent, granted secrets stay isolated to the child's run id and
@@ -628,7 +626,7 @@ without reporting an empty account list as proof of revocation.
     uninterrupted. The same retry key returns the same answer while it is still
     true.
   - **Run with a secret.** `run-with-secret` runs one command with the secrets it
-    names as `OCTANT_SECRET_<NAME>` variables, for any provider in Code and Work.
+    names as `OCTANT_SECRET_<NAME>` variables, for any provider in checkout and folder threads.
     It is asked for as the thread's other commands are: the running turn's level,
     remembered answers, Octant Shield, new hosts and forge rules, with a line in
     Octant's words saying which variables it is given, and the whole command or
@@ -914,7 +912,7 @@ without reporting an empty account list as proof of revocation.
     credential-free broker results are not an arbitrary-script password
     non-observation guarantee.
   - **Named credential commands.** Settings › Password manager saves a fixed
-    reference-only binding for one Code Project: canonical recipient executable
+    reference-only binding for one checkout Project: canonical recipient executable
     and SHA-256 digest, bounded fixed arguments, relative Project directory,
     explicit account ID and 1–8 immutable vault/item/section/field environment
     references. The installed `op` 2 executable, version and digest are pinned
@@ -923,12 +921,12 @@ without reporting an empty account list as proof of revocation.
     Reserved process, loader, Git, SSH, credential-tool and Octant environment
     names cannot become mappings; this is not an exhaustive defence against
     arbitrary runtimes or a hostile recipient at Full access.
-    A normal Code task's credential tool `run-saved` operation selects only a
-    binding ID; the Code conversation offers the same review/run service to the
+    A normal checkout task's credential tool `run-saved` operation selects only a
+    binding ID; the checkout conversation offers the same review/run service to the
     person.
     Every run needs a separate one-use credential approval within three minutes,
     the originating registered local window or originating host-person-paired
-    Full device, and ordinary Code command policy. Saving or removing bindings
+    Full device, and ordinary checkout command policy. Saving or removing bindings
     stays local-window only, restricted, read-only, unproved, and
     agent-grant devices are refused, and a paired device's approval, denial, or
     cancellation is journaled with the device's `EventActor`; secret values

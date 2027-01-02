@@ -50,7 +50,7 @@ moved the reference app into this repository for one-command deploys. On
 ## Thread snapshots
 
 **Share as link…** in a thread's **More** menu prepares a private Canvas for
-review, and Chat offers the same item in Thread actions. Both first open a
+review, and a text thread offers the same item in Thread actions. Both first open a
 dialog that says that nothing leaves the computer until the person shares the
 copy, what the copy holds (the newest messages, without files or tool records),
 that the person reviews it, and where the public link is made (Share, then Make
@@ -74,7 +74,7 @@ in order with speaker labels: each message is written as the speaker's word
 the speaker's label and never as part of the message, and the stored text stays
 as it is so existing copies and public links are unchanged. It excludes file,
 image, browser, tool,
-artifact and provenance records. Code adds paths and excerpts of final
+artifact and provenance records. A checkout thread adds paths and excerpts of final
 turn captures, newest first, under **Changes to files**. Only the turn's own
 evidence can supply a diff. The host redacts the text before truncating
 and caps the section's source text at 40 KiB. Missing evidence, incomplete
@@ -102,7 +102,7 @@ keeps the private document. Further turns never change an existing link.
   decision, 2026-11-12). A device the host's own person paired prepares and
   approves as a local window does, and an unproved or restricted device is
   refused (`resolvePersonCanvasContext` in `apps/server/src/canvasRoutes.ts`).
-  Paired Chat, Work and Code threads use the same Canvas reader and link list
+  Paired threads use the same Canvas reader and link list
   as the host. Opening a Canvas exposes its existing public links and Copy link
   through the authenticated device session and current Canvas read grant. A
   browser the host's own person paired also gets the person's Canvas controls
@@ -114,10 +114,9 @@ keeps the private document. Further turns never change an existing link.
   serves a thread's Canvas cards, and a Canvas's content, history, design
   images, HTML file, running-design page and public-link list, when the
   device may open the thread the Canvas
-  belongs to, by the same check that thread's own routes run (Chat's thread
-  read rule, Work's and Code's thread reads). The thread must still be filed
+  belongs to, by the same check that thread's own routes run (a text thread's read rule, a folder thread's and a checkout thread's reads). The thread must still be filed
   in the Project and mode the request names or the Canvas carries; a Canvas a
-  Chat thread owned before it was filed stays the thread's. A refusal reads as
+  text thread owned before it was filed stays the thread's. A refusal reads as
   an empty card list or `unauthorized`, the same for a Canvas that does not
   exist, so a device learns nothing about Canvases it cannot read. A window on
   this host keeps its active-Project rule. A paired device makes every Canvas
