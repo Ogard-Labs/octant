@@ -74,19 +74,21 @@ export function harnessOffRefusal(
  * The harness's switch on the driver itself, so a path that forgot to ask
  * still starts nothing: while it is off a session refuses to start or resume.
  * A session the host opens for one request and never resumes borrows the
- * endpoint without the harness's loop or tools, and is let through. A session
- * already running when the switch turns off finishes its turn.
+ * endpoint without the harness's loop or tools, and is let through. `refusal`
+ * answers for the session that opens: one of a turn the host has taken on
+ * has none, since turning the switch off ends no such turn.
  */
 export function withOctantHarnessSwitch(
   driver: ProviderDriver,
-  refusal: () => string | undefined,
+  refusal: (sessionId: string) => string | undefined,
 ): ProviderDriver {
-  const whileOn = Effect.suspend(() => {
-    const message = refusal();
-    return message === undefined
-      ? Effect.void
-      : Effect.fail({ category: "unavailable" as const, message });
-  });
+  const whileOn = (sessionId: string) =>
+    Effect.suspend(() => {
+      const message = refusal(sessionId);
+      return message === undefined
+        ? Effect.void
+        : Effect.fail({ category: "unavailable" as const, message });
+    });
   return {
     ...driver,
     acquire: (input) =>
@@ -96,8 +98,9 @@ export function withOctantHarnessSwitch(
           start: (start) =>
             start.singleUse === true
               ? connection.start(start)
-              : Effect.flatMap(whileOn, () => connection.start(start)),
-          resume: (resume) => Effect.flatMap(whileOn, () => connection.resume(resume)),
+              : Effect.flatMap(whileOn(start.sessionId), () => connection.start(start)),
+          resume: (resume) =>
+            Effect.flatMap(whileOn(resume.sessionId), () => connection.resume(resume)),
         })),
       ),
   };

@@ -1861,6 +1861,14 @@ export interface CodeOperationServiceOptions {
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
   readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
   /**
+   * Throws while the thread's account runs no threads, in words for the
+   * person. Asked in the step that journals a turn's start, after everything
+   * its preparation waited for: refused there, nothing is recorded, so what
+   * the turn carries stays owed and the same operation can start later. A
+   * turn whose start is recorded is not asked again, and runs to its end.
+   */
+  readonly requireAccountRunsThreads?: (thread: ThreadWithCheckout) => void;
+  /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
    * thread's. Absent is no limit.
@@ -3118,7 +3126,9 @@ export class CodeOperationService {
                   if (startingTurn !== undefined) startingTurn.journaled = true;
                   return afterCheckpoint;
                 }
-                if (admissionCurrent?.() === false) {
+                const admitted = admissionCurrent?.() !== false;
+                if (admitted) this.#options.requireAccountRunsThreads?.(turnThread);
+                if (!admitted) {
                   turnRefusal = admissionRefusal();
                 } else if (!this.#markSideTaskReports(command)) {
                   turnRefusal = this.#failed(

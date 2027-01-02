@@ -975,6 +975,7 @@ export function startOctantServer(
       externalContentIngestionStore,
       externalLinkedWorktrees,
       githubExtensionSnapshot,
+      hostDrain,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
       liveTurns,

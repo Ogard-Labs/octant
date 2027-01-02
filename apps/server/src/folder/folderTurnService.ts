@@ -4303,7 +4303,11 @@ export class FolderTurnService {
             modelId: input.thread.modelId,
             projectId: input.thread.projectId,
           };
-    if (harnessScope !== undefined) this.#nativeHarness?.turnStarted(harnessScope);
+    if (harnessScope !== undefined)
+      this.#nativeHarness?.turnStarted({
+        ...harnessScope,
+        sessionId: String(input.providerSessionId),
+      });
     const prediction =
       harnessScope !== undefined &&
       input.runtimeTurn !== true &&

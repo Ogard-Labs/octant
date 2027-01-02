@@ -2896,6 +2896,8 @@ describe("FolderTurnService", () => {
     });
     await fixture.service.startFirstTurn(ids.window, startCommand());
     await started.promise;
+    // Named as the turn starts, so its session still opens with the harness off.
+    expect(drain.runsSession(String(run.mock.calls[0]?.[0].providerSessionId))).toBe(true);
 
     expect(drain.enter(10)).toEqual({ state: "draining", running: 1 });
     const next = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";

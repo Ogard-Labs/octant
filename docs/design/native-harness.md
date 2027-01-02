@@ -61,8 +61,9 @@ and remove the endpoints.
   Compact on a Code thread would open its session, so it is refused as
   `provider-unavailable`.
 - **What runs, finishes.** Turning it off ends no turn that is running and its
-  answer is kept; the next one is refused. Such a turn stays on the model it
-  has: its Advisor and a [lead fallback](#native-harness) would start another
+  answer is kept; the next one is refused. A turn runs from the moment its start
+  is recorded, also before its session has opened. Such a turn stays on the model
+  it has: its Advisor and a [lead fallback](#native-harness) would start another
   endpoint, so neither is there for the rest of it. A turn the host would carry
   on after a restart says the sentence instead.
 - **What was chosen stays.** A default or a fallback already on an endpoint is

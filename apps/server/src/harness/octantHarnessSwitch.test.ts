@@ -121,6 +121,26 @@ describe("Octant Harness's switch on the host", () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
+  it("opens the session of a turn already taken on while the harness is off, and no other", async () => {
+    const { driver, start, resume } = countingDriver();
+    const guarded = withOctantHarnessSwitch(driver, (sessionId) =>
+      sessionId === String(session.sessionId) ? undefined : OCTANT_HARNESS_OFF_MESSAGE,
+    );
+
+    expect(await open(guarded, "start")).toMatchObject({ success: "started" });
+    expect(await open(guarded, "resume")).toMatchObject({ success: "resumed" });
+    const other = {
+      ...session,
+      sessionId: "00000000-0000-4000-8000-000000000021",
+    } as unknown as StartInput;
+    for (const how of ["start", "resume"] as const)
+      expect(await open(guarded, how, other)).toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+    expect(start).toHaveBeenCalledOnce();
+    expect(resume).toHaveBeenCalledOnce();
+  });
+
   it("asks again at each start, so turning the harness on or off needs no restart", async () => {
     const { driver, start, resume } = countingDriver();
     let refusal: string | undefined = OCTANT_HARNESS_OFF_MESSAGE;

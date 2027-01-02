@@ -29,6 +29,8 @@ const HOLD_AFTER_WAIT_MS = 5 * 60_000;
 export interface RunningTurn {
   readonly mode: string;
   readonly threadId: string;
+  /** The provider session the turn opens or resumes, known as it starts. */
+  readonly sessionId?: string | undefined;
 }
 
 /**
@@ -41,10 +43,15 @@ export type TurnAcceptance =
   | { readonly status: "refused"; readonly message: string }
   | { readonly status: "accepted"; readonly release: () => void };
 
+/** What counts one turn as running. A later turn on its thread has another. */
+interface TurnRegistration {
+  readonly sessionId: string | undefined;
+}
+
 export class HostDrain {
   readonly #now: () => number;
   /** Each running thread with the registration that counts it. */
-  readonly #running = new Map<string, symbol>();
+  readonly #running = new Map<string, TurnRegistration>();
   #drain: { readonly waitEndsAt: number; readonly liftsAt: number } | undefined;
 
   constructor(options: { readonly now: () => number }) {
@@ -90,8 +97,7 @@ export class HostDrain {
     const refusal = this.refusal();
     if (refusal !== undefined) return { status: "refused", message: refusal };
     const key = keyOf(turn);
-    const registration = Symbol(key);
-    this.#running.set(key, registration);
+    const registration = this.#register(turn);
     return {
       status: "accepted",
       release: () => {
@@ -101,12 +107,22 @@ export class HostDrain {
   }
 
   turnStarted(turn: RunningTurn): void {
-    const key = keyOf(turn);
-    this.#running.set(key, Symbol(key));
+    this.#register(turn);
+  }
+
+  /** Whether a running turn owns this session, also before its provider opened it. */
+  runsSession(sessionId: string): boolean {
+    return [...this.#running.values()].some((turn) => turn.sessionId === sessionId);
   }
 
   turnEnded(turn: RunningTurn): void {
     this.#running.delete(keyOf(turn));
+  }
+
+  #register(turn: RunningTurn): TurnRegistration {
+    const registration = { sessionId: turn.sessionId };
+    this.#running.set(keyOf(turn), registration);
+    return registration;
   }
 
   #current(): { readonly waitEndsAt: number; readonly liftsAt: number } | undefined {

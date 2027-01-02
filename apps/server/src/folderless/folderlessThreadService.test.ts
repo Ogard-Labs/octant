@@ -5135,6 +5135,34 @@ describe("FolderlessThreadService", () => {
     expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
+  it("names the session a turn opens before the provider opens it", async () => {
+    const named: Array<string | undefined> = [];
+    const { service, fakeDriver } = openFixture({
+      nativeHarness: {
+        contextFor: () => [],
+        turnStarted: (scope) => {
+          expect(fakeDriver.startedSessionIds).toEqual([]);
+          named.push(scope.sessionId);
+        },
+        turnCompleted: async () => undefined,
+      },
+    });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
+    await service.execute({
+      kind: THREAD_COMMAND.text.sendTurn,
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    await vi.waitFor(() => expect(fakeDriver.startedSessionIds).toHaveLength(1));
+    expect(named).toEqual(fakeDriver.startedSessionIds);
+  });
+
   it("hands the thread's runtime scratch to the turn's runtime", async () => {
     const scratch = { kind: "thread", folder: "/octant-data/runtime-scratch/thread" } as const;
     const forLaunch = vi.fn(async () => scratch);

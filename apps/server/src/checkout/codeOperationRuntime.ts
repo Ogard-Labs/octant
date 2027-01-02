@@ -2213,8 +2213,20 @@ export function createCodeOperationRuntime(
     runtimeWork,
     observeRuntimeWorkOutcome,
   });
+  /** Refuses to start a turn on an endpoint while Octant Harness is off. */
+  const requireAccountRunsThreads = (thread: ThreadWithCheckout): void => {
+    const message = harnessOffRefusal(
+      options.persistence,
+      options.readProviderInstance?.(thread.providerInstanceId),
+    );
+    if (message !== undefined)
+      throw new CheckoutThreadServiceError(
+        decodeCheckoutThreadFailure({ category: "unavailable", message }),
+      );
+  };
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    requireAccountRunsThreads,
     stoppedTurn: (threadId) => {
       const latest = options.persistence
         .readCheckoutRuntimeWorks(threadId)
@@ -3383,18 +3395,7 @@ export function createCodeOperationRuntime(
             }),
           );
         }
-        const harnessOff =
-          thread === undefined
-            ? undefined
-            : harnessOffRefusal(
-                options.persistence,
-                options.readProviderInstance?.(thread.providerInstanceId),
-              );
-        if (harnessOff !== undefined) {
-          throw new CheckoutThreadServiceError(
-            decodeCheckoutThreadFailure({ category: "unavailable", message: harnessOff }),
-          );
-        }
+        if (thread !== undefined) requireAccountRunsThreads(thread);
         if (thread !== undefined && Object.keys(thread.modelOptionValues ?? {}).length > 0) {
           const probe = await options
             .probeProvider?.(thread.providerInstanceId)
@@ -6087,22 +6088,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     // A drain that began while the turn was prepared refuses it here, before
     // connector history, feedback, or provenance is taken; from here the drain
-    // counts it, before its provider reports a start. Octant Harness turned off
-    // meanwhile refuses it too, so what the turn carries stays owed.
-    const harnessOff = harnessOffRefusal(
-      this.#options.persistence,
-      this.#options.readProviderInstance?.(input.thread.providerInstanceId),
-    );
-    const acceptance =
-      harnessOff === undefined
-        ? this.#options.nativeHarness?.acceptTurn?.({
-            threadId: String(input.thread.id),
-            mode: THREAD_ROUTE.checkout,
-            providerInstanceId: input.thread.providerInstanceId,
-            modelId: input.thread.modelId,
-            projectId: input.thread.projectId,
-          })
-        : { status: "refused" as const, message: harnessOff };
+    // counts it, before its provider reports a start.
+    const acceptance = this.#options.nativeHarness?.acceptTurn?.({
+      threadId: String(input.thread.id),
+      mode: THREAD_ROUTE.checkout,
+      providerInstanceId: input.thread.providerInstanceId,
+      modelId: input.thread.modelId,
+      projectId: input.thread.projectId,
+    });
     if (acceptance?.status === "refused") {
       this.settleSpendReservation(input.operationId);
       await serverTools?.close?.().catch(() => undefined);
@@ -9877,7 +9870,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       windowId: active.windowId,
     };
     const harnessContext = this.#options.nativeHarness?.contextFor(harnessScope) ?? [];
-    this.#options.nativeHarness?.turnStarted(harnessScope);
+    this.#options.nativeHarness?.turnStarted({ ...harnessScope, sessionId: active.sessionId });
     const prediction =
       active.runtimeTurn !== true &&
       active.routineRun === undefined &&

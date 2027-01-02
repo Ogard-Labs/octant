@@ -202,6 +202,7 @@ import {
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
+import { withOctantHarnessSwitch } from "../harness/octantHarnessSwitch";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { OutlivingSessions } from "../providers/outlivingSessions";
@@ -28655,37 +28656,101 @@ describe("continuing a checkout turn a restart cut off", () => {
     }
   });
 
-  it("refuses a turn before taking it when Octant Harness goes off while the turn is prepared", async () => {
+  it("records nothing when Octant Harness goes off while a turn is prepared, so what the turn carries still waits", async () => {
     const endpoint = provider();
     const octantHarness = { current: true };
-    let goesOff = true;
+    const markRead = vi.fn(() => true);
     const host = runtimeFixture({
       provider: providerDriver(endpoint.connection),
       octantHarness,
       readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      helperQuestions: { pending: () => true, markRead },
+    });
+    const wake = {
+      ...start(76),
+      delivery: {
+        kind: "helper-question",
+        requests: [
+          {
+            runId: "77777777-7777-4777-8777-777777777772",
+            requestId: "77777777-7777-4777-8777-777777777773",
+          },
+        ],
+      },
+    } as never;
+    try {
+      await expect(
+        host.runtime.execute(ROUTINE_HOST_SCOPE_ID, wake, {
+          prepareTurnInput: async () => {
+            octantHarness.current = false;
+            return () => true;
+          },
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(markRead).not.toHaveBeenCalled();
+      expect(host.conversation().turns).toEqual([]);
+
+      // The same operation delivers it once the harness is on.
+      octantHarness.current = true;
+      await expect(host.runtime.execute(ROUTINE_HOST_SCOPE_ID, wake)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+        delivery: { kind: "helper-question" },
+      });
+      expect(markRead).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("runs a recorded turn to its end when Octant Harness goes off before its session opens", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const drain = new HostDrain({ now: Date.now });
+    const host = runtimeFixture({
+      // The switch on the driver itself, asked as the host asks it.
+      provider: withOctantHarnessSwitch(providerDriver(endpoint.connection), (opening) =>
+        octantHarness.current || drain.runsSession(opening)
+          ? undefined
+          : OCTANT_HARNESS_OFF_MESSAGE,
+      ),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
       credentialReferences: [{ environmentName: "TOKEN", reference: "token" }],
       credentialResolver: {
+        // Read after the start is recorded and before the session opens.
         resolve: async () => {
-          if (goesOff) octantHarness.current = false;
+          octantHarness.current = false;
           return "credential-value";
         },
       },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
     });
     try {
-      await expect(host.runtime.execute(windowId, start(76))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "failed",
-        admission: "refused",
-        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
-      });
-      expect(endpoint.connection.start).not.toHaveBeenCalled();
-
-      goesOff = false;
-      octantHarness.current = true;
       await expect(host.runtime.execute(windowId, start(77))).resolves.toMatchObject({
         kind: "provider-turn-state",
         state: "running",
       });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() =>
+        expect(statuses(host)).toEqual([[String(operationId(77)), "completed"]]),
+      );
+
+      await expect(host.runtime.execute(windowId, start(78))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
     } finally {
       await host.runtime.close();
       host.close();

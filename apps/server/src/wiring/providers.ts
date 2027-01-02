@@ -429,10 +429,11 @@ export interface ConfiguredProviderDriverOptions {
   /** The provider's own MCP servers the person turned off for Octant, read at each launch. */
   readonly ownServersOff?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
   /**
-   * Why Octant Harness runs no threads on this account now, in words for the
-   * person, asked at every start and resume; undefined while it may.
+   * Why Octant Harness opens no session on this account now, in words for the
+   * person, asked at every start and resume; undefined while it may, and for
+   * a session of a turn the host has already taken on.
    */
-  readonly harnessRefusal?: (instance: ProviderInstance) => string | undefined;
+  readonly harnessRefusal?: (instance: ProviderInstance, sessionId: string) => string | undefined;
   /**
    * The person's provider telemetry and self-update switches, and the host
    * credentials they let through to a provider of this driver kind, read at
@@ -740,7 +741,7 @@ export function makeConfiguredProviderDriver(
   }
   const harnessRefusal = options.harnessRefusal;
   if (harnessRefusal !== undefined && isNativeHarnessDriverKind(instance.driverKind)) {
-    driver = withOctantHarnessSwitch(driver, () => harnessRefusal(instance));
+    driver = withOctantHarnessSwitch(driver, (sessionId) => harnessRefusal(instance, sessionId));
   }
   // The person's telemetry and self-update switches, and the credentials
   // they let through to this provider, ride on every launch; each driver
@@ -887,6 +888,7 @@ export type ProvidersDependencies = Pick<
     | "readWindowReach"
     | "codeRepository"
     | "externalLinkedWorktrees"
+    | "hostDrain"
     | "personDevices"
     | "providerRuntimeRegistry"
     | "folderThreadProjection"
@@ -918,6 +920,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     externalContentIngestionStore,
     externalLinkedWorktrees,
     githubExtensionSnapshot,
+    hostDrain,
     isRestrictedDeviceScope,
     liveTurns,
     machineChangeFeed,
@@ -971,6 +974,10 @@ export function wireProviders(deps: ProvidersDependencies) {
       blockedToolsService.serversOffFor(provider);
     const harnessRefusal = (instance: Pick<ProviderInstance, "driverKind">) =>
       harnessOffRefusal(persistence, instance);
+    const harnessSessionRefusal = (
+      instance: Pick<ProviderInstance, "driverKind">,
+      sessionId: string,
+    ) => (hostDrain.runsSession(sessionId) ? undefined : harnessRefusal(instance));
     const providerOwnChannels = (driverKind: ProviderInstance["driverKind"]) =>
       providerOwnChannelsFromSettings(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -2943,7 +2950,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             planMcpServers,
             blockedTools,
             ownServersOff,
-            harnessRefusal,
+            harnessRefusal: harnessSessionRefusal,
             providerOwnChannels,
             get claudeInstances() {
               return persistence.readProviderInstances();
@@ -3205,7 +3212,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       planMcpServers,
       blockedTools,
       ownServersOff,
-      harnessRefusal,
+      harnessRefusal: harnessSessionRefusal,
       providerOwnChannels,
       runtimeRegistry: providerRuntimeRegistry,
       permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,

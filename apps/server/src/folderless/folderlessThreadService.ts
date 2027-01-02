@@ -9512,7 +9512,10 @@ export class FolderlessThreadService {
         modelId: decodeProviderModelId(input.attempt.modelId),
         ...(input.thread.projectId === undefined ? {} : { projectId: input.thread.projectId }),
       };
-      this.#nativeHarness?.turnStarted(harnessScope);
+      this.#nativeHarness?.turnStarted({
+        ...harnessScope,
+        sessionId: String(input.attempt.providerSessionId),
+      });
       const prediction =
         input.mode !== "resume" &&
         input.turn.delivery === undefined &&
