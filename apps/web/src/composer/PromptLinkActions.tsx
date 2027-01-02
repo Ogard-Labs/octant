@@ -74,13 +74,17 @@ export function usePromptLinkActions(binding: ComposerStashBinding): void {
     setRefused(undefined);
     void copyText(result.url);
   };
-  function action(label: string, carries: string, input: PromptLinkInput) {
+  function action(label: string, carries: string | undefined, input: PromptLinkInput) {
     const empty = input.words.trim().length === 0;
     return {
       about: "draft" as const,
       label,
       icon: <Link size={16} />,
-      description: empty ? DRAFT_NEEDS_WORDS : carries,
+      ...(empty
+        ? { description: DRAFT_NEEDS_WORDS }
+        : carries === undefined
+          ? {}
+          : { description: carries }),
       disabled: empty,
       onSelect: () => void copy(input),
     };
@@ -91,11 +95,7 @@ export function usePromptLinkActions(binding: ComposerStashBinding): void {
   );
   useRegisterComposerMenuAction(
     "composer-prompt-link-with-project",
-    action(
-      "Copy prompt link with Project and model",
-      "The same link, which also picks this Project and model.",
-      withProject,
-    ),
+    action("Copy prompt link with Project and model", undefined, withProject),
   );
   useComposerNoticeSink(
     "composer-prompt-link",

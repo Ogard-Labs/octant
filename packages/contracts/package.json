@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./storage": "./src/storage.ts",
+    "./artifact-rules": "./src/artifactRules.ts",
     "./owner-approvals": "./src/ownerApprovals.ts",
     "./video-generation": "./src/videoGeneration.ts",
     "./provider-cloud-sessions": "./src/providerCloudSessions.ts",
@@ -40,6 +42,7 @@
     "./home-widgets": "./src/homeWidgets.ts",
     "./code-branch-preview": "./src/codeBranchPreview.ts",
     "./cloud-documents": "./src/cloudDocuments.ts",
+    "./storage-online": "./src/storageOnline.ts",
     "./code-operations": "./src/codeOperations.ts",
     "./code-changes-since-message": "./src/codeChangesSinceMessage.ts",
     "./code-operation-events": "./src/codeOperationEvents.ts",
@@ -269,7 +272,8 @@
     "./thread-wakeups": "./src/threadWakeups.ts",
     "./thread-waits": "./src/threadWaits.ts",
     "./code-sessions": "./src/codeSessions.ts",
-    "./work-sessions": "./src/workSessions.ts"
+    "./work-sessions": "./src/workSessions.ts",
+    "./voice-call": "./src/voiceCall.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

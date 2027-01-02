@@ -100,8 +100,8 @@ interface LimitRow {
   readonly key: LimitKey;
   readonly id: string;
   readonly label: string;
-  /** One sentence: what the number counts. */
-  readonly description: string;
+  /** One sentence: what the number counts, when the label does not say it. */
+  readonly description?: string;
   /** What else a person may need before changing it, behind the row's More. */
   readonly more?: string;
   /** The unit shown after the field; the title does not repeat it. */
@@ -130,13 +130,12 @@ const STRICT_ONLY = "With Strict off there is no limit.";
  */
 const SECTIONS: ReadonlyArray<{
   readonly title: string;
-  /** What the section's limits have in common, since their own sentences wait behind their names. */
-  readonly note: string;
+  /** What the section's limits have in common, when not obvious from the heading. */
+  readonly note?: string;
   readonly rows: ReadonlyArray<LimitRow>;
 }> = [
   {
     title: "Tool steps",
-    note: "How much of an agent's work Octant keeps, and how far it goes on by itself.",
     rows: [
       {
         key: "toolStepsPerTurn",
@@ -172,7 +171,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Wake-ups and messages",
-    note: "How often a thread may start again by itself, or because another thread wrote to it.",
     rows: [
       {
         key: "threadWakeupsWaitingLimit",
@@ -188,8 +186,6 @@ const SECTIONS: ReadonlyArray<{
         key: "messageWakesPerHour",
         id: "message-wakes-per-hour",
         label: "Times messages may start a thread in an hour",
-        description:
-          "How many turns messages from other threads may start in one thread in an hour.",
         more: "A coordinator may set its own number for its threads, which applies instead.",
         defaultValue: DEFAULT_COORDINATOR_WAKES_PER_HOUR,
         max: MAX_COORDINATOR_WAKES_PER_HOUR,
@@ -264,13 +260,11 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Pull requests",
-    note: "How long an agent keeps following a pull request and fixing what fails.",
     rows: [
       {
         key: "pullRequestWatchWakeLimit",
         id: "pull-request-watch-wakes",
         label: "Turns per pull-request watch",
-        description: "How many turns a watch may start in its thread.",
         more: "Babysitting a pull request counts the turns that answer review feedback by themselves, against the same number.",
         defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
         max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_WAKES_SETTING,
@@ -298,7 +292,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Waiting",
-    note: "How long something may wait before Octant gives it up.",
     rows: [
       {
         key: "browserWaitLimitMinutes",
@@ -340,7 +333,6 @@ const SECTIONS: ReadonlyArray<{
   },
   {
     title: "Workflows",
-    note: "How much a Project's saved steps may do in one run.",
     rows: [
       {
         key: "workflowRunsActiveLimit",
@@ -388,7 +380,6 @@ const COORDINATORS_PER_PROJECT: LimitRow = {
   key: "coordinatorsPerProject",
   id: "coordinators-per-project",
   label: "Coordinators per Project",
-  description: "How many coordinators one Project may have at a time.",
   more: "The one that goes over the board counts too. Lowering this stops none that are already working.",
   defaultValue: MAX_COORDINATORS_PER_PROJECT,
   max: MAX_COORDINATORS_PER_PROJECT_SETTING,
@@ -399,8 +390,7 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "childRunWaitLimitSeconds",
     id: "child-run-wait-limit",
     label: "Longest wait for an agent",
-    description: "How long a thread waits for one of its agents before it goes on.",
-    more: "It is then told that the agent is still working.",
+    more: "After this, the thread goes on and is told that the agent is still working.",
     suffix: "s",
     unit: "seconds",
     defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
@@ -410,7 +400,6 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "siblingThreadWaitLimitSeconds",
     id: "sibling-thread-wait-limit",
     label: "Longest wait for another thread",
-    description: "How long a thread waits for another thread before it goes on.",
     more: "A provider may end the wait sooner, as Claude Code does after 11 minutes.",
     suffix: "s",
     unit: "seconds",
@@ -545,7 +534,7 @@ export function limitDefaultsPatch(settings: ShellSettings): Partial<ShellSettin
 export function LimitLine(props: {
   readonly id: string;
   readonly label: string;
-  readonly description: ReactNode;
+  readonly description?: ReactNode;
   readonly more?: ReactNode;
   readonly meta?: string;
   /** What Octant starts with, given only while the value is another. */
@@ -557,7 +546,7 @@ export function LimitLine(props: {
     <SettingsCompactRow
       detail={
         <>
-          <p>{props.description}</p>
+          {props.description === undefined ? null : <p>{props.description}</p>}
           {props.more === undefined ? null : <p>{props.more}</p>}
         </>
       }
@@ -590,7 +579,11 @@ export function OctantLimitsSettings(
         const missed = section.title === MISSED_WAKEUPS.section && visible(MISSED_WAKEUPS.id);
         if (rows.length === 0 && !missed) return null;
         return (
-          <SettingsSection description={section.note} key={section.title} title={section.title}>
+          <SettingsSection
+            {...(section.note === undefined ? {} : { description: section.note })}
+            key={section.title}
+            title={section.title}
+          >
             <div className="setgroup">
               {rows.map((row) => (
                 <LimitLine

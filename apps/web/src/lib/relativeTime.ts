@@ -1,5 +1,9 @@
 import { interfaceLocale } from "../theme/interfaceLocale";
-import { formatClockTime, formatDateTime } from "../theme/timestampFormat";
+import {
+  formatClockTime,
+  formatDateTime,
+  type TimestampFormatPreference,
+} from "../theme/timestampFormat";
 
 /**
  * "just now", "4m ago", "3h ago", "2d ago": the compact age a board card or
@@ -37,8 +41,8 @@ export function elapsedLabel(since: string, now: number = Date.now()): string {
 
 /** The app's one full date and time, on the person's own 12 or 24-hour clock. */
 export const absoluteTimeFormatter = {
-  format: (at: Date | number | string): string =>
-    formatDateTime(at, { dateStyle: "medium", timeStyle: "short" }),
+  format: (at: Date | number | string, preference?: TimestampFormatPreference): string =>
+    formatDateTime(at, { dateStyle: "medium", timeStyle: "short" }, preference),
 } as const;
 
 /** The same to the second, for when something a person allows ends. */

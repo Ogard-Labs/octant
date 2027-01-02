@@ -313,9 +313,6 @@ export function DataFolderSettings(props: {
   const rows = (
     <>
       <SettingRow
-        description={
-          state.usual ? "Octant's usual folder on this computer." : "A folder you moved it to."
-        }
         focused={props.focusedSetting === "data-folder"}
         label="Data folder"
         more="Move copies everything to the folder you choose while Octant is closed, checks every file, and opens Octant from there. Worktrees and files in your Projects stay where they are; worktrees have their own location under Worktrees. On a disk set to ignore ownership (macOS sets external disks that way by default), other accounts on this computer can open the folder."
@@ -342,7 +339,6 @@ export function DataFolderSettings(props: {
       {state.previous === undefined ? null : (
         <SettingRow
           description="Octant no longer uses this folder, which holds your data as it was before the move."
-          more="Moving it to the Trash frees its space once you empty the Trash."
           focused={props.focusedSetting === "data-folder-previous"}
           label="Previous data folder"
           scope="app"

@@ -34,6 +34,7 @@
     "apps/desktop": {
       "name": "@octant/desktop",
       "dependencies": {
+        "@1password/sdk": "catalog:",
         "@octant/cli": "workspace:*",
         "@octant/client-runtime": "workspace:*",
         "@octant/contracts": "workspace:*",
@@ -125,6 +126,7 @@
     "apps/server": {
       "name": "@octant/server",
       "dependencies": {
+        "@1password/sdk": "catalog:",
         "@anthropic-ai/claude-agent-sdk": "catalog:",
         "@jsquash/webp": "1.5.0",
         "@modelcontextprotocol/sdk": "1.32.3",
@@ -261,6 +263,7 @@
         "octant": "./src/bin.ts",
       },
       "dependencies": {
+        "@1password/sdk": "catalog:",
         "@octant/client-runtime": "workspace:*",
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
@@ -325,6 +328,7 @@
     "packages/host-runtime": {
       "name": "@octant/host-runtime",
       "dependencies": {
+        "@1password/sdk": "catalog:",
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
       },
@@ -426,6 +430,7 @@
     "zod": "^4.6.6",
   },
   "catalog": {
+    "@1password/sdk": "0.6.0",
     "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@opencode-ai/sdk": "1.19.6",
     "@types/better-sqlite3": "9.6.0",
@@ -452,6 +457,10 @@
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],
+
+    "@1password/sdk": ["@1password/sdk@0.6.0", "", { "dependencies": { "@1password/sdk-core": "0.6.0" } }, "sha512-DepkV5h/qW0WtZIDrLJkBvbHnu+Fow80k0Ap3OJil+8C72EF7nRtHDmTgv8+HtQgohUf81k7D6MTw7mx9bR8qA=="],
+
+    "@1password/sdk-core": ["@1password/sdk-core@0.6.0", "", {}, "sha512-2I+0iM+J3vbYeFMWnErO6nNImDt5lf+4vzpSIzmvYNb6zMgW+PcKUoUgqy5aDkM905aHgDKEp0DWG3kSBnGJ6g=="],
 
     "@adobe/css-tools": ["@adobe/css-tools@4.5.0", "", {}, "sha512-6OzddxPio9UiWTCemp4N8cYLV2ZN1ncRnV1cVGtve7dhPOtRkleRyx32GQCYSwDYgaHU3USMm84tNsvKzRCa1Q=="],
 

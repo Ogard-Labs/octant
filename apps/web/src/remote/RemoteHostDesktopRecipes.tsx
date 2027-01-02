@@ -93,10 +93,7 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
           </p>
         </SettingsSection>
       ) : (
-        <SettingsSection
-          description="Choose the disposable desktop provider, screen size, and lease limits each Project with a folder uses."
-          title="Desktop recipes"
-        >
+        <SettingsSection title="Desktop recipes">
           {projects.length > 1 ? (
             <OctantSelectField
               aria-label="Project"

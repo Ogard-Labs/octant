@@ -337,8 +337,8 @@ describe("the Appearance page", () => {
   it("says so when the theme in use has been changed", () => {
     const look = { picture: mine.picture, effect: mine.effect, surfaceStyle: mine.surfaceStyle };
     const saved = { ...look, customThemes: [mine], activeCustomThemeId: mine.id };
-    expect(renderPanel({ preferences: saved }).host.textContent).toContain(
-      MOBILE_COPY.themeOwnHelp(mine.name),
+    expect(renderPanel({ preferences: saved }).host.textContent).not.toContain(
+      MOBILE_COPY.themeChangedHelp(mine.name),
     );
     expect(
       renderPanel({ preferences: { ...saved, picture: "pattern-dots" } }).host.textContent,

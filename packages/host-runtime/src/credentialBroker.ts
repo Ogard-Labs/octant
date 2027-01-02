@@ -6,8 +6,12 @@ import {
 import type { CloudDocumentStorage } from "./cloudDocumentOAuthStore";
 import { nodeAwsProfilePorts, type AwsProfilePorts } from "./awsProfileCredentials";
 import { Schema } from "effect";
-import { CredentialRequestReference } from "@octant/contracts/credential-request";
+import {
+  CredentialRequestReference,
+  ManagedCredentialReadRequest,
+} from "@octant/contracts/credential-request";
 import { decodeSecretStoreBrowseStep } from "@octant/contracts/secret-stores";
+import { type ManagedOnePasswordStore } from "./managedOnePasswordStore";
 import { decodeCommandCredentialHostRequest } from "@octant/contracts/command-credentials";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -112,6 +116,11 @@ const ROUTES = new Set([
   "/v1/connect-keys/resolve",
   "/v1/connect-keys/set",
   "/v1/connect-keys/delete",
+  "/v1/storage-vault/key",
+  "/v1/storage-account-credentials/has",
+  "/v1/storage-account-credentials/resolve",
+  "/v1/storage-account-credentials/set",
+  "/v1/storage-account-credentials/delete",
   "/v1/ssh-keys/ensure",
   "/v1/ssh-keys/public",
   "/v1/ssh-keys/sign",
@@ -157,8 +166,18 @@ const ROUTES = new Set([
   "/v1/cloud-iam/status",
   "/v1/cloud-iam/sign",
   "/v1/cloud-iam/revoke",
+  "/v1/managed-onepassword/status",
+  "/v1/managed-onepassword/configure",
+  "/v1/managed-onepassword/remove",
+  "/v1/managed-onepassword/list-items",
+  "/v1/managed-onepassword/save-binding",
+  "/v1/managed-onepassword/remove-binding",
+  "/v1/managed-onepassword/bindings-for-operation",
+  "/v1/managed-onepassword/verify-binding",
+  "/v1/managed-onepassword/read-operation",
 ]);
 const SECRET_STORE_PREFIX = "/v1/secret-stores/";
+const MANAGED_ONEPASSWORD_PREFIX = "/v1/managed-onepassword/";
 const GOOGLE_CLI_PREFIX = "/v1/cloud-cli/google/";
 const AWS_CLI_PREFIX = "/v1/cloud-cli/aws/";
 const REPLICA_DEVICE_KEY_PREFIX = "/v1/replica-device-keys/";
@@ -171,6 +190,7 @@ const WEB_SEARCH_CREDENTIAL_PREFIX = "/v1/web-search-credentials/";
 const THREAD_SECRET_CREDENTIAL_PREFIX = "/v1/thread-secret-credentials/";
 const CLOUD_MACHINE_CREDENTIAL_PREFIX = "/v1/cloud-machine-credentials/";
 const CONNECT_KEY_PREFIX = "/v1/connect-keys/";
+const STORAGE_ACCOUNT_PREFIX = "/v1/storage-account-credentials/";
 const SSH_KEY_PREFIX = "/v1/ssh-keys/";
 /** A login request an SSH client asks to sign, base64: a few hundred bytes. */
 const MAX_SSH_SIGN_DATA_BYTES = 8 * 1_024;
@@ -307,8 +327,23 @@ export async function startCredentialBroker(
   connectKeys?: CredentialStore,
   /** Document refresh grants are never available on a generic credential route. */
   documentStorage?: CloudDocumentStorage,
+  /** Separate native stores for the installation key and explicitly remembered accounts. */
+  storageVault?: {
+    readonly store: CredentialStore;
+    readonly accounts: CredentialStore;
+    readonly installationId: string;
+  },
+  /**
+   * Separate managed 1Password Service Account store. Keeps its token in its
+   * own broker-only OS namespace and never falls back to the interactive `op` CLI.
+   */
+  managedOnePassword?: ManagedOnePasswordStore,
 ): Promise<CredentialBroker> {
   const token = randomBytes(32).toString("base64url");
+  const vault = storageVault && {
+    key: createVaultKeyReader(storageVault.store, storageVault.installationId),
+    accounts: storageAccounts(storageVault.accounts, storageVault.installationId),
+  };
   const documents =
     documentStorage === undefined
       ? undefined
@@ -370,6 +405,16 @@ export async function startCredentialBroker(
         };
   let brokerUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
+    const abortController = new AbortController();
+    const onDisconnect = () => {
+      if (!outgoing.writableEnded) abortController.abort();
+    };
+    incoming.once("aborted", onDisconnect);
+    outgoing.once("close", onDisconnect);
+    const cleanupDisconnect = () => {
+      incoming.off("aborted", onDisconnect);
+      outgoing.off("close", onDisconnect);
+    };
     void handleIncoming(
       incoming,
       brokerUrl,
@@ -391,8 +436,13 @@ export async function startCredentialBroker(
       threadSecretCredentials,
       cloudMachineCredentials,
       connectKeys,
+      vault,
+      managedOnePassword,
+      abortController.signal,
     ).then(
       ({ destroyIncoming, response }) => {
+        cleanupDisconnect();
+        if (outgoing.destroyed || outgoing.writableEnded) return;
         const headers: Record<string, string> = {};
         response.headers.forEach((value, name) => {
           headers[name] = value;
@@ -403,6 +453,8 @@ export async function startCredentialBroker(
         });
       },
       () => {
+        cleanupDisconnect();
+        if (outgoing.destroyed || outgoing.writableEnded) return;
         outgoing.writeHead(500, { "content-type": "application/json" });
         outgoing.end(JSON.stringify({ error: "credential-broker-unavailable" }));
       },
@@ -435,6 +487,7 @@ export async function startCredentialBroker(
     closing = (async () => {
       linked?.googleCli.forget();
       browserFill?.close();
+      managedOnePassword?.close();
       try {
         await Promise.all([runtime.close(), documents?.close()]);
       } finally {
@@ -481,6 +534,8 @@ export async function startCredentialBroker(
         threadSecretCredentials,
         cloudMachineCredentials,
         connectKeys,
+        vault,
+        managedOnePassword,
       ),
   });
 }
@@ -506,6 +561,9 @@ async function handleIncoming(
   threadSecretCredentials: CredentialStore | undefined,
   cloudMachineCredentials: CredentialStore | undefined,
   connectKeys: CredentialStore | undefined,
+  vault: StorageVaultBroker | undefined,
+  managedOnePassword: ManagedOnePasswordStore | undefined,
+  signal: AbortSignal,
 ): Promise<{ destroyIncoming: boolean; response: ResponseData }> {
   if (brokerUrl === undefined) throw new Error("unavailable");
   const headers = requestHeaders(incoming.headers);
@@ -523,6 +581,7 @@ async function handleIncoming(
   const request = new Request(new URL(incoming.url ?? "/", brokerUrl), {
     method,
     headers,
+    signal,
     ...(method === "GET" || method === "HEAD" ? {} : { body: Uint8Array.from(body.value) }),
   });
   return {
@@ -549,6 +608,8 @@ async function handleIncoming(
         threadSecretCredentials,
         cloudMachineCredentials,
         connectKeys,
+        vault,
+        managedOnePassword,
       ),
     ),
   };
@@ -575,6 +636,8 @@ async function handleBrokerRequest(
   threadSecretCredentials: CredentialStore | undefined,
   cloudMachineCredentials: CredentialStore | undefined,
   connectKeys: CredentialStore | undefined,
+  vault: StorageVaultBroker | undefined,
+  managedOnePassword: ManagedOnePasswordStore | undefined,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (!isAuthorized(peerAddress, request.headers, token)) {
@@ -590,6 +653,35 @@ async function handleBrokerRequest(
     return failure("unsupported-media-type", 415);
   }
 
+  if (url.pathname === "/v1/storage-vault/key") {
+    if (!vault) return failure("not-found", 404);
+    const body = await readJsonRecord(request);
+    if (
+      body.kind !== "ok" ||
+      Object.keys(body.value).length !== 1 ||
+      typeof body.value.create !== "boolean"
+    )
+      return failure("invalid-request", 400);
+    try {
+      return Response.json(
+        { key: await vault.key(body.value.create) },
+        { headers: { "cache-control": "no-store" } },
+      );
+    } catch (error) {
+      return credentialStoreFailure(error);
+    }
+  }
+
+  if (url.pathname.startsWith(STORAGE_ACCOUNT_PREFIX)) {
+    if (!vault) return failure("not-found", 404);
+    return handleNamespacedRoute(
+      url.pathname.slice(STORAGE_ACCOUNT_PREFIX.length),
+      "credentialRef",
+      request,
+      vault.accounts,
+    );
+  }
+
   if (url.pathname.startsWith("/v1/cloud-documents/")) {
     if (!documents) return failure("not-found", 404);
     const body = await readJsonRecord(request);
@@ -598,6 +690,19 @@ async function handleBrokerRequest(
       url.pathname.slice("/v1/cloud-documents/".length),
       body.value,
       documents,
+    );
+  }
+
+  if (url.pathname.startsWith(MANAGED_ONEPASSWORD_PREFIX)) {
+    if (managedOnePassword === undefined) return failure("not-found", 404);
+    const body = await readJsonRecord(request);
+    if (body.kind === "too-large") return failure("too-large", 413);
+    if (body.kind === "invalid") return failure("invalid-request", 400);
+    return handleManagedOnePasswordRoute(
+      url.pathname.slice(MANAGED_ONEPASSWORD_PREFIX.length),
+      body.value,
+      managedOnePassword,
+      request.signal,
     );
   }
 
@@ -1205,6 +1310,187 @@ async function handleSecretStoreRoute(
     return credentialStoreFailure(error);
   }
   return failure("not-found", 404);
+}
+
+async function handleManagedOnePasswordRoute(
+  operation: string,
+  value: Record<string, unknown>,
+  managed: ManagedOnePasswordStore,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const keys = Object.keys(value).sort().join(",");
+  if (operation === "status") {
+    if (keys !== "") return failure("invalid-request", 400);
+    return Response.json(await managed.status(), { headers: { "cache-control": "no-store" } });
+  }
+  if (operation === "configure") {
+    if (
+      keys !== "displayName,ownerConfirmedReadOnlyScope,token" ||
+      typeof value.displayName !== "string" ||
+      typeof value.token !== "string" ||
+      typeof value.ownerConfirmedReadOnlyScope !== "boolean"
+    ) {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(
+      await managed.configure(
+        {
+          displayName: value.displayName,
+          token: value.token,
+          ownerConfirmedReadOnlyScope: value.ownerConfirmedReadOnlyScope,
+        },
+        signal,
+      ),
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (operation === "remove") {
+    if (keys !== "") return failure("invalid-request", 400);
+    return Response.json(await managed.remove(), { headers: { "cache-control": "no-store" } });
+  }
+  if (operation === "list-items") {
+    if (keys !== "") return failure("invalid-request", 400);
+    return Response.json(await managed.listItems(signal), {
+      headers: { "cache-control": "no-store" },
+    });
+  }
+  if (operation === "save-binding") {
+    const allowedKeys = new Set([
+      "bindingId",
+      "displayName",
+      "itemId",
+      "fieldId",
+      "otp",
+      "allowedOperationIds",
+    ]);
+    if (
+      Object.keys(value).some((key) => !allowedKeys.has(key)) ||
+      typeof value.displayName !== "string" ||
+      typeof value.itemId !== "string" ||
+      typeof value.fieldId !== "string" ||
+      (value.bindingId !== undefined && typeof value.bindingId !== "string") ||
+      (value.otp !== undefined && typeof value.otp !== "boolean") ||
+      !Array.isArray(value.allowedOperationIds) ||
+      !value.allowedOperationIds.every((entry): entry is string => typeof entry === "string")
+    ) {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(
+      await managed.saveBinding(
+        {
+          ...(value.bindingId === undefined ? {} : { bindingId: value.bindingId }),
+          displayName: value.displayName,
+          itemId: value.itemId,
+          fieldId: value.fieldId,
+          ...(value.otp === undefined ? {} : { otp: value.otp }),
+          allowedOperationIds: value.allowedOperationIds,
+        },
+        signal,
+      ),
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (operation === "remove-binding") {
+    if (keys !== "bindingId" || typeof value.bindingId !== "string") {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(await managed.removeBinding(value.bindingId), {
+      headers: { "cache-control": "no-store" },
+    });
+  }
+  if (operation === "bindings-for-operation") {
+    if (keys !== "operationId" || typeof value.operationId !== "string") {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(
+      { bindings: await managed.bindingsForOperation(value.operationId) },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (operation === "verify-binding") {
+    let request: typeof ManagedCredentialReadRequest.Type;
+    try {
+      request = Schema.decodeUnknownSync(ManagedCredentialReadRequest, {
+        onExcessProperty: "error",
+      })(value);
+    } catch {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(
+      { current: await managed.verifyBindingCurrent(request) },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (operation === "read-operation") {
+    let request: typeof ManagedCredentialReadRequest.Type;
+    try {
+      request = Schema.decodeUnknownSync(ManagedCredentialReadRequest, {
+        onExcessProperty: "error",
+      })(value);
+    } catch {
+      return failure("invalid-request", 400);
+    }
+    return Response.json(await managed.readForOperation(request, signal), {
+      headers: { "cache-control": "no-store" },
+    });
+  }
+  return failure("not-found", 404);
+}
+
+interface StorageVaultBroker {
+  readonly key: (create: boolean) => Promise<string>;
+  readonly accounts: CredentialStore;
+}
+
+// Secret Service has no native store scope. A copied reference must not
+// resolve another installation's sign-in on the same login keyring.
+function storageAccounts(store: CredentialStore, installationId: string): CredentialStore {
+  function scoped(ref: string) {
+    const digest = createHash("sha256")
+      .update(JSON.stringify([installationId, ref]))
+      .digest("hex");
+    return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
+  }
+  return {
+    has: (ref) => store.has(scoped(ref)),
+    resolve: (ref) => store.resolve(scoped(ref)),
+    set: (ref, value) => store.set(scoped(ref), value),
+    delete: (ref) => store.delete(scoped(ref)),
+  };
+}
+
+// Only initial provisioning can write. Share it across concurrent callers:
+// Secret Service and Credential Manager replace items with the same identity.
+// Every later use goes back to the protected store, including after a lock.
+function createVaultKeyReader(
+  store: CredentialStore,
+  installationId: string,
+): StorageVaultBroker["key"] {
+  let provisioning: Promise<string> | undefined;
+  async function read() {
+    const key = await store.resolve(installationId);
+    if (!/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(key))
+      throw new CredentialStoreFailure("invalid");
+    return key;
+  }
+  async function ensure() {
+    try {
+      return await read();
+    } catch (error) {
+      if (!(error instanceof CredentialStoreFailure && error.category === "missing")) throw error;
+    }
+    const key = randomBytes(32).toString("base64url");
+    await store.set(installationId, key);
+    if ((await read()) !== key) throw new CredentialStoreFailure("failed");
+    return key;
+  }
+  return (create) => {
+    if (!create) return read();
+    provisioning ??= ensure().finally(() => {
+      provisioning = undefined;
+    });
+    return provisioning;
+  };
 }
 
 async function readJsonRecord(

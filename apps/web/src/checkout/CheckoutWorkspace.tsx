@@ -1,8 +1,14 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -89,6 +95,7 @@ import {
   threadAccessOf,
   showsStrictNotice,
   strictKeptSentence,
+  withModelOptionValue,
   type PickerGroup,
 } from "@octant/domain";
 import {
@@ -869,6 +876,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     !serverCheckout &&
     checkoutThreadClient?.queryProjectPullRequestSwitches !== undefined &&
     checkoutThreadClient.setProjectPullRequestAutoFix !== undefined;
+  const providerMentions = useThreadProviderMentions(props.providerGroups, {
+    kind: "thread",
+    mode: THREAD_ROUTE.checkout,
+    threadId: String(props.threadId),
+    projectId: view?.thread.projectId,
+    providerInstanceId: view?.thread.providerInstanceId,
+    executionPolicy: view?.thread.executionPolicy,
+  });
   const slash = useComposerSlashCommands({
     threadCommands: canBabysit
       ? [
@@ -890,7 +905,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       setDraft(next);
       props.controller.setPendingDraft?.(next);
     },
+    onResolveExtensionReference: extensionDraft.resolveReference,
     provider: composerProviderCommands(props.providerGroups, view?.thread.providerInstanceId),
+    providerMentions,
+    serverReach,
   });
   const activeThreadKeyRef = useRef(String(props.threadId));
   activeThreadKeyRef.current = String(props.threadId);
@@ -1202,14 +1220,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const pathMentionListId = `code-path-mentions-${String(props.threadId)}`;
   const pathMentionOpen = pathMentions.open && !mention.open;
-  const providerMentions = useThreadProviderMentions(props.providerGroups, {
-    kind: "thread",
-    mode: THREAD_ROUTE.checkout,
-    threadId: String(props.threadId),
-    projectId: view?.thread.projectId,
-    providerInstanceId: view?.thread.providerInstanceId,
-    executionPolicy: view?.thread.executionPolicy,
-  });
   const atMenu = useComposerAtMenu({
     agentScope: serverCheckout
       ? undefined
@@ -1508,6 +1518,117 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     },
   });
   const harnessAsk = useThreadHarnessAsk();
+  const voiceQueueFollowUpRef = useRef(false);
+  const voiceLatestCommittedReply = useMemo(() => {
+    for (let i = props.controller.conversation.length - 1; i >= 0; i -= 1) {
+      const msg = props.controller.conversation[i];
+      if (
+        msg !== undefined &&
+        msg.role === "assistant" &&
+        msg.status === "completed" &&
+        msg.text.trim().length > 0
+      ) {
+        return { key: String(msg.id), text: msg.text };
+      }
+    }
+    return undefined;
+  }, [props.controller.conversation]);
+  const voiceThread = view?.thread;
+  const voiceCanSubmit =
+    !readOnly &&
+    !serverCheckout &&
+    voiceThread !== undefined &&
+    voiceThread.lifecycle === "active" &&
+    voiceThread.completedAt === undefined;
+  const voiceAgentLabel =
+    voiceThread === undefined
+      ? "Code agent"
+      : providerInstanceLabel(props.providerGroups ?? [], voiceThread.providerInstanceId) ||
+        "Code agent";
+  const voiceIsCoordinator =
+    voiceThread?.coordinator === true || props.coordinatorWorkers !== undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
+    if (voiceThread === undefined) return undefined;
+    return {
+      target: {
+        mode: THREAD_ROUTE.checkout,
+        threadId: String(props.threadId),
+        projectId: String(voiceThread.projectId),
+        title: voiceThread.title,
+        agentLabel: voiceAgentLabel,
+        hostLabel: onAnotherComputer(props.hostId) ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      isCoordinator: voiceIsCoordinator,
+      pendingDecisions: props.controller.providerRequests.length,
+      ...(voiceLatestCommittedReply === undefined
+        ? {}
+        : { latestCommittedReply: voiceLatestCommittedReply }),
+      ...(props.onOpenCheckoutThread === undefined
+        ? {}
+        : {
+            onInspectThread: (inspectMode: string, inspectThreadId: string) => {
+              if (inspectMode === "code" || inspectMode === THREAD_ROUTE.checkout) {
+                props.onOpenCheckoutThread?.(
+                  inspectThreadId as typeof props.threadId,
+                  "",
+                  voiceThread.projectId,
+                );
+              }
+            },
+          }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (!voiceCanSubmit) {
+          return { ok: false, message: "This thread cannot accept voice turns right now." };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          if (voiceQueueFollowUpRef.current) {
+            const outcome = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.checkout,
+                prompt: trimmedText,
+                attachmentIds: [],
+                threadMentionIds: [],
+                fileMentionPaths: [],
+                extensionSelections: [],
+              },
+              () => undefined,
+              () => undefined,
+            );
+            return outcome === "accepted"
+              ? { ok: true }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          const ok = (await props.controller.sendFollowUp(trimmedText)) === true;
+          return ok
+            ? { ok: true }
+            : { ok: false, message: "This thread did not accept that spoken turn." };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    };
+  }, [
+    props.threadId,
+    voiceThread,
+    voiceAgentLabel,
+    props.hostId,
+    voiceCanSubmit,
+    voiceIsCoordinator,
+    props.controller,
+    props.onOpenCheckoutThread,
+    voiceLatestCommittedReply,
+    messageQueue,
+  ]);
+  useRegisterVoiceCallTarget(voiceCallBridge);
+
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Thread conversation" className="checkout-workspace">
@@ -1623,6 +1744,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     turnSendPreference,
   };
   const queueFollowUp = shouldQueueFollowUp(followUpRoute);
+  voiceQueueFollowUpRef.current = queueFollowUp;
   const providerTurnOperationId = props.controller.latestProviderTurnOperationId;
 
   // A waiting turn tells its error in its own status row. A terminal turn is
@@ -1735,6 +1857,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     trimmed.length > 0 &&
     !attachments.busy &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !queuePreparing &&
     canSubmitFollowUpState(followUpRoute);
   // The account must allow Claude artifacts for the thread to choose them; a
@@ -2288,6 +2411,14 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       releaseCaptured();
       return false;
     }
+    let cancelLinks: CancelStorageLinks;
+    const linkCaptured = () =>
+      bindStorageFiles(
+        captured.map((entry) => entry.file),
+        originThreadKey,
+        captured.map((entry) => entry.reference.attachmentId),
+        thread,
+      );
     if (plan.kind === "enqueue") {
       let accepted = false;
       queuePreparingRef.current = true;
@@ -2299,6 +2430,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           return false;
         }
         const computerUseDestination = desktopDestination.selectionForSend;
+        if (captured.length) cancelLinks = await linkCaptured();
+        if (cancelLinks && (!mountedRef.current || activeOriginRef.current !== originKey)) {
+          releaseCaptured();
+          return false;
+        }
         await messageQueue.enqueue(
           {
             mode: THREAD_ROUTE.checkout,
@@ -2341,10 +2477,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
           { text: written, revision: draftRevision },
           plan.timing,
         );
-      } catch {
+      } catch (error) {
         releaseCaptured();
-        setSendNotice("This message could not be queued. Your draft is kept.");
+        setSendNotice(
+          error instanceof StorageSelectionError
+            ? error.message
+            : "This message could not be queued. Your draft is kept.",
+        );
       } finally {
+        if (!accepted && cancelLinks) await cancelLinks();
         queuePreparingRef.current = false;
         if (mountedRef.current) setQueuePreparing(false);
       }
@@ -2376,6 +2517,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
       const computerUseDestination = desktopDestination.selectionForSend;
       if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
+      if (captured.length) cancelLinks = await linkCaptured();
+      if (cancelLinks && (!mountedRef.current || activeOriginRef.current !== originKey)) {
+        releaseCaptured();
+        return false;
+      }
       sent = (await props.controller.sendFollowUp(...sendArguments)) === true;
       if (sent) {
         retireStashRecovery?.();
@@ -2407,7 +2553,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       }
     } catch (error) {
       releaseCaptured();
+      if (error instanceof StorageSelectionError) {
+        setSendNotice(error.message);
+        return false;
+      }
       throw error;
+    } finally {
+      if (!sent && cancelLinks) await cancelLinks();
     }
     return sent;
   }
@@ -4116,6 +4268,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   copyValue={message.text}
                                   forkDisabled={forking}
                                   latest={message === lastReply}
+                                  readAloudOrigin={{
+                                    id: `code:${String(message.id)}`,
+                                    label: thread.title,
+                                  }}
                                   onFork={
                                     !readOnly &&
                                     message.operationId !== undefined &&
@@ -4723,6 +4879,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 <AttachmentStrip
                   attachments={attachments.staged.map(({ file, previewUrl, reference }) => ({
                     id: String(reference.attachmentId),
+                    stagedFile: file,
                     name: reference.displayName,
                     mediaType: reference.mediaType,
                     ...(previewUrl === "" ? {} : { url: previewUrl }),
@@ -4864,6 +5021,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={
+                    anotherComputer || serverCheckout || readOnly
+                      ? undefined
+                      : {
+                          threadId: thread.id,
+                          groups: props.providerGroups,
+                          projectId: thread.projectId,
+                          model: thread.modelId,
+                          provider: thread.providerInstanceId,
+                        }
+                  }
                   busy={attachments.busy}
                   refusedReason={
                     props.attachmentClient === undefined
@@ -4948,11 +5116,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     ? {}
                     : { modelOptionValues: thread.modelOptionValues })}
                   onModelOptionChange={(id, value) => {
-                    const remaining = Object.fromEntries(
-                      Object.entries(thread.modelOptionValues ?? {}).filter(([key]) => key !== id),
-                    );
+                    const driverKind = threadModelGroups.find(
+                      (group) => String(group.instance.id) === String(thread.providerInstanceId),
+                    )?.instance.driverKind;
                     void changeModelOptions(
-                      value === undefined ? remaining : { ...remaining, [id]: value },
+                      withModelOptionValue(thread.modelOptionValues, id, value, driverKind),
                     );
                   }}
                   onSelect={changeProvider}

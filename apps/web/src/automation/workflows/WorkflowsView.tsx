@@ -740,10 +740,12 @@ function RunsTab(props: {
                   {...(narrowed
                     ? {
                         title: "No matching runs",
-                        detail:
-                          runs.next === undefined
-                            ? "Try other words, or reset the filter."
-                            : "Only the runs loaded so far were searched. Show more to look further back.",
+                        ...(runs.next === undefined
+                          ? {}
+                          : {
+                              detail:
+                                "Only the runs loaded so far were searched. Show more to look further back.",
+                            }),
                       }
                     : { title: "No runs yet", detail: "Start a workflow from Definitions." })}
                 />

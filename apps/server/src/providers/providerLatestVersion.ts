@@ -20,14 +20,15 @@ export interface ProviderLatestVersionOptions {
 }
 
 /**
- * Reads a CLI's newest release from its npm `latest` dist-tag. The request is a
- * plain GET for the package name: no task data, instance or account identifier,
+ * Reads a CLI's newest release from its npm `latest` dist-tag or an official
+ * HTTPS plain-text version feed (such as Grok Build 2.0's unified release
+ * channel). The request is a plain GET with no task data or account identifier
  * and only the constrained package User-Agent. Results are cached for a day
  * and every failure (offline, refused, malformed) answers `undefined`.
  */
 export function createProviderLatestVersionCheck(
   options: ProviderLatestVersionOptions = {},
-): (packageName: string) => Promise<string | undefined> {
+): (source: string) => Promise<string | undefined> {
   const fetchImpl = createPackageFetch({
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.isAllowed === undefined ? {} : { isAllowed: options.isAllowed }),
@@ -37,19 +38,29 @@ export function createProviderLatestVersionCheck(
     string,
     { readonly version: string | undefined; readonly expires: number }
   >();
-  const lookup = async (packageName: string): Promise<string | undefined> => {
+  const lookup = async (source: string): Promise<string | undefined> => {
     try {
-      const response = await fetchImpl(`${NPM_REGISTRY_URL}/-/package/${packageName}/dist-tags`, {
-        headers: { accept: "application/json", "user-agent": PACKAGE_FETCH_USER_AGENT },
+      const isPlainFeed = source.startsWith("https://");
+      const url = isPlainFeed ? source : `${NPM_REGISTRY_URL}/-/package/${source}/dist-tags`;
+      const response = await fetchImpl(url, {
+        headers: {
+          accept: isPlainFeed ? "text/plain" : "application/json",
+          "user-agent": PACKAGE_FETCH_USER_AGENT,
+        },
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) return undefined;
       const bytes = await readBoundedResponseBody(
         response,
         MAX_DIST_TAGS_BYTES,
-        "npm dist-tags are too large.",
+        "Provider latest-version response is too large.",
       );
-      const tags: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      const text = new TextDecoder().decode(bytes);
+      if (isPlainFeed) {
+        const latest = text.trim();
+        return NPM_VERSION_PATTERN.test(latest) ? latest : undefined;
+      }
+      const tags: unknown = JSON.parse(text);
       const latest =
         typeof tags === "object" && tags !== null && "latest" in tags ? tags.latest : undefined;
       return typeof latest === "string" && NPM_VERSION_PATTERN.test(latest) ? latest : undefined;
@@ -57,13 +68,13 @@ export function createProviderLatestVersionCheck(
       return undefined;
     }
   };
-  return async (packageName) => {
-    const cached = cache.get(packageName);
+  return async (source) => {
+    const cached = cache.get(source);
     if (cached !== undefined && cached.expires > now()) return cached.version;
     // A turned-off preference is not cached: turning it back on checks at once.
     if (options.isAllowed?.() === false) return undefined;
-    const version = await lookup(packageName);
-    cache.set(packageName, {
+    const version = await lookup(source);
+    cache.set(source, {
       version,
       expires: now() + (version === undefined ? MISS_TTL_MS : FOUND_TTL_MS),
     });

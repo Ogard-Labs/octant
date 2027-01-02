@@ -50,7 +50,6 @@ export function ZenThreadElement(props: ZenThreadElementProps) {
         <strong>Source unavailable</strong>
         <p>{props.sourceContext.projectId ?? "No Project"}</p>
         <code>{String(props.sourceContext.threadId)}</code>
-        <p>Octant kept this exact thread and did not swap in another with the same name.</p>
       </div>
     );
   }

@@ -345,6 +345,66 @@ line; its More actions is offered while it runs. A failed or interrupted reply s
 start when none is journaled yet) and no duration. Fork also stays in the turn's
 More actions menu.
 
+One foreground read-aloud owner serves the whole desktop and browser window and
+coordinates across open windows on the same computer so two speakers never talk
+over each other. Starting read-aloud on another reply, in Navigator, in a voice
+sample, or starting dictation silences the previous source immediately. Stop
+cancels playback, aborts in-flight synthesis and bounded one-piece prefetch,
+revokes every audio object URL, and ignores late completions. While a reading is
+loading, speaking, or paused, a compact playback bar in the notice stack names
+its origin (with a return action when the person has navigated away) and offers
+Pause/Resume, 0.75×–2× speed, a Full reply / Short version toggle, and Stop,
+while the originating turn keeps its Pause/Resume and Stop controls visible
+without changing the 28px line. Provider playback resumes buffered audio
+(including pausing while loading) without sending another synthesis request.
+System speech uses verified local voices (`localService === true`) when
+available without ever labelling a network system voice as local, preserves a
+saved voice preference with an honest fallback notice if that voice disappears,
+and resumes from the current sentence boundary with disclosure. Short version
+formats a concise spoken update directly from the existing reply—skipping code
+blocks, diffs, raw links, tool noise, and secrets—without invoking a model or
+storing synthetic text, and keeps Read full reply one click away.
+
+Live streaming dictation upgrades composer recording when the active route
+supports streaming (`Apple Speech` helper protocol v2 `transcribe-stream` on
+macOS 26+ or an authorized cloud live transcription model such as
+`voxtral-mini-transcribe-realtime-3-0`, `gpt-live-transcribe`, `scribe_v3_live`,
+or `gemini-transcribe-live-1`). Audio frames buffer from microphone start, abort
+stream setup cleanly to bounded clip mode if the pre-connect buffer fills, upload
+serially in monotonic sequence order (`x-octant-frame-seq`), never silently
+re-upload audio after an active stream fails (offering confirmed-text recovery
+instead), and never mask a timeout or dropped connection as completed.
+Provisional hypotheses render separately from the editable draft, finalized
+spans merge once by monotonic revision into the matching draft scope without
+duplicating words or touching other drafts, and interruptions offer explicit
+recovery of already-confirmed text without sending. Ordinary Send remains
+disabled until dictation stops.
+
+Hands-free agent calls start only on an explicit **Call agent…** action from a
+supported Chat, Work, or Code thread header (never enabling an idle microphone)
+and disclose audio destination, transcript recipient, agent identity, submission
+behavior, and any billing before first use. A collapsible foreground call panel
+in `.toast-stack` keeps Mute and End reachable when collapsed, never covers
+decision cards above the composer, leaves unsent composer drafts untouched, and
+stays pinned to its original thread and agent when navigating away—pausing
+capture while viewing another thread so turns never cross threads and offering a
+Return action to resume. One foreground call owner silences read-aloud
+immediately on start or barge-in without cancelling background agent work,
+captures real microphone audio via a local voice-activity gate for standard
+turn-by-turn calls (never streaming quiet silence, with automatic end-of-speech,
+**Finish now**, or Hold to talk) or optional host-brokered bidirectional
+**GPT-Live** / **Gemini Live** sessions (`POST /api/speech/live-sessions`,
+events, audio, commit, interrupt, tool-result, and DELETE routes with
+synchronous one-session reservation, SSE keepalive for muted calls, and
+terminal ended/idle teardown), submits each accepted final utterance once through the thread's
+normal send/queue path, speaks committed assistant replies, forces review if a
+live voice model reformulates instructions, changes scope, or lacks a correlated
+user speech transcript, pauses capture and stops microphone tracks on pending
+approvals/questions/sensitive entry/Done, ignores spoken approval phrases for
+pending cards, ignores Escape while another dialog or menu is open, and closes
+microphone tracks, playback, and live sessions on End, Escape, server session
+end, page hide, or access loss.
+
 ## Transcript
 
 Threads with a folder or checkout show Project hook results near the end of
@@ -956,13 +1016,22 @@ the one that runs the helper. The thread stays where it is. In a direct
 such as `Please continue on @"Office Mac"`, the picker offers move destinations
 and Send opens a review.
 
-- An empty query mixes kinds (agents, files, skills and tools). A provider's
-  default model has no row of its own where the model it names is listed. A model name finds a row per provider profile,
-  with the model and profile name together. Searching a provider offers
-  the profile itself and its models. `@name:profile` narrows a model search.
-  A short identifier distinguishes repeated names. A matching file shows its
-  filename and containing path. Keep exact paths and existing shortcuts easy
-  to select even when many models match.
+- An empty query mixes kinds (agents, files and tools; skills live under `/`
+  and `$`). A provider's default model has no row of its own where the model it
+  names is listed. Every provider and model row shows the provider's logo and
+  provider name, adding the profile name when customized or when multiple
+  accounts exist (`Provider · Profile`, or the provider name alone when it
+  matches the default). A model name finds a row per provider profile, with the
+  model, provider name and profile name together. Searching a provider by
+  profile name or provider name (such as `@github` for `GitHub Copilot`) offers
+  the profile itself and its models. `@name:profile` narrows a model search. A
+  short identifier distinguishes repeated names. On a typed query, matching
+  computers, providers and models stay grouped cleanly above files and tools
+  (with exact filename or tool matches still promoted first) and up to 48
+  matching agent rows are listed so multi-account profiles are not cut off
+  (bare `@` stays compact at 12). A matching file shows its filename and
+  containing path. Keep exact paths and existing shortcuts easy to select even
+  when many models match.
 - `@model`, `@provider` and `@computer` narrow the agent results. On desktop
   and web the **@model** shortcut still opens the searchable model picker on
   selection. A prefix alone never takes the keyboard away from a path such
@@ -991,9 +1060,11 @@ or tracker reference.
 
 On desktop and web the prompt remains an editable element. It keeps text-field
 behavior for Enter, Shift+Enter and a labelled, plain-text value. The
-chip names the model or profile, explicit reasoning and
-chosen destination. Name the profile and reasoning default in the accessible
-label and tooltip when omitted from the chip.
+chip shows the provider's logo, the model or profile name, the profile name
+when customized or when multiple accounts exist for that provider, explicit
+reasoning and chosen destination; sent messages show the same logo and
+provider/profile label for local mentions. Name the profile and reasoning
+default in the accessible label and tooltip when omitted from the chip.
 Activating it reopens the picker.
 Copy, cut, paste, undo, queues and sent messages preserve the exact reference.
 The caret and deletion treat a chip as one unit. A known unavailable
@@ -1544,12 +1615,17 @@ runs with nothing written, Stop stands in Send's place.
 
 `/` opens one list, the same in every composer. It groups what
 acts on the thread in front (Pin, Settle and the like), the artifacts (`/doc`, `/sheet`, `/deck`,
-`/design`) and the provider's own commands, labelled as its own.
+`/design`), **Skills** (Octant's effective skills and the active provider's own
+account and trusted Project skills, deduplicated), and the provider's own
+commands, labelled as its own (omitting artifact commands and slash-invoked
+skills already listed under **Skills**).
 A bare `/` shows those alone. Pages, other threads, Projects, Settings and
 tools join when the words after `/` match them, and so do the thread's finer
-choices (a snooze time, a reply level). A composer with none of the first three
+choices (a snooze time, a reply level). A composer with none of the first four
 lists what there is. A command whose name starts with what was typed stands
-before one that only holds it.
+before one that only holds it. `$` at any word boundary opens **Skills** alone
+when at least one skill matches, so skills can also be inserted mid-sentence
+while prose such as `$50` stays ordinary text.
 
 The person's [saved prompts](todos.md) stand last in that list: at a bare `/` the six
 changed most recently, then any whose name or tag matches. Choosing one writes its whole

@@ -1183,7 +1183,7 @@ describe("RemoteWorkspace", () => {
     render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);
     await user.click(await screen.findByRole("button", { name: "Codex remote thread" }));
     const composer = await screen.findByRole("textbox");
-    await user.type(composer, "@");
+    await user.type(composer, "/");
 
     await waitFor(() =>
       expect(threadProviderMentions).toHaveBeenCalledWith({

@@ -14,7 +14,7 @@ export const MOBILE_INBOX_FILTERS: ReadonlyArray<{
   {
     id: "all",
     label: t("All"),
-    empty: t("Threads that need an answer, an approval or a look show up here."),
+    empty: t("Nothing needs you."),
   },
   { id: "urgent", label: t("Urgent"), empty: t("Nothing urgent.") },
   { id: "decide", label: t("Decide"), empty: t("No decisions waiting.") },

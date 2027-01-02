@@ -239,7 +239,6 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
                 )}
               </>
             }
-            detail="A worker the coordinator proposed"
             key={String(entry.proposal.id)}
             kind="proposal"
             label={`Proposed worker: ${entry.proposal.title}`}

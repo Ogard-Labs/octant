@@ -1056,7 +1056,9 @@ describe("mobile notification settings", () => {
       );
     });
 
-    const completionToggle = container.querySelector('input[aria-label="Thread completed"]');
+    const completionToggle = container.querySelector(
+      'input[aria-label="Background turn completed"]',
+    );
     expect(completionToggle).toBeInstanceOf(HTMLInputElement);
     expect((completionToggle as HTMLInputElement).checked).toBe(true);
     expect(container.querySelector('input[aria-label="Approval needed"]')).toBeInstanceOf(
@@ -1065,9 +1067,9 @@ describe("mobile notification settings", () => {
     expect(container.querySelector('input[aria-label="Waiting for you"]')).toBeInstanceOf(
       HTMLInputElement,
     );
-    expect(container.querySelector('input[aria-label="Thread failed"]')).toBeInstanceOf(
-      HTMLInputElement,
-    );
+    expect(
+      container.querySelector('input[aria-label="Thread failed or interrupted"]'),
+    ).toBeInstanceOf(HTMLInputElement);
 
     await act(async () => {
       (completionToggle as HTMLInputElement).click();

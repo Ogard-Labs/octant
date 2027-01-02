@@ -1,3 +1,4 @@
+import { hasStorageOriginal, storageDraftRefusal } from "../../storage/storageDraft";
 import { defaultDraftScope } from "../../composer/threadDraftScopes";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
@@ -226,17 +227,20 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     ...(selectedFamily === undefined ? {} : { providerFamily: selectedFamily }),
     ...(storedExtensionReceipts.length === 0 ? {} : { initialReceipts: storedExtensionReceipts }),
   });
-  const slash = useComposerSlashCommands({
-    textarea: () => textareaRef.current,
-    draft: prompt,
-    onDraftChange: setPrompt,
-    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
-  });
   const providerMentions = useThreadProviderMentions(props.providerGroups, {
     kind: "draft",
     mode: THREAD_ROUTE.folder,
     projectId: props.projectId,
     providerInstanceId: props.selectedProviderInstanceId,
+  });
+  const slash = useComposerSlashCommands({
+    textarea: () => textareaRef.current,
+    draft: prompt,
+    onDraftChange: setPrompt,
+    onResolveExtensionReference: extensionDraft.resolveReference,
+    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+    providerMentions,
+    serverReach,
   });
   const atMenu = useComposerAtMenu({
     agentScope:
@@ -344,7 +348,8 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     trimmed.length > 0 &&
     !props.creating &&
     !submitting &&
-    !atMenu.resolving;
+    !atMenu.resolving &&
+    !slash.resolving;
   const stash = useNewTaskComposerStash({
     mode: THREAD_ROUTE.folder,
     link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
@@ -353,7 +358,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
     prompt: prompt,
     textarea: textareaRef,
     setPrompt,
-    busy: props.creating === true || submitting || atMenu.resolving,
+    busy: props.creating === true || submitting || atMenu.resolving || slash.resolving,
     files: {
       current: images.staged.map((attachment) => attachment.file),
       change: images.replaceDraftFiles,
@@ -377,6 +382,17 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
 
   const failure = useDismissibleMessage(props.errorMessage);
   const renewFailure = failure.renew;
+  const storageTarget = {
+    groups: props.providerGroups,
+    model: props.selectedModelId,
+    provider: props.selectedProviderInstanceId,
+    // A scratch Project has no identity to review until the first send.
+    createsScratchProject: !hasFolder && props.allowNoProject === true,
+    remote:
+      serverFolderProject !== undefined ||
+      (props.fixedHostId ?? props.selectedHostId ?? "local") !== "local",
+    projectId: props.projectId,
+  };
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -410,7 +426,12 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
         receipt.selection === undefined ? [] : [receipt.selection],
       );
       const staged = images.filesForSend();
-      const stays = startsInBackground && how === "stay";
+      const storageIssue = storageDraftRefusal(staged, storageTarget);
+      if (storageIssue) {
+        images.refuse(storageIssue);
+        return;
+      }
+      const stays = startsInBackground && !hasStorageOriginal(staged) && how === "stay";
       if (!stays) {
         const scope = draftScope ?? defaultDraftScope(THREAD_ROUTE.folder);
         const generation = drafts?.generation(scope);
@@ -836,6 +857,7 @@ export function FolderComposerAdapter(props: FolderComposerAdapterProps) {
             row={{
               attach: (
                 <ComposerAttachButton
+                  storage={storageTarget}
                   busy={props.creating === true}
                   onRefused={images.refuse}
                   onFileSelected={(file) =>

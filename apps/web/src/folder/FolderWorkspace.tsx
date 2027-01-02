@@ -1,6 +1,12 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -108,6 +114,7 @@ import {
   resolveStrict,
   showsStrictNotice,
   strictKeptSentence,
+  withModelOptionValue,
 } from "@octant/domain";
 import {
   NEEDS_YOU_PRESENTATION,
@@ -717,7 +724,7 @@ function WorkSentAttachments(props: {
       }),
     [attachments, client, threadId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={threadId} />;
 }
 
 /**
@@ -1391,11 +1398,23 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     threadId: thread?.id ?? props.threadId,
     ...(providerFamily === undefined ? {} : { providerFamily }),
   });
+  const providerMentions = useThreadProviderMentions(props.providerGroups, {
+    kind: "thread",
+    mode: THREAD_ROUTE.folder,
+    threadId: String(props.threadId),
+    projectId: thread?.projectId,
+    providerInstanceId: thread?.providerInstanceId,
+    executionPolicy:
+      thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
+  });
   const slash = useComposerSlashCommands({
     textarea: () => textareaRef.current,
     draft: composerDraft.text,
     onDraftChange: (next, caret) => composerDraft.setDraft(next, caret),
+    onResolveExtensionReference: extensionDraft.resolveReference,
     provider: composerProviderCommands(props.providerGroups, thread?.providerInstanceId),
+    providerMentions,
+    serverReach,
   });
   const [loaded, setLoaded] = useState<WorkLoadedTurns>(
     () =>
@@ -1882,6 +1901,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         latest={String(turn.turnId) === String(turns.at(-1)?.turnId)}
         onFork={canFork ? () => onTurnAction("fork", "assistant", turn) : undefined}
         outcome={turnHeaderOutcome(turn)}
+        readAloudOrigin={{ id: `work:${String(turn.turnId)}`, label: thread?.title ?? props.title }}
       />
     );
   }
@@ -2264,15 +2284,6 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       },
     }),
   };
-  const providerMentions = useThreadProviderMentions(props.providerGroups, {
-    kind: "thread",
-    mode: THREAD_ROUTE.folder,
-    threadId: String(props.threadId),
-    projectId: thread?.projectId,
-    providerInstanceId: thread?.providerInstanceId,
-    executionPolicy:
-      thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
-  });
   const atMenu = useComposerAtMenu({
     agentScope:
       serverFolderProject !== undefined
@@ -2297,6 +2308,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     trimmed.length > 0 &&
     !creating &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !completionLocked &&
     canSubmitFollowUpState(followUpRoute) &&
     projectId !== undefined &&
@@ -3115,6 +3127,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           ),
         );
       };
+      let cancelLinks: CancelStorageLinks;
       const pendingTurnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
@@ -3165,6 +3178,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           await discardUploadedAttachments();
           return false;
         }
+        if (staged.length)
+          cancelLinks = await bindStorageFiles(
+            staged,
+            targetThreadId,
+            orderedAttachmentIds,
+            thread,
+          );
+        if (cancelLinks && (!mountedRef.current || currentOriginRef.current !== sendingOrigin)) {
+          await discardUploadedAttachments();
+          return false;
+        }
         if (enqueue) {
           const result = await messageQueue.enqueue(
             {
@@ -3208,6 +3232,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             { text: promptText, revision: draftRevision },
             timing,
           );
+          if (result === "accepted") cancelLinks = undefined;
           return result === "accepted";
         }
         const started = await turnClient.startFirstTurn({
@@ -3249,6 +3274,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           }
           return false;
         }
+        cancelLinks = undefined;
         rememberSentResultQuotes(typedScope, `${started.turn.turnId}:0`, draft, resultQuotes);
         retireStashRecovery?.();
         continuation.reset();
@@ -3285,7 +3311,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             error instanceof FolderTurnClientFailure && error.category === "tools-changed",
           );
           setErrorMessage(
-            error instanceof FolderTurnClientFailure
+            error instanceof FolderTurnClientFailure || error instanceof StorageSelectionError
               ? error.message
               : "The turn could not be started.",
             answeredTurn(error, pendingTurnId),
@@ -3293,6 +3319,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         }
         return false;
       } finally {
+        if (cancelLinks) await cancelLinks();
         setPendingUserTurn((current) =>
           current?.turnId === String(pendingTurnId) ? undefined : current,
         );
@@ -3998,6 +4025,124 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setDraft: composerDraft.setDraft,
   });
 
+  const voiceLatestCommittedReply = useMemo(() => {
+    for (let i = turns.length - 1; i >= 0; i -= 1) {
+      const turn = turns[i];
+      if (turn === undefined || turn.status !== "completed") continue;
+      const body = (turn.response ?? turn.transcript.at(-1)?.text ?? "").trim();
+      if (body.length > 0) return { key: String(turn.turnId), text: body };
+    }
+    return undefined;
+  }, [turns]);
+  const voiceCanSubmit =
+    !readOnly &&
+    !archived &&
+    !completionLocked &&
+    !anotherComputer &&
+    !serverFolderProject &&
+    thread !== undefined &&
+    thread.lifecycle === "active" &&
+    thread.completedAt === undefined &&
+    props.turnClient !== undefined &&
+    projectId !== undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
+    if (thread === undefined) return undefined;
+    return {
+      target: {
+        mode: THREAD_ROUTE.folder,
+        threadId: String(props.threadId),
+        projectId: String(thread.projectId),
+        title: thread.title || props.title,
+        agentLabel: "Work agent",
+        hostLabel: anotherComputer ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      isCoordinator: isCoordinatorConversation,
+      pendingDecisions: pendingRequests.length + browserApprovals.length,
+      ...(voiceLatestCommittedReply === undefined
+        ? {}
+        : { latestCommittedReply: voiceLatestCommittedReply }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (
+          !voiceCanSubmit ||
+          props.turnClient === undefined ||
+          projectId === undefined ||
+          thread.bindingRevisionId === undefined
+        ) {
+          return { ok: false, message: "This thread cannot accept voice turns right now." };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          if (stoppableTurn !== undefined) {
+            const enqueued = await messageQueue.enqueue({
+              mode: THREAD_ROUTE.folder,
+              prompt: trimmedText,
+              attachmentIds: [],
+              threadMentionIds: [],
+              fileMentionPaths: [],
+              extensionSelections: [],
+            });
+            return enqueued === "accepted"
+              ? { ok: true }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          const started = await props.turnClient.startFirstTurn({
+            kind: THREAD_COMMAND.folder.startTurn,
+            requestId: decodeFolderTurnRequestId(globalThis.crypto.randomUUID()),
+            threadId: props.threadId,
+            turnId: decodeFolderTurnId(globalThis.crypto.randomUUID()),
+            prompt: trimmedText,
+            authority: {
+              hostId: props.hostId ?? LOCAL_HOST_ID,
+              projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: thread.workingFolderId }),
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
+          });
+          if (started.kind !== "accepted") {
+            return { ok: false, message: "The turn could not be started." };
+          }
+          setTurns((current) =>
+            current.some((t) => String(t.requestId) === String(started.turn.requestId))
+              ? current
+              : [...current, started.turn],
+          );
+          return { ok: true };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    };
+  }, [
+    thread,
+    props.threadId,
+    props.title,
+    anotherComputer,
+    voiceCanSubmit,
+    isCoordinatorConversation,
+    pendingRequests.length,
+    browserApprovals.length,
+    voiceLatestCommittedReply,
+    props.turnClient,
+    projectId,
+    stoppableTurn,
+    messageQueue,
+    props.hostId,
+  ]);
+  useRegisterVoiceCallTarget(voiceCallBridge);
+
   return (
     <ThreadTranscriptScope thread={{ mode: THREAD_ROUTE.folder, threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
@@ -4225,7 +4370,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         <p className="folder-workspace__opening">
                           {props.projectConversation === true
                             ? PROJECT_COORDINATOR_INTRO
-                            : "Describe what to make. Files stay in this thread’s folder."}
+                            : "Files stay in this thread’s folder."}
                         </p>
                       );
                     }
@@ -5275,6 +5420,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 props.turnClient === undefined &&
                 (thread?.lifecycle !== "active" || completionLocked) ? undefined : (
                   <ComposerAttachButton
+                    storage={
+                      !thread || anotherComputer || serverFolderProject || readOnly
+                        ? undefined
+                        : {
+                            threadId: thread.id,
+                            groups: props.providerGroups,
+                            projectId: thread.projectId,
+                            model: thread.modelId,
+                            provider: thread.providerInstanceId,
+                          }
+                    }
                     busy={creating || completionLocked}
                     refusedReason={
                       props.turnClient === undefined
@@ -5369,13 +5525,18 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       ? {}
                       : { modelOptionValues: thread.modelOptionValues })}
                     onModelOptionChange={(optionId, value) => {
-                      const values = { ...thread.modelOptionValues };
-                      if (value === undefined) delete values[optionId];
-                      else values[optionId] = value;
+                      const driverKind = (props.providerGroups ?? []).find(
+                        (group) => String(group.instance.id) === String(thread.providerInstanceId),
+                      )?.instance.driverKind;
                       void changeProvider({
                         providerInstanceId: thread.providerInstanceId,
                         modelId: thread.modelId,
-                        modelOptionValues: values,
+                        modelOptionValues: withModelOptionValue(
+                          thread.modelOptionValues,
+                          optionId,
+                          value,
+                          driverKind,
+                        ),
                       });
                     }}
                     onSelect={changeProvider}

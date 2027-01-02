@@ -34,6 +34,7 @@ import {
   mobileModeAttachmentOffer,
   mobileThreadLevel,
   mobileThreadHasDoneMark,
+  queueMobileMessage,
   readMobileNextMessages,
   readMobileThreadExternalContent,
   revokeMobileTerminalBrowserGrant,
@@ -181,11 +182,15 @@ import { ModelPickerSheet, type ModelSearch } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
 import { ComposerAttachments } from "./thread/ComposerAttachments";
+import { MobileVoiceCallBar } from "../voice/MobileVoiceCallBar";
 import { ReadAloudStage } from "../voice/ReadAloudStage";
 import { mockReadAloud } from "../dev/mobileMockReadAloud";
 import { useMobileReadAloud } from "../voice/useMobileReadAloud";
+import { useMobileVoiceCall } from "../voice/useMobileVoiceCall";
 import { useVoiceDictation } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
+import { isCheckoutTurnUnderWay } from "./thread/checkoutConversationPage";
+import { folderlessTranscriptMessages } from "./thread/folderlessTranscriptMessages";
 import { DefaultLevelsPanel } from "./thread/DefaultLevelsPanel";
 import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
@@ -1812,12 +1817,119 @@ export function ThreadScreen(props: ThreadScreenProps) {
     editable: draftOpen,
     appendToDraft,
   });
+  const voiceCheckedRow =
+    transport !== undefined && currentLists?.has(transport) ? currentRow : undefined;
+  const voiceObservedRow = voiceCheckedRow ?? currentRow;
+  const mobileCallPendingDecisions =
+    offlineDemo || historyOnly
+      ? 0
+      : Number(
+          voiceObservedRow?.waitingAsk !== undefined ||
+            voiceObservedRow?.live === "needs-input" ||
+            textState.activeAttempt?.pendingQuestion !== undefined ||
+            (textState.activeAttempt?.outcome === "waiting" &&
+              textState.usageLimitedAttempt === undefined) ||
+            (runningFolderTurn?.status === "waiting" &&
+              runningFolderTurn.failure?.usageLimit === undefined) ||
+            harnessQuestionIds.length > 0,
+        );
+  const mobileCallLatestReply = useMemo(() => {
+    if (selected === undefined || historyOnly || offlineDemo) return undefined;
+    if (selected.mode === THREAD_ROUTE.text) {
+      if (shownFolderlessThread === undefined) return undefined;
+      const turns = shownFolderlessThread.turns ?? [];
+      for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const turn = turns[i];
+        const attempts = turn?.attempts ?? [];
+        for (let j = attempts.length - 1; j >= 0; j -= 1) {
+          const attempt = attempts[j];
+          const refs = attempt?.responseRefs ?? [];
+          if (attempt === undefined || attempt.outcome !== "completed" || refs.length === 0) {
+            continue;
+          }
+          const messages = folderlessTranscriptMessages(shownFolderlessThread);
+          const firstRefId = refs[0]?.contentId;
+          const entry = messages.find((item) => item.content.contentId === firstRefId);
+          const text = (entry?.reply?.body ?? entry?.content.body ?? "").trim();
+          if (text.length > 0) {
+            return { key: `text:${String(attempt.id)}`, text };
+          }
+        }
+      }
+      return undefined;
+    }
+    if (selected.mode === THREAD_ROUTE.folder) {
+      const turns = folderState.turns ?? [];
+      for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const turn = turns[i];
+        if (turn?.status === "completed" && turn.response && turn.response.trim().length > 0) {
+          return { key: `folder:${String(turn.turnId)}`, text: turn.response.trim() };
+        }
+      }
+      return undefined;
+    }
+    const conversation = checkoutState.conversation;
+    const checkoutTurns = conversation?.turns ?? [];
+    if (conversation === undefined) return undefined;
+    for (let i = checkoutTurns.length - 1; i >= 0; i -= 1) {
+      const turn = checkoutTurns[i];
+      if (
+        turn?.status === "completed" &&
+        !isCheckoutTurnUnderWay(conversation, turn) &&
+        typeof turn.reply === "string" &&
+        turn.reply.trim().length > 0
+      ) {
+        return { key: `checkout:${turn.operationId}`, text: turn.reply.trim() };
+      }
+    }
+    return undefined;
+  }, [
+    selected,
+    historyOnly,
+    offlineDemo,
+    shownFolderlessThread,
+    folderState.turns,
+    checkoutState.conversation,
+  ]);
+  const mobileCall = useMobileVoiceCall({
+    transport: historyOnly || offlineDemo ? undefined : transport,
+    hostLabel: hostLabel ?? t("Computer"),
+    threadTitle: selected?.title ?? t("Thread"),
+    actsAsHostPerson: standing.actsAsHostPerson,
+    permittedThread:
+      !historyOnly && !offlineDemo && composerAccess.editable && selected !== undefined,
+    onScreen: props.onScreen !== false,
+    pendingDecisions: mobileCallPendingDecisions,
+    latestCommittedReply: mobileCallLatestReply,
+    recorder: voice?.recorder,
+    onSubmitTurn: async (utteranceId, spokenText) => {
+      if (transport === undefined || selected === undefined) {
+        return {
+          status: "refused",
+          message: t("Reconnect to your paired computer to send a spoken turn."),
+        };
+      }
+      const result = await queueMobileMessage({
+        transport,
+        scope: { mode: selected.mode, threadId: selected.threadId },
+        messageId: utteranceId,
+        prompt: spokenText,
+        typedByPerson: false,
+      });
+      if (result.status === "queued") return { status: "queued" };
+      if (result.status === "refused") return { status: "refused", message: result.message };
+      if (result.status === "unreachable") {
+        return { status: "unreachable", message: t("Could not reach your paired computer.") };
+      }
+      return { status: "withdrawn", message: t("Spoken turn was withdrawn before sending.") };
+    },
+  });
   const readAloud = useMobileReadAloud({
     demo: environment.kind === "mock" ? mockReadAloud : undefined,
     thread: selected,
     transport: offlineDemo ? undefined : transport,
     enabled: !historyOnly && standing.actsAsHostPerson,
-    recording: voice?.state === "recording",
+    recording: voice?.state === "recording" || mobileCall?.view.active === true,
     onScreen: props.onScreen !== false,
   });
   const replyDetail = useThreadReplyDetail({
@@ -3676,6 +3788,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }
       sending={turnControl.pending}
       slashCommands={attachmentModel?.commands}
+      slashMentions={attachmentModel?.mentions}
       slashProviderLabel={attachmentModel?.detail}
       testID="mobile-thread-composer"
       typedScope={typedScope}
@@ -4307,6 +4420,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       {tShared(readAloud.notice)}
                     </Text>
                   ) : null}
+                  {mobileCall === undefined ? null : (
+                    <MobileVoiceCallBar
+                      call={mobileCall}
+                      colors={{
+                        surface: colors.surfaceElevatedSolid,
+                        border: colors.glassStroke,
+                        text: colors.textPrimary,
+                        muted: colors.textSecondary,
+                        accent: colors.accent,
+                        danger: colors.danger,
+                      }}
+                    />
+                  )}
                   {settledNotice === undefined ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-thread-settled-notice">
                       {tShared(settledNotice)}

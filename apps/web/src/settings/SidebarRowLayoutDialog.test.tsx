@@ -78,7 +78,6 @@ describe("SidebarRowLayoutDialog", () => {
     expect(pageControls).toEqual(dialogControls);
     expect(screen.queryByRole("button", { name: /Customize fields/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
-    expect(screen.getByText("Drag items to move them.")).toBeVisible();
 
     // A layout no preset matches presses none of them, and nothing calls it Custom.
     await user.click(screen.getByRole("button", { name: "Hide Linked issues" }));

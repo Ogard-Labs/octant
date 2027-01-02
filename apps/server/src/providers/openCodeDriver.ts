@@ -2641,9 +2641,22 @@ function makeConnection(
     let runtimeInvalidated = false;
     let explicitlyStopped = false;
     let client: OpenCodeClientPort | undefined;
+    const rememberedSessionCommands = new Map<string, ProviderSlashCommand>();
+    const rememberSessionCommands = (commands: ReadonlyArray<ProviderSlashCommand>) => {
+      for (const command of commands) {
+        const key = command.name.toLowerCase();
+        rememberedSessionCommands.delete(key);
+        rememberedSessionCommands.set(key, command);
+        if (rememberedSessionCommands.size > 512) {
+          const oldest = rememberedSessionCommands.keys().next();
+          if (!oldest.done) rememberedSessionCommands.delete(oldest.value);
+        }
+      }
+    };
     /**
-     * A Work or Code session opens at its Project root, so its list replaces
-     * the probe's. Chat runs no command, so its sessions keep the probe's.
+     * A Work or Code session opens at its Project root, so when it loaded
+     * Project config its list is kept scoped to that Project root rather than
+     * overwriting the account-wide commands seen by other Projects or Chat.
      */
     const observeSessionCommands = (): Effect.Effect<void> => {
       const list = client?.commands;
@@ -2651,7 +2664,16 @@ function makeConnection(
       return Effect.promise(() =>
         list().then(
           (commands) => {
-            options.runtimeRegistry.setObservedCommands(options.instanceId, commands);
+            rememberSessionCommands(commands);
+            if (runtimeProjectConfig) {
+              options.runtimeRegistry.setObservedProjectCommands(
+                options.instanceId,
+                projectRoot,
+                commands,
+              );
+            } else {
+              options.runtimeRegistry.rememberObservedCommands(options.instanceId, commands);
+            }
           },
           () => undefined,
         ),
@@ -4284,13 +4306,24 @@ function makeConnection(
                 });
             return commandsHere.pipe(
               Effect.flatMap((listed) => {
+                if (listed.length > 0) {
+                  rememberSessionCommands(listed);
+                  options.runtimeRegistry.rememberObservedCommands(options.instanceId, listed);
+                }
                 const command =
                   runCommand === undefined ? undefined : providerCommandOf(input.prompt, listed);
                 // A command another Project lists, or one OpenCode no longer
                 // lists here, is refused rather than sent to the model as text.
+                const knownCommands = [
+                  ...(options.runtimeRegistry.observedAllCommands(options.instanceId) ?? []),
+                  ...rememberedSessionCommands.values(),
+                ];
                 const commandRefusal =
                   command === undefined && runCommand !== undefined
-                    ? commandNotListedHere(input.prompt, observed?.commands)
+                    ? commandNotListedHere(
+                        input.prompt,
+                        knownCommands.length === 0 ? undefined : knownCommands,
+                      )
                     : undefined;
                 if (commandRefusal !== undefined) {
                   return Effect.fail(fail("unauthorized", commandRefusal));

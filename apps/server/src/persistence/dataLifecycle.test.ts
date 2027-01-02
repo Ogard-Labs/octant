@@ -503,6 +503,85 @@ describe("removeAllLocalData", () => {
     expect(readFileSync(outside, "utf8")).toBe("not Octant's to remove");
   });
 
+  it("removes secret-stores metadata and staging leftovers while leaving unrelated secret-stores files intact", async () => {
+    const { directory, databasePath } = temporaryStore();
+    migratedConnection(databasePath).close();
+    const secretStoresDirectory = join(directory, "secret-stores");
+    mkdirSync(secretStoresDirectory);
+    const managed = join(secretStoresDirectory, "managed-onepassword.json");
+    const managedTmp = join(
+      secretStoresDirectory,
+      "managed-onepassword.json.4242.12345678-1234-4123-8123-123456789abc.tmp",
+    );
+    const linked = join(secretStoresDirectory, "linked-secret-stores.json");
+    const linkedTmp = join(secretStoresDirectory, "linked-secret-stores.json.4242.tmp");
+    const unrelated = join(secretStoresDirectory, "keep-me.json");
+    writeFileSync(managed, '{"version":1,"bindings":[]}');
+    writeFileSync(managedTmp, '{"version":1,"bindings":[]}');
+    writeFileSync(linked, '{"stores":[]}');
+    writeFileSync(linkedTmp, '{"stores":[]}');
+    writeFileSync(unrelated, "unrelated");
+
+    const preview = previewLocalDataRemoval({
+      dataDirectory: directory,
+      databasePath,
+      platform: "darwin",
+      credentialPurgeAttempt: { kind: "dry-run", matchedCount: 1 },
+    });
+    expect(preview.wouldRemoveArtifacts).toEqual(
+      [
+        "octant.sqlite3",
+        join("secret-stores", "linked-secret-stores.json"),
+        join("secret-stores", "linked-secret-stores.json.4242.tmp"),
+        join("secret-stores", "managed-onepassword.json"),
+        join(
+          "secret-stores",
+          "managed-onepassword.json.4242.12345678-1234-4123-8123-123456789abc.tmp",
+        ),
+      ].sort(),
+    );
+
+    // Blocked purge restores secret-stores files cleanly.
+    await expect(
+      removeAllLocalDataWithCredentialPurge({
+        dataDirectory: directory,
+        databasePath,
+        platform: "darwin",
+        credentialPurge: async ({ dryRun }) =>
+          dryRun ? { kind: "dry-run", matchedCount: 1 } : { kind: "locked" },
+      }),
+    ).rejects.toBeInstanceOf(CredentialCleanupBlocked);
+    expect(existsSync(managed)).toBe(true);
+    expect(existsSync(linked)).toBe(true);
+
+    // Indeterminate purge leaves secret-stores staged; retry reconciles and deletes them.
+    await expect(
+      removeAllLocalDataWithCredentialPurge({
+        dataDirectory: directory,
+        databasePath,
+        platform: "darwin",
+        credentialPurge: async ({ dryRun }) =>
+          dryRun ? { kind: "dry-run", matchedCount: 1 } : { kind: "indeterminate" },
+      }),
+    ).rejects.toBeInstanceOf(CredentialCleanupBlocked);
+    expect(existsSync(managed)).toBe(false);
+    expect(existsSync(unrelated)).toBe(true);
+
+    const report = await removeAllLocalDataWithCredentialPurge({
+      dataDirectory: directory,
+      databasePath,
+      platform: "darwin",
+      credentialPurge: async ({ dryRun }) =>
+        dryRun ? { kind: "dry-run", matchedCount: 1 } : { kind: "completed", deletedCount: 1 },
+    });
+    expect(report.removedArtifacts).toEqual(preview.wouldRemoveArtifacts);
+    expect(existsSync(managed)).toBe(false);
+    expect(existsSync(managedTmp)).toBe(false);
+    expect(existsSync(linked)).toBe(false);
+    expect(existsSync(linkedTmp)).toBe(false);
+    expect(existsSync(unrelated)).toBe(true);
+  });
+
   it("keeps the private-listener host identity staged when Keychain reconciliation is indeterminate", async () => {
     const { directory, databasePath } = temporaryStore();
     migratedConnection(databasePath).close();

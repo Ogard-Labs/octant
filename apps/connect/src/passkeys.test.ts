@@ -545,7 +545,7 @@ describe("what its pages say", () => {
     const page = await open();
     expect(page.text).toContain("Add a passkey to Octant");
     await page.at("go").onclick?.();
-    expect(page.text).toBe("Almost done\nGo back to Octant to finish.\nGo back to Octant");
+    expect(page.text).toBe("Almost done\nGo back to Octant to finish");
     expect(await passkeysOf(studio.key)).toEqual([]);
     page.close();
     expect((await finish(studio.key, await make(studio.key, authenticator))).status).toBe("done");
@@ -571,7 +571,7 @@ describe("what its pages say", () => {
     Object.assign(navigator, { credentials: credentialsOf(authenticator) });
     await page.at("go").onclick?.();
     expect(page.text).toBe(
-      "You are signed in\nGo back to Octant.\nGo back to Octant\nIf someone sent you here, close this page and send its link to nobody.",
+      "You are signed in\nGo back to Octant\nIf someone sent you here, close this page and send its link to nobody.",
     );
     expect(readConnectReturnLink(page.at("back").href)?.requestId).toBe(requestId as never);
   });
@@ -596,7 +596,7 @@ describe("what its pages say", () => {
     });
     const page = await openPage(openUrl, "passkey.js", credentialsOf(authenticator), pages);
     await page.at("go").onclick?.();
-    expect(page.text).toBe("You are signed in\nGo back to Octant.\nGo back to Octant");
+    expect(page.text).toBe("You are signed in\nGo back to Octant");
   });
 
   test("the account page says what signing out there leaves, and where to end that", async () => {

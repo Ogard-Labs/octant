@@ -190,7 +190,7 @@ pages, in order:
 | Octant    | General · Appearance · Notifications · Keybindings          | Who you are, how it looks, what it tells you and its keys     |
 | Threads   | Models · Threads · Agents & limits · Code & worktrees       | Which model answers, and how a thread starts, runs and ends   |
 | Tools     | Skills & connectors · Browser & apps · Permissions · Memory | What a running agent may use, reach and remember              |
-| Computers | Computers & devices · This computer · Usage                 | Which computers it talks to, what it stores and what it costs |
+| Computers | Computers & devices · Storage · This computer · Usage       | Which computers it talks to, what it stores and what it costs |
 
 A page read in one part has that part's name. A page of several has a name of its
 own and shows its parts as tabs under its title, each with the name, the link and
@@ -764,7 +764,14 @@ how to name a model; Apple Speech says whether its model is on this Mac, with a
 Download model button that fetches it on request), the dictation Language and
 Your dictionary, speech (**Read aloud with** says which voice reads, this
 computer's or an endpoint's, or this computer's while that endpoint cannot be
-used, with **Choose a voice…** or **Change…**), the Microphone dictation records
+used, with **Choose a voice…** or **Change…**; plus **This computer's voice**
+when system speech is active, distinguishing verified on-device voices from
+system network voices with a manual **Sample** button, **Reading speed** from
+0.75× to 2×, **Read aloud style** for Full reply or Short version, and a
+three-path **Guided setup** panel ordering local on-device speech, verified
+connected accounts, and provider setup with explicit destination/billing
+disclosure and consent before activating metered routes, while keeping the
+active coding agent unchanged), the Microphone dictation records
 from on this computer, a Test microphone row that plays a short clip back on
 this computer, the image providers, custom image sources (each says what it
 runs), with **Add image source**, **Add image provider** and **Add video
@@ -817,7 +824,8 @@ A drawn background showing another scene drops the dead photo quietly, since it
 draws no photo. Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. A row has a
 sentence only when its label and control do not already say it, and never one
 that restates them. **Details** (`more`) is for a whole further fact with a
-consequence, never for one clause that belongs in the sentence or nowhere. It is
+consequence, never for one clause that belongs in the sentence or nowhere; when
+a row has no sentence, the details mark sits beside its label. It is
 named "More about" the row for assistive technology. A default is named beside a
 value control (`defaultValue`, `atDefault`) rather than in the sentence ([Design
 system: Settings page](../../DESIGN.md)). A safety condition, an assurance or a

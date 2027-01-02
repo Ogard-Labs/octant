@@ -4,6 +4,7 @@ import {
   Bell,
   Box,
   ChartNoAxesColumn,
+  Cloud,
   Cpu,
   Devices,
   Keyboard,
@@ -75,6 +76,7 @@ export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
     label: "Computers",
     pages: [
       { label: "Computers & devices", icon: Devices, parts: ["remote-access"] },
+      { label: "Storage", icon: Cloud, parts: ["storage"] },
       { label: "This computer", icon: Monitor, parts: ["host", "data", "diagnostics"] },
       { label: "Usage", icon: ChartNoAxesColumn, parts: ["usage"] },
     ],

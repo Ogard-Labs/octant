@@ -33,7 +33,6 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
     <>
       <OctantButton
         ref={opener}
-        aria-describedby={`${id}-help`}
         aria-labelledby={`${id}-name ${id}-value`}
         variant="ghost"
         size="sm"
@@ -45,9 +44,6 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
       >
         <span className="thread-info__words">
           <span id={`${id}-name`}>Continue elsewhere…</span>
-          <span className="oct-menu-detail" id={`${id}-help`}>
-            On another provider or screen.
-          </span>
         </span>
         {props.policy === "text-only" ? (
           <span className="thread-info__value" id={`${id}-value`}>

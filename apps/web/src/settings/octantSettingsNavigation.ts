@@ -21,6 +21,7 @@ export const octantSettingsNavigation = {
   compaction: { id: "compaction", label: "Compaction", scope: "host" },
   worktrees: { id: "worktrees", label: "Worktrees", scope: "app" },
   editor: { id: "editor", label: "Editor & terminal", scope: "app" },
+  storage: { id: "storage", label: "Storage", scope: "host", nativeRequired: "storageAvailable" },
   connectors: { id: "connectors", label: "Connectors", scope: "host" },
   "mcp-servers": { id: "mcp-servers", label: "MCP servers", scope: "host" },
   skills: { id: "skills", label: "Skills", scope: "host" },

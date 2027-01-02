@@ -238,7 +238,7 @@ export class VideoJobService {
   readonly #sends: VideoSendRecord = { reached: new WeakSet(), sent: new WeakSet() };
   readonly #waiting = new Map<VideoJobId, (admitted: boolean) => void>();
   readonly #terminalWaiters = new Map<string, Array<(job: VideoJob) => void>>();
-  readonly #completed = new Set<() => void>();
+  readonly #completed = new Set<(job: VideoJob) => void>();
   readonly #inputs = new Map<string, { readonly prompt: string } & VideoJobInputs>();
   readonly #closing = new AbortController();
   /**
@@ -401,7 +401,7 @@ export class VideoJobService {
   }
 
   /** Told each time a clip is finished. */
-  onCompleted(told: () => void): void {
+  onCompleted(told: (job: VideoJob) => void): void {
     this.#completed.add(told);
   }
 
@@ -1414,7 +1414,14 @@ export class VideoJobService {
     }
     const next = this.#current(current);
     this.#notify(next);
-    if (next.status === "completed") for (const told of this.#completed) told();
+    if (next.status === "completed")
+      for (const told of this.#completed) {
+        try {
+          told(next);
+        } catch {
+          /* A subscriber cannot undo a completed job. */
+        }
+      }
     const waiters = this.#terminalWaiters.get(String(current.id)) ?? [];
     this.#terminalWaiters.delete(String(current.id));
     for (const waiter of waiters) waiter(next);

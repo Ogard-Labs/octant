@@ -11,7 +11,11 @@ import {
   withoutAbsentContributions,
 } from "./registry";
 
-const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
+const capabilities = {
+  storageAvailable: true,
+  nativeBoundsAvailable: true,
+  sidebarVibrancySupported: true,
+};
 
 describe("octantSettingsRegistry", () => {
   it("says what a row needs where its page may not draw it", () => {
@@ -268,6 +272,7 @@ describe("octantSettingsRegistry", () => {
       "compaction",
       "worktrees",
       "editor",
+      "storage",
       "connectors",
       "mcp-servers",
       "skills",
@@ -318,6 +323,7 @@ describe("octantSettingsRegistry", () => {
       "keybindings",
       "usage",
       "instructions",
+      "storage",
       // Each is one list on its own tab of Skills & connectors.
       "connectors",
       "mcp-servers",
@@ -1476,6 +1482,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "managed-tool-*": "managed-tools-automatic-updates",
   "paired-computer-*": "computers-list",
   "paired-device-*": "computers-list",
+  "storage-location-*": "storage-add",
   "shield-server-*": "shield-servers-list",
   "found-computer-*": "paired-computers-find",
   "placement-*": "placement-enabled",

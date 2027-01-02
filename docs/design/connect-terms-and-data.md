@@ -185,8 +185,11 @@ from 6 to 120, in the panel or with `octant-connect unused <months>`. It is off 
   One that could not be mailed is not deleted, so on a service that sends no mail this does
   nothing. An address that takes no mail is tried again a day later, and keeps nobody else
   waiting.
-- **An address that was taken off the list** is mailed nothing, since its person could do nothing
-  to keep the account. It goes when its months are up.
+- **Taking an address off the list pauses deletion for inactivity.** Someone without access
+  cannot sign in to keep the account. Skip queued warnings while the address is off the list.
+  If it returns and the account is still unused, send a fresh warning and give the person
+  at least 30 days. A warning from before access was removed, even one still on its way,
+  cannot count. Check again when deleting. A separate request to close the account still stands.
 - **Nothing is counted from before the setting or a restore,** so neither deletes an account
   sooner than its months after it.
 - It is deleted as when its person does it, and mailed.
@@ -252,5 +255,6 @@ already](canvas-public-links.md).
 - Its links are ended also when the share service was away, once and with the right key alone, and
   no other account's are.
 - An account that is used in its last days is not deleted, nor one that could not be mailed, nor
-  any right after the setting or a restore.
+  any right after the setting or a restore. Removing access stops automatic deletion even
+  if a warning went out. Restoring access starts a fresh notice period when a warning is sent.
 - An app that knows of none of this goes on with a service that has it, and the other way round.

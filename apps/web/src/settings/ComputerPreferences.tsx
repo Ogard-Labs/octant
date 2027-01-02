@@ -58,7 +58,6 @@ export function ProviderRuntimeSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="Lets providers replace their own programs with newer ones."
             more="Seldom needed. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread with Legacy sandbox."
             focused={focusedSetting === settingId("provider-self-update")}
             label="Let providers update themselves"

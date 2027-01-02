@@ -181,9 +181,6 @@ describe("ProviderCatalogView", () => {
   it("says plainly that a bundled driver needs no install or trust step and offers none", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Gemini CLI, /);
-    expect(
-      screen.getByText(/already installed and trusted. There is nothing to download/),
-    ).toBeDefined();
     expect(screen.getByText("Yes, reviewed by Octant")).toBeDefined();
     expect(screen.queryByRole("button", { name: /install|trust/i })).toBeNull();
   });
@@ -249,6 +246,22 @@ describe("ProviderCatalogView", () => {
     expect(onInstallCli).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Install Google Antigravity" }));
     expect(onInstallCli).toHaveBeenCalledWith("antigravity");
+    expect(await screen.findByText("Installation stopped.")).toBeDefined();
+  });
+
+  it("discloses the xAI installer before a person requests Grok Build", async () => {
+    const onInstallCli = vi.fn(async () => ({
+      status: "failed" as const,
+      message: "Installation stopped.",
+    }));
+    const view = props({ onInstallCli });
+    view.discovery = { ...view.discovery!, snapshot: snapshot([]) };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Grok Build, /);
+    expect(screen.getByText(/installer from x\.ai/)).toBeDefined();
+    expect(onInstallCli).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Install Grok Build" }));
+    expect(onInstallCli).toHaveBeenCalledWith("grok");
     expect(await screen.findByText("Installation stopped.")).toBeDefined();
   });
 

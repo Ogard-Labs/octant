@@ -3268,6 +3268,9 @@ export function wireProviders(deps: ProvidersDependencies) {
           },
           observedMentions: (instanceId) =>
             providerRuntimeRegistry.observedState(instanceId)?.mentions,
+          observedCommands: (instanceId) => providerRuntimeRegistry.observedCommands(instanceId),
+          observedProjectCommands: (instanceId, projectRoot) =>
+            providerRuntimeRegistry.observedProjectCommands(instanceId, projectRoot),
           resolveDriver: (instanceId) => {
             const instance = persistence.readProviderInstance(instanceId);
             if (instance === undefined || !instance.enabled) return undefined;
@@ -3608,6 +3611,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
+      subscriptionOAuth,
       discoveryRoutes,
       extensionActivationService,
       extensionApiService,

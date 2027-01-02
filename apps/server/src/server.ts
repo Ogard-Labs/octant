@@ -62,7 +62,11 @@ import {
   MAX_CODE_OPERATION_REPLAY_LIMIT,
 } from "@octant/contracts";
 import { randomUUID } from "node:crypto";
-import { resolveSpeechEndpoint, resolveTranscriptionEndpoint } from "@octant/domain";
+import {
+  isElevenLabsApiBaseUrl,
+  resolveSpeechEndpoint,
+  resolveTranscriptionEndpoint,
+} from "@octant/domain";
 import {
   makeOpenAiCompatibleSpeechAdapter,
   transcriptionPreferencesOf,
@@ -244,6 +248,8 @@ import { wireContinuation } from "./wiring/continuation";
 import { wireZen } from "./wiring/zen";
 import { wireContext } from "./wiring/context";
 import { wireWorkFiles } from "./wiring/workFiles";
+import { StorageService } from "./storage/storageService";
+import { wireStorageRoutes, watchStorageAuthority } from "./wiring/storage";
 import { wireCloudDocuments } from "./wiring/cloudDocuments";
 import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
@@ -886,6 +892,7 @@ export function startOctantServer(
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
+      subscriptionOAuth,
       discoveryRoutes,
       extensionActivationService,
       extensionApiService,
@@ -985,17 +992,31 @@ export function startOctantServer(
         strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
-        endpoint: () =>
-          resolveSpeechEndpoint(
+        endpoint: () => {
+          const resolved = resolveSpeechEndpoint(
             persistence.readShellSettings()?.settings.voice.synthesis,
             persistence.readProviderInstances(),
             { now: Date.now() },
-          ),
+          );
+          if (
+            resolved.status === "ready" &&
+            isElevenLabsApiBaseUrl(resolved.instance.configuration.baseUrl)
+          ) {
+            return {
+              status: "unavailable",
+              reason: "ElevenLabs file narration stays off until separately verified.",
+            };
+          }
+          return resolved;
+        },
         adapter: ({ instance }) =>
           makeOpenAiCompatibleSpeechAdapter({
             instance,
             now: Date.now,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
+            ...(subscriptionOAuth === undefined
+              ? {}
+              : { subscriptionOAuthHost: subscriptionOAuth }),
           }),
       });
     const transcriptionForTurn: TranscriptionForTurn = (turn) =>
@@ -1020,6 +1041,9 @@ export function startOctantServer(
             transcriptionPreferences: preferences,
             now: Date.now,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
+            ...(subscriptionOAuth === undefined
+              ? {}
+              : { subscriptionOAuthHost: subscriptionOAuth }),
           }),
       });
     const commandBroker =
@@ -1029,6 +1053,33 @@ export function startOctantServer(
             url: options.credentialBrokerUrl,
             token: options.credentialBrokerToken,
           });
+    const commandJournal = secretStoresJournal({
+      journal: persistence.journal,
+      connection: persistence.connection,
+      uuid: randomUUID,
+      now: () => new Date().toISOString(),
+    });
+    const credentialScopeCurrent = (scopeId: WindowId): boolean =>
+      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
+    const credentialRequests = new CredentialRequests({
+      ...(commandBroker?.requestCardRead === undefined
+        ? {}
+        : { resolveLinked: commandBroker.requestCardRead }),
+      ...(commandBroker?.managedOnePasswordReadOperation === undefined
+        ? {}
+        : { resolveManaged: commandBroker.managedOnePasswordReadOperation }),
+      ...(commandBroker?.managedOnePasswordVerifyBinding === undefined
+        ? {}
+        : { verifyManagedBindingCurrent: commandBroker.managedOnePasswordVerifyBinding }),
+      ...(commandBroker?.managedOnePasswordBindingsForOperation === undefined
+        ? {}
+        : { listManagedBindings: commandBroker.managedOnePasswordBindingsForOperation }),
+      hostLabel: localHostDisplayName(),
+      recordReceipt: (receipt, actor) => commandJournal.record(receipt, actor),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(() => credentialRequests.close()));
     const {
       rememberedThreadSecrets,
       threadSecrets,
@@ -1313,6 +1364,23 @@ export function startOctantServer(
         (await threadReadAuthority(scopeId, thread)).kind === "readable",
       findApp: findConnectorApp,
     };
+    const storage = new StorageService({
+      directory: join(persistence.dataDirectory, "storage"),
+      journal: persistence.journal,
+      credentialBrokerUrl: options.credentialBrokerUrl,
+      credentialBrokerToken: options.credentialBrokerToken,
+    });
+    const stopWatchingStorage = watchStorageAuthority({
+      persistence,
+      storage,
+      resolveThreadStrict,
+    });
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopWatchingStorage();
+        storage.profiles.online.close();
+      }),
+    );
     let issueVideoClipTicketSlot:
       | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
       | undefined;
@@ -1343,6 +1411,7 @@ export function startOctantServer(
       snapshotCanvas,
       threadProjectAssetRoot,
     } = wireCanvas({
+      storage: storage.profiles,
       claudePublishes: makeClaudeLibraryPublishes({
         folderThreads: () =>
           folderThreadProjection.list().map((thread) => ({
@@ -1555,6 +1624,7 @@ export function startOctantServer(
       terminalProcessPort,
       checkoutThreadsToolsFor,
     } = yield* wireCheckoutRuntime({
+      storage,
       threadRuntimeScratch,
       planService,
       playbookService,
@@ -1862,6 +1932,8 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireFolderlessThreads({
+      storage,
+      isPairedDeviceScope,
       nativeHarnessRoutingStore,
       agentMentionSearch,
       hostDrain,
@@ -2165,6 +2237,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireFolderThreads({
+      storage,
       agentRunOrchestration,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
@@ -2825,12 +2898,14 @@ export function startOctantServer(
       canOpenWorkspaceThread,
       codeOperationRuntime,
       checkoutThreadService,
+      coordinatorService,
       codeSessionAuthority,
       completeRepoLesson,
       isAuthenticatedPairedDeviceSessionCurrent,
       localSpeechEngine,
       speechGates,
       credentialResolver,
+      subscriptionOAuth,
       serviceOffers,
       keptImageChoices,
       keptVideoChoices,
@@ -2856,6 +2931,9 @@ export function startOctantServer(
       folderThreadService,
       folderTurnService,
       folderTurnProjection,
+      workCoordinatorService,
+      sendThreadTurn,
+      threadMessageQueue,
     });
     issueVideoClipTicketSlot = videoRoutes.issueClipTicket;
     const {
@@ -3096,15 +3174,6 @@ export function startOctantServer(
       windowAuthorityStore,
       folderThreadProjection,
     });
-    const commandJournal = secretStoresJournal({
-      journal: persistence.journal,
-      connection: persistence.connection,
-      uuid: randomUUID,
-      now: () => new Date().toISOString(),
-    });
-    const credentialScopeCurrent = (scopeId: WindowId): boolean =>
-      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
-      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
     const commands = new CommandCredentialBindings({
       // A request's three minutes run on the authority clock. The monotonic
       // timer it used before is CLOCK_MONOTONIC on Linux, which does not
@@ -3176,13 +3245,6 @@ export function startOctantServer(
       options.allowedRendererHttpOrigin,
       { sessionCurrent: isPairedDeviceSessionCurrent },
     );
-    const credentialRequests = new CredentialRequests({
-      ...(commandBroker?.requestCardRead === undefined
-        ? {}
-        : { resolveLinked: commandBroker.requestCardRead }),
-      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
-    });
-    yield* Effect.addFinalizer(() => Effect.sync(() => credentialRequests.close()));
     yield* Effect.addFinalizer(() => Effect.sync(() => projectMemoryAccess.proposals.close()));
     // Plan reads Project memory and refuses every write to it.
     contributeCodeTools(({ windowId, thread, readThread }) =>
@@ -4047,6 +4109,24 @@ export function startOctantServer(
         settings: () => persistence.readShellSettings()?.settings.nextMessageSuggestions,
       }),
       providerCloudSessionRoutes: cloudSessions.routes,
+      storageRoutes: wireStorageRoutes({
+        storage,
+        codeBoardEventStore,
+        folderTurnProjection,
+        options,
+        persistence,
+        roots,
+        codeWorkingDirectoryProbePath,
+        windowAuthorityStore,
+        isPairedDeviceScope,
+        canOpenWorkspaceThread,
+        folderThreadProjection,
+        folderTurnService,
+        codeSessionAuthority,
+        codeOperationRuntime,
+        folderBrowseService,
+        resolveThreadStrict,
+      }),
       cloudDocumentRoutes: wireCloudDocuments({
         options,
         persistence,
@@ -4220,6 +4300,7 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
       codeEvidence,
+      purgeStorage: (threadId) => storage.purge(threadId),
       connectLibrary,
       connectShared,
       readWindowReach,

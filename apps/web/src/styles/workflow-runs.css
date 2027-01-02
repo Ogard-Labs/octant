@@ -40,10 +40,6 @@
   grid-column: 1 / span 4;
 }
 
-.workflow-definitions__folder {
-  margin-block-end: 0;
-}
-
 /* The next step's button, then the menu with the rest, at the row's end. The
    menu keeps its place where a row has none, so the buttons end on one line. */
 .workflow-definitions__actions {

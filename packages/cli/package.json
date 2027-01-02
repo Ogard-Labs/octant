@@ -23,6 +23,7 @@
     "test:tui": "bun ../../scripts/smoke-terminal-client.ts"
   },
   "dependencies": {
+    "@1password/sdk": "catalog:",
     "@octant/client-runtime": "workspace:*",
     "@octant/contracts": "workspace:*",
     "@octant/domain": "workspace:*",

@@ -53,7 +53,7 @@ export async function testComputerUseWindow(
     await window.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
 <html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'"><title>Octant Computer use test</title></head>
-<body><h1>Testing Computer use</h1><p>Octant will capture this window and press the test button. Please wait.</p>
+<body><h1>Testing Computer use</h1><p>Octant will capture this window and press the test button.</p>
 <button aria-label="${label}" id="test">Test button</button><p id="result" role="status">Waiting for the driver</p>
 <script nonce="${nonce}">document.getElementById('test').addEventListener('click', event => { if (event.isTrusted) { document.body.dataset.clicked = 'yes'; document.getElementById('result').textContent = 'Click verified'; } });</script></body></html>`)}`,
     );

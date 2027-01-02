@@ -3765,6 +3765,15 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 165,
+    name: "accept_managed_onepassword_journal_records",
+    // Changes no table. Managed 1Password configuration, binding, and redacted
+    // operation receipt records join `secret-store.recorded@1`, which an older
+    // build's decoder refuses; advancing the version makes that build refuse
+    // the store instead of failing to replay its journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 166,
     name: "queue_unnamed_code_text_sweep",
     // Most of the Code text an earlier purge left is named by no record. Like
     // the sweeps above it needs a scan SQL cannot express, so this only queues

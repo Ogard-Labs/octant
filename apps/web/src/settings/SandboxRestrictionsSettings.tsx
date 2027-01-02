@@ -356,7 +356,6 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                 scope={rowScope}
                 focused={props.focusedSetting === "sandbox-restrictions"}
                 label="Applies to"
-                description="Which threads these protections are for."
                 more="A thread's own choice counts first, then its Project's, then the one for General threads or Folder threads. None of them takes away a question an agent has to ask you."
               >
                 <OctantSelectField
@@ -473,7 +472,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-add-folder"
                     scope={rowScope}
                     label="Add folder"
-                    description="Type the full path of a folder on this computer."
+                    description="Use the full path."
                   >
                     <SettingsAddField
                       addDisabled={held || path.trim() === ""}
@@ -702,7 +701,6 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-denials"
                     scope={rowScope}
                     label="Recently blocked actions"
-                    description="What Strict refused lately, to allow or keep blocked."
                   >
                     {snapshot.denials.length === 0 ? null : (
                       <span className="oct-meta">{`${snapshot.denials.length} waiting`}</span>

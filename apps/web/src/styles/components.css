@@ -2471,6 +2471,7 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 }
 
 .turn-actions[data-latest="true"] .turn-actions__buttons,
+.turn-actions[data-reading="true"] .turn-actions__buttons,
 .turn-agent:hover .turn-actions__buttons,
 .turn-agent:focus-within .turn-actions__buttons,
 .turn-actions__buttons:focus-within,

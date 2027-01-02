@@ -1,5 +1,6 @@
 import { acpAccountHome } from "./acpAccountHome";
 import { stopAccountSignInForInstance } from "./accountSignIn";
+import { invalidateAccountUsageReadings, sharedAccountUsageReadings } from "./accountUsageEndpoint";
 import {
   ActorId,
   CorrelationId,
@@ -116,6 +117,7 @@ import {
   isMediaProfileDriverKind,
   isNativeHarnessDriverKind,
   providerLatestVersionNpmPackage,
+  providerLatestVersionUrl,
   type CapabilityEvidenceChange,
 } from "@octant/domain";
 import {
@@ -742,9 +744,12 @@ export class ProviderService implements ProviderServiceApi {
       this.#assertReady();
       const instance = this.#persistence.readProviderInstance(command.instanceId);
       if (instance === undefined) throw this.#invalid("Provider instance was not found.");
-      const packageName = providerLatestVersionNpmPackage(instance.driverKind);
+      const observed = this.#runtime.observedState(command.instanceId);
+      const versionSource =
+        providerLatestVersionUrl(instance.driverKind, observed?.detectedVersion) ??
+        providerLatestVersionNpmPackage(instance.driverKind);
       const latestVersion =
-        packageName === undefined ? undefined : await this.#latestNpmVersion(packageName);
+        versionSource === undefined ? undefined : await this.#latestNpmVersion(versionSource);
       return decodeProviderRegistryCommandResult({
         kind: "provider-latest-version",
         instanceId: command.instanceId,
@@ -878,7 +883,11 @@ export class ProviderService implements ProviderServiceApi {
           if (command.kind === "begin-provider-authentication") {
             if (command.expectedVersion !== undefined) {
               this.#assertVersion(instance.version, command.expectedVersion);
-            } else if (separateAccount || instance.driverKind === "antigravity") {
+            } else if (
+              separateAccount ||
+              instance.driverKind === "antigravity" ||
+              instance.driverKind === "grok"
+            ) {
               throw this.#invalid("Refresh Providers before signing in to this account.");
             }
           }
@@ -1312,6 +1321,7 @@ export class ProviderService implements ProviderServiceApi {
               await this.#acpAgentInstall?.remove(current.id).catch(() => undefined);
             }
             this.#invalidateCatalog(current.id, { kind: "all" }, "provider removed", updatedAt);
+            invalidateAccountUsageReadings(sharedAccountUsageReadings, current.id);
             this.#clearRuntimeUsageLimits?.(current.id);
             return decodeProviderRegistryCommandResult({
               kind: "provider-removed",
@@ -1811,6 +1821,7 @@ export class ProviderService implements ProviderServiceApi {
               "provider configuration changed",
               updatedAt,
             );
+            invalidateAccountUsageReadings(sharedAccountUsageReadings, instance.id);
             this.#clearRuntimeUsageLimits?.(instance.id);
           }
           if (
@@ -2560,6 +2571,7 @@ export class ProviderService implements ProviderServiceApi {
 
   #invalidateAuthentication(id: ProviderInstanceId, actor?: EventActor): void {
     this.#runtime.clearObservedState(id);
+    invalidateAccountUsageReadings(sharedAccountUsageReadings, id);
     this.#clearRuntimeUsageLimits?.(id);
     this.#invalidateCatalog(
       id,
@@ -2571,16 +2583,35 @@ export class ProviderService implements ProviderServiceApi {
   }
 
   #sharingCliLogin(instance: ProviderInstance): ReadonlyArray<ProviderInstanceId> {
-    // Every personal Google profile on the computer follows the same login.
+    // Every personal Google profile or shared Grok Build account backed by
+    // `~/.grok` follows the same CLI login (a saved login can supersede
+    // `XAI_API_KEY`, so API-key rows on `~/.grok` refresh too; isolated
+    // accounts stay separate).
     const personalGoogle = (account: ProviderInstance) =>
       account.driverKind === "antigravity" &&
       (account.configuration.authentication === undefined ||
         account.configuration.authentication === "provider-owned");
-    if (!personalGoogle(instance)) return [instance.id];
-    return this.#persistence
-      .readProviderInstances()
-      .filter(personalGoogle)
-      .map((peer) => peer.id);
+    if (personalGoogle(instance)) {
+      return this.#persistence
+        .readProviderInstances()
+        .filter(personalGoogle)
+        .map((peer) => peer.id);
+    }
+    const sharedGrokLogin =
+      instance.driverKind === "grok" &&
+      (instance.configuration.authentication === undefined ||
+        instance.configuration.authentication === "subscription");
+    if (sharedGrokLogin) {
+      return this.#persistence
+        .readProviderInstances()
+        .filter(
+          (account) =>
+            account.driverKind === "grok" &&
+            account.configuration.authentication !== "isolated-account",
+        )
+        .map((peer) => peer.id);
+    }
+    return [instance.id];
   }
 
   #instancesSharingExecutable(executableKey: string): ReadonlyArray<ProviderInstance> {

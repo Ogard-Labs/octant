@@ -246,6 +246,12 @@ mechanisms are:
         because its profile was turned off or the model was removed: the person
         named that model, so Octant drops the choice and asks for another
         instead of picking one. In a turn nobody attends, the call is refused.
+    18. A managed 1Password read-only vault lookup
+        ([Managed 1Password Service Account](credentials.md#provider-keys-and-the-credential-broker)):
+        every managed lookup requires fresh in-thread approval (`Allow once` /
+        `Decline`) before the broker reads a field, in every thread including
+        bots and scheduled work; Full access, a schedule, or an earlier login
+        grant never substitutes for consent (maintainer decision, 2026-12-30).
 
     A connector set to **Allow**, and a wait an agent sets up, ask nothing in a
     turn that a device the person paired at Full access sent, answered or

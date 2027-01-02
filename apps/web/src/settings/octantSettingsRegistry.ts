@@ -803,7 +803,26 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("synthesis"),
           label: "Speech",
           scope: "app",
-          keywords: "voice speech text to speech read aloud tts model voice",
+          keywords:
+            "voice speech text to speech read aloud tts model voice speed rate pause system voice sample brief short",
+        },
+        {
+          id: settingId("system-voice"),
+          label: "This computer's voice",
+          scope: "app",
+          keywords: "voice speech system local voice language accent sample read aloud",
+        },
+        {
+          id: settingId("read-aloud-speed"),
+          label: "Reading speed",
+          scope: "app",
+          keywords: "voice speech read aloud speed rate playback pace",
+        },
+        {
+          id: settingId("read-aloud-style"),
+          label: "Read aloud style",
+          scope: "app",
+          keywords: "voice speech read aloud full reply short version brief summary",
         },
         {
           id: settingId("custom-image-sources"),
@@ -1628,6 +1647,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Ask before stopping a busy terminal",
           scope: "app",
           keywords: "terminal stop close restart confirm ask question busy running program kill",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.storage,
+      keywords: "files locations accounts folders artifact routing destinations",
+      settings: [
+        {
+          id: settingId("storage-add"),
+          label: "Add storage",
+          scope: "host",
+          keywords:
+            "choose a folder connect account Google Drive Dropbox OneDrive SharePoint Jottacloud Sync WebDAV Nextcloud kDrive S3 archive",
         },
       ],
     },

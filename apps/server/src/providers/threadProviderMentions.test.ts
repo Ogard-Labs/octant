@@ -522,4 +522,163 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       }),
     ).toEqual({ status: "ok", mentions: projectAndAccountMentions });
   });
+
+  it("returns Project-scoped slash commands without leaking another Project's commands", async () => {
+    const f = fixture({ projectType: "code" });
+    const otherRoot = makeFolder();
+    const projectCommands = [{ name: "deploy", description: "Deploy this Project" }];
+    const otherCommands = [{ name: "other-cmd", description: "Other Project" }];
+    const accountCommands = [{ name: "compact", description: "Compact conversation" }];
+    const sources: ThreadProviderMentionsSources = {
+      ...f.sources,
+      observedCommands: () => accountCommands,
+      observedProjectCommands: (_id, root) =>
+        root === f.root ? projectCommands : root === otherRoot ? otherCommands : undefined,
+    };
+
+    expect(
+      await readThreadProviderMentions(sources, windowId, {
+        kind: "mentions",
+        mode: "code",
+        threadId: String(checkoutThreadId),
+      }),
+    ).toEqual({
+      status: "ok",
+      mentions: projectAndAccountMentions,
+      commands: projectCommands,
+    });
+  });
+
+  it("falls back to account-level commands when a Project has no session-observed commands yet", async () => {
+    const f = fixture({ projectType: "code" });
+    const accountCommands = [{ name: "compact", description: "Compact conversation" }];
+    const sources: ThreadProviderMentionsSources = {
+      ...f.sources,
+      observedCommands: () => accountCommands,
+      observedProjectCommands: () => undefined,
+    };
+
+    expect(
+      await readThreadProviderMentions(sources, windowId, {
+        kind: "mentions",
+        mode: "code",
+        threadId: String(checkoutThreadId),
+      }),
+    ).toEqual({
+      status: "ok",
+      mentions: projectAndAccountMentions,
+      commands: accountCommands,
+    });
+  });
+
+  it("hides cached Project commands when trust is revoked, thread setup is off, or the thread is in Plan", async () => {
+    const projectCommands = [{ name: "project-deploy", description: "Project only" }];
+    const accountCommands = [{ name: "compact", description: "Account compact" }];
+    const makeClaudeSources = (
+      overrides: NonNullable<Parameters<typeof fixture>[0]>,
+    ): ThreadProviderMentionsSources => {
+      const f = fixture(overrides);
+      return {
+        ...f.sources,
+        readProviderInstance: () =>
+          ({
+            id: instanceId,
+            driverKind: "claude",
+            enabled: true,
+            ...(overrides.accountNativeSetup === undefined
+              ? {}
+              : { nativeSetup: overrides.accountNativeSetup }),
+          }) as never,
+        observedMentions: () => [
+          { kind: "skill", name: "account-skill", invocation: "/", description: "Account skill" },
+        ],
+        observedCommands: () => accountCommands,
+        observedProjectCommands: () => projectCommands,
+        resolveDriver: () => ({ kind: "claude", listMentions: f.listMentions }) as never,
+      };
+    };
+
+    // Untrusted Project under Strict: falls back to account-level commands only.
+    const untrusted = await readThreadProviderMentions(
+      makeClaudeSources({ projectType: "code", strict: true, nativeProviders: [] }),
+      windowId,
+      { kind: "mentions", mode: "code", threadId: String(checkoutThreadId) },
+    );
+    expect(untrusted).toMatchObject({ status: "ok", commands: accountCommands });
+
+    // Plan mode: hides Project commands and falls back to account-level commands.
+    const plan = await readThreadProviderMentions(
+      makeClaudeSources({
+        projectType: "code",
+        strict: false,
+        executionPolicy: "plan",
+        nativeProviders: ["claude"],
+      }),
+      windowId,
+      { kind: "mentions", mode: "code", threadId: String(checkoutThreadId) },
+    );
+    expect(plan).toMatchObject({ status: "ok", commands: accountCommands });
+
+    // Thread native setup turned off: hides BOTH Project commands AND Claude's account skills,
+    // including any duplicate slash command entry advertised for that disabled skill.
+    const setupOffSources = makeClaudeSources({
+      projectType: "code",
+      strict: false,
+      threadChoice: "off",
+      nativeProviders: ["claude"],
+    });
+    const setupOff = await readThreadProviderMentions(
+      {
+        ...setupOffSources,
+        observedCommands: () => [
+          ...accountCommands,
+          { name: "account-skill", description: "Account skill" },
+        ],
+      },
+      windowId,
+      { kind: "mentions", mode: "code", threadId: String(checkoutThreadId) },
+    );
+    expect(setupOff).toEqual({
+      status: "ok",
+      mentions: [],
+      commands: accountCommands,
+    });
+  });
+
+  it("passes readDraftStrict to first-turn draft mentions so Strict off trusts added Projects", async () => {
+    const f = fixture({ projectType: "code", nativeProviders: [] });
+    const receivedNativeSetups: Array<unknown> = [];
+    const listMentions = vi.fn((input: { readonly nativeSetup?: unknown }) => {
+      receivedNativeSetups.push(input.nativeSetup);
+      return Effect.succeed(projectAndAccountMentions);
+    });
+    const baseSources: ThreadProviderMentionsSources = {
+      ...f.sources,
+      readProviderInstance: () =>
+        ({
+          id: instanceId,
+          driverKind: "claude",
+          enabled: true,
+        }) as never,
+      resolveDriver: () => ({ kind: "claude", listMentions }) as never,
+    };
+
+    await readThreadProviderMentions({ ...baseSources, readDraftStrict: () => false }, windowId, {
+      kind: "draft-mentions",
+      mode: "code",
+      projectId,
+      providerInstanceId: instanceId,
+    });
+    await readThreadProviderMentions({ ...baseSources, readDraftStrict: () => true }, windowId, {
+      kind: "draft-mentions",
+      mode: "code",
+      projectId,
+      providerInstanceId: instanceId,
+    });
+
+    expect(receivedNativeSetups).toMatchObject([
+      { skills: true, projectCode: true },
+      { skills: true, projectCode: false },
+    ]);
+  });
 });

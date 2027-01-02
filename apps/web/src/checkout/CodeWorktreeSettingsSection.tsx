@@ -972,7 +972,6 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="How Octant names the branch of a new worktree."
             more="Semantic prefix (model) sends words from your prompt to your title model, or to the model you selected without one, which names the branch with a prefix such as feat/ or fix/. Secrets and file paths are left out first. The other choices ask a model only when you press Suggest name."
             focused={props.focusedSetting === "code-worktree-branch-naming"}
             label="Branch name"

@@ -67,23 +67,20 @@ export function VoiceTip(props: VoiceTipProps) {
   })();
   return (
     <div className="voice-tip" data-testid="voice-tip">
-      <p className="voice-tip__lead">This endpoint has voice models.</p>
       {transcription === undefined ? null : (
         <p className="voice-tip__row">
           <span>
             {transcriptionInUse
               ? `Dictation uses ${transcription} on ${props.instanceName}.`
               : showOpenAiPricing
-                ? `${transcription} can turn your speech into text. ${openAiTranscriptionPricingDisclosure(
-                    {
-                      accountName: props.instanceName,
-                      targetModelId: transcription,
-                      ...(current !== undefined && previousIsOpenAiApi
-                        ? { previousModelId: String(current.modelId) }
-                        : {}),
-                    },
-                  )}`
-                : `${transcription} can turn your speech into text.`}
+                ? `${transcription} · speech to text. ${openAiTranscriptionPricingDisclosure({
+                    accountName: props.instanceName,
+                    targetModelId: transcription,
+                    ...(current !== undefined && previousIsOpenAiApi
+                      ? { previousModelId: String(current.modelId) }
+                      : {}),
+                  })}`
+                : `${transcription} · speech to text`}
           </span>
           {transcriptionInUse ? null : (
             <OctantButton

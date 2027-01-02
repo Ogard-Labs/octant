@@ -5,7 +5,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 export interface SuggestionRow {
   readonly label: string;
   /** What a press starts from, in the words it fills in. */
-  readonly detail: string;
+  readonly detail?: string;
   readonly onSelect: () => void;
 }
 
@@ -28,7 +28,7 @@ export function SuggestionRows(props: {
               >
                 <span className="page-row__title">
                   {row.label}
-                  <span className="oct-meta">{row.detail}</span>
+                  {row.detail === undefined ? null : <span className="oct-meta">{row.detail}</span>}
                 </span>
               </OctantButton>
             </div>

@@ -386,6 +386,97 @@ describe("OpenAI-compatible speech adapter", () => {
     ).toMatchObject({ status: "completed", mediaType: "audio/mpeg" });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("enforces Hugging Face OAuth inference-api scope and router origin, and keeps OpenRouter distinct", async () => {
+    const fetch: FetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ text: "routed ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    // Identity-only Hugging Face grant (no inference-api scope) fails locally with zero network calls.
+    const identityOnly = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({
+        baseUrl: "https://router.huggingface.co/v1",
+        oauthDescriptorId: "huggingface" as never,
+      }),
+      credentialResolver,
+      grantedOAuthScopes: ["openid", "profile"],
+      fetch,
+    });
+    const refused = await identityOnly.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "openai/whisper-large-v3" as never,
+    });
+    expect(refused).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unsupported" },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Valid Hugging Face grant with inference-api scope routes strictly to router.huggingface.co/v1.
+    const validHf = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({
+        baseUrl: "https://router.huggingface.co/v1",
+        oauthDescriptorId: "huggingface" as never,
+      }),
+      credentialResolver,
+      grantedOAuthScopes: ["openid", "profile", "inference-api"],
+      fetch,
+    });
+    expect(
+      await validHf.transcribe({
+        audio: wav,
+        mediaType: "audio/wav",
+        modelId: "openai/whisper-large-v3" as never,
+      }),
+    ).toEqual({ status: "completed", text: "routed ok" });
+    expect(firstCall(fetch).url).toBe("https://router.huggingface.co/v1/audio/transcriptions");
+
+    // Credit exhaustion (402) fails cleanly with zero paid replay.
+    const depletedFetch: FetchMock = vi.fn(
+      async () => new Response("credits depleted", { status: 402 }),
+    );
+    const depletedHf = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "https://router.huggingface.co/v1" }),
+      credentialResolver,
+      fetch: depletedFetch,
+    });
+    expect(
+      await depletedHf.synthesize({
+        text: "Hello",
+        modelId: "hexgrad/Kokoro-82M" as never,
+        voice: "af_heart" as never,
+        format: "mp3",
+      }),
+    ).toMatchObject({ status: "failed" });
+    expect(depletedFetch).toHaveBeenCalledTimes(1);
+
+    // OpenRouter regression control: routes only to openrouter.ai/api/v1 under its own key.
+    const orFetch: FetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ text: "openrouter ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const openRouter = makeOpenAiCompatibleSpeechAdapter({
+      instance: instance({ baseUrl: "https://openrouter.ai/api/v1" }),
+      credentialResolver,
+      fetch: orFetch,
+    });
+    expect(
+      await openRouter.transcribe({
+        audio: wav,
+        mediaType: "audio/wav",
+        modelId: "whisper-1" as never,
+      }),
+    ).toEqual({ status: "completed", text: "openrouter ok" });
+    expect(firstCall(orFetch).url).toBe("https://openrouter.ai/api/v1/audio/transcriptions");
+  });
 });
 
 describe("transcription request identity", () => {
@@ -601,5 +692,59 @@ describe("OpenAI gpt-transcribe wire contract and retirement enforcement", () =>
       });
     }
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("enforces Hugging Face inference-api scope via real subscriptionOAuthHostFromBroker and refuses even when subscriptionUsageGranted is true", async () => {
+    const { subscriptionOAuthHostFromBroker } =
+      await import("../providers/oauth/subscriptionOAuthHost");
+    let brokerScopes: ReadonlyArray<string> = ["openid", "profile"];
+    const subscriptionOAuthHost = subscriptionOAuthHostFromBroker({
+      access: async () => ({
+        kind: "granted",
+        accessToken: "hf_oauth_token",
+        subscriptionUsageGranted: true,
+        grantedScopes: brokerScopes,
+      }),
+      refresh: async () => ({ kind: "refreshed" }),
+    });
+    const fetch = vi.fn(
+      async () => new Response(JSON.stringify({ text: "hello" }), { status: 200 }),
+    );
+    const hfInstance = instance({
+      baseUrl: "https://router.huggingface.co/v1",
+      oauthDescriptorId: "huggingface",
+    });
+    const pointer = JSON.stringify({
+      kind: "subscription-oauth",
+      credentialRef: "00000000-0000-4000-8000-000000000099",
+      descriptorId: "huggingface",
+      accountLabel: "Hugging Face account",
+    });
+
+    const adapter = makeOpenAiCompatibleSpeechAdapter({
+      instance: hfInstance,
+      credentialResolver: { has: async () => true, resolve: async () => pointer },
+      subscriptionOAuthHost,
+      fetch,
+    });
+
+    // Without inference-api scope: MUST fail closed even with subscriptionUsageGranted: true.
+    const refused = await adapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "whisper-large-v3" as never,
+    });
+    expect(refused.status).toBe("failed");
+    expect(fetch).not.toHaveBeenCalled();
+
+    // With inference-api scope returned by broker: succeeds!
+    brokerScopes = ["openid", "profile", "inference-api"];
+    const allowed = await adapter.transcribe({
+      audio: wav,
+      mediaType: "audio/wav",
+      modelId: "whisper-large-v3" as never,
+    });
+    expect(allowed).toEqual({ status: "completed", text: "hello" });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

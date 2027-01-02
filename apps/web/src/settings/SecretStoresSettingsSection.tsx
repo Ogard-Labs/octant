@@ -401,11 +401,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             {/* The two items first, then the row that uses them: "Use these
                 items" above the fields it reads pointed at nothing yet. */}
             <SettingRow
-              description={
-                linkedStore === undefined
-                  ? "Link a password manager first."
-                  : "The item holding the key ID."
-              }
+              {...(linkedStore === undefined
+                ? { description: "Link a password manager first." }
+                : {})}
               htmlFor="secret-store-aws-key-id"
               label="Access key ID item"
               scope="host"
@@ -423,11 +421,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
               />
             </SettingRow>
             <SettingRow
-              description={
-                linkedStore === undefined
-                  ? "Link a password manager first."
-                  : "The item holding the secret access key."
-              }
+              {...(linkedStore === undefined
+                ? { description: "Link a password manager first." }
+                : {})}
               htmlFor="secret-store-aws-secret"
               label="Secret access key item"
               scope="host"

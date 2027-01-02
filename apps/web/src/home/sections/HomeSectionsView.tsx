@@ -99,10 +99,7 @@ const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as 
 function HomeNothing() {
   return (
     <div className="surface-page-empty">
-      <OctantEmpty
-        layout="line"
-        title="Threads that need you, work or finish show here, from every Project."
-      />
+      <OctantEmpty layout="line" title="Nothing active right now" />
     </div>
   );
 }

@@ -34,6 +34,20 @@ function journalId(value: string) {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
+/** A capture can outlive a crash between the receipt and private cleanup. */
+export function cloudOperationSettled(journal: Journal, operationId: string) {
+  const receipt = journal.latestAggregateEvent({
+    aggregateType: "cloud-document-operation",
+    aggregateId: journalId("cloud-receipt:" + operationId),
+  });
+  if (!receipt) return false;
+  const record = decode(receipt.payload);
+  return (
+    record.operationId === operationId &&
+    (record.outcome === "conflict" || record.outcome === "refused" || record.outcome === "saved")
+  );
+}
+
 /** Both sides of a copy point to one operation. Only its receipt releases the barriers. */
 export function createCloudDocumentJournal(journal: Journal): CloudDocumentJournal {
   function latest(key: string) {

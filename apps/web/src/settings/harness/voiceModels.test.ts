@@ -139,8 +139,8 @@ describe("which endpoints Voice can use", () => {
       expect(presetVoiceHintFor(chatGptPlan)).toBeUndefined();
       expect(presetVoiceHintFor(customHost)).toBeUndefined();
       expect(presetVoiceHintFor(mistral)).toEqual({
-        transcription: "voxtral-mini-latest",
-        speech: "voxtral-mini-tts-2603",
+        transcription: "voxtral-mini-transcribe-3-0",
+        speech: "voxtral-mini-tts-3-0",
       });
 
       // Even when OpenAI's /models response lists retired TTS, legacy transcription,
@@ -228,7 +228,7 @@ describe("which endpoints Voice can use", () => {
         transcriptionChoices([openAi, disabledOpenAi, chatGptPlan, mistral], []).map(
           (choice) => `${choice.modelId} on ${choice.instanceName}`,
         ),
-      ).toEqual(["gpt-transcribe on OpenAI", "voxtral-mini-latest on Mistral"]);
+      ).toEqual(["gpt-transcribe on OpenAI", "voxtral-mini-transcribe-3-0 on Mistral"]);
 
       // A custom/private compatible host reusing the same model IDs still suggests them.
       expect(
@@ -252,8 +252,8 @@ describe("which endpoints Voice can use", () => {
         "tts-1-hd",
       ]);
 
-      // Working third-party provider (Mistral) retains its speech suggestion.
-      expect(suggestedSynthesisModelsFor(mistral)).toEqual(["voxtral-mini-tts-2603"]);
+      // Working third-party provider (Mistral) retains its Voxtral 3 speech suggestion.
+      expect(suggestedSynthesisModelsFor(mistral)).toEqual(["voxtral-mini-tts-3-0"]);
     }
   });
 });

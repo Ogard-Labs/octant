@@ -80,9 +80,10 @@ export function requestAccountUsage(
 const BACKGROUND_READ_INTERVAL_MS = 5 * 60_000;
 
 interface AccountUsageReadingState {
-  outcome?: Result.Result<ProviderServiceLimits, ProviderFailure>;
-  attemptedAt?: number;
+  outcome?: Result.Result<ProviderServiceLimits, ProviderFailure> | undefined;
+  attemptedAt?: number | undefined;
   inFlight?: Promise<void> | undefined;
+  generation: number;
 }
 
 /**
@@ -92,6 +93,25 @@ interface AccountUsageReadingState {
 export type AccountUsageReadings = Map<string, AccountUsageReadingState>;
 
 export const sharedAccountUsageReadings: AccountUsageReadings = new Map();
+
+/**
+ * Drops every cached reading for an instance and advances its generation so an
+ * in-flight background request from an earlier sign-in cannot write stale
+ * limits back after authentication changes.
+ */
+export function invalidateAccountUsageReadings(
+  readings: AccountUsageReadings,
+  instanceId: ProviderInstanceId,
+): void {
+  const marker = String(instanceId);
+  for (const [key, state] of readings.entries()) {
+    if (key !== marker && !key.includes(marker)) continue;
+    state.generation += 1;
+    state.outcome = undefined;
+    state.attemptedAt = undefined;
+    state.inFlight = undefined;
+  }
+}
 
 /**
  * Only a refresh a person asked for waits on the endpoint. Every other caller
@@ -108,32 +128,42 @@ export function readAccountUsage(
   onDemand: boolean,
   now: () => number,
 ): Effect.Effect<ProviderServiceLimits, ProviderFailure> {
-  const state = readings.get(key) ?? {};
+  const state = readings.get(key) ?? { generation: 0 };
   readings.set(key, state);
-  const settle = (outcome: Result.Result<ProviderServiceLimits, ProviderFailure>) => {
+  const settle = (
+    generation: number,
+    outcome: Result.Result<ProviderServiceLimits, ProviderFailure>,
+    recordedAt?: number,
+  ) => {
+    if (state.generation !== generation) return;
+    if (recordedAt !== undefined) state.attemptedAt = recordedAt;
     state.outcome = outcome;
   };
   if (onDemand) {
-    return Effect.result(read).pipe(
-      Effect.tap((outcome) =>
-        Effect.sync(() => {
-          state.attemptedAt = now();
-          settle(outcome);
-        }),
-      ),
-      Effect.flatMap((outcome) => Effect.fromResult(outcome)),
-    );
+    return Effect.suspend(() => {
+      const generation = state.generation;
+      return Effect.result(read).pipe(
+        Effect.tap((outcome) =>
+          Effect.sync(() => {
+            settle(generation, outcome, now());
+          }),
+        ),
+        Effect.flatMap((outcome) => Effect.fromResult(outcome)),
+      );
+    });
   }
   return Effect.suspend(() => {
     const due =
       state.attemptedAt === undefined || now() - state.attemptedAt >= BACKGROUND_READ_INTERVAL_MS;
     if (due && state.inFlight === undefined) {
+      const generation = state.generation;
       state.attemptedAt = now();
-      state.inFlight = Effect.runPromise(Effect.result(read))
-        .then(settle)
+      const request = Effect.runPromise(Effect.result(read))
+        .then((outcome) => settle(generation, outcome))
         .finally(() => {
-          state.inFlight = undefined;
+          if (state.inFlight === request) state.inFlight = undefined;
         });
+      state.inFlight = request;
     }
     return Effect.fromResult(
       state.outcome ??

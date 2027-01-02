@@ -1583,7 +1583,7 @@ describe("CheckoutWorkspace", () => {
       />,
     );
 
-    expect(screen.getByRole("log")).toHaveTextContent("Send a prompt to begin");
+    expect(screen.getByRole("log")).toHaveTextContent("find bugs in this repo");
     expect(screen.getByRole("button", { name: "Provider and model" })).toBeVisible();
     // Opening a surface is the tab launcher's job, so no row of openers is
     // rendered above the conversation.

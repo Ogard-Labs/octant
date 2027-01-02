@@ -483,6 +483,7 @@ export interface OctantHostBridge {
   readonly selectProjectRoots: (projectType: BoundProjectType) => Promise<ProjectRootsPickerResult>;
   readonly selectLocalPluginFolder: () => Promise<PickerReceiptResult>;
   readonly selectSkillFolder: () => Promise<PickerReceiptResult>;
+  readonly selectStorageFolder?: () => Promise<PickerReceiptResult>;
   readonly selectWorktreeFolder: () => Promise<PickerReceiptResult>;
   /** Native file picker for a runtime's executable; returns an opaque receipt, never the path. */
   readonly selectRuntimeBinary: () => Promise<PickerReceiptResult>;
@@ -1407,6 +1408,11 @@ export function createHostBridge(
     ...(localUpdatePreferences || nightlyClient || applicationIdentity !== undefined
       ? {}
       : {
+          selectStorageFolder: async () =>
+            decodePickerReceiptResult(
+              await ipc.invoke(IPC_CHANNELS.selectStorageFolder),
+              "storage folder",
+            ),
           readDataFolder: async () =>
             decodeDataFolderState(await ipc.invoke(IPC_CHANNELS.dataFolderState)),
           chooseDataFolder: async () =>
@@ -2155,6 +2161,7 @@ export function createHostBridge(
  * reach no Octant-only channel.
  */
 export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
+  "selectStorageFolder",
   "testComputerUse",
   "subscribeWindowAskRequest",
   "replyWindowAsk",
@@ -3105,7 +3112,7 @@ function decodeSupportBundleSaveResult(value: unknown): SupportBundleSaveResult 
 
 function decodePickerReceiptResult(
   value: unknown,
-  picker: "local plugin folder" | "skill folder" | "worktree folder" | "binary",
+  picker: "local plugin folder" | "skill folder" | "worktree folder" | "storage folder" | "binary",
 ): PickerReceiptResult {
   if (!isRecord(value)) throw new TypeError(`Invalid ${picker} picker result.`);
   const keys = Object.keys(value).sort();
@@ -3119,7 +3126,9 @@ function decodePickerReceiptResult(
     keys[2] === "receiptId" &&
     value.kind === "selected" &&
     typeof value.receiptId === "string" &&
-    /^[A-Za-z0-9_-]{43}$/.test(value.receiptId) &&
+    (picker === "storage folder" ? REMOTE_UUID_PATTERN : /^[A-Za-z0-9_-]{43}$/).test(
+      value.receiptId,
+    ) &&
     typeof value.displayName === "string" &&
     value.displayName.trim().length > 0 &&
     !/[\\/]/.test(value.displayName)

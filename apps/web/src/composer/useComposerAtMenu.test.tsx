@@ -88,8 +88,11 @@ function Harness(props: {
   const slash = useComposerSlashCommands({
     draft,
     onDraftChange: setDraft,
+    onResolveExtensionReference: props.resolve,
     textarea: () => textarea.current,
     provider: props.provider,
+    providerMentions: props.mentions,
+    serverReach: props.serverReach,
   });
   return (
     <>
@@ -103,15 +106,16 @@ function Harness(props: {
           slash.sync(event.currentTarget.value, event.currentTarget.selectionStart);
         }}
         onKeyDown={(event) => {
-          at.handleKeyDown(event);
+          if (!at.handleKeyDown(event)) slash.handleKeyDown(event);
         }}
         onKeyUp={(event) => {
           at.sync(event.currentTarget.value, event.currentTarget.selectionStart);
+          slash.sync(event.currentTarget.value, event.currentTarget.selectionStart);
         }}
       />
       <ComposerAtTypeahead controller={at} />
       <ComposerSlashTypeahead controller={slash} />
-      <button disabled={at.resolving}>Send</button>
+      <button disabled={at.resolving || slash.resolving}>Send</button>
     </>
   );
 }
@@ -197,7 +201,7 @@ describe("composer / menu", () => {
     commands: [{ name: "review", description: "Review a pull request", argumentHint: "<pr>" }],
   };
 
-  it("lists the provider's own commands beside Octant's and writes the chosen one into the message", async () => {
+  it("lists the provider's own commands beside Octant's skills and writes the chosen one into the message", async () => {
     const user = userEvent.setup();
     render(
       <OctantCommandProvider commands={COMMANDS}>
@@ -207,6 +211,7 @@ describe("composer / menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "/");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "ReviewSkill",
       "/reviewClaude Code's own · <pr> · Review a pull request",
     ]);
     // Each group's name is said once, as the label over its rows.
@@ -215,6 +220,83 @@ describe("composer / menu", () => {
     );
     await user.click(screen.getByRole("option", { name: /\/review/ }));
     expect(message).toHaveValue("/review ");
+  });
+
+  it("deduplicates Claude slash-invoked skills out of Provider commands and keeps them under Skills", async () => {
+    const user = userEvent.setup();
+    render(
+      <OctantCommandProvider commands={[]}>
+        <Harness
+          resolve={vi.fn(async () => true)}
+          provider={{
+            label: "Claude Code",
+            commands: [
+              { name: "deploy", description: "Deploy the app" },
+              { name: "compact", description: "Compact the conversation" },
+            ],
+          }}
+          mentions={{
+            label: "Claude Code",
+            mentions: [
+              {
+                kind: "skill",
+                name: "deploy",
+                invocation: "/",
+                scope: "project",
+                description: "Deploy the app",
+              },
+            ],
+          }}
+        />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "/");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "/deployProject · Claude Code's own skill · Deploy the app",
+      "/compactClaude Code's own · Compact the conversation",
+    ]);
+    await user.click(screen.getByRole("option", { name: /\/deploy/ }));
+    expect(message).toHaveValue("/deploy ");
+  });
+
+  it("opens Skills mid-sentence on $ and stays closed when no skill matches", async () => {
+    const user = userEvent.setup();
+    const resolve = vi.fn(async (_reference: string) => true);
+    render(
+      <OctantCommandProvider commands={COMMANDS}>
+        <Harness
+          resolve={resolve}
+          mentions={{
+            label: "Codex",
+            mentions: [
+              { kind: "skill", name: "tidy", description: "Tidy the code" },
+              { kind: "plugin", name: "docs", description: "Search the docs" },
+            ],
+          }}
+        />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "Cost is $50");
+    expect(screen.queryByRole("listbox", { name: "Skills you can use" })).toBeNull();
+
+    await user.clear(message);
+    await user.type(message, "Please run $ti");
+    const list = screen.getByRole("listbox", { name: "Skills you can use" });
+    expect(
+      within(list)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["$tidyCodex's own skill · Tidy the code"]);
+    await user.click(within(list).getByRole("option", { name: /\$tidy/ }));
+    expect(message).toHaveValue("Please run $tidy ");
+    expect(resolve).not.toHaveBeenCalled();
+
+    await user.type(message, "and $rev");
+    await user.click(screen.getByRole("option", { name: /Review/ }));
+    expect(resolve).toHaveBeenCalledExactlyOnceWith("$review");
+    expect(message).toHaveValue("Please run $tidy and ");
   });
 
   it("leaves out a provider's command that Octant's own artifact command would always take", () => {
@@ -243,24 +325,23 @@ describe("composer / menu", () => {
 });
 
 describe("composer @ menu", () => {
-  it("lists skills, plugin servers, and connectors, and leaves commands to the slash menu", async () => {
+  it("lists plugin servers and connectors in @, and moves skills to / and $", async () => {
     const user = userEvent.setup();
     renderComposer(vi.fn(async () => true));
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "@");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "ReviewSkill",
       "Docs searchMCP server · Docs",
       "NotesConnector",
     ]);
     await user.clear(message);
     await user.type(message, "/");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Open Settings",
+      "ReviewSkill",
     ]);
   });
 
-  it("offers only a connector reached over an address on a thread in a server Project, and shows the rest as unavailable", async () => {
+  it("offers only a connector reached over an address on a thread in a server Project, and shows skills and local servers as unavailable", async () => {
     const user = userEvent.setup();
     const resolve = vi.fn(async (_reference: string) => true);
     // Notes is reached over an address; Docs search starts a program here.
@@ -302,7 +383,6 @@ describe("composer @ menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "@");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "ReviewRuns only on this computer",
       "Docs searchRuns only on this computer",
       "NotesConnector",
     ]);
@@ -311,15 +391,22 @@ describe("composer @ menu", () => {
     expect(resolve).not.toHaveBeenCalled();
     await user.click(screen.getByRole("option", { name: /Notes/ }));
     expect(resolve).toHaveBeenCalledExactlyOnceWith("@notes/server");
+
+    await user.clear(message);
+    await user.type(message, "$");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "ReviewRuns only on this computer",
+    ]);
+    expect(screen.getByRole("option", { name: /Review/ })).toBeDisabled();
   });
 
-  it("keeps typing available and focus in the message while a chosen skill resolves", async () => {
+  it("keeps typing available and focus in the message while a chosen skill resolves from $", async () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<boolean>();
     const resolve = vi.fn((_reference: string) => pending.promise);
     renderComposer(resolve);
     const message = screen.getByRole("textbox", { name: "Message" });
-    await user.type(message, "Use @rev");
+    await user.type(message, "Use $rev");
     await user.click(screen.getByRole("option", { name: /Review/ }));
     expect(resolve).toHaveBeenCalledExactlyOnceWith("$review");
     expect(message).toHaveFocus();
@@ -341,10 +428,10 @@ describe("composer @ menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "@");
     await user.keyboard("{ArrowDown}{Enter}");
-    expect(resolve).toHaveBeenCalledExactlyOnceWith("@docs/search");
+    expect(resolve).toHaveBeenCalledExactlyOnceWith("@notes/server");
   });
 
-  it("lists the provider's own skills and plugins after Octant's and writes the chosen one's own reference", async () => {
+  it("lists provider plugins in @ and provider skills in / and $, writing each one's own reference", async () => {
     const user = userEvent.setup();
     const resolve = vi.fn(async (_reference: string) => true);
     const mentions: ComposerProviderMentions = {
@@ -362,14 +449,18 @@ describe("composer @ menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "@");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "ReviewSkill",
       "Docs searchMCP server · Docs",
       "NotesConnector",
-      "$tidyCodex's own skill · Tidy the code",
       "@docsCodex's own plugin · Search the docs",
     ]);
     await user.clear(message);
-    await user.type(message, "Ask @ti");
+    await user.type(message, "/");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "ReviewSkill",
+      "$tidyCodex's own skill · Tidy the code",
+    ]);
+    await user.clear(message);
+    await user.type(message, "Ask $ti");
     await user.click(screen.getByRole("option", { name: /\$tidy/ }));
     // The provider resolves its own reference at send; Octant's resolver is not asked.
     expect(message).toHaveValue("Ask $tidy ");
@@ -380,7 +471,7 @@ describe("composer @ menu", () => {
     expect(message).toHaveValue("Ask $tidy @docs ");
   });
 
-  it("labels Project Codex skills as Project beside account skills, inserts $name, and renders no disabled rows when off", async () => {
+  it("labels Project Codex skills as Project beside account skills in /, inserts $name, and renders no disabled rows when off", async () => {
     const user = userEvent.setup();
     const resolve = vi.fn(async (_reference: string) => true);
     const loadOn = vi.fn(async () => [
@@ -407,17 +498,15 @@ describe("composer @ menu", () => {
       </OctantCommandProvider>,
     );
     const message = screen.getByRole("textbox", { name: "Message" });
-    await user.type(message, "@");
+    await user.type(message, "/");
     expect(loadOn).toHaveBeenCalledTimes(1);
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "ReviewSkill",
-      "Docs searchMCP server · Docs",
-      "NotesConnector",
       "$localProject · Codex's own skill · Deploy this Project",
       "$tidyCodex's own skill · Tidy the code",
     ]);
 
-    // Typing to filter the open `@` menu does not re-query the server on each keystroke.
+    // Typing to filter the open `/` menu does not re-query the server on each keystroke.
     await user.type(message, "loc");
     expect(loadOn).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
@@ -442,13 +531,11 @@ describe("composer @ menu", () => {
       </OctantCommandProvider>,
     );
     await user.clear(message);
-    await user.type(message, "@");
+    await user.type(message, "/");
     expect(loadOff).toHaveBeenCalledTimes(1);
     const optionsWhenOff = screen.getAllByRole("option");
     expect(optionsWhenOff.map((option) => option.textContent)).toEqual([
       "ReviewSkill",
-      "Docs searchMCP server · Docs",
-      "NotesConnector",
       "$tidyCodex's own skill · Tidy the code",
     ]);
     expect(screen.queryByRole("option", { name: /\$local/ })).toBeNull();
@@ -458,7 +545,7 @@ describe("composer @ menu", () => {
     }
   });
 
-  it("opens the @ menu for a Project Codex skill even when the account has no skills of its own", async () => {
+  it("opens the / and $ menus for a Project Codex skill even when the account has no skills of its own", async () => {
     const user = userEvent.setup();
     const load = vi.fn(async () => [
       { kind: "skill" as const, name: "project-only", scope: "project" as const },
@@ -472,7 +559,7 @@ describe("composer @ menu", () => {
       </OctantCommandProvider>,
     );
     const message = screen.getByRole("textbox", { name: "Message" });
-    await user.type(message, "@");
+    await user.type(message, "$");
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "$project-onlyProject · Codex's own skill",
     ]);
@@ -545,7 +632,7 @@ describe("composer @ menu", () => {
       </OctantCommandProvider>,
     );
     const message = screen.getByRole("textbox", { name: "Message" });
-    await user.type(message, "@");
+    await user.type(message, "/");
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "$localProject · Codex's own skill · Deploy",
       "$tidyCodex's own skill · Tidy the code",
@@ -604,7 +691,7 @@ describe("composer @ menu", () => {
       </OctantCommandProvider>,
     );
     const message = screen.getByRole("textbox", { name: "Message" });
-    await user.type(message, "@");
+    await user.type(message, "/");
     expect(load1).toHaveBeenCalledTimes(1);
 
     // Provider groups refresh while `load1` is still pending, rebuilding `load` with the same scopeKey.
@@ -650,7 +737,7 @@ describe("composer @ menu", () => {
     expect(screen.queryByRole("option")).toBeNull();
   });
 
-  it("lists files beside extensions and names the chosen file through the file picker", async () => {
+  it("lists files beside tools and names the chosen file through the file picker", async () => {
     const user = userEvent.setup();
     const choose = vi.fn();
     renderComposer(
@@ -663,7 +750,6 @@ describe("composer @ menu", () => {
     );
     await user.type(screen.getByRole("textbox", { name: "Message" }), "@rev");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "ReviewSkill",
       "review.tssrc",
     ]);
     const file = screen.getByRole("option", { name: /src\/review.ts/ });
@@ -738,6 +824,7 @@ describe("@model in the composer", () => {
     readonly threadId?: string;
     readonly availableGroups?: ReadonlyArray<PickerGroup>;
     readonly files?: AtMenuFiles;
+    readonly mentions?: ComposerProviderMentions;
   }) {
     const [draft, setDraft] = useState(props.initial ?? "");
     const prompt = useRef<ComposerInputElement>(null);
@@ -746,6 +833,7 @@ describe("@model in the composer", () => {
       onDraftChange: setDraft,
       textarea: () => prompt.current,
       modelGroups: props.availableGroups ?? groups,
+      ...(props.mentions === undefined ? {} : { provider: props.mentions }),
       ...(props.threadId === undefined
         ? {}
         : { agentScope: { mode: "code", threadId: props.threadId } }),
@@ -816,9 +904,9 @@ describe("@model in the composer", () => {
     const list = await screen.findByRole("listbox");
     expect([...list.children].map((row) => row.textContent)).toEqual([
       "Agents",
-      "GPT-5Team Codex",
-      "Team CodexProvider",
-      "GPT-5 miniTeam Codex",
+      "GPT-5Codex · Team Codex",
+      "Team CodexCodex · Provider",
+      "GPT-5 miniCodex · Team Codex",
       "Files",
       "README.mdFile",
     ]);
@@ -892,7 +980,7 @@ describe("@model in the composer", () => {
     );
   }
 
-  it("mixes models, provider profiles, computers, files and skills without searching peers as you type", async () => {
+  it("mixes models, provider profiles, computers, files and connectors in @ without searching peers as you type", async () => {
     const read = vi.fn(catalog);
     const choose = vi.fn();
     const file = { path: "src/gpt-5.ts", kind: "file" } as const;
@@ -900,14 +988,97 @@ describe("@model in the composer", () => {
     const prompt = screen.getByRole("textbox", { name: "Message" });
     await userEvent.type(prompt, "Review @");
     await screen.findByRole("option", { name: /Mac mini/ });
-    expect(screen.getByRole("option", { name: /^GPT-5Team Codex$/ })).toBeVisible();
-    expect(screen.getByRole("option", { name: /Team CodexProvider/ })).toBeVisible();
-    expect(screen.getByRole("option", { name: /ReviewSkill/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /^GPT-5Codex · Team Codex$/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /Team CodexCodex · Provider/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /NotesConnector/ })).toBeVisible();
+    expect(screen.queryByRole("option", { name: /ReviewSkill/ })).toBeNull();
     await userEvent.keyboard("gpt-5");
-    expect(screen.getByRole("option", { name: /^GPT-5Team Codex$/ })).toBeVisible();
+    const filtered = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(filtered).toEqual([
+      "GPT-5Codex · Team Codex",
+      "GPT-5 miniCodex · Team Codex",
+      "gpt-5.tssrc",
+    ]);
     await userEvent.click(screen.getByRole("option", { name: /src\/gpt-5.ts/ }));
     expect(choose).toHaveBeenCalledWith(file);
     expect(read.mock.calls.map(([request]) => request)).toEqual([{ mode: "code", threadId }]);
+  });
+
+  it("keeps all multi-account model matches grouped together above matching files in @", async () => {
+    const accounts = ["Claude Gmail", "Claude Aurora", "Claude Desktop", "Claude Octant"].map(
+      (displayName, index) => ({
+        providerInstanceId: `80000000-0000-4000-8000-0000000000c${index + 1}`,
+        displayName,
+        driverKind: "claude",
+        modelIds: ["claude-opus-5-6", "claude-opus-5-5"],
+        models: [
+          { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
+          { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+        ],
+      }),
+    );
+    const multiGroups: ReadonlyArray<PickerGroup> = accounts.map((acc) => ({
+      ...groups[0]!,
+      instance: {
+        id: decodeProviderInstanceId(acc.providerInstanceId),
+        displayName: acc.displayName,
+        driverKind: "claude",
+        enabled: true,
+        environmentPolicy: "inherit-host",
+        version: groups[0]!.instance.version,
+        createdAt: groups[0]!.instance.createdAt,
+        updatedAt: groups[0]!.instance.updatedAt,
+        configuration: {
+          kind: "claude-agent-sdk",
+          binaryPath: "claude",
+          authentication: "subscription",
+        },
+      },
+      driverLabel: "Claude Code",
+      sections: [
+        {
+          id: "all-models",
+          label: "Models",
+          models: acc.models.map((entry) => ({
+            model: model(entry.id, entry.label, []),
+            badges: [],
+            toolCapable: true,
+          })),
+        },
+      ],
+    }));
+    const read: ReadAgentMentions = async () => ({
+      computers: [],
+      projects: [],
+      targets: accounts,
+    });
+    const files: AtMenuFiles = {
+      open: true,
+      candidates: [
+        { path: "packages/contracts/src/codeBranchesToPush.test.ts", kind: "file" },
+        { path: "packages/contracts/src/codeBranchesToPush.ts", kind: "file" },
+      ],
+      choose: vi.fn(),
+    };
+    render(connected(read, { availableGroups: multiGroups, files }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(prompt, "@opus");
+    await screen.findByRole("option", { name: /Claude Opus 5\.5.*Claude Octant/ });
+    const rows = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rows.slice(0, 8)).toEqual([
+      "Claude Opus 5.6Claude Code · Claude Gmail",
+      "Claude Opus 5.5Claude Code · Claude Gmail",
+      "Claude Opus 5.6Claude Code · Claude Aurora",
+      "Claude Opus 5.5Claude Code · Claude Aurora",
+      "Claude Opus 5.6Claude Code · Claude Desktop",
+      "Claude Opus 5.5Claude Code · Claude Desktop",
+      "Claude Opus 5.6Claude Code · Claude Octant",
+      "Claude Opus 5.5Claude Code · Claude Octant",
+    ]);
+    expect(rows.slice(8)).toEqual([
+      "codeBranchesToPush.test.tspackages/contracts/src",
+      "codeBranchesToPush.tspackages/contracts/src",
+    ]);
   });
 
   it("inserts a provider, a model and reasoning directly at the caret without sending", async () => {
@@ -995,7 +1166,9 @@ describe("@model in the composer", () => {
       { mode: "code", threadId, member, destinationProjectId: project },
     ]);
     await userEvent.click(chip);
-    await userEvent.click(await screen.findByRole("option", { name: /Build accountProvider/ }));
+    await userEvent.click(
+      await screen.findByRole("option", { name: /Build accountCodex · Provider/ }),
+    );
     expect(prompt).toHaveValue(
       `On @provider(${instanceId}, member=${member}, project=${project}) `,
     );
@@ -1067,7 +1240,7 @@ describe("@model in the composer", () => {
     const choose = vi.fn();
     render(connected(read, { files: { open: true, candidates: [file], choose } }));
     const prompt = screen.getByRole("textbox", { name: "Message" });
-    await userEvent.type(prompt, "@{ArrowUp}");
+    await userEvent.type(prompt, "@{ArrowDown}{ArrowUp}");
     const option = screen.getByRole("option", { name: "File src/review.ts" });
     expect(option).toHaveAttribute("aria-selected", "true");
     await act(async () => answer?.(host));
@@ -1229,10 +1402,9 @@ describe("@model in the composer", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /Agent model: Team Codex, GPT-5,/ }),
     );
-    expect(await screen.findByRole("option", { name: /^GPT-5Team Codex$/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(
+      await screen.findByRole("option", { name: /^GPT-5Codex · Team Codex$/ }),
+    ).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{Enter}{ArrowDown}{Enter}");
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(
       `a @model(${instanceId}/gpt-5, reasoning=low) b`,
@@ -1275,7 +1447,7 @@ describe("@model in the composer", () => {
       </OctantCommandProvider>,
     );
     const message = screen.getByRole("textbox", { name: "Message" });
-    await user.type(message, "@");
+    await user.type(message, "/");
     const labels = screen.getAllByRole("option").map((option) => option.textContent);
     // The provider-folder duplicate (`tidy` from Codex folder) is deduplicated in favor of Codex's own skill.
     expect(labels).not.toContain("tidyCodex folder · Octant skill");
@@ -1285,5 +1457,180 @@ describe("@model in the composer", () => {
       "$tidyCodex's own skill · Tidy the code",
       "$deployProject · Codex's own skill · Deploy app",
     ]);
+  });
+
+  it("keeps $ closed for $HOME, $PATH, $50 and $USER even when a skill description mentions them", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        resolve={vi.fn(async () => true)}
+        mentions={{
+          label: "Codex",
+          mentions: [
+            {
+              kind: "skill",
+              name: "tidy-diffs",
+              description: "Runs at home, sets a PATH, or checks 50 issues for a user",
+            },
+          ],
+          scopeKey: "code:thread-prose:on",
+        }}
+      />,
+    );
+    const message = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    for (const prose of ["$HOME", "$PATH", "$50", "$USER"]) {
+      await user.clear(message);
+      await user.type(message, `Check ${prose}`);
+      expect(screen.queryByRole("listbox", { name: "Skills you can use" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("replaces the entire mid-sentence skill token without leaving its suffix or double spaces", async () => {
+    const user = userEvent.setup();
+    render(
+      <Harness
+        resolve={vi.fn(async () => true)}
+        mentions={{
+          label: "Codex",
+          mentions: [{ kind: "skill", name: "review", description: "Review code" }],
+          scopeKey: "code:thread-mid-token:on",
+        }}
+      />,
+    );
+    const message = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
+    await user.type(message, "Run $review now");
+    message.setSelectionRange(8, 8); // caret between "$rev" and "iew"
+    await user.click(message);
+    message.setSelectionRange(8, 8);
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+    await screen.findByRole("option", { name: /\$review/ });
+    await user.keyboard("{Enter}");
+    expect(message).toHaveValue("Run $review now");
+  });
+
+  it("promotes an exact provider plugin match above partial connectors and files with or without matching agents", async () => {
+    const user = userEvent.setup();
+    const connectorCommands = [
+      {
+        id: "connector:docs-search",
+        title: "docs-search",
+        group: "Connectors" as const,
+        detail: "Connector",
+        keywords: ["connector", "docs-search", "docs"],
+        action: { kind: "address" as const, reference: "@connector:docs-search" },
+      },
+    ];
+    const files: AtMenuFiles = {
+      open: true,
+      candidates: [{ path: "src/docs-helper.ts", kind: "file" }],
+      choose: vi.fn(),
+    };
+    const mentions = {
+      label: "Codex",
+      mentions: [{ kind: "plugin" as const, name: "docs", description: "Codex docs plugin" }],
+      scopeKey: "code:thread-exact-plugin:on",
+    };
+
+    // Without matching agents: exact `@docs` plugin still beats partial `docs-helper.ts` file and `docs-search` connector.
+    const { unmount } = render(
+      <OctantCommandProvider commands={connectorCommands}>
+        <Harness resolve={vi.fn(async () => true)} files={files} mentions={mentions} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@docs");
+    const rowsWithoutAgents = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rowsWithoutAgents[0]).toContain("@docs");
+    unmount();
+
+    // With matching agents too: exact `@docs` plugin still wins index 0 above agents, files, and partial connectors.
+    const agentCatalog: ReadAgentMentions = async () => ({
+      computers: [{ memberId: member, name: "Docs Studio" }],
+      projects: [],
+      targets: [
+        {
+          providerInstanceId: String(instanceId),
+          displayName: "Docs Team",
+          driverKind: "codex",
+          modelIds: ["gpt-5"],
+          models: [{ id: "gpt-5", label: "GPT-5" }],
+        },
+      ],
+    });
+    const docsGroups: ReadonlyArray<PickerGroup> = [
+      {
+        ...groups[0]!,
+        instance: {
+          ...groups[0]!.instance,
+          displayName: "Docs Team",
+        },
+      },
+    ];
+    render(connected(agentCatalog, { availableGroups: docsGroups, files, mentions }));
+    const prompt = screen.getByRole("textbox", { name: "Message" });
+    await user.type(prompt, "@docs");
+    await screen.findByRole("option", { name: /Docs Studio/ });
+    const rowsWithAgents = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rowsWithAgents[0]).toContain("@docs");
+    expect(rowsWithAgents.some((row) => row?.includes("Docs Studio"))).toBe(true);
+    expect(rowsWithAgents.some((row) => row?.includes("Docs Team"))).toBe(true);
+  });
+
+  it("promotes an exact plugin or connector match even when more than twelve partial matches precede it", async () => {
+    const user = userEvent.setup();
+    const partialPlugins = Array.from({ length: 14 }, (_, index) => ({
+      kind: "plugin" as const,
+      name: `aa-${String(index).padStart(2, "0")}-review`,
+      description: `Partial plugin ${index}`,
+    }));
+    const mentions = {
+      label: "Codex",
+      mentions: [
+        ...partialPlugins,
+        { kind: "plugin" as const, name: "review", description: "Exact review plugin" },
+      ],
+      scopeKey: "code:thread-many-plugins:on",
+    };
+
+    render(
+      <OctantCommandProvider commands={[]}>
+        <Harness resolve={vi.fn(async () => true)} mentions={mentions} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@review");
+    const rows = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rows[0]).toContain("@reviewCodex's own plugin · Exact review plugin");
+  });
+
+  it("promotes an exact connector match even when more than sixty prefix matches precede it", async () => {
+    const user = userEvent.setup();
+    const partialConnectors = Array.from({ length: 65 }, (_, index) => ({
+      id: `connector:docs-${String(index).padStart(2, "0")}`,
+      title: `docs-${String(index).padStart(2, "0")}`,
+      group: "Connectors" as const,
+      detail: "Connector",
+      action: {
+        kind: "address" as const,
+        reference: `@connector:docs-${String(index).padStart(2, "0")}`,
+      },
+    }));
+    const exactConnector = {
+      id: "connector:docs",
+      title: "docs",
+      group: "Connectors" as const,
+      detail: "Exact docs connector",
+      action: { kind: "address" as const, reference: "@connector:docs" },
+    };
+
+    render(
+      <OctantCommandProvider commands={[...partialConnectors, exactConnector]}>
+        <Harness resolve={vi.fn(async () => true)} />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@docs");
+    const rows = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(rows[0]).toContain("docsExact docs connector");
   });
 });

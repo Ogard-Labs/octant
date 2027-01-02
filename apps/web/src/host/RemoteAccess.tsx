@@ -891,12 +891,7 @@ export function RemoteAccess({
               <OctantFieldError id={`${hostnameId}-error`}>{hostnameProblem}</OctantFieldError>
             )}
           </SettingRow>
-          <SettingRow
-            description="The port paired devices connect to."
-            label="Port"
-            scope="host"
-            settingId="remote-listener-port"
-          >
+          <SettingRow label="Port" scope="host" settingId="remote-listener-port">
             {/* A port is a number, so it is the shared 88px number field on
                 the content edge, not a text field a select's width. */}
             <OctantNumberStepper
@@ -929,7 +924,6 @@ export function RemoteAccess({
           {certificateChoice === "self-made" ? null : (
             <>
               <SettingRow
-                description="The certificate browsers trust, as PEM text."
                 htmlFor={certificateId}
                 label="Certificate (PEM)"
                 scope="host"
@@ -947,7 +941,6 @@ export function RemoteAccess({
                 />
               </SettingRow>
               <SettingRow
-                description="Its private key, as PEM text."
                 htmlFor={keyId}
                 label="Private key (PEM)"
                 scope="host"
@@ -968,7 +961,6 @@ export function RemoteAccess({
             </>
           )}
           <SettingRow
-            description="The address paired devices connect to."
             more="Use a private network or Tailscale address. A certificate made by this computer pairs the Octant apps through a pairing code; to pair a browser, use your own certificate that browsers trust. Loopback and public addresses are refused."
             label={status?.enabled === true ? "Change the address" : "Turn on remote access"}
             scope="host"

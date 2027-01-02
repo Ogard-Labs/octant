@@ -473,15 +473,11 @@ describe("AgentHierarchyPanel", () => {
     });
   });
 
-  it("says where subagents come from on a thread with none", () => {
+  it("shows the empty state on a thread with no subagents", () => {
     render(<AgentHierarchyPanel entries={[]} />);
 
-    // The shared state: one line that says it, one muted line under it.
     const state = screen.getByRole("status");
     expect(state).toHaveClass("surface-empty");
     expect(within(state).getByText("No agents yet")).toHaveClass("oct-row-label");
-    expect(
-      within(state).getByText("They appear here when the thread hands off part of its work."),
-    ).toHaveClass("oct-row-detail");
   });
 });

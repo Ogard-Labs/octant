@@ -36,6 +36,8 @@ export interface VoiceRecorder {
    * nothing records or this browser cannot read a level.
    */
   readonly listen: (heard: (level: number) => void) => (() => void) | undefined;
+  /** Returns the active microphone stream while recording, for optional PCM streaming. */
+  readonly mediaStream: () => MediaStream | undefined;
 }
 
 interface ActiveRecording {
@@ -226,11 +228,13 @@ export function useVoiceRecorder(): VoiceRecorder {
     return () => window.clearInterval(timer);
   }, [state]);
 
+  const mediaStream = useCallback(() => active.current?.stream, []);
+
   // Unmounting while recording releases the microphone; nothing is transcribed
   // for a surface that is no longer there to receive it.
   useEffect(() => cancel, [cancel]);
 
-  return { state, elapsedMs, supported, start, stop, cancel, listen };
+  return { state, elapsedMs, supported, start, stop, cancel, listen, mediaStream };
 }
 
 export function formatRecordingDuration(elapsedMs: number): string {

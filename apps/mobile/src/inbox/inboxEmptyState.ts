@@ -2,7 +2,7 @@ import { MOBILE_COPY } from "../copy";
 
 export interface InboxEmptyState {
   readonly title: string;
-  readonly body: string;
+  readonly body?: string;
 }
 
 /**
@@ -15,5 +15,5 @@ export function inboxEmptyState(input: {
   readonly hostsLoaded: boolean;
 }): InboxEmptyState | undefined {
   if (!input.hostsLoaded || input.hosts.length > 0) return undefined;
-  return { title: MOBILE_COPY.homeNoComputerTitle, body: MOBILE_COPY.homeNoComputerBody };
+  return { title: MOBILE_COPY.homeNoComputerTitle };
 }

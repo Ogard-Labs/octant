@@ -193,6 +193,113 @@ describe("mobile provider catalog", () => {
     );
   });
 
+  it("filters out Claude skills on mobile when the account disables native setup, while keeping plugins and enabled accounts", () => {
+    const claudeOffId = "00000000-0000-4000-8000-000000000303" as ProviderInstanceId;
+    const claudeOnId = "00000000-0000-4000-8000-000000000304" as ProviderInstanceId;
+    const catalog = decodeProviderRegistrySnapshot({
+      instances: [
+        decodeProviderInstance({
+          id: claudeOffId,
+          displayName: "Claude Off",
+          driverKind: "claude",
+          configuration: {
+            kind: "claude-agent-sdk",
+            binaryPath: "/usr/local/bin/claude",
+            authentication: "api-key",
+          },
+          enabled: true,
+          nativeSetup: false,
+          environmentPolicy: "inherit-host",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        }),
+        decodeProviderInstance({
+          id: claudeOnId,
+          displayName: "Claude On",
+          driverKind: "claude",
+          configuration: {
+            kind: "claude-agent-sdk",
+            binaryPath: "/usr/local/bin/claude",
+            authentication: "api-key",
+          },
+          enabled: true,
+          nativeSetup: true,
+          environmentPolicy: "inherit-host",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      ],
+      defaults: { permissionPersistence: "current-session", version: 0 },
+      observedStates: [
+        {
+          instanceId: claudeOffId,
+          readiness: "ready",
+          processState: "running",
+          models: [model("claude-sonnet", "Sonnet")],
+          capabilities,
+          commands: [
+            { name: "compact", description: "Compact conversation" },
+            { name: "review", description: "Review PR" },
+          ],
+          mentions: [
+            { kind: "skill", name: "review", invocation: "/", description: "Review PR" },
+            { kind: "plugin", name: "docs", description: "Docs plugin" },
+          ],
+          observedAt: now,
+        },
+        {
+          instanceId: claudeOnId,
+          readiness: "ready",
+          processState: "running",
+          models: [model("claude-sonnet", "Sonnet")],
+          capabilities,
+          commands: [
+            { name: "compact", description: "Compact conversation" },
+            { name: "review", description: "Review PR" },
+          ],
+          mentions: [{ kind: "skill", name: "review", invocation: "/", description: "Review PR" }],
+          observedAt: now,
+        },
+      ],
+    });
+
+    const options = normalizeMobileModelOptions(catalog);
+    const offOption = options.find((option) => option.providerInstanceId === String(claudeOffId));
+    const onOption = options.find((option) => option.providerInstanceId === String(claudeOnId));
+    expect(offOption?.mentions).toEqual([
+      { kind: "plugin", name: "docs", description: "Docs plugin" },
+    ]);
+    // Disabled Claude skills are also excluded from commands while built-ins stay.
+    expect(offOption?.commands).toEqual([{ name: "compact", description: "Compact conversation" }]);
+    expect(onOption?.mentions).toEqual([
+      { kind: "skill", name: "review", invocation: "/", description: "Review PR" },
+    ]);
+    expect(onOption?.commands).toEqual([
+      { name: "compact", description: "Compact conversation" },
+      { name: "review", description: "Review PR" },
+    ]);
+
+    // When a disabled Claude account has only skills, `mentions` is omitted completely.
+    const skillsOnlyOff = ProviderRegistrySnapshot.make({
+      ...catalog,
+      observedStates: catalog.observedStates.map((observed) =>
+        observed.instanceId === claudeOffId
+          ? {
+              ...observed,
+              mentions: [{ kind: "skill", name: "review", invocation: "/" }],
+            }
+          : observed,
+      ),
+    });
+    const offSkillsOnlyOption = normalizeMobileModelOptions(skillsOnlyOff).find(
+      (option) => option.providerInstanceId === String(claudeOffId),
+    );
+    expect(offSkillsOnlyOption).toBeDefined();
+    expect("mentions" in (offSkillsOnlyOption ?? {})).toBe(false);
+  });
+
   it("keeps only the option values a model declares", () => {
     const settings = [effortOption, fastOption];
     expect(

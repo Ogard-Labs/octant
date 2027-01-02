@@ -897,10 +897,7 @@ export function PhoneNotificationDevices(props: {
   };
 
   return (
-    <SettingsSection
-      description="The phones that receive this computer's notifications, and how the last one ended."
-      title="Phones receiving notifications"
-    >
+    <SettingsSection title="Phones receiving notifications">
       {devices.length === 0 ? (
         <SettingsState kind="empty">
           No phone receives notifications from this computer. A phone turns them on for itself.

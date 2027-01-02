@@ -275,6 +275,7 @@ const PAGES_BEFORE_THE_SEVEN_GROUPS = {
   `,
   voice: `
     transcription dictation-language dictation-dictionary microphone microphone-test synthesis
+    system-voice read-aloud-speed read-aloud-style
     custom-image-sources image-profile-full-access video-profile-full-access default-model
     model-allowlist quality size aspect-ratio resolution api-key
   `,

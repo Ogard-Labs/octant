@@ -163,6 +163,8 @@ import {
   isLinkedSecretMaterial,
   linkedSecretStoresStatePath,
   makeLinkedSecretStores,
+  makeManagedOnePasswordStore,
+  managedOnePasswordStatePath,
   prepareHostRuntimePaths,
   readHostInfoReceipt,
   recordHostCrash,
@@ -363,6 +365,7 @@ import {
 } from "./projectRootPicker";
 import { createBrowserLaunchLink } from "./browserLaunchLink";
 import { createWindowStartupGate, refusesHeldRendererRequest } from "./windowStartupGate";
+import { pickStorageFolder } from "./storageFolderPicker";
 import { createLocalPluginFolderPicker } from "./localPluginFolderPicker";
 import { createRuntimeBinaryPicker } from "./runtimeBinaryPicker";
 import { createBrowserProofSaver } from "./browserProofSaver";
@@ -2385,6 +2388,10 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
   const linkedStores = makeLinkedSecretStores({
     statePath: linkedSecretStoresStatePath(desktopDataDirectory),
   });
+  const managedOnePassword = makeManagedOnePasswordStore({
+    statePath: managedOnePasswordStatePath(desktopDataDirectory),
+    tokenStore: backend.onePasswordServiceAccounts,
+  });
   return await startCredentialBroker(
     backend.store,
     backend.purgeStore,
@@ -2403,6 +2410,12 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     backend.cloudMachineCredentials,
     backend.connectKeys,
     { store: backend.cloudDocuments, installationId: desktopHostId },
+    {
+      store: backend.storageVaultKeys,
+      accounts: backend.storageAccounts,
+      installationId: desktopHostId,
+    },
+    managedOnePassword,
   );
 }
 
@@ -5896,6 +5909,36 @@ function installIpcHandlers(): void {
       return await ownedWindowContext(event).picker(event, projectType, count);
     },
   );
+  ipcMain.handle(IPC_CHANNELS.selectStorageFolder, async (event, ...args: readonly unknown[]) => {
+    const context = ownedTopLevelWindowContext(event);
+    const serverUrl = activeServerUrl;
+    const instance = serverInstanceId;
+    if (
+      args.length !== 0 ||
+      pairedClient ||
+      context.previewOrigin !== null ||
+      !serverUrl ||
+      !instance
+    ) {
+      throw new Error("Choose a storage folder in a local Octant window.");
+    }
+    return pickStorageFolder({
+      serverUrl,
+      windowId: context.windowId,
+      brokerHeaders: desktopBrokerHeaders,
+      fetch: globalThis.fetch,
+      current: () =>
+        serverUrl === activeServerUrl &&
+        instance === serverInstanceId &&
+        ownedTopLevelWindowContext(event) === context,
+      choose: () =>
+        dialog.showOpenDialog(context.window, {
+          title: "Choose a storage folder",
+          buttonLabel: "Review folder",
+          properties: ["openDirectory", "dontAddToRecent"],
+        }),
+    });
+  });
   ipcMain.handle(IPC_CHANNELS.selectLocalPluginFolder, async (event) => {
     return await ownedWindowContext(event).localPluginFolderPicker(event);
   });

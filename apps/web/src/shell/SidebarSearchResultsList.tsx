@@ -130,11 +130,6 @@ export function SidebarSearchResultsList(props: {
           </OctantListboxOption>
         ) : null}
       </OctantListbox>
-      {empty ? null : (
-        <p aria-hidden="true" className="sidebar-search-results__foot">
-          {updating ? "Esc clears" : "Enter opens · Esc clears"}
-        </p>
-      )}
     </section>
   );
 }

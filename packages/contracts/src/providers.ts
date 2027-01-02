@@ -2532,12 +2532,18 @@ export const MAX_PROVIDER_SLASH_COMMANDS = 256;
 export const ProviderMentionScope = Schema.Literals(["account", "project"]);
 export type ProviderMentionScope = typeof ProviderMentionScope.Type;
 
+/** Sigil the runtime's own composer uses when referencing a provider skill or plugin. */
+export const ProviderMentionInvocation = Schema.Literals(["/", "$", "@"]);
+export type ProviderMentionInvocation = typeof ProviderMentionInvocation.Type;
+
 /**
- * One of the provider's own skills or plugins a composer's `@` menu offers,
- * as its runtime listed it: Codex's `skills/list` and `plugin/installed`.
- * Choosing it writes the runtime's own reference into the draft (`$name` for
- * a skill, `@name` for a plugin); the driver resolves that reference against
- * its own listing at send and grants nothing on the client's word.
+ * One of the provider's own skills or plugins a composer offers, as its
+ * runtime listed or discovered it: Codex's `skills/list` and
+ * `plugin/installed`, or Claude Code's native skill and command folders.
+ * Choosing it writes the runtime's own reference into the draft (default `$name`
+ * for a skill or `/name` when `invocation` is `"/"`, and `@name` for a plugin);
+ * the driver resolves that reference at send and grants nothing on the client's
+ * word.
  */
 export const ProviderMention = Schema.Struct({
   kind: Schema.Literals(["skill", "plugin"]),
@@ -2547,6 +2553,7 @@ export const ProviderMention = Schema.Struct({
   ),
   description: Schema.optional(Schema.String.check(Schema.isMaxLength(512))),
   scope: Schema.optional(ProviderMentionScope),
+  invocation: Schema.optional(ProviderMentionInvocation),
 });
 export type ProviderMention = typeof ProviderMention.Type;
 export const MAX_PROVIDER_MENTIONS = 256;

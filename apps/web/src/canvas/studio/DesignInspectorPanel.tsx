@@ -918,10 +918,7 @@ export function DesignInspectorPanel({
         </>
       ) : (
         <section className="design-studio__section">
-          <p className="design-studio__empty-note">
-            Click any element on the artboard or in Layers to inspect and edit its typography,
-            layout, and fill.
-          </p>
+          <p className="design-studio__empty-note">Nothing selected.</p>
         </section>
       )}
 

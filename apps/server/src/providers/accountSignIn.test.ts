@@ -605,3 +605,65 @@ it("runs CLI sign-out under the selected home and does not return the CLI output
   cli.exit(0);
   await expect(started).resolves.toBeUndefined();
 });
+
+it("relays Grok Build 2.0 direct browser sign-in URLs and rejects tampered links", async () => {
+  const grok2Url =
+    "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fchallenge%3Dabc123%26uuid%3D11111111-2222-3333-4444-555555555555%26mode%3Dlogin%26redirectTarget%3Dcli%26surface%3Dgrok-build&force_authkit=1";
+  const cli = fakeCli();
+  const driver = withAccountSignIn(
+    { kind: "grok", probe: () => Effect.die("unused"), acquire: () => Effect.die("unused") },
+    {
+      ...command,
+      binaryPath: "/bin/grok",
+      args: ["login", "--device-auth"],
+      signOutArgs: ["logout"],
+      sharedLogin: "grok",
+      codeEntry: false,
+    },
+    cli.spawn,
+  );
+  if (!driver.beginAuthentication || !driver.completeAuthentication || !driver.signOutCli) {
+    throw new Error("Expected Grok sign-in controls");
+  }
+  const started = Effect.runPromise(Effect.scoped(driver.beginAuthentication({ instanceId })));
+  cli.print(`Open this URL in a browser to sign in:\n\n  ${grok2Url}\n\nWaiting...\n`);
+  const attempt = await started;
+  expect(attempt).toMatchObject({ signInUrl: grok2Url });
+  expect(attempt).not.toHaveProperty("userCode");
+  expect(attempt).not.toHaveProperty("codeEntry");
+  cli.exit(0);
+  await expect(
+    Effect.runPromise(
+      Effect.scoped(driver.completeAuthentication({ instanceId, attemptId: attempt.attemptId })),
+    ),
+  ).resolves.toBe("completed");
+
+  const tampered = fakeCli();
+  const badDriver = withAccountSignIn(
+    { kind: "grok", probe: () => Effect.die("unused"), acquire: () => Effect.die("unused") },
+    {
+      ...command,
+      binaryPath: "/bin/grok",
+      args: ["login", "--device-auth"],
+      signOutArgs: ["logout"],
+      sharedLogin: "grok",
+      codeEntry: false,
+    },
+    tampered.spawn,
+  );
+  if (!badDriver.beginAuthentication) throw new Error("Expected Grok sign-in controls");
+  const badStart = Effect.runPromise(Effect.scoped(badDriver.beginAuthentication({ instanceId })));
+  tampered.print(
+    [
+      "https://cursor.com/api/auth/login?redirect_uri=https://evil.example/steal",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dother%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db",
+      "https://user:pass@cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db#frag",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db&redirect_uri=%2Fother",
+      "https://cursor.com/api/auth/login?redirect_uri=%2FloginDeepControl%3Fsurface%3Dgrok-build%26surface%3Dother%26redirectTarget%3Dcli%26challenge%3Da%26uuid%3Db",
+      "",
+    ].join("\n"),
+  );
+  tampered.exit(1);
+  await expect(badStart).rejects.toMatchObject({ category: "unauthenticated" });
+});

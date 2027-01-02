@@ -29,6 +29,7 @@ const afterThreads = [
   "compaction",
   "voice",
   "connectors",
+  "storage",
   "mcp-servers",
   "claude-codex",
   "skills",

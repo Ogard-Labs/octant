@@ -826,10 +826,8 @@ function CreatePullRequest(
     <section aria-label="Pull request" className="code-delivery-pane code-pr-pane">
       <header className="code-delivery-pane__toolbar">
         <div>
-          <span>Pull request</span>
           <h1>New pull request</h1>
         </div>
-        <p>Creates the pull request · merge from its review on this computer, after you confirm</p>
       </header>
       {props.noLinkedPullRequest ? (
         <p className="code-delivery-pane__notice" role="status">

@@ -346,13 +346,11 @@ describe("CommandPalette", () => {
 
     expect(screen.queryByRole("listbox", { name: "Command results" })).not.toBeInTheDocument();
     expect(screen.getByText(/^Nothing matches\./, { selector: "p:not([role])" })).toBeVisible();
-    expect(screen.getByRole("contentinfo")).not.toHaveTextContent("Move");
 
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
     expect(screen.getByRole("option", { name: /Inbox/ })).toBeVisible();
-    expect(screen.getByRole("contentinfo")).toHaveTextContent("↑↓Move");
   });
 
   it("ends every search on the same words in every message, and hands them to the full search", async () => {
@@ -562,7 +560,7 @@ describe("CommandPalette", () => {
     const touch = palette.slice(palette.indexOf("@media (pointer: coarse), (max-width: 560px)"));
     expect(touch).toContain("--oct-menu-row-h: var(--oct-control-height)");
     expect(touch).toMatch(
-      /command-palette__shortcut, \.command-palette__result-hint\),\s*\.command-palette__footer \{\s*display: none;/,
+      /command-palette__shortcut, \.command-palette__result-hint\) \{\s*display: none;/,
     );
   });
 
@@ -576,17 +574,14 @@ describe("CommandPalette", () => {
     );
   });
 
-  it("shows the keys that move and close in a quiet footer, without mechanism words", async () => {
+  it("omits obvious key-legend footer and mechanism words", async () => {
     const user = userEvent.setup();
     harness(hostCommands());
 
     await openPalette(user);
 
-    const footer = screen.getByRole("contentinfo");
-    expect(footer).toHaveTextContent("↑↓Move");
-    expect(footer).not.toHaveTextContent(/authority|from this computer/);
-    expect(footer).toHaveTextContent("Esc");
-    expect(footer).toHaveTextContent("Close");
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/authority|from this computer/);
   });
 
   it("stays inert when this host offers no runnable command", async () => {

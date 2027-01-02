@@ -801,7 +801,6 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               Choose a repository
             </OctantButton>
           }
-          detail="Repositories your threads have used appear here."
           layout="line"
           title="Choose a repository to read its issues"
         />
@@ -863,14 +862,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                   title="No issues match."
                 />
               ) : (
-                // A sentence on what the list holds, as Linear's empty list
-                // says: the title alone read as a list that had not loaded.
                 <OctantEmpty
-                  detail={
-                    scope === "repository"
-                      ? "Issues opened in this repository are listed here."
-                      : "Issues opened in the repositories you work in are listed here."
-                  }
                   layout="line"
                   title={
                     stateFilter === "open"

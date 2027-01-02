@@ -2,6 +2,43 @@
 
 [Architecture](../architecture.md#persistence) states the system boundary.
 
+## Storage records
+
+The host rebuilds [storage locations](connectors.md#storage-locations) and
+file links from `storage.profile-changed` and `storage.link-changed`. Their
+version 1 payloads identify the owner, generation, scope and policy with
+opaque references and digests. Paths, account secrets, proposal contents
+and the earlier bytes of a linked file stay out of these events. A retired
+link cannot be reactivated. A new selection requires a new grant.
+For queued attachments, a digest of the link and attachment IDs lets cleanup
+skip unrelated private bindings. Check the matching private binding and
+current ownership again before retiring a link.
+
+Before erasing a thread's journal, the host removes the private bindings for
+every revision of its links, including retired links. If cleanup fails, the
+next purge can retry from the journal after a restart. The original files and
+the account's shared credentials stay in place.
+
+Before changing an original, record the dispatch in the document operation
+journal. Commit the verified receipt and the new link revision together.
+An unresolved dispatch blocks writes to that target across restarts, even
+after unlinking. A person who selects the same target again can check the
+result by reading it. The private recovery record retains only the operation
+and entry references, digests and evidence of file identity. Reconciliation
+cannot grant access to a retired link's history.
+
+`storage.history-policy-changed` records the thread's opt-in.
+`storage.history-entry-changed` records capture, confirmation, restoration
+and removal by opaque identifiers. The host checks the removal record before
+using the private [version store](workspace.md#version-history-for-linked-files).
+Rebuilding projections cannot recover deleted content.
+
+[Artifact destinations](canvas.md#artifact-destinations) use
+`storage.rule-changed`, `storage.delivery-intent` and
+`storage.delivery-outcome` to rebuild the routing choices and each
+destination's result. Replay makes no provider requests, reissues no writes
+and exports no earlier versions.
+
 ## Personal thread ownership
 
 The latest `thread.personal-move@1` record projects ownership directly from
@@ -146,7 +183,10 @@ from the journal. Migration 156 (`add_extension_project_offer_mode`) adds the
 tri-state `mode` column (`inherit`, `pin`, `suppress`) to
 `extension_project_pin_projection` and backfills it from `pinned` while keeping
 `extension.project-pin-changed@1` frozen alongside
-`extension.project-offer-changed@1`.
+`extension.project-offer-changed@1`. Migration 165
+(`accept_managed_onepassword_journal_records`) advances the store version for
+the redacted `managed-onepassword.*` records on `secret-store.recorded@1` so
+older builds fail closed instead of misreading the journal.
 
 The upgrade changes known fields on their owning records. Message bodies,
 provider data, signed receipts and historical digests stay intact. Original

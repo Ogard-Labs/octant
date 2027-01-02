@@ -1299,11 +1299,7 @@ function FlowPlayer(props: {
                 value={runtime.scenarioId ?? ""}
               />
             </div>
-          ) : (
-            <span className="canvas-flow-player__under canvas-flow-player__hint">
-              Tap a control to move between screens
-            </span>
-          )}
+          ) : null}
           <div className="canvas-flow-player__actions">
             {runtime.overlayStack.length > 0 ? (
               <OctantButton

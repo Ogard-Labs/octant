@@ -614,6 +614,7 @@ describe("desktop packaging boundary", () => {
       "apps/desktop/dist/main.mjs",
       "apps/desktop/dist/canvasPrototypeHost.mjs",
       "apps/desktop/dist/terminalLauncherRuntime.mjs",
+      "apps/desktop/dist/managedOnePasswordHelper.mjs",
       "apps/desktop/dist/preload.cjs",
       "apps/desktop/dist/browserEditablePreload.cjs",
       "apps/desktop/dist/browserPasskeyBridgePreload.cjs",
@@ -621,6 +622,7 @@ describe("desktop packaging boundary", () => {
       "apps/desktop/dist/codeOperationApprovalViewPreload.cjs",
       "apps/desktop/dist/canvasPrototypePreload.cjs",
       "apps/desktop/dist/extensionBridgePreload.cjs",
+      "apps/desktop/node_modules/@1password/sdk/package.json",
       "apps/desktop/node_modules/effect/package.json",
       "apps/desktop/node_modules/tldts/package.json",
       "apps/desktop/resources/icon.icns",
@@ -631,10 +633,12 @@ describe("desktop packaging boundary", () => {
       "apps/server/dist/main.mjs",
       "apps/server/dist/server.mjs",
       "apps/server/dist/storeWorker.mjs",
+      "apps/server/dist/managedOnePasswordHelper.mjs",
       "apps/server/dist/scriptedWorkflowWorker.mjs",
       "apps/server/dist/dbMaintenance.mjs",
       "apps/web/dist/index.html",
       "apps/web/dist/canvas-preview/canvas-preview.html",
+      "apps/server/node_modules/@1password/sdk/package.json",
       "apps/server/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
       "apps/server/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs",
       "apps/server/node_modules/@opencode-ai/sdk/package.json",
@@ -654,7 +658,7 @@ describe("desktop packaging boundary", () => {
       "apps/server/node_modules/jpeg-js/package.json",
     ]);
     expect(REQUIRED_NIGHTLY_STAGED_PACKAGED_FILES).toEqual(["apps/desktop/dist/nightlyClient.mjs"]);
-    expect(DESKTOP_RUNTIME_PACKAGES).toEqual(["effect", "tldts"]);
+    expect(DESKTOP_RUNTIME_PACKAGES).toEqual(["@1password/sdk", "effect", "tldts"]);
     expect(SYSTEM_PASSKEY_PACKAGES).toEqual(["electron-webauthn"]);
     expect(MAX_DESKTOP_BOOTSTRAP_BYTES).toBe(256 * 1_024);
     expect(REQUIRED_DARWIN_HELPER_FILES).toEqual([
@@ -1442,6 +1446,7 @@ describe("desktop packaging boundary", () => {
       "playwright-core": "1.66.1",
     });
     expect(PACKAGED_RUNTIME_IMPORTS).toEqual([
+      "@1password/sdk",
       "@anthropic-ai/claude-agent-sdk",
       "@opencode-ai/sdk",
       "better-sqlite3",

@@ -25,6 +25,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ReadAloudProvider } from "./ReadAloudContext";
+import { VoiceCallProvider } from "./VoiceCallContext";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -86,6 +88,10 @@ export interface SpeechCapability {
   readonly refresh: () => void;
   /** Opens Settings at the given voice target, where this host supports it. */
   readonly openSettings?: (target: SettingsDeepLink) => void;
+  /** Saved preferred dictation/voice language tag when configured in Voice settings. */
+  readonly preferredLanguage?: string | undefined;
+  /** True when the active transcription route supports live streaming dictation. */
+  readonly streamingSupported?: boolean | undefined;
 }
 
 const NO_SPEECH: SpeechCapability = {
@@ -94,6 +100,9 @@ const NO_SPEECH: SpeechCapability = {
   refresh: () => undefined,
 };
 
+const LIVE_STT_MODEL_PATTERN =
+  /^(?:gpt-live-transcribe|voxtral-mini-transcribe-realtime-3-0|scribe_v3_live|gemini-transcribe-live-1)(?:-[a-z0-9._-]+)?$/i;
+
 const SpeechCapabilityContext = createContext<SpeechCapability>(NO_SPEECH);
 
 export interface SpeechCapabilityProviderProps {
@@ -101,6 +110,7 @@ export interface SpeechCapabilityProviderProps {
   readonly settings: VoiceSettings;
   readonly instances: ReadonlyArray<ProviderInstance>;
   readonly onOpenSettings?: (target: SettingsDeepLink) => void;
+  readonly onInspectThread?: ((mode: string, threadId: string, label?: string) => void) | undefined;
   readonly children: ReactNode;
 }
 
@@ -193,6 +203,15 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     const status = speechStatusOf(props.settings, props.instances, undefined, {
       now: policyNow,
     });
+    const effectiveStatus =
+      local && hostTranscription !== undefined
+        ? { ...status, transcription: hostTranscription }
+        : status;
+    const streamingSupported =
+      effectiveStatus.transcription.status === "ready" &&
+      ("engine" in effectiveStatus.transcription
+        ? effectiveStatus.transcription.engine === "apple-speech"
+        : LIVE_STT_MODEL_PATTERN.test(String(effectiveStatus.transcription.modelId)));
     return {
       client:
         local && client !== undefined
@@ -204,12 +223,13 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
               },
             }
           : client,
-      status:
-        local && hostTranscription !== undefined
-          ? { ...status, transcription: hostTranscription }
-          : status,
+      status: effectiveStatus,
       refresh,
       ...(hasOpenSettings ? { openSettings } : {}),
+      ...(props.settings.language === undefined
+        ? {}
+        : { preferredLanguage: props.settings.language }),
+      ...(streamingSupported ? { streamingSupported: true } : {}),
     };
   }, [
     client,
@@ -224,7 +244,19 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   ]);
   return (
     <SpeechCapabilityContext.Provider value={value}>
-      {props.children}
+      <ReadAloudProvider>
+        <VoiceCallProvider
+          instances={props.instances}
+          onInspectThread={props.onInspectThread}
+          preferWavClip={props.settings.transcriptionEngine === "apple-speech"}
+          preferredLanguage={value.preferredLanguage}
+          speechClient={value.client}
+          streamingSupported={value.streamingSupported === true}
+          synthesisReady={value.status.synthesis.status === "ready"}
+        >
+          {props.children}
+        </VoiceCallProvider>
+      </ReadAloudProvider>
     </SpeechCapabilityContext.Provider>
   );
 }

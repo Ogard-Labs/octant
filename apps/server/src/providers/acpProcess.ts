@@ -20,13 +20,14 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   AcpAgentGoogleCloud,
@@ -37,12 +38,14 @@ import type {
 import { Effect, Schema, type Scope } from "effect";
 import { supportsIsolatedAcpSignIn, type IsolatedAcpSignInKind } from "@octant/domain";
 import {
+  GROK_ACCOUNT_VARIABLE_PATTERN,
   HOST_PASSTHROUGH_VARIABLES,
   PROTOCOL_STREAM_GUARDS,
   accountAcpProfile,
   acpLoadsAllOwnSetup,
   acpReleaseClaim,
   acpSubagentsRun,
+  releaseAtLeast,
   type AcpProviderProfile,
   type AcpSessionMode,
 } from "./acpProfiles";
@@ -70,6 +73,7 @@ import {
   type WindowsProviderLaunch,
 } from "@octant/domain/guardrail-policy";
 import {
+  escapeSeatbeltPath,
   makeProcessConfinementLive,
   ProcessConfinementError,
   seatbeltAllowLiteralReadRule,
@@ -99,6 +103,433 @@ export type { AcpSessionMode } from "./acpProfiles";
 
 /** See {@link AcpProviderProfile} `process.readsSystemKeychain`. */
 const SYSTEM_KEYCHAIN_PATH = "/Library/Keychains/System.keychain";
+
+const GROK_UNIFIED_DAEMON_FLOOR = "2.0.0";
+const GROK_RUNTIME_HASH_PATTERN = /^[0-9a-f]{16,128}$/u;
+const GROK_RUNTIME_UNPACK_TIMEOUT_MS = 5_000;
+const unpackedGrokRuntimes = new Map<string, ReadonlyArray<string>>();
+
+interface VerifiedGrokRuntimeNode {
+  readonly path: string;
+  readonly mtimeMs: number;
+}
+
+/**
+ * Resolves `target` through its longest existing canonical ancestor so a
+ * not-yet-created isolated profile home under a symlinked parent (such as
+ * `/tmp` -> `/private/tmp` on macOS) still produces exact canonical paths.
+ */
+function canonicalizePathWithAncestors(target: string): string {
+  const absolute = resolve(target);
+  const trailing: string[] = [];
+  let current = absolute;
+  for (;;) {
+    try {
+      const canonical = realpathSync(current);
+      return trailing.length === 0 ? canonical : join(canonical, ...trailing.reverse());
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return absolute;
+      trailing.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
+ * Enumerates verified, non-symlink bundled Node executables unpacked under
+ * `<GROK_HOME>/runtime/<hex>/node/bin/node`. Any symlink along the path,
+ * non-hex directory, or non-regular file is ignored so mutable profile state
+ * cannot redirect execution outside the immutable runtime tree.
+ */
+function discoverVerifiedGrokRuntimeNodes(
+  profileHome: string,
+): ReadonlyArray<VerifiedGrokRuntimeNode> {
+  const canonicalHome = canonicalizePathWithAncestors(profileHome);
+  const runtimeRoot = join(canonicalHome, "runtime");
+  try {
+    const rootStat = lstatSync(runtimeRoot);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return [];
+    if (realpathSync(runtimeRoot) !== runtimeRoot) return [];
+  } catch {
+    return [];
+  }
+  let entries: ReadonlyArray<string>;
+  try {
+    entries = readdirSync(runtimeRoot);
+  } catch {
+    return [];
+  }
+  const verified: VerifiedGrokRuntimeNode[] = [];
+  for (const entry of entries) {
+    if (!GROK_RUNTIME_HASH_PATTERN.test(entry)) continue;
+    const hashDir = join(runtimeRoot, entry);
+    const nodeDir = join(hashDir, "node");
+    const binDir = join(nodeDir, "bin");
+    const nodeBinary = join(binDir, "node");
+    try {
+      const hashStat = lstatSync(hashDir);
+      if (hashStat.isSymbolicLink() || !hashStat.isDirectory()) continue;
+      const nodeDirStat = lstatSync(nodeDir);
+      if (nodeDirStat.isSymbolicLink() || !nodeDirStat.isDirectory()) continue;
+      const binDirStat = lstatSync(binDir);
+      if (binDirStat.isSymbolicLink() || !binDirStat.isDirectory()) continue;
+      const binaryStat = lstatSync(nodeBinary);
+      if (binaryStat.isSymbolicLink() || !binaryStat.isFile()) continue;
+      accessSync(nodeBinary, constants.X_OK);
+      if (realpathSync(nodeBinary) !== nodeBinary) continue;
+      verified.push({
+        path: nodeBinary,
+        mtimeMs: Math.max(hashStat.mtimeMs, binaryStat.mtimeMs),
+      });
+    } catch {
+      continue;
+    }
+  }
+  verified.sort((left, right) => left.path.localeCompare(right.path));
+  return verified;
+}
+
+/**
+ * Lists pre-existing peer daemon (`agent-host/daemon-*.sock*`) and leader
+ * (`leader*.sock*`) sockets in `profileHome` so a confined launch cannot
+ * connect to another Grok process's control socket.
+ */
+function discoverExistingGrokSockets(profileHome: string): ReadonlyArray<string> {
+  const canonicalHome = canonicalizePathWithAncestors(profileHome);
+  const sockets: string[] = [];
+  const collect = (directory: string, predicate: (name: string) => boolean) => {
+    try {
+      for (const entry of readdirSync(directory)) {
+        if (!predicate(entry)) continue;
+        sockets.push(join(directory, entry));
+      }
+    } catch {
+      // Directory absent or unreadable; no peer socket exists there yet.
+    }
+  };
+  collect(
+    join(canonicalHome, "agent-host"),
+    (name) => name.startsWith("daemon-") && (name.endsWith(".sock") || name.endsWith(".sock.ho")),
+  );
+  collect(
+    canonicalHome,
+    (name) =>
+      name.startsWith("leader") && (name.endsWith(".sock") || name.endsWith(".sock.daemon")),
+  );
+  sockets.sort();
+  return sockets;
+}
+
+/**
+ * Collects the directory of every symlink hop from `executable` to its real
+ * target so Seatbelt can traverse multi-hop installs (such as
+ * `~/.local/bin/grok` -> `~/.grok/bin/grok` -> `~/.grok/downloads/...`)
+ * without granting read access to unrelated sibling files in `~/.grok`.
+ */
+function symlinkChainDirectories(executable: string): ReadonlyArray<string> {
+  const dirs = new Set<string>();
+  const addDir = (target: string) => {
+    const dir = dirname(target);
+    dirs.add(dir);
+    try {
+      dirs.add(realpathSync(dir));
+    } catch {
+      // Keep raw directory when canonicalization fails.
+    }
+  };
+  let current = resolve(executable);
+  const seen = new Set<string>();
+  for (let hop = 0; hop < 32; hop += 1) {
+    addDir(current);
+    if (seen.has(current)) break;
+    seen.add(current);
+    let target: string;
+    try {
+      target = readlinkSync(current);
+    } catch {
+      break;
+    }
+    current = isAbsolute(target) ? resolve(target) : resolve(dirname(current), target);
+  }
+  try {
+    addDir(realpathSync(executable));
+  } catch {
+    // Keep already-collected hop directories.
+  }
+  return [...dirs];
+}
+
+/**
+ * See {@link AcpProviderProfile} `process.spawnsBundledNodeDaemon`. Measured
+ * live on macOS with Grok Build 2.0.31: `grok agent --no-leader stdio` and
+ * `grok usage --json` launch their bundled `<GROK_HOME>/runtime/<sha256>/node/bin/node`
+ * service through `/bin/sh` (which macOS dispatches to `/bin/bash` or `/bin/dash`)
+ * and communicate over a per-process Unix socket under `<GROK_HOME>/agent-host/`.
+ *
+ * Security boundaries preserved:
+ * - `<GROK_HOME>/runtime`, `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads` are
+ *   denied `file-write*` after the `<GROK_HOME>` write grant so a confined
+ *   launch cannot plant binaries or poison `~/.grok`.
+ * - `<GROK_HOME>`, `<GROK_HOME>/agent-host`, and any isolated `managedHome`
+ *   are denied `file-write-unlink` so directory renames cannot bypass the
+ *   literal socket or subtree denials.
+ * - Execution in read-only/probe launches (`allowDaemonExec`) grants exact
+ *   canonical literal paths only (never a wildcard regex over mutable dirs).
+ * - Pre-existing peer `daemon-*.sock*` and `leader*.sock*` sockets are denied
+ *   read, write, and network access.
+ * - Under proxied network egress, Unix sockets open strictly under
+ *   `<GROK_HOME>/agent-host` (preceding the peer socket denials).
+ */
+function bundledNodeDaemonSeatbeltRules(
+  profileHome: string,
+  options: {
+    readonly allowDaemonExec: boolean;
+    readonly proxiedNetwork: boolean;
+    readonly isolatedManagedHome?: string;
+  },
+): ReadonlyArray<string> {
+  const canonicalHome = canonicalizePathWithAncestors(profileHome);
+  const rawHome = resolve(profileHome);
+  const agentHostDir = escapeSeatbeltPath(join(canonicalHome, "agent-host"));
+  const rules: string[] = [];
+  if (options.allowDaemonExec) {
+    rules.push(
+      seatbeltExecRule("/bin/sh"),
+      seatbeltExecRule("/bin/bash"),
+      seatbeltExecRule("/bin/dash"),
+      ...discoverVerifiedGrokRuntimeNodes(canonicalHome).map((node) => seatbeltExecRule(node.path)),
+    );
+  }
+  // Lock executable/distribution trees read-only after the `<GROK_HOME>` write
+  // grant so a confined launch cannot plant binaries or poison `~/.grok`.
+  for (const subdir of ["runtime", "bin", "downloads"] as const) {
+    for (const dir of new Set([join(canonicalHome, subdir), join(rawHome, subdir)])) {
+      rules.push(seatbeltDenyRule("file-write*", dir));
+    }
+  }
+  // Prevent renaming `<GROK_HOME>`, `<GROK_HOME>/agent-host`, or an isolated
+  // account's managed home to walk around the socket or subtree locks below
+  // while still allowing new files inside.
+  const pinnedDirs = [
+    join(canonicalHome, "agent-host"),
+    join(rawHome, "agent-host"),
+    canonicalHome,
+    rawHome,
+    ...(options.isolatedManagedHome === undefined
+      ? []
+      : [
+          canonicalizePathWithAncestors(options.isolatedManagedHome),
+          resolve(options.isolatedManagedHome),
+        ]),
+  ];
+  for (const dir of new Set(pinnedDirs)) {
+    rules.push(`(deny file-write-unlink (literal "${escapeSeatbeltPath(dir)}"))`);
+  }
+  if (options.proxiedNetwork) {
+    rules.push(
+      `(allow network-bind (local unix-socket (subpath "${agentHostDir}")))`,
+      `(allow network-inbound (local unix-socket (subpath "${agentHostDir}")))`,
+      `(allow network-outbound (remote unix-socket (subpath "${agentHostDir}")))`,
+    );
+  }
+  for (const socketPath of discoverExistingGrokSockets(canonicalHome)) {
+    const escaped = escapeSeatbeltPath(socketPath);
+    rules.push(
+      `(deny network* (literal "${escaped}"))`,
+      `(deny file-read* (literal "${escaped}"))`,
+      `(deny file-write* (literal "${escaped}"))`,
+    );
+  }
+  return rules;
+}
+
+function needsGrokRuntimePreUnpack(
+  binaryMtimeMs: number,
+  verified: ReadonlyArray<VerifiedGrokRuntimeNode>,
+): boolean {
+  if (verified.length === 0) return true;
+  const newestRuntime = Math.max(...verified.map((node) => node.mtimeMs));
+  return binaryMtimeMs > newestRuntime;
+}
+
+function parseGrokUnpackInitializeResponse(rawLine: string): "result" | "error" | undefined {
+  const line = rawLine.trim();
+  if (line.length === 0) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  if (!("id" in parsed) || parsed.id !== 1) return undefined;
+  if ("error" in parsed && parsed.error !== undefined) return "error";
+  if ("result" in parsed && parsed.result !== undefined) return "result";
+  return undefined;
+}
+
+/**
+ * Ensures Grok Build 2.0+'s embedded Node runtime is unpacked under
+ * `<GROK_HOME>/runtime/<sha256>/` before the confined session locks `runtime/`
+ * read-only. Runs the installed binary inside an offline, fork-free, exec-free
+ * Seatbelt sandbox sending only `initialize` so the runtime archive unpacks
+ * without ever spawning `/bin/sh`, `node`, or contacting the network. Reports
+ * launch/sandbox errors instead of silently locking an empty runtime folder.
+ */
+export function ensureGrokRuntimeUnpacked(input: {
+  readonly binaryPath: string;
+  readonly profileHome: string;
+  readonly sandboxPath?: string;
+  readonly inheritedEnvironment: NodeJS.ProcessEnv;
+  readonly createProfileHome: boolean;
+  readonly timeoutMs?: number;
+}): Effect.Effect<void, ProviderFailure> {
+  return Effect.tryPromise({
+    try: async () => {
+      const canonicalHome = canonicalizePathWithAncestors(input.profileHome);
+      if (input.createProfileHome) {
+        mkdirSync(canonicalHome, { recursive: true, mode: 0o700 });
+      }
+      if (!existsSync(canonicalHome)) return;
+      const verifiedBefore = discoverVerifiedGrokRuntimeNodes(canonicalHome);
+      const realBinary = realpathSync(input.binaryPath);
+      const binaryStat = statSync(realBinary);
+      const cacheKey = `${realBinary}:${String(binaryStat.mtimeMs)}:${String(binaryStat.size)}:${canonicalHome}`;
+      const cachedPaths = unpackedGrokRuntimes.get(cacheKey);
+      if (cachedPaths !== undefined) {
+        const verifiedPaths = new Set(verifiedBefore.map((node) => node.path));
+        if (cachedPaths.length > 0 && cachedPaths.every((path) => verifiedPaths.has(path))) {
+          return;
+        }
+        unpackedGrokRuntimes.delete(cacheKey);
+      } else if (!needsGrokRuntimePreUnpack(binaryStat.mtimeMs, verifiedBefore)) {
+        return;
+      }
+
+      const binaryChainDirs = symlinkChainDirectories(input.binaryPath);
+      const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-grok-unpack-")));
+      try {
+        const confinement = makeProcessConfinementLive({
+          platform: "darwin",
+          ...(input.sandboxPath === undefined ? {} : { sandboxPath: input.sandboxPath }),
+        });
+        const launch = confinement.prepare({
+          executable: input.binaryPath,
+          args: ["agent", "--no-leader", "stdio"],
+          boundRoot: scratch,
+          temporaryDirectory: scratch,
+          networkEgress: "none",
+          writeBoundRoot: false,
+          allowProcessExec: false,
+          allowProcessFork: false,
+          allowFileReadStar: true,
+          additionalWriteRoots: [canonicalHome],
+          ownAccountPaths: [canonicalHome],
+          readRoots: [scratch, canonicalHome, ...binaryChainDirs],
+          privateHomeAllowPaths: [scratch, canonicalHome, ...binaryChainDirs],
+        });
+        const outcome = await new Promise<{
+          readonly answeredInitialize: boolean;
+          readonly spawnError: boolean;
+        }>((resolveUnpack) => {
+          const child = spawn(launch.command, [...launch.args], {
+            cwd: scratch,
+            detached: true,
+            stdio: ["pipe", "pipe", "pipe"],
+            env: {
+              HOME: dirname(canonicalHome),
+              PATH: input.inheritedEnvironment.PATH ?? "/usr/bin:/bin",
+              TMPDIR: scratch,
+              GROK_HOME: canonicalHome,
+              GROK_DISABLE_AUTOUPDATER: "1",
+              GROK_TELEMETRY_ENABLED: "0",
+              GROK_FEEDBACK_ENABLED: "0",
+              GROK_DISABLE_EXPERIMENTS: "1",
+              GROK_CAMPAIGNS: "0",
+              GROK_SHARED_DAEMON: "0",
+              NO_COLOR: "1",
+            },
+          });
+          child.stderr?.resume();
+          const terminator = makeTerminator("Grok Build", child, 500);
+          let settled = false;
+          let answeredInitialize = false;
+          let spawnError = false;
+          let buffer = "";
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            void terminator().finally(() => resolveUnpack({ answeredInitialize, spawnError }));
+          };
+          const timer = setTimeout(finish, input.timeoutMs ?? GROK_RUNTIME_UNPACK_TIMEOUT_MS);
+          timer.unref?.();
+          const handleLine = (rawLine: string) => {
+            const response = parseGrokUnpackInitializeResponse(rawLine);
+            if (response === "result") {
+              answeredInitialize = true;
+              finish();
+            } else if (response === "error") {
+              finish();
+            }
+          };
+          child.stdout?.on("data", (chunk: Buffer) => {
+            buffer += chunk.toString("utf8");
+            for (;;) {
+              const newline = buffer.indexOf("\n");
+              if (newline === -1) break;
+              const line = buffer.slice(0, newline);
+              buffer = buffer.slice(newline + 1);
+              handleLine(line);
+              if (settled) break;
+            }
+          });
+          child.once("error", () => {
+            spawnError = true;
+            finish();
+          });
+          child.once("close", () => {
+            if (!settled && buffer.length > 0) {
+              handleLine(buffer);
+            }
+            finish();
+          });
+          try {
+            child.stdin?.write(
+              `${JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method: "initialize",
+                params: { protocolVersion: 1, clientCapabilities: {} },
+              })}\n`,
+            );
+            child.stdin?.end();
+          } catch {
+            finish();
+          }
+        });
+        if (outcome.spawnError || !outcome.answeredInitialize) {
+          throw new Error("Grok Build runtime unpack failed before completing initialize.");
+        }
+        const unpackedNodes = discoverVerifiedGrokRuntimeNodes(canonicalHome);
+        if (unpackedNodes.length === 0) {
+          throw new Error(
+            "Grok Build runtime unpack finished without producing a verified Node runtime.",
+          );
+        }
+        const unpackedPaths = unpackedNodes.map((node) => node.path);
+        unpackedGrokRuntimes.set(cacheKey, unpackedPaths);
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+    catch: (error) =>
+      error instanceof ProcessConfinementError
+        ? failure(error.reason, error.message)
+        : failure("unavailable", "Grok Build runtime could not be unpacked for this account."),
+  });
+}
 
 /**
  * See {@link AcpProviderProfile} `process.readsLoginKeychain`. The same grant
@@ -282,6 +713,12 @@ export interface AcpProcessPort {
     readonly kind: AcpAccountSignInKind;
     readonly binaryPath: string;
     readonly managedHome: string;
+  }) => Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
+  /** Prepares a confined, sanitized `grok usage --json` launch for the selected account. */
+  readonly prepareGrokPlanUsage?: (input: {
+    readonly binaryPath: string;
+    readonly managedHome: string;
+    readonly isolated: boolean;
   }) => Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
   /** Only a local Vibe installation can offer the sibling app server. */
   readonly relocateVibeSession?: (
@@ -927,6 +1364,15 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
         }
         const binaryDirectory = dirname(realpathSync(input.binaryPath));
         const binaryRuntimeDirectory = dirname(binaryDirectory);
+        const binaryChainDirectories = symlinkChainDirectories(input.binaryPath);
+        // For an isolated Grok Build account (`hostAuthentication === undefined`),
+        // `binaryRuntimeDirectory` points at the shared `~/.grok` directory (which
+        // holds the host account's `auth.json`). `binaryDirectory` and
+        // `binaryChainDirectories` already cover `~/.local/bin`, `~/.grok/bin`,
+        // and `~/.grok/downloads`, so skip `binaryRuntimeDirectory` there.
+        const includeBinaryRuntimeDirectory = !(
+          profile.kind === "grok" && profile.process.hostAuthentication === undefined
+        );
         // A script's interpreter installed elsewhere reads its own tree: a
         // uv tool's Python sits outside the tool's virtualenv.
         const interpreterTrees = interpreterInstallTrees(
@@ -973,6 +1419,16 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
           platform === "linux" ? denyPaths.filter((path) => pathExists(path)) : denyPaths;
         const readsLoginKeychain =
           platform === "darwin" && profile.process.readsLoginKeychain === true;
+        const usesBundledNodeDaemon =
+          platform === "darwin" &&
+          profile.process.spawnsBundledNodeDaemon === true &&
+          input.version !== undefined &&
+          releaseAtLeast(input.version, GROK_UNIFIED_DAEMON_FLOOR);
+        const spawnsBundledNodeDaemon =
+          usesBundledNodeDaemon &&
+          (input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text);
+        const bundledDaemonHome =
+          hostAuthentication.environment.GROK_HOME ?? input.environment.GROK_HOME;
         const extraRules = [
           ...loopbackRules,
           ...(platform === "darwin" ? serverAccessSeatbeltRules(input.servers) : []),
@@ -989,6 +1445,15 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
             ? [seatbeltAllowLiteralReadRule(SYSTEM_KEYCHAIN_PATH)]
             : []),
           ...(readsLoginKeychain ? loginKeychainSeatbeltRules() : []),
+          ...(usesBundledNodeDaemon && bundledDaemonHome !== undefined
+            ? bundledNodeDaemonSeatbeltRules(bundledDaemonHome, {
+                allowDaemonExec: spawnsBundledNodeDaemon,
+                proxiedNetwork: typeof networkEgress === "object",
+                ...(profile.process.hostAuthentication === undefined
+                  ? { isolatedManagedHome: managedHome }
+                  : {}),
+              })
+            : []),
           ...(platform === "darwin" ? credentialFiles.map(seatbeltAllowLiteralReadRule) : []),
         ];
         const launch = yield* Effect.try({
@@ -1022,10 +1487,12 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
               writeBoundRoot: !(
                 input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
               ),
-              // Chat and Plan have no shell: ACP terminal/* refusals only
-              // cover providers that route shell through the protocol, so an
-              // in-process shell would otherwise still exec inside the jail.
-              // Work launches exactly as Code does at the same level.
+              // Folderless and Plan keep general `process-exec` denied so an
+              // in-process shell cannot run arbitrary host programs; Grok
+              // Build 2.0+ on macOS narrows exec to `/bin/sh` (required by its
+              // launcher) and its verified read-only bundled `node` path while
+              // bound-root writes, secret-guard files, and other binaries stay
+              // denied. Work launches exactly as Code does at the same level.
               allowProcessExec: !(
                 input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text
               ),
@@ -1035,11 +1502,14 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
               // second exec target cannot reach a shell. Chat and Plan never
               // get here — such profiles are refused above.
               // Reading the keychain sign-in forks `/usr/bin/security`, the
-              // one program the keychain rules let it exec in Chat and Plan.
+              // one program the keychain rules let it exec in Plan/folderless;
+              // Grok Build 2.0+ on macOS forks its bundled Node daemon through
+              // the narrowed literal rules above.
               allowProcessFork:
                 !(input.executionPolicy === "plan" || input.mode === THREAD_ROUTE.text) ||
                 profile.process.requiresChildServer === true ||
-                readsLoginKeychain,
+                readsLoginKeychain ||
+                spawnsBundledNodeDaemon,
               additionalWriteRoots: [managedHome, ...hostAuthentication.writePaths],
               // The managed home is this agent's account home under Octant's
               // provider data, which every launch is denied but for its own.
@@ -1065,7 +1535,8 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                   ? awsProfileReadPaths(input.environment)
                   : []),
                 binaryDirectory,
-                binaryRuntimeDirectory,
+                ...(includeBinaryRuntimeDirectory ? [binaryRuntimeDirectory] : []),
+                ...binaryChainDirectories,
                 ...interpreterTrees,
                 configuredBinaryDirectory,
                 temporaryDirectory,
@@ -1082,7 +1553,8 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
                 input.sandboxPolicy === undefined
                   ? awsProfileReadPaths(input.environment)
                   : []),
-                binaryRuntimeDirectory,
+                ...(includeBinaryRuntimeDirectory ? [binaryRuntimeDirectory] : []),
+                ...binaryChainDirectories,
                 ...interpreterTrees,
                 configuredBinaryDirectory,
                 ...(input.servers === undefined ? [] : [input.servers.folder]),
@@ -1588,6 +2060,8 @@ export function sanitizeAcpEnvironment(
      * left out. Read only outside Strict.
      */
     readonly ownHome?: boolean;
+    /** Detected binary release, when available, for version-aware overlays. */
+    readonly version?: string;
   },
 ): NodeJS.ProcessEnv {
   const strict = input.strict !== false;
@@ -1657,6 +2131,7 @@ export function sanitizeAcpEnvironment(
     ...(input.apiKey === undefined ? {} : { apiKey: input.apiKey }),
     ...(input.googleCloud === undefined ? {} : { googleCloud: input.googleCloud }),
     ownChannels: launchOwnChannels(strict, input.ownChannels),
+    ...(input.version === undefined ? {} : { version: input.version }),
   });
   return {
     ...environment,
@@ -2117,6 +2592,7 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
           ...(environmentStrict ? {} : { strict: false }),
           ownChannels,
           ...(acpRunsOnOwnHome({ ...input, profile }) ? { ownHome: true } : {}),
+          version: probe.version,
         });
         const wall = acpWallPolicy(input);
         const profileHosts = profile.runtimeHosts?.(input);
@@ -2164,6 +2640,28 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
               !move.current()))
         )
           return false;
+        if (
+          platform === "darwin" &&
+          profile.process.spawnsBundledNodeDaemon === true &&
+          releaseAtLeast(probe.version, GROK_UNIFIED_DAEMON_FLOOR) &&
+          (input.executionPolicy === "plan" ||
+            input.mode === THREAD_ROUTE.text ||
+            wall !== "full-access")
+        ) {
+          const grokHome =
+            environment.GROK_HOME ??
+            (profile.process.hostAuthentication?.kind === "directory"
+              ? profile.process.hostAuthentication.defaultPath
+              : undefined);
+          if (grokHome !== undefined) {
+            yield* ensureGrokRuntimeUnpacked({
+              binaryPath,
+              profileHome: grokHome,
+              inheritedEnvironment,
+              createProfileHome: environment.GROK_HOME !== undefined,
+            });
+          }
+        }
         const launch = yield* confinement.prepare({
           profile,
           binaryPath,
@@ -2292,6 +2790,109 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
           mode: THREAD_ROUTE.checkout,
           executionPolicy: "plan",
           purpose: "probe",
+          environment,
+          ...(network === undefined ? {} : { network }),
+        });
+      }),
+    prepareGrokPlanUsage: ({ binaryPath, managedHome, isolated }) =>
+      Effect.gen(function* () {
+        const account = accountAcpProfile("grok", isolated ? "isolated-account" : "subscription");
+        const usageProfile: AcpProviderProfile = {
+          ...account,
+          process: {
+            ...account.process,
+            args: () => ["usage", "--json"],
+          },
+        };
+        const buildUsageEnvironment = (version?: string): NodeJS.ProcessEnv => {
+          const sanitized = sanitizeAcpEnvironment(usageProfile, inheritedEnvironment, {
+            managedHome,
+            executionPolicy: "plan",
+            ...(version === undefined ? {} : { version }),
+          });
+          for (const key of Object.keys(sanitized)) {
+            if (GROK_ACCOUNT_VARIABLE_PATTERN.test(key)) delete sanitized[key];
+          }
+          return {
+            ...sanitized,
+            NO_COLOR: "1",
+            TERM: "dumb",
+            ...(isolated ? { GROK_HOME: join(managedHome, ".grok") } : {}),
+          };
+        };
+        if (platform === "win32") {
+          const grokHome = isolated
+            ? join(managedHome, ".grok")
+            : account.process.hostAuthentication?.kind === "directory"
+              ? account.process.hostAuthentication.defaultPath
+              : join(homedir(), ".grok");
+          const environment: NodeJS.ProcessEnv = {
+            ...buildUsageEnvironment(),
+            GROK_HOME: grokHome,
+          };
+          const program = resolveWindowsProviderProgram({
+            displayName: account.displayName,
+            executable: binaryPath,
+            args: ["usage", "--json"],
+            environment,
+          });
+          if (program.status === "refused") {
+            return yield* Effect.fail(failure("invalid-configuration", program.message));
+          }
+          return {
+            command: program.command,
+            args: program.args,
+            cwd: tmpdir(),
+            environment,
+          };
+        }
+        const probe = yield* probeAcpBinary(account, binaryPath, {
+          inheritedEnvironment,
+          shutdownTimeoutMs,
+          ...(options.versionProbeConfinement === undefined
+            ? {}
+            : { confinement: options.versionProbeConfinement }),
+        });
+        if (!releaseAtLeast(probe.version, GROK_UNIFIED_DAEMON_FLOOR)) {
+          return yield* Effect.fail(
+            failure("unavailable", "Grok Build plan usage requires Grok Build 2.0 or newer."),
+          );
+        }
+        const environment = buildUsageEnvironment(probe.version);
+        if (platform === "darwin") {
+          const grokHome = isolated
+            ? join(managedHome, ".grok")
+            : account.process.hostAuthentication?.kind === "directory"
+              ? account.process.hostAuthentication.defaultPath
+              : undefined;
+          if (grokHome !== undefined) {
+            yield* ensureGrokRuntimeUnpacked({
+              binaryPath,
+              profileHome: grokHome,
+              inheritedEnvironment,
+              createProfileHome: isolated,
+            });
+          }
+        }
+        const profileHosts = usageProfile.runtimeHosts?.({});
+        const network = yield* acquireProviderRuntimeNetwork(options.runtimeNetwork, {
+          runtime: "acp",
+          profileId: usageProfile.kind,
+          ...(profileHosts?.length ? { profileHosts } : {}),
+          root: managedHome,
+          executionPolicy: "plan",
+          loopbackPorts: [],
+          environment,
+        });
+        return yield* confinement.prepare({
+          profile: usageProfile,
+          binaryPath,
+          managedHome,
+          root: managedHome,
+          mode: THREAD_ROUTE.checkout,
+          executionPolicy: "plan",
+          purpose: "probe",
+          version: probe.version,
           environment,
           ...(network === undefined ? {} : { network }),
         });

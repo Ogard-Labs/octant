@@ -1,6 +1,9 @@
 import type { CoordinatorWorkerListing, ProjectId } from "@octant/contracts";
 import { useState } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { OctantFieldError } from "../ui/base/OctantField";
+import { Info } from "../ui/icons";
 import { CoordinatorWorkerListingChecks } from "./CheckoutSettingsView";
 import { workerListingFor } from "./coordinatorWorkerListing";
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
@@ -63,25 +66,26 @@ export function CodeProjectCoordinatorWorkerListing(props: {
   return (
     <section aria-label="Show workers" className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <Heading>Show workers</Heading>
+        <div className="setrow-head">
+          <Heading>Show workers</Heading>
+          {"\u00a0"}
+          <OctantCollapsible
+            chevron="none"
+            className="setrow-more"
+            summary={<Info aria-hidden="true" size={16} />}
+            summaryClassName="setrow-more__summary"
+            summaryProps={{ "aria-label": "More about Show workers" }}
+          >
+            <div className="setrow-more__body">{LISTING_RULE}</div>
+          </OctantCollapsible>
+        </div>
       </header>
-      {/* One line, with the full rule as its tooltip and description, like the
-          cards beside it; a refusal takes the line's place. */}
-      <p
-        aria-live="polite"
-        className="oct-row-detail code-project-planner__help"
-        data-refused={refused ? "true" : undefined}
-        title={LISTING_RULE}
-      >
-        {refused ? (
-          "This choice could not be saved."
-        ) : (
-          <>
-            Where coordinators&apos; workers are listed.
-            <span className="sr-only"> {LISTING_RULE}</span>
-          </>
-        )}
-      </p>
+      {refused ? <OctantFieldError>This choice could not be saved.</OctantFieldError> : null}
+      {refused ? null : (
+        <p className="oct-row-detail code-project-planner__help">
+          Requests from workers always reach Needs you.
+        </p>
+      )}
       <div className="coordinator-worker-listing">
         <label className="coordinator-worker-listing__choice">
           <OctantCheckbox

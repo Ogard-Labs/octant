@@ -1,9 +1,16 @@
+import { decodeArtifactRoutingCommand } from "@octant/contracts/artifact-rules";
+import { DeliveryRefusal, type ArtifactDeliveryService } from "./canvas/artifactDeliveryService";
 import { decodeArtifactMirrorCommand } from "@octant/contracts/artifact-mirror";
 import type { ArtifactMirrorService } from "./canvas/artifactMirrorService";
 import type { ClientPrincipal } from "./clientPrincipal";
 import { eventActorForPrincipal } from "./principalEventActor";
-import { authenticateRoutePrincipal, boundPrincipalIsRestricted } from "./principalRouteContext";
-import { isLoopbackHostname } from "./shellRoutes";
+import {
+  authenticateRoutePrincipal,
+  boundPrincipalIsRestricted,
+  retainRouteAdmissionCurrent,
+} from "./principalRouteContext";
+import { readBoundedResponseBody } from "./extensions/boundedResponseBody";
+import { isLoopbackHostname, isLocalRendererOrigin } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
 const METHODS = "GET, POST, OPTIONS";
@@ -11,8 +18,10 @@ const HEADERS = "content-type, x-octant-window-capability";
 
 export interface ArtifactMirrorRouteDependencies {
   readonly mirror: ArtifactMirrorService;
+  readonly delivery?: ArtifactDeliveryService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
+  readonly allowedRendererHttpOrigin?: string | null | undefined;
 }
 
 /**
@@ -30,37 +39,86 @@ export function createArtifactMirrorRouteHandler(deps: ArtifactMirrorRouteDepend
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
     const origin = request.headers.get("origin");
-    if (url.pathname !== "/api/artifacts/mirror") return undefined;
+    const routes = url.pathname === "/api/artifacts/destinations";
+    if (!routes && url.pathname !== "/api/artifacts/mirror") return undefined;
 
     if (!isLoopbackHostname(url.hostname)) {
       return failure("Artifact mirror requests must use loopback.", 400, null);
     }
-    if (origin !== null && !isAllowedOrigin(origin)) {
+    if (
+      origin !== null &&
+      !(routes
+        ? isLocalRendererOrigin(origin, url, deps.allowedRendererHttpOrigin)
+        : isAllowedOrigin(origin))
+    ) {
       return failure("Renderer origin is not allowed.", 400, null);
     }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
-    // A forwarded remote request carries a bound principal. Naming a folder on
-    // this machine is host work, so a paired device is turned away before the
-    // command is even decoded.
+    // Existing mirror settings admit the host person's paired device. New
+    // destination rules additionally require a physical local window.
     if (boundPrincipalIsRestricted(request)) {
       return failure("Artifact mirroring is settled on the host.", 403, origin);
     }
     let principal: ClientPrincipal;
+    let context;
     try {
-      principal = authenticateRoutePrincipal({
+      context = authenticateRoutePrincipal({
         request,
         store: deps.windowAuthorityStore,
         now: now(),
-      }).principal;
+      });
+      principal = context.principal;
     } catch (error) {
       return error instanceof WindowAuthorityError
         ? failure("Artifact mirror request is unauthorized.", 401, origin)
         : failure("Artifact mirror request is invalid.", 400, origin);
     }
 
+    if (routes) {
+      if (principal.kind !== "local-window" || !deps.delivery)
+        return failure("Manage storage on this computer.", 403, origin);
+      const current = retainRouteAdmissionCurrent({
+        request,
+        store: deps.windowAuthorityStore,
+        context,
+        now,
+      });
+      if (!current()) return failure("Storage access ended.", 403, origin);
+      await deps.delivery.ready();
+      if (!current()) return failure("Storage access ended.", 403, origin);
+      if (request.method === "GET") return json(deps.delivery.view(), origin);
+      if (request.method !== "POST") return undefined;
+      let command;
+      try {
+        const bytes = await readBoundedResponseBody(
+          new Response(request.body, { headers: request.headers }),
+          16384,
+          "Rule too large",
+        );
+        command = decodeArtifactRoutingCommand(
+          JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
+        );
+      } catch {
+        return failure("Check the rule and destination settings.", 400, origin);
+      }
+      try {
+        if (!current()) return failure("Storage access ended.", 403, origin);
+        const result = await deps.delivery.execute(command, principal.windowId, current);
+        if (!current()) return failure("Storage access ended.", 403, origin);
+        return json(result, origin);
+      } catch (error) {
+        return failure(
+          error instanceof DeliveryRefusal
+            ? error.message
+            : "The storage rule could not be saved. Check the destination and try again.",
+          409,
+          origin,
+        );
+      }
+    }
     if (request.method === "GET") return json(deps.mirror.view(), origin);
     if (request.method !== "POST") return undefined;
 

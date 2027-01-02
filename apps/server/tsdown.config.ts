@@ -15,7 +15,7 @@ export default defineConfig([
     ...runtime,
     define: diagnosticBuildDefine,
     deps: {
-      neverBundle: ["bun:sqlite"],
+      neverBundle: ["bun:sqlite", "@1password/sdk"],
       alwaysBundle: [
         SERVER_INTERNAL_RUNTIME_PATTERN,
         // The packaged app ships a fixed allowlist of external dependencies, and
@@ -135,6 +135,21 @@ export default defineConfig([
     deps: { alwaysBundle: [MEDIATION_STANDALONE_RUNTIME_PATTERN], onlyBundle: false },
     entry: {
       scriptedWorkflowWorker: "src/scriptedWorkflows/worker/scriptedWorkflowWorkerMain.ts",
+    },
+  },
+  // Isolated read-only helper for managed 1Password Service Account reads.
+  // Built as its own file so spawning it never loads server chunks; only
+  // `@1password/sdk` stays external (staged with its WASM module).
+  {
+    ...runtime,
+    clean: false,
+    deps: {
+      alwaysBundle: [SERVER_INTERNAL_RUNTIME_PATTERN],
+      neverBundle: ["@1password/sdk"],
+      onlyBundle: false,
+    },
+    entry: {
+      managedOnePasswordHelper: "src/managedOnePasswordHelper.ts",
     },
   },
 ]);

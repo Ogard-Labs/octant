@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Bookmark, Camera, FolderOpen, Plus } from "../ui/icons";
+import { useStorageActions } from "../storage/StorageThread";
+import type { StorageTarget } from "../storage/StoragePicker";
+import { Bookmark, Cloud, Camera, FolderOpen, Plus } from "../ui/icons";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import {
   OctantMenu,
@@ -13,6 +15,7 @@ import { composerPopupOffset } from "./composerPopupOffset";
 import { WindowCaptureDialog, windowCaptureBridge } from "./WindowCaptureDialog";
 
 export interface ComposerAttachButtonProps {
+  readonly storage?: StorageTarget | undefined;
   readonly accept?: string | undefined;
   readonly busy?: boolean | undefined;
   readonly refusedReason?: string | undefined;
@@ -110,7 +113,20 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   // What the thread's own controls registered (its info, a plan to propose)
   // follows what the surface passes.
   const registered = useComposerMenuActions();
-  const threadActions = [...(props.threadActions ?? []), ...registered];
+  const storage = useStorageActions(props.storage);
+  const proposals =
+    storage.thread?.links.filter((link) => link.proposal && link.status !== "unconfirmed") ?? [];
+  const threadActions: ComposerThreadAction[] = [...(props.threadActions ?? []), ...registered];
+  if (storage.thread)
+    threadActions.push({
+      about: "thread",
+      icon: <FolderOpen size={16} aria-hidden="true" />,
+      label: "Changed in this thread",
+      description: storage.thread.links.some((l) => l.proposal)
+        ? "Review proposed changes"
+        : "Linked files and version history",
+      onSelect: () => storage.thread?.open(),
+    });
   const showing = threadActions.some((action) => action.showing === true);
   const ghost = octantButtonClassName({ variant: "ghost", size: "icon" });
   const plusMenu: Pick<OctantMenuProps, "sideOffset" | "triggerClassName" | "triggerRef"> = {
@@ -158,6 +174,18 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   }
   return (
     <>
+      {proposals.length ? (
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() =>
+            storage.thread?.open(proposals.length === 1 ? proposals[0]?.linkId : undefined)
+          }
+        >
+          {proposals.length === 1 ? "Review change" : "Review changes"}
+        </OctantButton>
+      ) : null}
       <label className="composer-attachment-input" hidden htmlFor={inputId}>
         Choose attachment file
         {/* ui-boundary-exception: native-file-input */}
@@ -177,7 +205,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
           type="file"
         />
       </label>
-      {capture === undefined && threadActions.length === 0 ? (
+      {!storage.enabled && capture === undefined && threadActions.length === 0 ? (
         <OctantButton
           aria-label="Add attachment"
           disabled={props.busy === true}
@@ -203,6 +231,15 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
                 label: "Choose file…",
                 value: "file",
               },
+              ...(storage.enabled
+                ? [
+                    {
+                      icon: <Cloud size={16} aria-hidden="true" />,
+                      label: "Attach from storage",
+                      value: "storage",
+                    },
+                  ]
+                : []),
               ...(capture === undefined
                 ? []
                 : [
@@ -216,6 +253,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             onValueChange={(value) => {
               if (!canChoose()) return;
               if (value === "file") input.current?.click();
+              else if (value === "storage") storage.pick();
               else if (value === "capture-window") setCapturing(true);
             }}
             selectionMode="action"
@@ -227,6 +265,9 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             triggerTitle={threadActions.length === 0 ? "Add attachment" : "Add"}
             value=""
           />
+          {storage.picker((file) => {
+            if (canChoose()) onFileSelected(file);
+          })}
           <OctantDialogPresence>
             {capturing && capture !== undefined ? (
               <WindowCaptureDialog

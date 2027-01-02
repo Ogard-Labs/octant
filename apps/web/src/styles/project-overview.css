@@ -272,16 +272,15 @@
   align-items: center;
 }
 
+.project-overview[data-project-type] .code-project-planner .setrow-head > :is(h2, h4) {
+  display: inline;
+}
+
 .project-overview[data-project-type]
   :is(.code-project-planner__help, .code-project-planner .oct-row-detail) {
   margin: 0;
   font-size: var(--oct-text-xs);
   line-height: var(--oct-leading-snug);
-}
-
-/* A refusal takes the help line's place, in the warning ink. */
-.project-overview[data-project-type] .code-project-planner__help[data-refused="true"] {
-  color: var(--oct-fg);
 }
 
 /* Show workers checkboxes may mount on Project Overview before Settings'

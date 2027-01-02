@@ -1,9 +1,23 @@
 /* Kept with the row, not with the Settings page: a Project's page draws such rows
    without loading that page's styles. */
 /* What a row says beyond its one sentence waits behind the details mark, one
-   quiet glyph at the end of the sentence's last line. The note holds both in
-   the sentence's cell; the control spans the row's first two lines only, so
-   opening it adds height below the sentence and leaves the control where it was. */
+   quiet glyph at the end of the sentence's last line—or beside the row's label
+   when the label needs no sentence of its own. The wrapper holds both in one
+   grid cell; the control spans the row's tracks, so opening it adds height
+   below the label or sentence and leaves the control where it was. */
+.setrow-head {
+  grid-column: 1;
+  min-width: 0;
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  line-height: var(--oct-line-label);
+  text-wrap: pretty;
+}
+
+.setrow-head > .setrow-label {
+  display: inline;
+}
+
 .setrow-note {
   grid-column: 1;
   min-width: 0;
@@ -21,6 +35,7 @@
   display: inline;
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
 }
 
 /* A pointer target of 24px, 44px on touch, without growing the line: the
@@ -30,14 +45,19 @@
    sentence beside them. */
 .setrow-more__summary {
   --setrow-more-target: 24px;
+  --setrow-more-line: var(--oct-line-meta);
   display: inline-flex;
   min-width: 24px;
   min-height: var(--setrow-more-target);
   justify-content: center;
-  margin-block: round(calc((var(--oct-line-meta) - var(--setrow-more-target)) / 2), 1px);
+  margin-block: round(calc((var(--setrow-more-line) - var(--setrow-more-target)) / 2), 1px);
   margin-inline: -4px 0;
   border-radius: var(--oct-radius-sm);
   vertical-align: top;
+}
+
+.setrow-head > .setrow-more > .setrow-more__summary {
+  --setrow-more-line: var(--oct-line-label);
 }
 
 .setrow-more__summary:hover,
