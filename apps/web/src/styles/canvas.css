@@ -4038,6 +4038,8 @@
    view, and on the audience display. */
 
 .canvas-deck-slide {
+  /* It has a ground of its own, and so has what stays in place in its tables. */
+  --canvas-cover: none;
   position: relative;
   overflow: hidden;
   background: var(--oct-bg);

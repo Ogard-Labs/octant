@@ -536,7 +536,7 @@ html:root[data-octant-window-inactive="true"]
     :is(.right-utility-dock, .bottom-utility-panel)
     .canvas-workspace-tab
     .canvas-view:not([data-look], .canvas-view--thread, .canvas-view--studio) {
-    --canvas-cover: var(--octant-pane-cover);
+    --canvas-cover: var(--octant-pane-cover, none);
   }
 }
 

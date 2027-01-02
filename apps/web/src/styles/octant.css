@@ -4623,7 +4623,7 @@ body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-fo
   place-items: center;
   pointer-events: none;
   color: var(--octant-text-primary);
-  background: color-mix(in srgb, var(--octant-focus-ring) 13%, var(--octant-card));
+  background: color-mix(in srgb, var(--octant-focus-ring) 13%, var(--octant-card-surface));
   border: 1px solid color-mix(in srgb, var(--octant-focus-ring) 65%, var(--octant-border-strong));
   /* The composer's 20px corner less the cue's 8px inset. */
   border-radius: var(--oct-radius-md);
@@ -7122,7 +7122,7 @@ html[data-octant-reduced-motion="true"] .thread-pill {
   padding: var(--oct-space-1);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
   box-shadow: var(--oct-elev-raised);
 }
 .ac-item {

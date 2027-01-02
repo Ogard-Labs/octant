@@ -161,6 +161,8 @@ describe("a Canvas's design system", () => {
     expect(properties.get("--oct-chart-grid")).toContain("#101014");
     // The stylesheets mix gridlines, card edges and bar tracks from this ink.
     expect(properties.get("--oct-wash-ink")).toBe(properties.get("--oct-fg-strong"));
+    // A link is blue in the shade of the look's scheme, whatever the window's.
+    expect(properties.get("--oct-link")).toBe("#4493f8");
     // The app's shared controls read these at the root, so a look restates them.
     expect(properties.get("--foreground")).toBe("#f4f4f5");
     expect(properties.get("--background")).toBe("#101014");

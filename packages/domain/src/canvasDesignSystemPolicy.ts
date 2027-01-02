@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts/canvas-board";
 import type { UtcTimestamp } from "@octant/contracts";
 import { CHART_SCALE_ROLE_IDS, getDefaultToken } from "@octant/theme";
+import { REQUEST_INKS } from "@octant/theme/side-panels";
 import {
   DESIGN_FRAME_THEME_TOKENS,
   designBrandRoleValues,
@@ -214,6 +215,9 @@ export function canvasLookProperties(
     ["--oct-hairline-strong", ink(13)],
     ["--oct-chart-grid", `color-mix(in oklab, ${border} 70%, ${bg})`],
     ["--oct-chart-axis", border],
+    // A link keeps the app's blue, in the one its own scheme reads: a side panel
+    // over a picture has a blue for the window's.
+    ["--oct-link", REQUEST_INKS[scheme].link],
     ["--oct-accent", accent],
     ["--oct-accent-fg", accentText],
     ["--oct-accent-on", onAccent],

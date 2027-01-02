@@ -858,7 +858,32 @@ describe("the ground behind the whole window", () => {
     const ownPage =
       ".canvas-workspace-tab .canvas-view:not([data-look], .canvas-view--thread, .canvas-view--studio)";
     expect(inShell(ownPage)).toContain("--canvas-cover: var(--octant-page-sheet);");
-    expect(inShell(`${panels} ${ownPage}`)).toContain("--canvas-cover: var(--octant-pane-cover);");
+    expect(inShell(`${panels} ${ownPage}`)).toContain(
+      "--canvas-cover: var(--octant-pane-cover, none);",
+    );
+    // A slide has a page of its own too.
+    const slide = everyRule().find(({ selector }) => selector === ".canvas-deck-slide");
+    expect(slide?.body).toContain("--canvas-cover: none;");
+  });
+
+  it("fills what lies over other content beside the stage with the solid card, as the glass makes a tint of its other names", () => {
+    // An artifact's cards are solid, a chart's readout among them. Settings and
+    // Zen are never beside the stage.
+    const apart = /^styles\/(?:canvas|settings|zen)|\.chart-tip/;
+    const over = everyRule().filter(
+      ({ file, selector, body }) =>
+        /position: (?:absolute|fixed|sticky);/.test(body) && !apart.test(`${file} ${selector}`),
+    );
+    const filled = (name: string) =>
+      over.filter(({ body }) =>
+        new RegExp(`background(?:-color)?: [^;]*var\\(--(?:${name})[,)]`).test(body),
+      );
+    expect(filled("octant-card-surface").length).toBeGreaterThan(3);
+    expect(
+      filled("octant-card|card|oct-surface")
+        .filter(({ body }) => !body.includes("var(--octant-pane-cover,"))
+        .map(({ file, selector }) => `${selector} in ${file}`),
+    ).toEqual([]);
   });
 
   it("lays the glass's tints and its lifted inks on the same panels, a pinned Environment too", () => {
@@ -886,14 +911,10 @@ describe("the ground behind the whole window", () => {
   });
 
   it("hides what scrolls under a part that stays with a piece of the panel's own sheet, and with its solid colour where there is none", () => {
-    // An artifact's tables have a name of their own for it, as unset as the
-    // panel's is where there is no glass.
     const covers = everyRule().flatMap(({ file, body }) =>
-      [
-        ...body
-          .replaceAll("--canvas-cover: var(--octant-pane-cover);", "")
-          .matchAll(/var\(--(?:octant-pane-(?:cover|tone)|canvas-cover)([,)])/g),
-      ].map(([, after]) => ({ file, fallback: after === "," })),
+      [...body.matchAll(/var\(--(?:octant-pane-(?:cover|tone)|canvas-cover)([,)])/g)].map(
+        ([, after]) => ({ file, fallback: after === "," }),
+      ),
     );
     expect(covers.length).toBeGreaterThan(8);
     expect(covers.filter(({ fallback }) => !fallback)).toEqual([]);
