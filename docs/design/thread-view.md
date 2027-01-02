@@ -401,7 +401,8 @@ normal send/queue path, speaks committed assistant replies, forces review if a
 live voice model reformulates instructions, changes scope, or lacks a correlated
 user speech transcript, pauses capture and stops microphone tracks on pending
 approvals/questions/sensitive entry/Done, leaves the words of a refused message
-on screen to send again or discard, ignores spoken approval phrases for
+on screen to send again or discard, with what is said after that waiting behind
+them in order, ignores spoken approval phrases for
 pending cards, ignores Escape while another dialog or menu is open, and closes
 microphone tracks, playback, and live sessions on End, Escape, server session
 end, page hide, or access loss.

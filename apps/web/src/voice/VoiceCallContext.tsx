@@ -45,9 +45,13 @@ export type VoiceCallSubmissionOutcome =
 
 export interface VoiceCallPendingUtterance {
   readonly utteranceId: string;
+  /** Its place among all that was said in the call. */
+  readonly order: number;
   readonly spokenText: string;
   readonly reformulatedText?: string | undefined;
   readonly scopeChanged: boolean;
+  /** The thread did not take these words, so nothing said later replaces them. */
+  readonly kept?: boolean | undefined;
 }
 
 export interface VoiceCallBriefingSource {
@@ -134,6 +138,8 @@ export interface ActiveVoiceCall {
   readonly startedAtMs: number;
   readonly captions: ReadonlyArray<VoiceCallCaption>;
   readonly pendingUtterance: VoiceCallPendingUtterance | undefined;
+  /** What was said after words the thread did not take. It waits its turn behind them. */
+  readonly laterUtterances: ReadonlyArray<VoiceCallPendingUtterance>;
   readonly briefingSources: ReadonlyArray<VoiceCallBriefingSource>;
   readonly statusNote: string | undefined;
   /**
@@ -216,21 +222,48 @@ function withHold(call: ActiveVoiceCall, heldReason: string | undefined): Active
   return { ...call, heldReason, state: "listening", statusNote };
 }
 
+/** What waits on screen for the person, in the order it was said. */
+function waitingUtterances(call: ActiveVoiceCall): ReadonlyArray<VoiceCallPendingUtterance> {
+  const { pendingUtterance, laterUtterances } = call;
+  return pendingUtterance === undefined ? [] : [pendingUtterance, ...laterUtterances];
+}
+
+function withWaiting(
+  call: ActiveVoiceCall,
+  waiting: ReadonlyArray<VoiceCallPendingUtterance>,
+): ActiveVoiceCall {
+  const [pendingUtterance, ...laterUtterances] = waiting;
+  return { ...call, pendingUtterance, laterUtterances };
+}
+
 /**
- * The call after the thread refused a message. Nothing was sent, so its words
- * go back to where the person sends or discards them. They get a new id: the
- * driver may hand the first one over twice, and it counts only once.
+ * The call with words the thread did not take. They stay where the person
+ * sends or discards them, and so does everything that waits with them. Their
+ * id stays too: the host and a live voice service know the message by it.
  */
 function withWordsKept(
   call: ActiveVoiceCall,
-  utteranceId: string,
-  words: Omit<VoiceCallPendingUtterance, "utteranceId">,
+  utterance: VoiceCallPendingUtterance,
 ): ActiveVoiceCall {
+  const { utteranceId } = utterance;
+  const others = waitingUtterances(call).filter((entry) => entry.utteranceId !== utteranceId);
+  const waiting = [...others, utterance]
+    .map((entry) => ({ ...entry, kept: true }))
+    .sort((left, right) => left.order - right.order);
   return {
-    ...call,
+    ...withWaiting(call, waiting),
     captions: call.captions.filter((caption) => caption.id !== utteranceId),
-    pendingUtterance: call.pendingUtterance ?? { ...words, utteranceId: makeId("kept") },
   };
+}
+
+/**
+ * The call with words the person looks at before they are sent. They replace
+ * what was up for review, but wait behind words the thread did not take: those
+ * were said to be sent, and may change what the newer ones mean.
+ */
+function withReview(call: ActiveVoiceCall, utterance: VoiceCallPendingUtterance): ActiveVoiceCall {
+  const keep = call.heldReason !== undefined || call.pendingUtterance?.kept === true;
+  return keep ? withWordsKept(call, utterance) : withWaiting(call, [utterance]);
 }
 
 const NON_WORKER_TARGET_WORDS = new Set([
@@ -298,7 +331,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   const startupAbortRef = useRef<AbortController | undefined>(undefined);
   const connectGenRef = useRef(0);
   const callUsedBridgeRef = useRef(false);
+  /** What counts no more when it is heard again: messages sent, and words discarded. */
   const submittedIdsRef = useRef(new Set<string>());
+  const heardCountRef = useRef(0);
   const announcedBriefingKeysRef = useRef(new Set<string>());
   const lastSpokenRef = useRef<string>("");
   const lastUtteranceIdRef = useRef<string | undefined>(undefined);
@@ -550,6 +585,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         startedAtMs: Date.now(),
         captions: [],
         pendingUtterance: undefined,
+        laterUtterances: [],
         briefingSources: [],
         statusNote: undefined,
         heldReason: undefined,
@@ -625,14 +661,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   }, []);
 
   const dispatchUtterance = useCallback(
-    async (
-      utteranceId: string,
-      text: string,
-      words: Omit<VoiceCallPendingUtterance, "utteranceId"> = {
-        spokenText: text,
-        scopeChanged: false,
-      },
-    ) => {
+    async (utterance: VoiceCallPendingUtterance) => {
+      const { utteranceId } = utterance;
+      const text = utterance.reformulatedText ?? utterance.spokenText;
       const currentCallAtDispatch = activeCallRef.current;
       if (
         callUsedBridgeRef.current &&
@@ -645,9 +676,8 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           current === undefined
             ? undefined
             : {
-                ...current,
+                ...withWordsKept(current, utterance),
                 state: current.muted ? "muted" : "needs-you",
-                pendingUtterance: undefined,
                 statusNote: "Return to the original thread before sending another spoken turn.",
               },
         );
@@ -659,9 +689,8 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           current === undefined
             ? undefined
             : {
-                ...current,
+                ...withWordsKept(current, utterance),
                 state: current.muted ? "muted" : "listening",
-                pendingUtterance: undefined,
                 statusNote: "This thread cannot accept voice turns right now.",
               },
         );
@@ -674,9 +703,14 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         current === undefined
           ? undefined
           : {
-              ...current,
+              ...withWaiting(
+                current,
+                // What only waited for review gives way to newer words.
+                waitingUtterances(current).filter(
+                  (entry) => entry.kept === true && entry.utteranceId !== utteranceId,
+                ),
+              ),
               state: "working",
-              pendingUtterance: undefined,
               statusNote: `${current.target.agentLabel} is working…`,
               captions: [
                 ...current.captions.slice(-24),
@@ -760,11 +794,12 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         const outcome = await submitter(utteranceId, text);
         if (activeCallRef.current?.callId !== originCallId) return;
         if (outcome !== undefined && !outcome.ok) {
+          submittedIdsRef.current.delete(utteranceId);
           setActiveCall((current) =>
             current === undefined || current.callId !== originCallId
               ? current
               : {
-                  ...withWordsKept(current, utteranceId, words),
+                  ...withWordsKept(current, utterance),
                   state: current.muted
                     ? "muted"
                     : current.pendingApprovals > 0
@@ -777,11 +812,12 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           pendingLiveCallIdsRef.current.push(utteranceId);
         }
       } catch (error) {
+        submittedIdsRef.current.delete(utteranceId);
         setActiveCall((current) =>
           current === undefined || current.callId !== currentCallAtDispatch?.callId
             ? current
             : {
-                ...withWordsKept(current, utteranceId, words),
+                ...withWordsKept(current, utterance),
                 state: current.muted
                   ? "muted"
                   : current.pendingApprovals > 0
@@ -808,7 +844,13 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       if (current === undefined || current.consentPending || current.muted) return false;
       const clean = input.spokenText.trim();
       const reformulated = input.reformulatedText?.trim();
-      if (submittedIdsRef.current.has(input.utteranceId)) return false;
+      const countsAlready = (call: ActiveVoiceCall) =>
+        submittedIdsRef.current.has(input.utteranceId) ||
+        waitingUtterances(call).some(
+          (entry) => entry.kept === true && entry.utteranceId === input.utteranceId,
+        );
+      if (countsAlready(current)) return false;
+      const order = ++heardCountRef.current;
 
       // When a live voice model emits a delegated request without a correlated
       // user speech transcript, NEVER send it unchecked — force on-screen review.
@@ -834,14 +876,14 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             prev === undefined
               ? undefined
               : {
-                  ...prev,
-                  state: "listening",
-                  pendingUtterance: {
+                  ...withReview(prev, {
                     utteranceId: input.utteranceId,
+                    order,
                     spokenText: "(Original speech transcript unavailable)",
                     reformulatedText: reformulated,
                     scopeChanged: input.scopeChanged === true,
-                  },
+                  }),
+                  state: "listening",
                   statusNote: "Original spoken words were unavailable — review before sending.",
                 },
           );
@@ -860,7 +902,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       ) {
         return false;
       }
-      if (submittedIdsRef.current.has(input.utteranceId)) return false;
+      if (countsAlready(latestAfterLoad)) return false;
 
       const decision = evaluateCallUtterance({
         text: clean,
@@ -891,9 +933,11 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         reformulated !== undefined &&
         reformulated.length > 0 &&
         reformulated.toLowerCase() !== clean.toLowerCase();
-      // While the thread holds its messages the words wait on screen as well.
+      // While the thread holds its messages the words wait on screen as well,
+      // and after that behind the words it did not take.
       const needsReview =
         latestAfterLoad.heldReason !== undefined ||
+        latestAfterLoad.pendingUtterance?.kept === true ||
         latestAfterLoad.reviewBeforeSend ||
         input.scopeChanged === true ||
         input.requiresReview === true ||
@@ -904,16 +948,16 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           prev === undefined
             ? undefined
             : {
-                ...prev,
-                state: "listening",
-                pendingUtterance: {
+                ...withReview(prev, {
                   utteranceId: input.utteranceId,
+                  order,
                   spokenText: clean,
                   ...(altered && reformulated !== undefined
                     ? { reformulatedText: reformulated }
                     : {}),
                   scopeChanged: input.scopeChanged === true,
-                },
+                }),
+                state: "listening",
                 statusNote: altered
                   ? "Voice model reworded your request — review before sending."
                   : REVIEW_NOTE,
@@ -922,7 +966,12 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         return true;
       }
 
-      await dispatchUtterance(input.utteranceId, clean);
+      await dispatchUtterance({
+        utteranceId: input.utteranceId,
+        order,
+        spokenText: clean,
+        scopeChanged: false,
+      });
       return true;
     },
     [dispatchUtterance],
@@ -1192,17 +1241,17 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
     const call = activeCallRef.current;
     const pending = call?.pendingUtterance;
     if (pending === undefined || call?.heldReason !== undefined) return;
-    const text = pending.reformulatedText ?? pending.spokenText;
-    await dispatchUtterance(pending.utteranceId, text, pending);
+    await dispatchUtterance(pending);
   }, [dispatchUtterance]);
 
   const dismissPendingUtterance = useCallback(() => {
+    const discarded = activeCallRef.current?.pendingUtterance;
+    if (discarded !== undefined) submittedIdsRef.current.add(discarded.utteranceId);
     setActiveCall((current) =>
       current === undefined
         ? undefined
         : {
-            ...current,
-            pendingUtterance: undefined,
+            ...withWaiting(current, waitingUtterances(current).slice(1)),
             statusNote: "Discarded unconfirmed speech.",
           },
     );

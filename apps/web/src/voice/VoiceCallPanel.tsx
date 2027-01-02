@@ -260,6 +260,16 @@ export function VoiceCallPanel() {
                   Discard
                 </OctantButton>
               </div>
+              {call.laterUtterances.length === 0 ? null : (
+                <div className="voice-call-panel__captions">
+                  {call.laterUtterances.map((later) => (
+                    <div className="voice-call-panel__caption-row" key={later.utteranceId}>
+                      <span className="voice-call-panel__caption-speaker">Next</span>
+                      <span>{later.reformulatedText ?? later.spokenText}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

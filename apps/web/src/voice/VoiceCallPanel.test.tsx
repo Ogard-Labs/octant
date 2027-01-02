@@ -877,6 +877,11 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Needs you"));
     await user.click(screen.getByRole("button", { name: "Toggle A open" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Listening"));
+
+    // 7. What was said while away waited on screen, and goes to A once the person sends it.
+    await user.click(screen.getByRole("button", { name: "Send to agent" }));
+    await waitFor(() => expect(submitA).toHaveBeenCalledWith("u-while-away", "Run tests on A"));
+    expect(submitB).not.toHaveBeenCalled();
   });
 
   it("sends 'Tell me how to...' normally to the coordinator, updates live consent audioDestination, and drops late briefings from ended calls", async () => {
@@ -1200,6 +1205,11 @@ describe("a call to a thread that holds its messages", () => {
           utteranceId: "u-held",
           spokenText: "Check the failing tests.",
         }),
+      "Speak on": () =>
+        void call.receiveFinalUtterance({
+          utteranceId: "u-next",
+          spokenText: "Leave the database alone.",
+        }),
     };
     return (
       <div>
@@ -1297,8 +1307,62 @@ describe("a call to a thread that holds its messages", () => {
     await press(user, "Send to agent");
     await waitFor(() => expect(status()).toHaveTextContent("Working"));
     expect(submit).toHaveBeenCalledTimes(2);
-    expect(submit).toHaveBeenLastCalledWith(expect.any(String), "Check the failing tests.");
+    // Under its own id, which the host and a live voice service know it by.
+    expect(submit).toHaveBeenLastCalledWith("u-held", "Check the failing tests.");
     expect(screen.queryByLabelText("Confirm spoken request")).not.toBeInTheDocument();
+  });
+
+  it("lets nothing said later replace refused words, or reach the thread before them", async () => {
+    const refused = { ok: false as const, message: off };
+    const submit = vi
+      .fn<VoiceCallThreadBridge["submitUtterance"]>()
+      .mockResolvedValueOnce(refused)
+      .mockResolvedValueOnce(refused)
+      .mockResolvedValue({ ok: true });
+    const user = await startCall(submit);
+    await press(user, "Speak turn");
+    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+    await press(user, "Speak on");
+    const review = screen.getByLabelText("Confirm spoken request");
+    const both = /Check the failing tests\..*Leave the database alone\./;
+    await waitFor(() => expect(review).toHaveTextContent(both));
+    await press(user, "Speak on");
+    expect(screen.getAllByText("Leave the database alone.")).toHaveLength(1);
+    expect(submit).toHaveBeenCalledOnce();
+
+    // Refused once more, the first message keeps its place before the second.
+    await press(user, "Send to agent");
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(review).toHaveTextContent(both));
+
+    await press(user, "Send to agent");
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(3));
+    expect(submit).toHaveBeenLastCalledWith("u-held", "Check the failing tests.");
+    expect(review).not.toHaveTextContent("Check the failing tests.");
+    expect(review).toHaveTextContent("Leave the database alone.");
+
+    await press(user, "Send to agent");
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(4));
+    expect(submit).toHaveBeenLastCalledWith("u-next", "Leave the database alone.");
+    expect(screen.queryByLabelText("Confirm spoken request")).not.toBeInTheDocument();
+  });
+
+  it("brings no discarded words back when they are heard twice, and goes on to the next", async () => {
+    const submit = vi.fn(async () => ({ ok: false as const, message: off }));
+    const user = await startCall(submit);
+    await press(user, "Speak turn");
+    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+    await press(user, "Speak on");
+    expect(await screen.findByText("Leave the database alone.")).toBeVisible();
+
+    await press(user, "Discard");
+    const review = screen.getByLabelText("Confirm spoken request");
+    expect(review).toHaveTextContent("Leave the database alone.");
+    await press(user, "Speak turn");
+    expect(review).not.toHaveTextContent("Check the failing tests.");
+    await press(user, "Discard");
+    expect(screen.queryByLabelText("Confirm spoken request")).not.toBeInTheDocument();
+    expect(submit).toHaveBeenCalledOnce();
   });
 
   it("still reads out the answer of a turn that was running when the hold began", async () => {
