@@ -2297,6 +2297,33 @@ describe("useCheckoutThreadController", () => {
     unmount();
   });
 
+  it("reports line notes sent when the person leaves while the host takes them", async () => {
+    const started = deferred<unknown>();
+    const executeOperation = vi.fn(() => started.promise);
+    const client = fakeClient({ executeOperation: executeOperation as never });
+    const { result, unmount } = renderHook(() =>
+      useCheckoutThreadController({
+        activeThreadId: ids.thread,
+        client,
+        reconnectDelayMs: 60_000,
+      }),
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+
+    let outcome: ReturnType<typeof sendLineNotesAsFollowUp> | undefined;
+    act(() => {
+      outcome = sendLineNotesAsFollowUp(result.current, "Notes on the changed lines:");
+    });
+    await waitFor(() => expect(executeOperation).toHaveBeenCalledOnce());
+    unmount();
+    started.resolve({
+      kind: "provider-turn-state",
+      operationId: "70000000-0000-4000-8000-000000000045",
+      state: "running",
+    });
+    await expect(outcome).resolves.toEqual({ status: "sent" });
+  });
+
   it.each(["waiting", "failed", "interrupted"] as const)(
     "settles a %s turn and keeps only actionable approvals",
     async (state) => {

@@ -6,6 +6,7 @@ import { ReviewWorkspace } from "../gitHistory/ReviewWorkspace";
 import { decodeThreadId } from "@octant/contracts";
 import { Suspense } from "react";
 import type { CodeLineNotesSendResult } from "../checkout/CodeLineNotes";
+import { sendFollowUpFromOutside } from "../checkout/followUpFromOutside";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 
 type Props = Pick<
@@ -33,48 +34,13 @@ const LINE_NOTES_REFUSED: CodeLineNotesSendResult = {
   message: "The thread did not accept the notes; its reason shows there.",
 };
 
-/**
- * Sends line notes as one ordinary follow-up. They count as sent the moment
- * the host accepts the message and starts its turn: that message is journaled
- * then, so a turn that later waits, stops or fails must not keep the notes
- * pending, where sending them again would repeat the instructions.
- */
-export function sendLineNotesAsFollowUp(
+/** Sends line notes as one ordinary follow-up. */
+export async function sendLineNotesAsFollowUp(
   controller: Pick<CheckoutThreadController, "sendFollowUp">,
   message: string,
 ): Promise<CodeLineNotesSendResult> {
-  return new Promise((resolve) => {
-    let accepted = false;
-    const accept = () => {
-      accepted = true;
-      resolve({ status: "sent" });
-    };
-    controller
-      .sendFollowUp(
-        message,
-        [],
-        [],
-        [],
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        [],
-        undefined,
-        [],
-        false,
-        undefined,
-        { onAccepted: accept },
-      )
-      .then((sent) => {
-        if (accepted) return;
-        if (sent) accept();
-        else resolve(LINE_NOTES_REFUSED);
-      })
-      .catch(() => {
-        if (!accepted) resolve(LINE_NOTES_REFUSED);
-      });
-  });
+  const outcome = await sendFollowUpFromOutside(controller, message);
+  return outcome.status === "sent" ? outcome : LINE_NOTES_REFUSED;
 }
 
 export default function ReviewModule(props: Props) {

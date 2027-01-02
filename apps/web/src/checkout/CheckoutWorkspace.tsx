@@ -63,6 +63,7 @@ import { CommandCredentialRequests } from "../credentials/CommandCredentialReque
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
+import { sendFollowUpFromOutside } from "./followUpFromOutside";
 import { useDocumentComposer } from "../preview/documentComposer";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
@@ -1618,10 +1619,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               ? { ok: true }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
-          const ok = (await props.controller.sendFollowUp(trimmedText)) === true;
-          return ok
+          const outcome = await sendFollowUpFromOutside(props.controller, trimmedText);
+          return outcome.status === "sent"
             ? { ok: true }
-            : { ok: false, message: "This thread did not accept that spoken turn." };
+            : {
+                ok: false,
+                message: outcome.message ?? "This thread did not accept that spoken turn.",
+              };
         } catch (error) {
           return {
             ok: false,

@@ -1648,6 +1648,32 @@ describe("CheckoutWorkspace", () => {
     }
   });
 
+  it("counts a spoken message as sent once the host takes it, however its turn ends", async () => {
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    const sendFollowUp = vi
+      .fn<CheckoutThreadController["sendFollowUp"]>()
+      .mockImplementationOnce(async (...sent) => {
+        sent[13]?.onAccepted();
+        return false;
+      })
+      .mockImplementationOnce(async (...sent) => {
+        sent[13]?.onRefused?.("The provider is signed out.");
+        return false;
+      });
+    render(<CheckoutWorkspace controller={controller({ sendFollowUp })} threadId={threadId} />, {
+      wrapper: call.Window,
+    });
+    expect(call.target().canSubmit).toBe(true);
+    // Offered again, a message that ran would run twice.
+    expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
+      ok: true,
+    });
+    expect(await call.target().submitUtterance("spoken-2", "Tidy up.")).toEqual({
+      ok: false,
+      message: "The provider is signed out.",
+    });
+  });
+
   describe("a thread whose endpoint waits for Octant Harness", () => {
     const off =
       "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
@@ -1756,7 +1782,11 @@ describe("CheckoutWorkspace", () => {
       await act(async () => {
         await call.target().submitUtterance("spoken-2", "Check tests too.");
       });
-      expect(sendFollowUp).toHaveBeenCalledExactlyOnceWith("Check tests too.");
+      expect(sendFollowUp).toHaveBeenCalledOnce();
+      const sent = sendFollowUp.mock.calls[0] as ReadonlyArray<unknown> | undefined;
+      expect(sent?.[0]).toBe("Check tests too.");
+      // Sent from outside the composer, so the person's draft is left alone.
+      expect(sent?.[13]).toMatchObject({ onAccepted: expect.any(Function) });
 
       rerender(workspace({ lifecycle: "archived" }));
       await waitFor(() => expect(call.target().canSubmit).toBe(false));

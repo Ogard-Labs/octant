@@ -4642,6 +4642,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           rollbackOptimisticUserMessage();
           if (started.kind !== "provider-turn-state" || started.state !== "running") {
             restoreFailedPrompt();
+          } else {
+            // The person left the thread, but the host runs the turn all the same.
+            fromOutsideComposer?.onAccepted();
           }
           return false;
         }
