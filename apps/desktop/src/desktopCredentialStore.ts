@@ -42,6 +42,8 @@ export type DesktopCredentialBackend =
       readonly cloudDocuments: CredentialStore;
       readonly storageVaultKeys: CredentialStore;
       readonly storageAccounts: CredentialStore;
+      /** Service account tokens for managed 1Password vaults, in their own Keychain service. */
+      readonly onePasswordServiceAccounts: CredentialStore;
     }
   | {
       readonly kind: "secret-service";
@@ -72,6 +74,8 @@ export type DesktopCredentialBackend =
       readonly cloudDocuments: CredentialStore;
       readonly storageVaultKeys: CredentialStore;
       readonly storageAccounts: CredentialStore;
+      /** Service account tokens for managed 1Password vaults, under their own attribute. */
+      readonly onePasswordServiceAccounts: CredentialStore;
     }
   | {
       readonly kind: "credential-manager";
@@ -91,6 +95,7 @@ export type DesktopCredentialBackend =
       readonly cloudDocuments: CredentialStore;
       readonly storageVaultKeys: CredentialStore;
       readonly storageAccounts: CredentialStore;
+      readonly onePasswordServiceAccounts: CredentialStore;
     }
   | {
       readonly kind: "unavailable";
@@ -110,6 +115,7 @@ export type DesktopCredentialBackend =
       readonly cloudDocuments?: undefined;
       readonly storageVaultKeys?: undefined;
       readonly storageAccounts?: undefined;
+      readonly onePasswordServiceAccounts?: undefined;
     };
 
 /**
@@ -190,6 +196,10 @@ export async function resolveDesktopCredentialBackend(options: {
         ...keychain,
         namespace: "storage-account-credential",
       }),
+      onePasswordServiceAccounts: makeKeychainCredentialStore(options.keychainHelperPath, {
+        ...keychain,
+        namespace: "onepassword-service-account",
+      }),
       connectKeys: makeKeychainCredentialStore(options.keychainHelperPath, {
         ...keychain,
         namespace: "connect-key",
@@ -218,6 +228,7 @@ export async function resolveDesktopCredentialBackend(options: {
       cloudDocuments: store("cloud-document"),
       storageVaultKeys: store("storage-vault-key"),
       storageAccounts: store("storage-account-credential"),
+      onePasswordServiceAccounts: store("onepassword-service-account"),
     };
   }
   if (options.platform === "win32" && options.windowsCredentialHelperPath !== undefined) {
@@ -246,6 +257,7 @@ export async function resolveDesktopCredentialBackend(options: {
       cloudDocuments: store("cloud-document"),
       storageVaultKeys: store("storage-vault-key"),
       storageAccounts: store("storage-account-credential"),
+      onePasswordServiceAccounts: store("onepassword-service-account"),
     };
   }
   return { kind: "unavailable" };

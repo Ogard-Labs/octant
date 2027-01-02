@@ -3536,7 +3536,7 @@ html[data-octant-increased-contrast="true"]
 
 /* A picture behind everything comes through both sheets. */
 .settings-theme-tile[data-ground="everywhere"] .settings-theme-tile__sidebar {
-  background: color-mix(in srgb, var(--swatch-sidebar) 78%, transparent);
+  background: color-mix(in srgb, var(--swatch-sidebar) var(--swatch-side), transparent);
   backdrop-filter: blur(9px);
 }
 
@@ -3614,7 +3614,12 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-ground-place[data-sample-of="window"] .settings-ground-place__sidebar {
-  background: color-mix(in srgb, var(--octant-ground-opaque) 78%, transparent);
+  /* As Glass has it in the window, and where it rests until the window shows it. */
+  background: color-mix(
+    in srgb,
+    var(--octant-ground-opaque) var(--octant-side-veil, 50%),
+    transparent
+  );
   backdrop-filter: blur(9px);
 }
 

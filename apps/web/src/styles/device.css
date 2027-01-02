@@ -514,8 +514,9 @@
   --device-stage: transparent;
 }
 
-/* The diagnostics sheet floats over the stage, so it keeps a float's ground
-   and shadow; the state cards above are the shared in-page card. */
+/* The diagnostics sheet floats over the stage, so it keeps a float's shadow and
+   a ground that stays solid on a side panel's glass; the state cards above are
+   the shared in-page card. */
 .device-card--sheet {
   position: absolute;
   right: var(--oct-space-3);
@@ -528,7 +529,7 @@
   max-width: 420px;
   padding: var(--oct-space-5);
   border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
+  background: var(--octant-card-surface);
   box-shadow: var(--oct-elev-raised);
   display: block;
   text-align: start;

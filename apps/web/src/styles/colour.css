@@ -42,13 +42,14 @@
 
 /* A file's mark. It is a solid shape and needs less contrast than the palette's
    words do, so on a light page it is lifted out of the browns that yellow and
-   orange are there. */
+   orange are there. The side panels' glass is darker than a page and takes the
+   lift back (ground.css). */
 :root[data-octant-style="colour"] .file-glyph[data-hue] {
   --file-mark: var(--hue);
   color: var(--file-mark);
 }
 :root[data-octant-style="colour"][data-octant-theme-mode="light"] .file-glyph[data-hue] {
-  --file-mark: oklch(from var(--hue) calc(l + 0.09) calc(c * 1.25) h);
+  --file-mark: oklch(from var(--hue) calc(l + var(--file-mark-lift, 0.09)) calc(c * 1.25) h);
 }
 
 /* State belongs to the reference. A failing check beside an open request

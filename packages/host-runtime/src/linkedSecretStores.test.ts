@@ -9,6 +9,12 @@ import {
   makeLinkedSecretStores,
   makeOnePasswordAdapter,
 } from "./linkedSecretStores";
+import { CredentialStoreFailure, type CredentialStore } from "./credentialStore";
+import {
+  makeManagedOnePasswordStore,
+  managedOnePasswordStatePath,
+} from "./managedOnePasswordStore";
+import { ONEPASSWORD_PERMISSION } from "./managedOnePasswordProtocol";
 
 const REFERENCE = "op://Private/Provider key/credential";
 const VALUE = "fixture-linked-value-7f3a";
@@ -325,5 +331,109 @@ describe("linked secret stores", { timeout: 30_000 }, () => {
       decodeLinkedSecretPointer(`octant-linked-secret:v1:{"store":"other","reference":"x"}`),
     ).toBeUndefined();
     expect(decodeLinkedSecretPointer("octant-linked-secret:v1:{broken")).toBeUndefined();
+  });
+
+  it("keeps managed 1Password Service Account reads isolated from linked-secret-stores.json and never invokes interactive op", async () => {
+    const { op, stores, statePath } = fixture();
+    const dataDirectory = join(statePath, "..", "..");
+    const tokenBytes = new Map<string, string>();
+    const tokenStore: CredentialStore = {
+      set: async (id, value) => void tokenBytes.set(id, value),
+      has: async (id) => tokenBytes.has(id),
+      resolve: async (id) => {
+        const value = tokenBytes.get(id);
+        if (value === undefined) throw new CredentialStoreFailure("missing");
+        return value;
+      },
+      delete: async (id) => void tokenBytes.delete(id),
+    };
+    const vaultId = "v".repeat(26);
+    const itemId = "i".repeat(26);
+    const token = `ops_${Buffer.from(
+      JSON.stringify({
+        signInAddress: "my.1password.com",
+        email: "sa@1passwordserviceaccounts.com",
+        deviceUuid: "device-1",
+      }),
+      "utf8",
+    ).toString("base64")}`;
+    let helperReads = 0;
+    const managed = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(dataDirectory),
+      tokenStore,
+      backend: {
+        inspectVaults: async () => ({
+          status: "ok",
+          inspection: {
+            vaults: [
+              { id: vaultId, title: "Octant Vault", vaultType: "userCreated", activeItemCount: 1 },
+            ],
+            detail: {
+              id: vaultId,
+              title: "Octant Vault",
+              vaultType: "userCreated",
+              activeItemCount: 1,
+              access: [
+                {
+                  accessorType: "user",
+                  permissions:
+                    ONEPASSWORD_PERMISSION.READ_ITEMS | ONEPASSWORD_PERMISSION.REVEAL_ITEM_PASSWORD,
+                },
+              ],
+            },
+          },
+        }),
+        listItems: async () => ({
+          status: "ok",
+          items: [{ id: itemId, title: "Linear" }],
+          truncated: false,
+        }),
+        readField: async () => {
+          helperReads += 1;
+          return { status: "read", value: "managed-linear-token" };
+        },
+        dispose: () => undefined,
+      },
+    });
+    const opCallsBefore = op.calls().length;
+    const configured = await managed.configure({
+      displayName: "Work account",
+      token,
+      ownerConfirmedReadOnlyScope: true,
+    });
+    expect(configured.status).toBe("configured");
+    const saved = await managed.saveBinding({
+      displayName: "Work Linear",
+      itemId,
+      fieldId: "credential",
+      allowedOperationIds: ["linear-account-check"],
+    });
+    expect(saved.status).toBe("saved");
+    if (saved.status !== "saved") return;
+
+    // Even when legacy interactive `op` is unlinked or locked, managed lookup works with zero `op` calls.
+    expect(await stores.isLinked("onepassword")).toBe(false);
+    const read = await managed.readForOperation({
+      bindingId: saved.binding.bindingId,
+      bindingRevision: saved.binding.revision,
+      operationId: "linear-account-check",
+    });
+    expect(read).toEqual({ status: "read", value: "managed-linear-token" });
+    expect(helperReads).toBe(2); // 1 check during saveBinding + 1 approved read
+    expect(op.calls().length).toBe(opCallsBefore);
+
+    // Removing the managed account never falls back to interactive `op`, even if `op` is linked.
+    await stores.link("onepassword");
+    const opCallsAfterLink = op.calls().length;
+    await managed.remove();
+    expect(
+      await managed.readForOperation({
+        bindingId: saved.binding.bindingId,
+        bindingRevision: saved.binding.revision,
+        operationId: "linear-account-check",
+      }),
+    ).toEqual({ status: "not-linked" });
+    expect(op.calls().length).toBe(opCallsAfterLink);
+    managed.close();
   });
 });

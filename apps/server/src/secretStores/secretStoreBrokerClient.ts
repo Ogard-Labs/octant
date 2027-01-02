@@ -1,7 +1,9 @@
 import { Schema } from "effect";
 import {
   CredentialRequestResolution,
+  ManagedCredentialBindingChoice,
   type CredentialRequestReference,
+  type ManagedCredentialReadRequest,
 } from "@octant/contracts/credential-request";
 import {
   decodeCommandCredentialHostRequest,
@@ -139,6 +141,21 @@ export interface SecretStoreBrokerClient {
   /** Transient lookup for an already claimed local credential card; never expose to a client. */
   readonly requestCardRead?: (
     reference: CredentialRequestReference,
+    signal: AbortSignal,
+  ) => Promise<CredentialRequestResolution>;
+  /** Opaque managed 1Password bindings permitted for one operation; never vault paths or values. */
+  readonly managedOnePasswordBindingsForOperation?: (
+    operationId: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<ManagedCredentialBindingChoice>>;
+  /** Rechecks that a managed 1Password binding and revision still stand immediately before dispatch. */
+  readonly managedOnePasswordVerifyBinding?: (
+    request: ManagedCredentialReadRequest,
+    signal?: AbortSignal,
+  ) => Promise<boolean>;
+  /** Transient managed 1Password read for an already claimed card; never expose to a client. */
+  readonly managedOnePasswordReadOperation?: (
+    request: ManagedCredentialReadRequest,
     signal: AbortSignal,
   ) => Promise<CredentialRequestResolution>;
   /** Names in a linked store, for a person picking an item on a card. */
@@ -654,6 +671,42 @@ export function makeSecretStoreBrokerClient(
         return { status: "linked", store: answer.store, reference: answer.reference };
       }
       return DOWN;
+    },
+    managedOnePasswordBindingsForOperation: async (operationId, signal) => {
+      const answer = await post(
+        "/v1/managed-onepassword/bindings-for-operation",
+        { operationId },
+        signal,
+      );
+      if (answer === undefined || !Array.isArray(answer.bindings)) return [];
+      const choices: ManagedCredentialBindingChoice[] = [];
+      for (const entry of answer.bindings as ReadonlyArray<unknown>) {
+        try {
+          choices.push(
+            Schema.decodeUnknownSync(ManagedCredentialBindingChoice, {
+              onExcessProperty: "error",
+            })(entry),
+          );
+        } catch {
+          return [];
+        }
+      }
+      return choices;
+    },
+    managedOnePasswordVerifyBinding: async (request, signal) => {
+      const answer = await post("/v1/managed-onepassword/verify-binding", request, signal);
+      return answer?.current === true;
+    },
+    managedOnePasswordReadOperation: async (request, signal) => {
+      const answer = await post("/v1/managed-onepassword/read-operation", request, signal);
+      if (answer === undefined) return { status: "unavailable" };
+      try {
+        return Schema.decodeUnknownSync(CredentialRequestResolution, {
+          onExcessProperty: "error",
+        })(answer);
+      } catch {
+        return { status: "unavailable" };
+      }
     },
     clear: async ({ namespace, id }) => {
       const answer = await post("clear", { namespace, id });

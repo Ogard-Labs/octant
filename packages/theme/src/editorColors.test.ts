@@ -97,7 +97,9 @@ describe("editor color projection", () => {
     ).toBe("#6a6a6a");
   });
 
-  it("keeps code readable on the page and on a tool's tone, on the caret's line and on a changed one, in every theme", () => {
+  it("keeps code readable on the page, on a tool's tone and on its glass, on the caret's line and on a changed one, in every theme", () => {
+    // A side panel over the deep sea, by day and by night.
+    const beside = { light: "#c2d6d6", dark: "#102a3a" };
     const quietest = THEME_PRESETS.flatMap((preset) =>
       (["light", "dark"] as const).flatMap((mode) =>
         [false, true].flatMap((increasedContrast) => {
@@ -110,11 +112,15 @@ describe("editor color projection", () => {
             },
             false,
           );
-          const colors = resolveEditorColorProjection(resolved, { increasedContrast });
+          const colors = resolveEditorColorProjection(resolved, {
+            increasedContrast,
+            beside: beside[mode],
+          });
           const grounds = Object.fromEntries(
             [
               ["page", colors.background] as const,
               ["tool", resolved.painted["sidebar"] ?? colors.background] as const,
+              ["glass", beside[mode]] as const,
             ].flatMap(([name, ground]) => [
               [name, ground],
               // The caret's line is the control's colour at half strength.

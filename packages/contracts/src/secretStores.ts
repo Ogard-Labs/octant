@@ -18,6 +18,7 @@ import { BrowserCredentialJournalRecord } from "./browserCredentialUse";
 import { UtcTimestamp } from "./events";
 import { ProviderInstanceId } from "./providers";
 import { WindowId } from "./shell";
+import { ThreadRoute } from "./threadRoute";
 
 /** The closed list of tools Octant can link. A new tool is a new literal here. */
 export const SecretStoreKind = Schema.Literal("onepassword");
@@ -296,6 +297,118 @@ const CredentialTarget = Schema.Union([
   }),
 ]);
 
+const ManagedDisplayName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80));
+const ManagedRevision = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160));
+const ManagedOperationId = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,79}$/));
+const ManagedSignInHost = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9][a-z0-9.-]{0,120}\.1password\.(?:com|eu|ca)$/),
+);
+
+/** Non-secret typed failures for managed 1Password read-only accounts and lookups. */
+export const ManagedOnePasswordFailureReason = Schema.Literals([
+  "invalid-token",
+  "host-unlock-required",
+  "not-configured",
+  "binding-not-found",
+  "operation-not-allowed",
+  "unverified-scope",
+  "write-access-refused",
+  "rate-limited",
+  "missing",
+  "changed",
+  "unavailable",
+]);
+export type ManagedOnePasswordFailureReason = typeof ManagedOnePasswordFailureReason.Type;
+
+export const ManagedOnePasswordAccountSummary = Schema.Struct({
+  accountId: GuidString,
+  displayName: ManagedDisplayName,
+  vaultId: StoreItemId,
+  vaultTitle: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
+  activeItemCount: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  signInHost: ManagedSignInHost,
+  configuredAt: UtcTimestamp,
+  ownerConfirmedReadOnlyScope: Schema.Literal(true),
+  revision: ManagedRevision,
+});
+export type ManagedOnePasswordAccountSummary = typeof ManagedOnePasswordAccountSummary.Type;
+
+export const ManagedOnePasswordBindingSummary = Schema.Struct({
+  bindingId: GuidString,
+  accountId: GuidString,
+  displayName: ManagedDisplayName,
+  allowedOperationIds: Schema.Array(ManagedOperationId).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(16),
+  ),
+  revision: ManagedRevision,
+  updatedAt: UtcTimestamp,
+});
+export type ManagedOnePasswordBindingSummary = typeof ManagedOnePasswordBindingSummary.Type;
+
+export const ManagedOnePasswordOperationOutcome = Schema.Literals([
+  "used",
+  "declined",
+  "cancelled",
+  "expired",
+  "failed",
+]);
+export type ManagedOnePasswordOperationOutcome = typeof ManagedOnePasswordOperationOutcome.Type;
+
+/**
+ * Redacted journal records for managed 1Password accounts, opaque bindings, and
+ * one-use operation receipts. Never holds a token, vault item reference,
+ * response body, raw error or secret value.
+ */
+export const ManagedOnePasswordJournalRecord = Schema.Union([
+  Schema.Struct({
+    name: Schema.Literal("managed-onepassword.configured"),
+    accountId: GuidString,
+    displayName: ManagedDisplayName,
+    vaultId: StoreItemId,
+    signInHost: ManagedSignInHost,
+    ownerConfirmedReadOnlyScope: Schema.Literal(true),
+    revision: ManagedRevision,
+    windowId: Schema.optional(WindowId),
+  }),
+  Schema.Struct({
+    name: Schema.Literal("managed-onepassword.removed"),
+    accountId: GuidString,
+    windowId: Schema.optional(WindowId),
+  }),
+  Schema.Struct({
+    name: Schema.Literal("managed-onepassword.binding-set"),
+    bindingId: GuidString,
+    accountId: GuidString,
+    displayName: ManagedDisplayName,
+    allowedOperationIds: Schema.Array(ManagedOperationId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(16),
+    ),
+    revision: ManagedRevision,
+    replaced: Schema.Boolean,
+    windowId: Schema.optional(WindowId),
+  }),
+  Schema.Struct({
+    name: Schema.Literal("managed-onepassword.binding-removed"),
+    bindingId: GuidString,
+    windowId: Schema.optional(WindowId),
+  }),
+  Schema.Struct({
+    name: Schema.Literal("managed-onepassword.operation-recorded"),
+    requestId: GuidString,
+    operationId: ManagedOperationId,
+    threadId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+    threadRoute: ThreadRoute,
+    bindingId: Schema.optional(GuidString),
+    bindingRevision: Schema.optional(ManagedRevision),
+    outcome: ManagedOnePasswordOperationOutcome,
+    failure: Schema.optional(ManagedOnePasswordFailureReason),
+    windowId: Schema.optional(WindowId),
+  }),
+]);
+export type ManagedOnePasswordJournalRecord = typeof ManagedOnePasswordJournalRecord.Type;
+
 /**
  * What the journal keeps: a store linked or unlinked, and each change to a
  * credential's reference. A reference names an item; the value it resolves to
@@ -304,6 +417,7 @@ const CredentialTarget = Schema.Union([
 export const SecretStoreJournalRecord = Schema.Union([
   BrowserCredentialJournalRecord,
   CommandCredentialJournalRecord,
+  ManagedOnePasswordJournalRecord,
   Schema.Struct({
     name: Schema.Literal("secret-store.linked"),
     store: SecretStoreKind,

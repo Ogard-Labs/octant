@@ -550,15 +550,16 @@
   gap: var(--oct-space-2);
 }
 
+/* A name too long for its line takes another and is never cut: its end says
+   which models the window meters, and only that tells two weeks apart. */
 .home-meter__caption {
-  overflow: hidden;
   min-width: 0;
   margin-inline-end: auto;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .home-meter__standing {
@@ -576,11 +577,12 @@
   color: var(--octant-warning-text);
 }
 
-/* When the window comes back gives way before the account's name does. */
+/* When the window comes back gives way before the account's name does, and all
+   of the way: a hundredth of a pixel taken from the name would wrap it. */
 .home-meter__note {
   overflow: hidden;
   min-width: 0;
-  flex: 0 1000 auto;
+  flex: 0 100000 auto;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-overflow: ellipsis;

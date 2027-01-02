@@ -1087,6 +1087,13 @@ describe("Home's numbers", () => {
     expect(onOpenUsage).toHaveBeenCalledOnce();
   });
 
+  it("wraps a plan window's name and never cuts it, for its end tells two weeks of one account apart", () => {
+    const sections = readFileSync(resolve(import.meta.dirname, "home-sections.css"), "utf8");
+    const caption = /\.home-meter__caption \{([^}]*)\}/.exec(sections)?.[1];
+    expect(caption).toContain("overflow-wrap: anywhere;");
+    expect(caption).not.toMatch(/ellipsis|nowrap|overflow: hidden/);
+  });
+
   it("draws the same remaining percentage that each usage meter announces, even at the limit", async () => {
     const usage = planUsage([
       {

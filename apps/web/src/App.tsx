@@ -536,6 +536,7 @@ import { SubagentProvidersProvider } from "./agents/subagentProviders";
 import { AppBackdrop } from "./theme/AppBackdrop";
 import type { Scenery } from "./theme/Scenery";
 import { useAskedContrast } from "./theme/ThemeSettingsProvider";
+import { useMediaQueryMatches } from "./theme/useMediaQueryMatches";
 import { useThreadUtilityPresentation } from "./shell/useThreadUtilityPresentation";
 import {
   checkoutThreadActivity,
@@ -1416,21 +1417,6 @@ function LaunchedShell(
       delete root.dataset.octantWindowInactive;
     };
   }, [hostWindowActive]);
-  // The near-opaque native sidebar wash relaxes only on the host's word that
-  // window vibrancy is applied — never on the renderer's own preference, which
-  // the host may have refused (Reduce Transparency, thermals, high contrast).
-  const hostSidebarVibrancyActive = useHostReportedSidebarVibrancy(props.hostBridge);
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    if (!hostSidebarVibrancyActive) {
-      delete root.dataset.octantHostVibrancy;
-      return;
-    }
-    root.dataset.octantHostVibrancy = "active";
-    return () => {
-      delete root.dataset.octantHostVibrancy;
-    };
-  }, [hostSidebarVibrancyActive]);
   // First committed paint of the launched shell; the opt-in launch benchmark
   // reads `shell-committed-painted` off the host's mark stream.
   useEffect(() => markInteractionAfterPaint("shell-committed"), []);
@@ -1596,6 +1582,13 @@ function LaunchedShell(
       ),
     [resolvedAppBackground, sidebarBackgroundFetcher],
   );
+  // There Glass is how much of that picture the panels beside the stage let
+  // through. It is drawn by the page, so it asks nothing of the host.
+  const systemReducesTransparency = useMediaQueryMatches("(prefers-reduced-transparency: reduce)");
+  const sidePanelGlass =
+    systemReducesTransparency || controller.settings?.sidebarMaterial === "opaque"
+      ? "off"
+      : (presentedShellSettings?.sidebarBackground.vibrancyMode ?? "off");
   const shellBackdrop = useMemo(
     () =>
       resolvedAppBackground === undefined ||
@@ -1603,14 +1596,38 @@ function LaunchedShell(
       resolvedAppBackground.scope !== "everywhere" ? undefined : (
         <AppBackdrop
           fetcher={sidebarBackgroundFetcher}
+          glass={sidePanelGlass}
           placement="shell"
           resolved={resolvedAppBackground}
+          tint={accessibleThemeDraft?.glassTint}
         />
       ),
-    [resolvedAppBackground, sidebarBackgroundFetcher],
+    [
+      accessibleThemeDraft?.glassTint,
+      resolvedAppBackground,
+      sidebarBackgroundFetcher,
+      sidePanelGlass,
+    ],
   );
   const shellBackdropCoversSidebar =
     shellBackdrop !== undefined && resolvedAppBackground?.coversSidebar === true;
+  // The near-opaque native sidebar wash relaxes only on the host's word that
+  // window vibrancy is applied — never on the renderer's own preference, which
+  // the host may have refused (Reduce Transparency, thermals, high contrast). A
+  // picture behind the whole window leaves nothing of the desktop to see.
+  const hostSidebarVibrancyActive = useHostReportedSidebarVibrancy(props.hostBridge);
+  const desktopShowsThrough = hostSidebarVibrancyActive && shellBackdrop === undefined;
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (!desktopShowsThrough) {
+      delete root.dataset.octantHostVibrancy;
+      return;
+    }
+    root.dataset.octantHostVibrancy = "active";
+    return () => {
+      delete root.dataset.octantHostVibrancy;
+    };
+  }, [desktopShowsThrough]);
   // A renderer older than the host-backed setting stored each sidebar view's
   // row choice in localStorage. Adopt it once, as soon as the host's settings
   // are in hand: after that a person may have changed the host record, and a

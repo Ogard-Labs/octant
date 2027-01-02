@@ -2,19 +2,23 @@ import {
   CUSTOM_THEME_PRESET_ID,
   GLASS_TINT_DEFAULTS,
   GLASS_TINT_FLOOR,
+  GLASS_TINT_RESTS,
   LIGHT_GLASS_COAT_FLOOR,
+  type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { enforceSidebarBackgroundAccessibility } from "@octant/domain/theme-policy";
 import {
+  DEFAULT_DARK_PAINT,
   DEFAULT_EDITOR_COLORS,
   resolveEditorColorProjection,
   type EditorColorProjection,
 } from "@octant/theme/editor-colors";
 import { inksOverGlass } from "@octant/theme/contrast";
 import { CUSTOM_CONTRAST_SCALE } from "@octant/theme/custom-preset";
-import { resolveEffectiveTokens } from "@octant/theme/fallback";
+import { resolveEffectiveTokens, type ResolvedTheme } from "@octant/theme/fallback";
 import type { ReadingPage } from "@octant/theme/reading-veil";
+import { SIDE_COAT } from "@octant/theme/side-panels";
 import { getDefaultToken } from "@octant/theme/tokens";
 import {
   DEFAULT_TERMINAL_COLORS,
@@ -39,6 +43,7 @@ import {
 } from "./increasedContrastAttribute";
 import { rememberThemeMode } from "./firstPaintTheme";
 import { upgradeLegacyAccent } from "./accentSwatches";
+import { useSideGlass } from "./sideGlass";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import type { TimestampFormatPreference } from "./timestampFormat";
 
@@ -105,6 +110,29 @@ export function glassGround(mode: "light" | "dark", coat: number, chosen = false
   if (coat >= ceiling) return coat;
   const veil = Math.min(GROUND_VEIL_SHARE, Math.floor(((ceiling - coat) / (100 - coat)) * 100));
   return Math.round((100 - ((100 - coat) * (100 - veil)) / 100) * 100) / 100;
+}
+
+/**
+ * How much of the sidebar's tone lies over a picture behind the whole window on
+ * the panels beside the stage, in percent: what Glass is there, where the
+ * desktop does not show. It is the slider's own way from its thickest coat to
+ * its thinnest, through the coat the panels rest at where the slider does.
+ */
+export function sidePanelCoat(
+  mode: "light" | "dark",
+  glass: SidebarVibrancyMode,
+  tint?: number,
+): number {
+  if (glass === "off") return 100;
+  const coat = tint ?? GLASS_TINT_RESTS[mode][glass];
+  const rest = GLASS_TINT_RESTS[mode].subtle;
+  const floor = GLASS_TINT_FLOOR[mode];
+  const { rests, thickest, thinnest } = SIDE_COAT;
+  const way =
+    coat < rest
+      ? thinnest + ((rests - thinnest) * (Math.max(coat, floor) - floor)) / (rest - floor)
+      : rests + ((thickest - rests) * (coat - rest)) / (GLASS_TINT_CEILING - rest);
+  return Math.round(way * 100) / 100;
 }
 
 /** The glass colours written below, named in full so a stylesheet's read of one can be checked. */
@@ -418,12 +446,18 @@ export function ThemeSettingsProvider(props: {
   }, [density]);
 
   const resolved = applied?.resolved;
+  // A tool stands on the picture behind the window, and its code reads there too.
+  const side = useSideGlass();
+  const beside = side !== undefined && side.mode === resolved?.mode ? side.ground : undefined;
   const editorColors = useMemo(
     () =>
       resolved === undefined
         ? undefined
-        : resolveEditorColorProjection(resolved, { increasedContrast }),
-    [resolved, increasedContrast],
+        : resolveEditorColorProjection(resolved, {
+            increasedContrast,
+            ...(beside === undefined ? {} : { beside }),
+          }),
+    [resolved, increasedContrast, beside],
   );
   const terminalColors = useMemo(
     () =>
@@ -434,18 +468,7 @@ export function ThemeSettingsProvider(props: {
   );
   // Without settings this provider paints nothing, so the page is still the
   // one the provider outside it painted.
-  const outerReadingPage = useContext(ReadingPageContext);
-  const readingPage = useMemo(
-    (): ReadingPage | undefined =>
-      resolved === undefined
-        ? outerReadingPage
-        : {
-            mode: resolved.mode,
-            page: resolved.surfaces.base,
-            ink: resolved.painted["text-muted"] ?? DEFAULT_READING_PAGE.ink,
-          },
-    [resolved, outerReadingPage],
-  );
+  const outerPaint = useContext(PaintedThemeContext);
   // When a theme is loaded without `timestampFormat`, provide explicit `null`
   // (locale default) rather than `undefined`, so mounted children immediately
   // drop any previous clock format during render before the layout effect
@@ -457,9 +480,9 @@ export function ThemeSettingsProvider(props: {
       <TimestampFormatContext.Provider value={timestampFormat}>
         <EditorColorContext.Provider value={editorColors}>
           <TerminalColorContext.Provider value={terminalColors}>
-            <ReadingPageContext.Provider value={readingPage}>
+            <PaintedThemeContext.Provider value={resolved ?? outerPaint}>
               {props.children}
-            </ReadingPageContext.Provider>
+            </PaintedThemeContext.Provider>
           </TerminalColorContext.Provider>
         </EditorColorContext.Provider>
       </TimestampFormatContext.Provider>
@@ -502,18 +525,26 @@ export function useTerminalColorProjection(): TerminalColorProjection {
   return useContext(TerminalColorContext) ?? DEFAULT_TERMINAL_COLORS;
 }
 
-const DEFAULT_READING_PAGE: ReadingPage = {
-  mode: "dark",
-  page: getDefaultToken("workspace", "dark"),
-  ink: getDefaultToken("text-muted", "dark"),
-};
+/** The roles as this window paints them, in the scheme it resolved. */
+export type PaintedTheme = Pick<ResolvedTheme, "mode" | "painted">;
 
-const ReadingPageContext = createContext<ReadingPage | undefined>(undefined);
+const DEFAULT_PAINT: PaintedTheme = { mode: "dark", painted: DEFAULT_DARK_PAINT };
+
+const PaintedThemeContext = createContext<PaintedTheme | undefined>(undefined);
+
+/** What this window is painted in, for what works a colour out from more than one role. */
+export function usePaintedTheme(): PaintedTheme {
+  return useContext(PaintedThemeContext) ?? DEFAULT_PAINT;
+}
 
 /**
  * The page this window reads on and the quietest ink a page uses,
  * so a ground knows how much of itself the theme's text can stand.
  */
 export function useReadingPage(): ReadingPage {
-  return useContext(ReadingPageContext) ?? DEFAULT_READING_PAGE;
+  const { mode, painted } = usePaintedTheme();
+  return useMemo(() => {
+    const role = (id: string) => painted[id] ?? getDefaultToken(id, mode);
+    return { mode, page: role("workspace"), ink: role("text-muted") };
+  }, [mode, painted]);
 }

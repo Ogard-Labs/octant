@@ -13,6 +13,7 @@
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@1password/sdk": "catalog:",
     "@octant/cli": "workspace:*",
     "@octant/client-runtime": "workspace:*",
     "@octant/contracts": "workspace:*",
