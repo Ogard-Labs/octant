@@ -2,14 +2,9 @@ import type { ProviderInstance } from "@octant/contracts/providers";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CODEX, GATEWAY, LOCAL } from "../settings/harness/harness.test-support";
-import {
-  OctantHarnessOffContext,
-  octantHarnessOffNotices,
-  useOctantHarnessOff,
-  useOctantHarnessOffReading,
-} from "./octantHarnessOff";
+import { OctantHarnessOffContext, useOctantHarnessOffReading } from "./octantHarnessOff";
 import { PairedProviderAccounts } from "./PairedProviderAccounts";
-import { useThreadHarnessOff } from "./useThreadHarnessOff";
+import { useOctantHarnessOff, useThreadHarnessOff } from "./useThreadHarnessOff";
 
 const OFF =
   "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
@@ -128,12 +123,5 @@ describe("whether Octant Harness keeps a thread's account back", () => {
     expect(container).toHaveTextContent("runs threads");
     await pass(60_000);
     expect(refresh).toHaveBeenCalledTimes(3);
-  });
-
-  it("holds Send with the reason, and says nothing without one", () => {
-    expect(octantHarnessOffNotices(undefined)).toEqual([]);
-    expect(octantHarnessOffNotices(OFF)).toEqual([
-      expect.objectContaining({ holdsSend: true, role: "status", text: OFF }),
-    ]);
   });
 });

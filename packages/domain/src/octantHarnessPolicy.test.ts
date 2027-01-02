@@ -5,10 +5,8 @@ import {
   OCTANT_HARNESS_OFF_POOL_MESSAGE,
   defaultOctantHarnessSettings,
   isOctantHarnessOffRefusal,
-  octantHarnessOffMessage,
-  octantHarnessOffPoolMessage,
+  octantHarnessPageListed,
   octantHarnessSettings,
-  octantHarnessStandInMessage,
   octantHarnessWithholds,
   providerRunsThreads,
   reportedProviderRunsThreads,
@@ -43,45 +41,36 @@ describe("Octant Harness policy", () => {
     expect(octantHarnessWithholds(codex, off)).toBe(false);
   });
 
-  it("names the page with the switch, and the computer whose switch it is when that is another one", () => {
-    expect(octantHarnessOffMessage()).toBe(OCTANT_HARNESS_OFF_MESSAGE);
-    expect(OCTANT_HARNESS_OFF_MESSAGE).toBe(
-      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
-    );
-    expect(octantHarnessOffMessage("Studio")).toBe(
-      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
-    );
-  });
-
-  it("names the way on that works in a conversation that uses multiple models", () => {
-    expect(OCTANT_HARNESS_OFF_POOL_MESSAGE).toBe(
-      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.",
-    );
-    expect(octantHarnessOffPoolMessage("Studio")).toBe(
-      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or turn off Use multiple models.",
-    );
-  });
-
   it("recognises both refusals of a message, and no other reason", () => {
     expect(isOctantHarnessOffRefusal(OCTANT_HARNESS_OFF_MESSAGE)).toBe(true);
     expect(isOctantHarnessOffRefusal(OCTANT_HARNESS_OFF_POOL_MESSAGE)).toBe(true);
     expect(isOctantHarnessOffRefusal("The selected provider is not ready.")).toBe(false);
   });
 
-  it("offers no other model to a conversation whose model is fixed", () => {
+  it("names the page with the switch, and the other way on where a conversation has one", () => {
+    expect(OCTANT_HARNESS_OFF_MESSAGE).toBe(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
+    );
+    expect(OCTANT_HARNESS_OFF_POOL_MESSAGE).toBe(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.",
+    );
     expect(OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE).toBe(
       "Octant Harness is off. Turn it on in Settings › Octant Harness to continue here.",
     );
   });
 
-  it("names the model that answers meanwhile, and the account the message goes to", () => {
-    const standIn = { model: "GPT-5.5", account: "Codex" };
-    expect(octantHarnessStandInMessage(standIn)).toBe(
-      "Octant Harness is off. GPT-5.5 from Codex answers here.",
-    );
-    expect(octantHarnessStandInMessage(standIn, "Studio")).toBe(
-      "Octant Harness is off on Studio. GPT-5.5 from Codex answers here.",
-    );
+  it("lists its page in Settings while the harness is on, and while the computer keeps an endpoint", () => {
+    const harness = (enabled: boolean) => ({
+      octantHarness: defaultOctantHarnessSettings(enabled),
+    });
+    const endpoint = { driverKind: "ollama" } as const;
+    const codex = { driverKind: "codex" } as const;
+
+    expect(octantHarnessPageListed(harness(true), [])).toBe(true);
+    expect(octantHarnessPageListed(harness(false), [codex, endpoint])).toBe(true);
+    expect(octantHarnessPageListed(harness(false), [codex])).toBe(false);
+    // A computer older than the switch, where the harness always runs.
+    expect(octantHarnessPageListed({}, [])).toBe(true);
   });
 
   it("leaves an account that is itself off alone, whatever the harness's switch says", () => {

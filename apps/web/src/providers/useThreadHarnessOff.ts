@@ -1,15 +1,29 @@
 import type { ProviderInstanceId } from "@octant/contracts/providers";
 import { useContext } from "react";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantHarnessOffContext, useOctantHarnessOff } from "./octantHarnessOff";
+import { OctantHarnessOffContext } from "./octantHarnessOff";
+import { octantHarnessOffMessage } from "./octantHarnessOffWords";
 
 /** How often a thread that waits for Octant Harness asks whether it still is off. */
 const READ_AGAIN_MS = 5_000;
 
 /**
- * Why a thread on this account takes no message now. `open` is false for a
- * thread that takes none anyway (archived, marked Done, read only), where
- * nobody waits.
+ * Why a thread on this account takes no message now. Undefined for an account
+ * that Octant Harness doesn't keep back.
+ */
+export function useOctantHarnessOff(
+  providerInstanceId: ProviderInstanceId | undefined,
+): string | undefined {
+  const { accounts, computer } = useContext(OctantHarnessOffContext);
+  return providerInstanceId !== undefined && accounts.has(String(providerInstanceId))
+    ? octantHarnessOffMessage(computer)
+    : undefined;
+}
+
+/**
+ * The same for an open thread, which asks again while it waits. `open` is false
+ * for a thread that takes no message anyway (archived, marked Done, read only),
+ * where nobody waits.
  */
 export function useThreadHarnessOff(
   providerInstanceId: ProviderInstanceId | undefined,

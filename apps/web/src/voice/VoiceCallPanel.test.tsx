@@ -8,8 +8,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "./SpeechCapabilityContext";
 import { fakeSpeechClient, speechTestInstances, speechTestSettings } from "./speechTestSupport";
+import { useRegisterVoiceCallTarget } from "./useRegisterVoiceCallTarget";
 import {
-  useRegisterVoiceCallTarget,
   useVoiceCall,
   type VoiceCallContextValue,
   type VoiceCallThreadBridge,

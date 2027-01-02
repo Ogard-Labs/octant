@@ -52,6 +52,7 @@ import {
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { drawnInInk } from "@octant/theme/reading-veil";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
+import { octantHarnessPageListed } from "@octant/domain/octant-harness-policy";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
 import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -208,7 +209,7 @@ import { VoiceSettingsView } from "../settings/VoiceSettingsView";
 import { ImageGenerationSettingsView } from "../settings/ImageGenerationSettingsView";
 import { VideoGenerationSettingsView } from "../settings/VideoGenerationSettingsView";
 import type { AddEndpointLinks, EndpointOpening } from "../settings/harness/AddProviderFlow";
-import { harnessPageListed, type OctantHarnessControl } from "../settings/harness/harnessPage";
+import type { OctantHarnessControl } from "../settings/harness/harnessPage";
 import { OctantHarnessSettings } from "../settings/harness/OctantHarnessSettings";
 import { useHarnessAmongProviders } from "../settings/harness/useHarnessAmongProviders";
 import { useLocalHarnessControl } from "../settings/harness/useLocalHarnessControl";
@@ -593,7 +594,7 @@ export function SettingsView(props: SettingsViewProps) {
         resolveSettingsSectionContribution(sectionId, effectivePlugins)?.entryPoint ?? [],
     );
   }, [availableSections, effectivePlugins]);
-  const harnessListed = harnessPageListed(
+  const harnessListed = octantHarnessPageListed(
     props.settings,
     props.providerController?.instances ?? [],
   );
@@ -2225,7 +2226,7 @@ function ActiveSectionContent({
             extensionClient={props.extensionClient}
             harness={harness}
             onOpenHarness={
-              harnessPageListed(props.settings, props.providerController?.instances ?? [])
+              octantHarnessPageListed(props.settings, props.providerController?.instances ?? [])
                 ? () => onOpenHarness()
                 : undefined
             }

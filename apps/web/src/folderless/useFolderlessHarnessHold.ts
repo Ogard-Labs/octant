@@ -9,14 +9,14 @@ import type {
   ProviderRegistrySnapshot,
 } from "@octant/contracts/providers";
 import { folderlessHarnessStanding } from "@octant/domain/folderless-stand-in-policy";
+import { useContext, useMemo } from "react";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import {
   octantHarnessOffMessage,
   octantHarnessOffPoolMessage,
   octantHarnessStandInMessage,
-} from "@octant/domain/octant-harness-policy";
-import { useContext, useMemo } from "react";
-import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
+} from "../providers/octantHarnessOffWords";
 import { useHarnessReadAgain } from "../providers/useThreadHarnessOff";
 
 export interface FolderlessHarnessHold {

@@ -1,7 +1,4 @@
-import type { ProviderInstance } from "@octant/contracts";
 import type { OctantHarnessSettings, ShellSettings } from "@octant/contracts/shell";
-import { octantHarnessSettings } from "@octant/domain/octant-harness-policy";
-import { isNativeHarnessDriverKind } from "@octant/domain/provider-policy";
 import type { ProviderController } from "../../providers/useProviderController";
 
 /** Octant Harness's switch and limits on one computer, and how they are changed there. */
@@ -55,19 +52,4 @@ export function octantHarnessControl(
       return taken;
     },
   };
-}
-
-/**
- * Whether Settings lists Octant Harness's page: while the harness is on, and
- * while the computer keeps an endpoint, which Voice, images and thread titles
- * go on using with the harness off.
- */
-export function harnessPageListed(
-  settings: Pick<ShellSettings, "octantHarness">,
-  instances: ReadonlyArray<Pick<ProviderInstance, "driverKind">>,
-): boolean {
-  return (
-    octantHarnessSettings(settings).enabled ||
-    instances.some((instance) => isNativeHarnessDriverKind(instance.driverKind))
-  );
 }

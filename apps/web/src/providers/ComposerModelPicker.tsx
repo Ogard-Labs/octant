@@ -56,7 +56,7 @@ import { usePlanUsageReading } from "../usage/PlanUsageContext";
 import { ProviderGlyph } from "./ProviderGlyph";
 import { useHostProviderAccounts } from "./hostProviderAccounts";
 import { useModelToolVerifier } from "./ModelToolVerificationContext";
-import { useOctantHarnessOff } from "./octantHarnessOff";
+import { useOctantHarnessOff } from "./useThreadHarnessOff";
 import { findSupportedReasoningOption, isComposerReasoningOption } from "./composerReasoningOption";
 import { pickerHasReadyInstance } from "./pickerReadiness";
 import { useAgentsModelSettings } from "./agentsModelSettings";

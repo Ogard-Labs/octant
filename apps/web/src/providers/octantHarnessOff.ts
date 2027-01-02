@@ -1,7 +1,4 @@
-import type { ProviderInstanceId } from "@octant/contracts/providers";
-import { octantHarnessOffMessage } from "@octant/domain/octant-harness-policy";
-import { createContext, useContext, useMemo } from "react";
-import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { createContext, useMemo } from "react";
 import type { ProviderController } from "./useProviderController";
 
 /** What the computer a surface shows says of Octant Harness's switch. */
@@ -40,35 +37,4 @@ export function useOctantHarnessOffReading(
     }),
     [computer, refresh, waiting],
   );
-}
-
-/**
- * Why a thread on this account takes no message now, in the words the host
- * refuses it with. Undefined for an account that Octant Harness doesn't keep
- * back.
- */
-export function useOctantHarnessOff(
-  providerInstanceId: ProviderInstanceId | undefined,
-): string | undefined {
-  const { accounts, computer } = useContext(OctantHarnessOffContext);
-  return providerInstanceId !== undefined && accounts.has(String(providerInstanceId))
-    ? octantHarnessOffMessage(computer)
-    : undefined;
-}
-
-/** Those words over the message box, where they say why Send is held. */
-export function octantHarnessOffNotices(
-  reason: string | undefined,
-): ReadonlyArray<ComposerNoticeItem> {
-  return reason === undefined
-    ? []
-    : [
-        {
-          key: "octant-harness-off",
-          holdsSend: true,
-          tone: "warning",
-          role: "status",
-          text: reason,
-        },
-      ];
 }

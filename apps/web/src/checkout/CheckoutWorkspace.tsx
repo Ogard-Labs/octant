@@ -8,7 +8,8 @@ import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
-import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { useRegisterVoiceCallTarget } from "../voice/useRegisterVoiceCallTarget";
+import type { VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import { checkoutVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
@@ -304,7 +305,7 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
-import { octantHarnessOffNotices } from "../providers/octantHarnessOff";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOffWords";
 import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import {
   conversationHandoffDisclosure,

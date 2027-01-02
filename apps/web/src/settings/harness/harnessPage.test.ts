@@ -1,7 +1,6 @@
 import { defaultOctantHarnessSettings } from "@octant/domain/octant-harness-policy";
 import { describe, expect, it, vi } from "vitest";
-import { CODEX, LOCAL } from "./harness.test-support";
-import { harnessPageListed, octantHarnessControl } from "./harnessPage";
+import { octantHarnessControl } from "./harnessPage";
 
 describe("Octant Harness's switch and limits on one computer", () => {
   function control(answer: boolean | void = undefined) {
@@ -45,20 +44,5 @@ describe("Octant Harness's switch and limits on one computer", () => {
     await expect(refused.control.onChange({ enabled: true })).resolves.toBe(false);
     expect(limit.refresh).not.toHaveBeenCalled();
     expect(refused.refresh).not.toHaveBeenCalled();
-  });
-});
-
-describe("whether Settings lists its page", () => {
-  const off = { octantHarness: defaultOctantHarnessSettings(false) };
-  const on = { octantHarness: defaultOctantHarnessSettings(true) };
-
-  it("lists it while the harness is on, and while the computer keeps an endpoint", () => {
-    expect(harnessPageListed(on, [])).toBe(true);
-    expect(harnessPageListed(off, [CODEX, LOCAL])).toBe(true);
-    expect(harnessPageListed(off, [CODEX])).toBe(false);
-  });
-
-  it("lists it for a computer older than the switch, where the harness always runs", () => {
-    expect(harnessPageListed({}, [])).toBe(true);
   });
 });

@@ -6,7 +6,8 @@ import {
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
-import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { useRegisterVoiceCallTarget } from "../voice/useRegisterVoiceCallTarget";
+import type { VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import { folderVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
@@ -382,7 +383,7 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
-import { octantHarnessOffNotices } from "../providers/octantHarnessOff";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOffWords";
 import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import { HarnessRetryStatus, type HarnessRetryStreamEvent } from "../transcript/HarnessRetryStatus";
 import {

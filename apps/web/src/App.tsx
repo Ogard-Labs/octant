@@ -339,7 +339,10 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
-import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  octantHarnessPageListed,
+} from "@octant/domain/octant-harness-policy";
 import { promptTitle } from "@octant/domain/thread-title-policy";
 import { lastTurnTimes } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
@@ -518,7 +521,6 @@ import { useNewThreadShortcut } from "./shell/useNewThreadShortcut";
 import { useJumpToWaitingShortcut } from "./shell/useJumpToWaitingShortcut";
 import { registerNextWaitingOpener } from "./shell/nextWaitingNavigation";
 import { useThreadSequenceShortcuts } from "./shell/useThreadSequenceShortcuts";
-import { harnessPageListed } from "./settings/harness/harnessPage";
 import { settingsCommandPages } from "./settings/octantSettingsNavigation";
 import {
   useSidePanelToggleShortcut,
@@ -13029,7 +13031,7 @@ function LaunchedShell(
     settingsPages: settingsCommandPages(
       (contributedSection) =>
         isSettingsSectionAvailable(contributedSection, firstPartyPluginsEffective),
-      harnessPageListed(controller.settings ?? {}, providerController.instances),
+      octantHarnessPageListed(controller.settings ?? {}, providerController.instances),
     )
       .filter(
         (section) =>

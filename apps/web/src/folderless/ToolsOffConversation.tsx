@@ -16,7 +16,7 @@ import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { isQuietLine } from "../composer/noticeOrder";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { applyComposerCaret } from "../composer/composerThreadDraftStore";
-import { octantHarnessOffNotices } from "../providers/octantHarnessOff";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOffWords";
 import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import { useThreadNotices } from "../shell/threadNotices";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
