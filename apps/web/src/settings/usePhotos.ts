@@ -41,9 +41,13 @@ export function usePhotos(library: BackgroundImageLibrary | undefined): Photos {
         // An upload that finished while this list was in flight is not in it
         // yet; keep what the row already knows rather than let a stale list
         // take a fresh photo away.
+        // The newest first, which is where one just added stands: the host has
+        // them in no order.
         setList((current) => {
           const listed = new Set(photos.map(({ id }) => id));
-          return [...current.filter(({ id }) => !listed.has(id)), ...photos];
+          return [...current.filter(({ id }) => !listed.has(id)), ...photos].toSorted(
+            (left, right) => right.uploadedAt.localeCompare(left.uploadedAt),
+          );
         });
       })
       .catch(() => {

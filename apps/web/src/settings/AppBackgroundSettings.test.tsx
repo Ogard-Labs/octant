@@ -451,6 +451,20 @@ describe("AppBackgroundSettings", () => {
     expect(tile("harbour")).toBeChecked();
   });
 
+  it("has the newest photo first, in whatever order the computer lists them", async () => {
+    const at = (day: number, listed: SidebarBackgroundMetadata) =>
+      ({ ...listed, uploadedAt: `2026-09-0${String(day)}T10:00:00.000Z` }) as typeof listed;
+    const list = vi.fn(async () => [
+      at(2, photo(PHOTO_ID, "harbour.png")),
+      at(3, photo(UPLOADED_ID, "sunrise.png")),
+      at(1, photo(THIRD_ID, "meadow.png")),
+    ]);
+    show(PHOTO_IN_USE, library({ list }));
+
+    expect(await screen.findByRole("radio", { name: "harbour" })).toBeInTheDocument();
+    expect(names("Photo").slice(0, 3)).toEqual(["sunrise", "harbour", "meadow"]);
+  });
+
   it("keeps a photo uploaded while the library list was still in flight", async () => {
     let settleList: (photos: ReadonlyArray<SidebarBackgroundMetadata>) => void = () => undefined;
     const list = vi.fn(
