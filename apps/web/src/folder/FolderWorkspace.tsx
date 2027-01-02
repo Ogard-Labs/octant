@@ -7,6 +7,7 @@ import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
 import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { folderVoiceTurns } from "../voice/voiceThreadTurns";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -4040,15 +4041,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setDraft: composerDraft.setDraft,
   });
 
-  const voiceLatestCommittedReply = useMemo(() => {
-    for (let i = turns.length - 1; i >= 0; i -= 1) {
-      const turn = turns[i];
-      if (turn === undefined || turn.status !== "completed") continue;
-      const body = (turn.response ?? turn.transcript.at(-1)?.text ?? "").trim();
-      if (body.length > 0) return { key: String(turn.turnId), text: body };
-    }
-    return undefined;
-  }, [turns]);
+  const voiceTurns = useMemo(
+    () => folderVoiceTurns(turns, messageQueue.snapshot?.items),
+    [turns, messageQueue.snapshot?.items],
+  );
   const voiceThreadOpen =
     !readOnly &&
     !archived &&
@@ -4078,9 +4074,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       heldReason: voiceHeldReason,
       isCoordinator: isCoordinatorConversation,
       pendingDecisions: pendingRequests.length + browserApprovals.length,
-      ...(voiceLatestCommittedReply === undefined
-        ? {}
-        : { latestCommittedReply: voiceLatestCommittedReply }),
+      ...voiceTurns,
       submitUtterance: async (_utteranceId, text) => {
         if (
           !voiceCanSubmit ||
@@ -4099,16 +4093,22 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         }
         try {
           if (stoppableTurn !== undefined) {
-            const enqueued = await messageQueue.enqueue({
-              mode: THREAD_ROUTE.folder,
-              prompt: trimmedText,
-              attachmentIds: [],
-              threadMentionIds: [],
-              fileMentionPaths: [],
-              extensionSelections: [],
-            });
+            let queuedMessageId: string | undefined;
+            const enqueued = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.folder,
+                prompt: trimmedText,
+                attachmentIds: [],
+                threadMentionIds: [],
+                fileMentionPaths: [],
+                extensionSelections: [],
+              },
+              (messageId) => {
+                queuedMessageId = messageId;
+              },
+            );
             return enqueued === "accepted"
-              ? { ok: true }
+              ? { ok: true, queuedMessageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
           const started = await props.turnClient.startFirstTurn({
@@ -4157,7 +4157,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     isCoordinatorConversation,
     pendingRequests.length,
     browserApprovals.length,
-    voiceLatestCommittedReply,
+    voiceTurns,
     props.turnClient,
     projectId,
     stoppableTurn,

@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "./threadProtocol";
 import { ConversationInputPolicy } from "./conversationInputs";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeReviewFindingReferences } from "./codeOperations";
+import { CodeOperationId, CodeReviewFindingReferences } from "./codeOperations";
 import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { Schema } from "effect";
 import { OptionalQuestions } from "./questionnaire";
@@ -162,6 +162,11 @@ export const ThreadMessageQueueItem = Schema.Struct({
    * that is running and waits for the next one, until they choose Send now.
    */
   waitsForNextTurn: Schema.optional(Schema.Literal(true)),
+  /**
+   * In Code, the operation of the turn this message was sent to start. A Chat
+   * or Work turn names the message itself.
+   */
+  operationId: Schema.optional(CodeOperationId),
 });
 export type ThreadMessageQueueItem = typeof ThreadMessageQueueItem.Type;
 const QuestionId = Schema.String.check(Schema.isGUID());

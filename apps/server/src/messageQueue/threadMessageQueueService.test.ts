@@ -639,6 +639,10 @@ describe("durable ordinary thread queue", () => {
     const attempt = f.p.admit.mock.calls[0]?.[0];
     expect(attempt?.codeOperationId).toEqual(expect.any(String));
     expect(attempt?.codeOperationId).not.toBe(first.messageId);
+    // A window tells from it which turn of the conversation took the message.
+    expect(await f.service.read(windowId, codeScope)).toMatchObject({
+      snapshot: { items: [{ operationId: attempt?.codeOperationId }] },
+    });
     f.close();
     const restored = fixture(port(), f.database);
     restored.p.reconcile.mockResolvedValue({ status: "not-admitted" });

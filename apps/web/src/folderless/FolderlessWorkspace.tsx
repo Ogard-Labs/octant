@@ -18,6 +18,7 @@ import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { folderlessVoiceTurns } from "../voice/voiceThreadTurns";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -1970,32 +1971,10 @@ function OrdinaryFolderlessWorkspace(
     onClear: () => props.controller.setPendingDraft(""),
   });
 
-  const voiceLatestCommittedReply = useMemo(() => {
-    const assistantContent = new Map<string, string>();
-    for (const content of view.contents ?? []) {
-      if (content.role === "assistant") {
-        assistantContent.set(String(content.contentId), content.body);
-      }
-    }
-    const turns = view.turns ?? [];
-    for (let i = turns.length - 1; i >= 0; i -= 1) {
-      const turn = turns[i];
-      const attempts = turn?.attempts ?? [];
-      for (let j = attempts.length - 1; j >= 0; j -= 1) {
-        const attempt = attempts[j];
-        const refs = attempt?.responseRefs ?? [];
-        if (attempt === undefined || attempt.outcome !== "completed" || refs.length === 0) {
-          continue;
-        }
-        const text = refs
-          .map((ref) => assistantContent.get(String(ref.contentId)) ?? "")
-          .join("\n")
-          .trim();
-        if (text.length > 0) return { key: String(attempt.id), text };
-      }
-    }
-    return undefined;
-  }, [view.turns, view.contents]);
+  const voiceTurns = useMemo(
+    () => folderlessVoiceTurns(view, messageQueue.snapshot?.items),
+    [view, messageQueue.snapshot?.items],
+  );
   const voicePendingQuestions = useMemo(
     () =>
       (view.turns ?? []).filter((turn) =>
@@ -2023,9 +2002,7 @@ function OrdinaryFolderlessWorkspace(
       canSubmit: voiceCanSubmit,
       heldReason: voiceHeldReason,
       pendingDecisions: browserApprovals.length + voicePendingQuestions,
-      ...(voiceLatestCommittedReply === undefined
-        ? {}
-        : { latestCommittedReply: voiceLatestCommittedReply }),
+      ...voiceTurns,
       submitUtterance: async (_utteranceId, text) => {
         if (!voiceCanSubmit) {
           return {
@@ -2042,17 +2019,23 @@ function OrdinaryFolderlessWorkspace(
             if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain) {
               return { ok: false, message: "Wait for the queue before sending another turn." };
             }
-            const enqueued = await messageQueue.enqueue({
-              mode: THREAD_ROUTE.text,
-              prompt: trimmedText,
-              attachmentIds: [],
-              previewSelections: [],
-              canvasSelections: [],
-              extensionSelections: [],
-              threadMentionIds: [],
-            });
+            let queuedMessageId: string | undefined;
+            const enqueued = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.text,
+                prompt: trimmedText,
+                attachmentIds: [],
+                previewSelections: [],
+                canvasSelections: [],
+                extensionSelections: [],
+                threadMentionIds: [],
+              },
+              (messageId) => {
+                queuedMessageId = messageId;
+              },
+            );
             return enqueued === "accepted"
-              ? { ok: true }
+              ? { ok: true, queuedMessageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
           // Preserve any unsent typed composer draft while sending the spoken turn.
@@ -2079,7 +2062,7 @@ function OrdinaryFolderlessWorkspace(
       voiceHeldReason,
       browserApprovals.length,
       voicePendingQuestions,
-      voiceLatestCommittedReply,
+      voiceTurns,
       queueFollowUp,
       messageQueue,
       props.controller,

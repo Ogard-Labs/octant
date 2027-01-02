@@ -9,6 +9,7 @@ import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
 import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
+import { checkoutVoiceTurns } from "../voice/voiceThreadTurns";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -1525,20 +1526,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const harnessAsk = useThreadHarnessAsk();
   const voiceQueueFollowUpRef = useRef(false);
-  const voiceLatestCommittedReply = useMemo(() => {
-    for (let i = props.controller.conversation.length - 1; i >= 0; i -= 1) {
-      const msg = props.controller.conversation[i];
-      if (
-        msg !== undefined &&
-        msg.role === "assistant" &&
-        msg.status === "completed" &&
-        msg.text.trim().length > 0
-      ) {
-        return { key: String(msg.id), text: msg.text };
-      }
-    }
-    return undefined;
-  }, [props.controller.conversation]);
+  const voiceTurns = useMemo(
+    () => checkoutVoiceTurns(props.controller.conversation, messageQueue.snapshot?.items),
+    [props.controller.conversation, messageQueue.snapshot?.items],
+  );
   const voiceThread = view?.thread;
   const voiceThreadOpen =
     !readOnly &&
@@ -1574,9 +1565,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       heldReason: voiceHeldReason,
       isCoordinator: voiceIsCoordinator,
       pendingDecisions: props.controller.providerRequests.length,
-      ...(voiceLatestCommittedReply === undefined
-        ? {}
-        : { latestCommittedReply: voiceLatestCommittedReply }),
+      ...voiceTurns,
       ...(props.onOpenCheckoutThread === undefined
         ? {}
         : {
@@ -1603,6 +1592,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         }
         try {
           if (voiceQueueFollowUpRef.current) {
+            let queuedMessageId: string | undefined;
             const outcome = await messageQueue.enqueue(
               {
                 mode: THREAD_ROUTE.checkout,
@@ -1612,11 +1602,13 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 fileMentionPaths: [],
                 extensionSelections: [],
               },
-              () => undefined,
+              (messageId) => {
+                queuedMessageId = messageId;
+              },
               () => undefined,
             );
             return outcome === "accepted"
-              ? { ok: true }
+              ? { ok: true, queuedMessageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
           const outcome = await sendFollowUpFromOutside(props.controller, trimmedText);
@@ -1644,7 +1636,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     voiceIsCoordinator,
     props.controller,
     props.onOpenCheckoutThread,
-    voiceLatestCommittedReply,
+    voiceTurns,
     messageQueue,
   ]);
   useRegisterVoiceCallTarget(voiceCallBridge);

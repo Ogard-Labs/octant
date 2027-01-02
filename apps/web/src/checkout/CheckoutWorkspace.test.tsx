@@ -1674,6 +1674,55 @@ describe("CheckoutWorkspace", () => {
     });
   });
 
+  it("tells a call how its newest turn ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "code", threadId } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope,
+        version: 1,
+        paused: false,
+        items: [
+          {
+            messageId: earlier,
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "code", prompt: "Tidy up." },
+          },
+        ],
+      }),
+    );
+    const conversation = [
+      { id: "turn:user", role: "user", text: "Time the search", operationId: "turn" },
+      {
+        id: "turn:assistant",
+        role: "assistant",
+        text: "The first run took",
+        status: "failed",
+        operationId: "turn",
+      },
+    ] as never;
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    render(
+      <CheckoutWorkspace
+        controller={controller({ conversation })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+      { wrapper: call.Window },
+    );
+    await waitFor(() => expect(call.target().waitingMessageIds).toEqual([earlier]));
+    expect(call.target().latestEndedTurn).toEqual({ key: "turn", failed: true });
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check tests too."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check tests too.");
+    expect(sent).toEqual({ ok: true, queuedMessageId: spoken?.messageId });
+    expect(call.target().waitingMessageIds).toEqual([earlier, spoken?.messageId]);
+  });
+
   describe("a thread whose endpoint waits for Octant Harness", () => {
     const off =
       "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";

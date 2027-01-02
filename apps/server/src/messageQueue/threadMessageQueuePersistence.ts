@@ -36,7 +36,7 @@ import type { ThreadMessageQueueResource } from "./threadMessageQueuePort";
 
 export const THREAD_MESSAGE_QUEUE_CHANGED = "thread.message-queue-changed@1";
 const MetadataItem = Schema.Struct({
-  ...ThreadMessageQueueItem.mapFields(Struct.omit(["payload", "sender"])).fields,
+  ...ThreadMessageQueueItem.mapFields(Struct.omit(["payload", "sender", "operationId"])).fields,
   codeOperationId: Schema.optional(CodeOperationId),
   /**
    * The window or paired device whose authority this message waits under: the
@@ -419,9 +419,10 @@ export class ThreadMessageQueuePersistence {
       ...state,
       items: state.items.map((item) => {
         const content = this.content(item.messageId);
-        const { codeOperationId: _codeOperationId, queuedBy: _queuedBy, ...visible } = item;
+        const { codeOperationId, queuedBy: _queuedBy, ...visible } = item;
         return {
           ...visible,
+          ...(codeOperationId === undefined ? {} : { operationId: codeOperationId }),
           ...(content === undefined ? {} : { payload: content.payload }),
           ...(content?.sender === undefined
             ? {}

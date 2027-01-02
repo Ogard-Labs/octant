@@ -205,6 +205,69 @@ describe("Work host queue", () => {
     expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();
   });
 
+  it("tells a call how its newest turn ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "work", threadId: decodeMentionableThreadId(threadId) } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope,
+        version: 1,
+        paused: false,
+        items: [
+          {
+            messageId: earlier,
+            status: "queued",
+            revision: 0,
+            createdAt: "2026-10-03T10:00:00.000Z",
+            payload: { mode: "work", prompt: "Later" },
+          },
+        ],
+      }),
+    );
+    const { threadClient, turnClient } = queuedFolderThreadClients();
+    const ended = folderTurn();
+    const running = folderTurn({
+      requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+      turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc",
+      status: "running",
+    });
+    vi.mocked(turnClient.transcriptWindow).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [ended, running],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+    const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+    render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={host}
+        threadClient={threadClient}
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient}
+      />,
+      { wrapper: call.Window },
+    );
+    await screen.findByRole("button", { name: "Stop turn" });
+    await waitFor(() => expect(call.target().waitingMessageIds).toEqual([earlier]));
+    expect(call.target().latestEndedTurn).toEqual({
+      key: ended.turnId,
+      reply: "Here is the confined summary.",
+    });
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check it twice.");
+    expect(sent).toEqual({ ok: true, queuedMessageId: spoken?.messageId });
+    expect(call.target().waitingMessageIds).toEqual([earlier, spoken?.messageId]);
+  });
+
   it("⌘↩ steers when the default is Queue, and the send button says it queues", async () => {
     writeTurnSendPreference("queue");
     try {

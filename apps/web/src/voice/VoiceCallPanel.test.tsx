@@ -10,6 +10,8 @@ import { fakeSpeechClient, speechTestInstances, speechTestSettings } from "./spe
 import {
   useRegisterVoiceCallTarget,
   useVoiceCall,
+  type VoiceCallContextValue,
+  type VoiceCallEndedTurn,
   type VoiceCallThreadBridge,
 } from "./VoiceCallContext";
 import { VoiceCallPanel } from "./VoiceCallPanel";
@@ -241,9 +243,7 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     function LiveThreadBridgeHarness() {
       const call = useVoiceCall()!;
       const [pendingDecisions, setPendingDecisions] = useState(0);
-      const [reply, setReply] = useState<
-        { readonly key: string; readonly text: string } | undefined
-      >(undefined);
+      const [reply, setReply] = useState<VoiceCallEndedTurn>();
       const [dialogOpen, setDialogOpen] = useState(false);
 
       useRegisterVoiceCallTarget({
@@ -256,7 +256,7 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
         },
         canSubmit: true,
         pendingDecisions,
-        ...(reply === undefined ? {} : { latestCommittedReply: reply }),
+        ...(reply === undefined ? {} : { latestEndedTurn: reply }),
         submitUtterance,
       });
 
@@ -283,7 +283,7 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
             Start real call
           </button>
           <button
-            onClick={() => setReply({ key: "turn-99", text: "All 42 tests passed cleanly." })}
+            onClick={() => setReply({ key: "turn-99", reply: "All 42 tests passed cleanly." })}
             type="button"
           >
             Commit reply
@@ -1178,7 +1178,7 @@ describe("a call to a thread that holds its messages", () => {
       canSubmit: held === undefined,
       heldReason: held,
       pendingDecisions: cards,
-      ...(answer === undefined ? {} : { latestCommittedReply: { key: answer, text: answer } }),
+      ...(answer === undefined ? {} : { latestEndedTurn: { key: answer, reply: answer } }),
       submitUtterance: props.submit,
     });
     const thread = call.getTargetBridge("code", "thread-held");
@@ -1402,5 +1402,152 @@ describe("a call to a thread that holds its messages", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("a call told how the turns of its thread end", () => {
+  const target = {
+    mode: "code",
+    threadId: "thread-turns",
+    title: "Fix voice calls",
+    agentLabel: "Octant",
+    hostLabel: "This computer",
+  } as const;
+  const status = () => screen.getByRole("status");
+
+  /** A call to a thread whose turns and queue the test decides, and what is said in it. */
+  async function startCall(
+    input: {
+      readonly submit?: VoiceCallThreadBridge["submitUtterance"];
+      readonly client?: Partial<SpeechClient>;
+      readonly live?: boolean;
+    } = {},
+  ) {
+    let call!: VoiceCallContextValue;
+    let show!: (next: Partial<VoiceCallThreadBridge>) => void;
+    const submit = input.submit ?? (async () => ({ ok: true as const }));
+    function Thread() {
+      const [shown, setShown] = useState<Partial<VoiceCallThreadBridge>>({});
+      call = useVoiceCall()!;
+      show = (next) => setShown((current) => ({ ...current, ...next }));
+      useRegisterVoiceCallTarget({
+        target,
+        canSubmit: true,
+        pendingDecisions: 0,
+        submitUtterance: submit,
+        ...shown,
+      });
+      return <VoiceCallPanel />;
+    }
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={
+          input.client === undefined ? undefined : { ...fakeSpeechClient().client, ...input.client }
+        }
+        instances={speechTestInstances()}
+        settings={speechTestSettings({ transcription: true })}
+      >
+        <Thread />
+      </SpeechCapabilityProvider>,
+    );
+    act(() =>
+      call.requestStartCall({
+        target,
+        consent: {
+          audioDestination: "OpenAI",
+          transcriptRecipient: target.title,
+          agentLabel: target.agentLabel,
+          submissionBehavior: "Submits finalized turns once.",
+          billingDisclosure: "Standard.",
+        },
+        ...(input.live === true
+          ? {
+              backend: "gpt-live" as const,
+              liveProviderInstanceId: "openai-1" as never,
+              liveModelId: "gpt-realtime-2.1" as never,
+            }
+          : {}),
+      }),
+    );
+    // The test speaks for the person, so no microphone opens.
+    await user.click(screen.getByRole("button", { name: "Hold to talk" }));
+    await user.click(screen.getByRole("button", { name: "Start call" }));
+    return {
+      user,
+      say: (utteranceId: string, spokenText: string) =>
+        act(async () => {
+          await call.receiveFinalUtterance({ utteranceId, spokenText });
+        }),
+      show: (next: Partial<VoiceCallThreadBridge>) => act(async () => show(next)),
+    };
+  }
+
+  it.each([
+    { how: "failed", failed: true, words: "That turn failed. The thread says why." },
+    { how: "was stopped", failed: false, words: "That turn ended without an answer." },
+  ])("says so when a turn $how, and no longer that it works", async ({ failed, words }) => {
+    const { say, show } = await startCall();
+    await say("u-1", "Check the failing tests.");
+    expect(status()).toHaveTextContent("Working");
+    await show({ latestEndedTurn: { key: "turn-1", failed } });
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(status()).not.toHaveTextContent("Working");
+  });
+
+  it("answers each request of a live voice from the turn that took it", async () => {
+    const reportToolResult = vi.fn<(id: string, summary: string) => Promise<void>>(
+      async () => undefined,
+    );
+    const startLiveVoiceSession = vi.fn(async () => ({
+      sessionId: "live-1",
+      backend: "gpt-live" as const,
+      modelId: "gpt-realtime-2.1" as never,
+      expiresAtMs: Date.now() + 60_000,
+      billingDisclosure: "Metered live session.",
+      sendAudio: vi.fn(async () => undefined),
+      interrupt: vi.fn(async () => undefined),
+      reportToolResult,
+      close: vi.fn(async () => undefined),
+    }));
+    const submit = vi
+      .fn<VoiceCallThreadBridge["submitUtterance"]>()
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: true, queuedMessageId: "m-2" })
+      .mockResolvedValueOnce({ ok: true, queuedMessageId: "m-3" });
+    const { say, show } = await startCall({
+      live: true,
+      submit,
+      client: { startLiveVoiceSession },
+    });
+    await waitFor(() => expect(startLiveVoiceSession).toHaveBeenCalledOnce());
+
+    await say("u-1", "Check the failing tests.");
+    expect(status()).toHaveTextContent("Working");
+    await show({ latestEndedTurn: { key: "turn-1", failed: true } });
+    await waitFor(() => expect(status()).toHaveTextContent("Listening"));
+    expect(reportToolResult).toHaveBeenCalledOnce();
+
+    // Both wait behind a turn the person typed, whose answer is for neither.
+    await say("u-2", "Leave the database alone.");
+    await say("u-3", "And the logs.");
+    await show({
+      waitingMessageIds: ["m-2", "m-3"],
+      latestEndedTurn: { key: "turn-typed", reply: "The typed answer." },
+    });
+    expect(status()).toHaveTextContent("Working");
+
+    // The first starts a turn of its own, and the second joins it.
+    await show({
+      waitingMessageIds: [],
+      latestEndedTurn: { key: "turn-2", reply: "Both are left alone." },
+    });
+    await waitFor(() => expect(reportToolResult).toHaveBeenCalledTimes(3));
+    expect(reportToolResult.mock.calls).toEqual([
+      ["u-1", "That turn failed. The thread says why."],
+      ["u-2", "Both are left alone."],
+      ["u-3", "This request was part of the same turn."],
+    ]);
+    await waitFor(() => expect(status()).toHaveTextContent("Listening"));
   });
 });

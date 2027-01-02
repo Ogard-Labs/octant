@@ -993,6 +993,39 @@ describe("Chat host queue", () => {
     );
   });
 
+  it("tells a call how its newest turn ended, and which queued message a spoken one became", async () => {
+    const scope = { mode: "chat", threadId: decodeMentionableThreadId(threadId) } as const;
+    const earlier = crypto.randomUUID();
+    const host = queueTestHost();
+    host.apply(
+      decodeThreadMessageQueueCommand({
+        kind: "enqueue",
+        scope,
+        requestId: crypto.randomUUID(),
+        messageId: earlier,
+        expectedVersion: 0,
+        payload: { mode: "chat", prompt: "Later" },
+      }),
+    );
+    const call = callableThread(THREAD_ROUTE.text, threadId);
+    render(
+      <FolderlessWorkspace
+        messageQueueClient={host}
+        providerSnapshot={providerSnapshot()}
+        controller={controllerFixture({ activeView: viewWithAttempt("failed") })}
+      />,
+      { wrapper: call.Window },
+    );
+    await waitFor(() => expect(call.target().waitingMessageIds).toEqual([earlier]));
+    expect(call.target().latestEndedTurn).toEqual({ key: attemptId, failed: true });
+
+    const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
+    const spoken = host.snapshot(scope).items.at(-1);
+    expect(spoken?.payload?.prompt).toBe("Check it twice.");
+    expect(sent).toEqual({ ok: true, queuedMessageId: spoken?.messageId });
+    expect(call.target().waitingMessageIds).toEqual([earlier, spoken?.messageId]);
+  });
+
   it("reads the thread again when a queued message leaves the queue while a reply runs", async () => {
     const host = queueTestHost();
     host.apply(
