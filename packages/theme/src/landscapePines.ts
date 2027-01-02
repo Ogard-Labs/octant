@@ -278,7 +278,8 @@ function painted(grid: Grid, wood: Forest): Field {
     const tree: Spruce = {
       seed: seed + 500 + index * 61,
       x: grid.middle + asideOf(grid, share) * unit,
-      foot: foot * unit + above,
+      foot: foot * unit,
+      above,
       tall: tall * unit,
       wide: wide * slim * unit,
       lean: (hashUnit(seed + 9, index) - 0.5) * 0.05 * unit,
@@ -315,12 +316,13 @@ function rowOfTrees(grid: Grid, field: Field, row: Row, ground: Float32Array, se
       (0.72 + 0.5 * noise1(seed + 3, place * 1.9));
     const x = middle + place * unit;
     const column = Math.max(0, Math.min(columns - 1, Math.round(x)));
-    const foot = (ground[column] ?? row.foot) * unit + above;
+    const foot = (ground[column] ?? row.foot) * unit;
     const tall = row.tall * grown * unit;
     const tree = {
       seed: seed + 1000 + index * 13,
       x,
       foot,
+      above,
       tall,
       wide: tall * (0.14 + 0.06 * hashUnit(seed + 4, index)),
       lean: 0,
@@ -338,7 +340,9 @@ function rowOfTrees(grid: Grid, field: Field, row: Row, ground: Float32Array, se
 interface Spruce {
   readonly seed: number;
   readonly x: number;
+  /** Its foot in the land's own rows, and the rows of sky over those: more sky rounds no bough another way. */
   readonly foot: number;
+  readonly above: number;
   readonly tall: number;
   /** Half its width where its skirt is widest. */
   readonly wide: number;
@@ -364,7 +368,15 @@ interface Spruce {
  * before the lit mist a dark one. In whole shades: a bough this thin, broken
  * up in dots, was noise.
  */
-function put(field: Field, tree: Spruce, column: number, row: number, gleam: number, deep = false) {
+function put(
+  field: Field,
+  tree: Spruce,
+  column: number,
+  line: number,
+  gleam: number,
+  deep = false,
+) {
+  const row = line + tree.above;
   if (column < 0 || column >= field.columns || row < 0 || row >= field.rows) return;
   const at = row * field.columns + column;
   const behind = tree.behind[at] ?? 0;
@@ -493,7 +505,7 @@ function meadow(grid: Grid, field: Field, wood: Forest) {
         from +
         0.07 * (noise1(seed + line, place * 1.7) - 0.5) +
         0.02 * (noise1(seed + 10 + line, place * 6) - 0.5);
-      const top = Math.round(swell * unit + above);
+      const top = Math.round(swell * unit) + above;
       const lit = Math.exp(-(((place - wood.moon[0]) / reachOf(grid)) ** 2));
       const light = day
         ? mix(0.84, 0.5, depth)
@@ -528,8 +540,8 @@ function planOf(grid: Grid, wood: Forest, hangs: Lantern) {
   const half = Math.max(1, Math.round(0.017 * unit));
   const tall = Math.max(3, Math.round(0.052 * unit));
   const cx = Math.round(middle + asideOf(grid, LANTERN_ASIDE, wood.beside) * unit);
-  const cy = Math.round(hangs.v * unit + above);
-  const foot = Math.round(hangs.foot * unit + above);
+  const cy = Math.round(hangs.v * unit) + above;
+  const foot = Math.round(hangs.foot * unit) + above;
   return { cx, cy, foot, half, tall, post: cx + half + Math.max(2, Math.round(0.022 * unit)) };
 }
 

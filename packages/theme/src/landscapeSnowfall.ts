@@ -211,7 +211,7 @@ function wood(
     const close = noise1(seed + 1, at * 2.1) + 0.12 * smoothstep(0.2, 1.1, Math.abs(at));
     if (close < 0.52 + 0.24 * hashUnit(seed + 2, each)) continue;
     const size = Math.max(3, tall * unit * (0.35 + 0.95 * hashUnit(seed + 3, each) ** 1.4));
-    const foot = Math.round(crest(at) * unit + above) + 1;
+    const foot = Math.round(crest(at) * unit) + above + 1;
     const column = Math.round(middle + at * unit);
     for (const { from, row, to } of outline(seed + 9 + each, column, foot, size)) {
       if (row < 0 || row >= rows) continue;
@@ -346,7 +346,7 @@ function planOf(grid: Grid, { cabin: { beside, foot, front, x } }: Winter): Plan
   const wide = Math.max(9, front * grid.unit);
   return {
     x: Math.round(grid.middle + asideOf(grid, x, beside) * grid.unit),
-    foot: Math.round(foot * grid.unit + grid.above),
+    foot: Math.round(foot * grid.unit) + grid.above,
     half: Math.round(wide / 2),
     long: Math.round(wide * 1.5),
     wall: Math.round(wide * 0.58),
@@ -462,7 +462,7 @@ function steps(grid: Grid, field: Field, plan: Plan, seed: number) {
     t += mix(0.03, 0.05, near);
     const side = (index % 2 === 0 ? -1 : 1) * mix(0.006, 0.016, near);
     const column = Math.round(middle + (at + side + 0.006 * hashUnit(seed, index)) * unit);
-    const row = Math.round((v + 0.006 * hashUnit(seed + 1, index)) * unit + above);
+    const row = Math.round((v + 0.006 * hashUnit(seed + 1, index)) * unit) + above;
     const long = near > 0.5 ? 2 : 1;
     for (let out = 0; out <= long; out += 1)
       for (let down = 0; down < (near > 0.6 ? 2 : 1); down += 1) {

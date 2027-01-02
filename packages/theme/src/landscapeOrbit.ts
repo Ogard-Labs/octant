@@ -57,6 +57,11 @@ export interface Space {
   /** The planet with a ring, and the moon. */
   readonly ringed: Place;
   readonly moon: Place;
+  /**
+   * Where the two hang in a wide picture with open sky over it: up there, clear of
+   * what stands before the picture. A height is a share of that sky, from its top.
+   */
+  readonly aloft?: { readonly ringed: Place; readonly moon: Place };
   /** The station, whose `y` is how far it rides over the limb. A strip has none. */
   readonly station?: Place;
   /** A card stands before the picture, so the station rides beside it. */
@@ -80,14 +85,16 @@ export function orbit(frame: Grid, scene: Space): Scene {
 
   // A strip behind a phone's tabs is too low for more than the limb.
   const bare = near > 1 && frame.unit < 24;
-  const ringed = hung(grid, scene.ringed, 6);
-  const moon = hung(grid, scene.moon, 3.4);
+  // The words of an upright picture go from side to side up there.
+  const aloft = grid.aside < 0.7 ? undefined : scene.aloft;
+  const ringed = aloft ? aloftAt(grid, aloft.ringed, 6) : hung(grid, scene.ringed, 6);
+  const moon = aloft ? aloftAt(grid, aloft.moon, 3.4) : hung(grid, scene.moon, 3.4);
   const station =
     scene.station === undefined ? undefined : riding(grid, scene.station, limb, scene.beside);
-  const ways = bare ? [] : station === undefined ? [moon] : [moon, station];
+  const bodies = bare ? [] : station === undefined ? [ringed, moon] : [ringed, moon, station];
 
   const toned = (light: number) => clamp01(day ? light : light * gain);
-  const air = airOf(grid, limb, ways);
+  const air = airOf(grid, limb, bare ? undefined : (station ?? moon));
   const night = day
     ? undefined
     : stars(
@@ -99,8 +106,8 @@ export function orbit(frame: Grid, scene: Space): Scene {
           sky: (column, row) => {
             const [across, v] = [x[column] ?? 0, (row + 0.5) / unit];
             if (limb.at(across, v).over < 0.07) return false;
-            for (const body of [ringed, ...ways])
-              if (Math.hypot(column - body.x, row + above - body.y) < 2.6 * body.r) return false;
+            for (const body of bodies)
+              if (Math.hypot(column - body.x, row + above - body.y) < body.clear) return false;
             // They stand closest in a band that crosses the sky.
             const band = Math.exp(-(((v + 0.5 - 0.3 * across) / 0.2) ** 2));
             return (
@@ -180,7 +187,7 @@ function limbOf({ aside }: Grid, horizon: number): Limb {
 }
 
 /** The light of the sky: the line of air along the limb, strongest where the sun is about to come up. */
-function airOf({ above, day, middle, unit }: Grid, limb: Limb, ways: ReadonlyArray<Body>) {
+function airOf({ above, day, middle, unit }: Grid, limb: Limb, body: Body | undefined) {
   const thin = Math.max(0.0065, 0.8 / unit);
   if (!day)
     return (along: number, over: number): number => {
@@ -191,18 +198,15 @@ function airOf({ above, day, middle, unit }: Grid, limb: Limb, ways: ReadonlyArr
       const dawn = 0.8 * Math.exp(-Math.hypot(along / 3.2, over) / 0.06);
       return 0.02 + Math.max(line * Math.exp(-((over / thin) ** 1.3)), second) + glow + dawn;
     };
-  const dotted = ways.map(({ r, x, y }) => ({
-    ...limb.at((x - middle) / unit, (y - above) / unit),
-    clear: (r + 3) / unit,
-  }));
-  // By day it is a chart: no stars, and the ways of the moon and the station dotted on it.
+  const way = body && limb.at((body.x - middle) / unit, (body.y - above) / unit);
+  const clear = body === undefined ? 0 : (body.r + 3) / unit;
+  // By day it is a chart: no stars, and the way of what rides over the limb dotted on it.
   return (along: number, over: number): number => {
     // The line of air is the page itself, between the globe and the haze.
     if (over < 1.3 * thin) return 1;
-    for (const way of dotted) {
+    if (way !== undefined && Math.abs(over - way.over) * unit < 0.55) {
       const from = Math.abs(along - way.along);
-      if (Math.abs(over - way.over) * unit >= 0.55 || from < way.clear) continue;
-      if (Math.floor((along * unit) / 2) % 3 === 0)
+      if (from >= clear && Math.floor((along * unit) / 2) % 3 === 0)
         return mix(0.43, 0.6, smoothstep(0.2, 1.8, from));
     }
     return 0.76 - 0.2 * Math.exp(-over / 0.04) - 0.07 * Math.exp(-over / 0.24);
@@ -322,6 +326,8 @@ interface Body {
   readonly x: number;
   readonly y: number;
   readonly r: number;
+  /** How far around it no star stands. */
+  readonly clear: number;
 }
 
 /** A body at its place, whole inside the picture, and never smaller than can be made out. */
@@ -329,17 +335,28 @@ function hung(grid: Grid, { size, x, y }: Place, least: number): Body {
   const { above, aside, middle, unit } = grid;
   const at = asideOf(grid, x);
   const r = Math.max(least, Math.min(size, (aside - Math.abs(at)) / 2.2) * unit);
-  return { x: middle + at * unit, y: y * unit + above, r };
+  return { x: middle + at * unit, y: y * unit + above, r, clear: 2.6 * r };
+}
+
+/** A body up in the open sky, with the dark around it. Where that has no room for it, it is out of the picture. */
+function aloftAt(grid: Grid, place: Place, least: number): Body {
+  const body = hung(grid, place, least);
+  const y = Math.max(1.2 * body.r, place.y * grid.above);
+  const room = grid.above - y;
+  if (room < 1.2 * body.r) return { ...body, y: -2 * body.clear };
+  return { ...body, y, clear: Math.min(body.clear, room) };
 }
 
 /** The station rides over the limb, wherever that is. Its cells are whole ones. */
 function riding(grid: Grid, { size, x, y }: Place, limb: Limb, beside?: Beside): Body {
   const { above, middle, unit } = grid;
   const at = asideOf(grid, x, beside);
+  const r = Math.max(5, Math.round(size * unit));
   return {
     x: Math.round(middle + at * unit),
-    y: Math.round((limb.height(at) - y) * unit + above),
-    r: Math.max(5, Math.round(size * unit)),
+    y: Math.round((limb.height(at) - y) * unit) + above,
+    r,
+    clear: 2.6 * r,
   };
 }
 
@@ -583,6 +600,10 @@ export const ORBIT = {
     horizon: 0.4,
     ringed: { x: -0.64, y: 0.04, size: 0.1 },
     moon: { x: 0.6, y: -0.12, size: 0.066 },
+    aloft: {
+      ringed: { x: 0.7, y: 0.34, size: 0.1 },
+      moon: { x: -0.36, y: 0.42, size: 0.06 },
+    },
     station: { x: 0.72, y: 0.22, size: 0.1 },
     stars: 0.0096,
     gain: 1,
