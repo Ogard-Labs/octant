@@ -1870,8 +1870,9 @@ export interface CodeOperationServiceOptions {
    * its preparation waited for: refused there, nothing is recorded, so what
    * the turn carries stays owed and the same operation can start later. A
    * turn whose start is recorded runs to its end. A repeated request names
-   * the operation and is asked only where it would launch that start anew,
-   * until the runtime has taken the turn on.
+   * the operation and passes where that turn was already taken. One that
+   * launches the start anew is asked as for a new turn until the runtime has
+   * taken it on.
    */
   readonly requireAccountRunsThreads?: (
     thread: ThreadWithCheckout,
@@ -3463,10 +3464,12 @@ export class CodeOperationService {
       );
     }
     // Nothing of the turn runs until the runtime has taken it on, and its
-    // account can stop running threads while it is prepared.
+    // account can stop running threads while it is prepared. Asked as for a new
+    // turn: another copy of the request may have run this one meanwhile, and
+    // that answer is no leave to launch it again.
     const accountRunsThreads = () => {
       try {
-        this.#options.requireAccountRunsThreads?.(thread, command.operationId);
+        this.#options.requireAccountRunsThreads?.(thread);
         return true;
       } catch {
         return false;
@@ -3540,9 +3543,11 @@ export class CodeOperationService {
     } finally {
       if (startingTurn !== undefined) this.#startingTurns.delete(startingTurn);
     }
-    // Nothing was launched. Where that is because of the account, it says so.
+    if (accountRunsThreads()) return answer;
+    // Nothing was launched, and the account says why unless another copy of the
+    // request got the turn meanwhile.
     this.#options.requireAccountRunsThreads?.(thread, command.operationId);
-    return answer;
+    return cached;
   }
 
   /** Fresh sends and replayed starts hold the same lease until the runtime

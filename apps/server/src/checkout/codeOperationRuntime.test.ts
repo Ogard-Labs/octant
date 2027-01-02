@@ -28795,6 +28795,64 @@ describe("continuing a checkout turn a restart cut off", () => {
     }
   });
 
+  it("gives a slower copy of a request the turn another copy ran, and starts none anew once Octant Harness is off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    const preparing = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    let whilePrepared: () => Promise<void> = async () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // Read after a request is let through and before the runtime takes its turn on.
+      carryAgentMessages: async () => {
+        await whilePrepared();
+        return [];
+      },
+    });
+    const running = { kind: "provider-turn-state", state: "running" };
+    try {
+      await expect(host.runtime.execute(windowId, start(83))).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "failed", message: "Provider failed." })),
+      );
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(83))).toBe(false));
+
+      // The turn ended without a word, so both copies would start it anew. One
+      // of them is still being prepared when the other has its answer.
+      whilePrepared = async () => {
+        whilePrepared = async () => {};
+        preparing.resolve();
+        await goOn.promise;
+      };
+      const slower = host.runtime.execute(windowId, start(83));
+      await preparing.promise;
+      await expect(host.runtime.execute(windowId, start(83))).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledTimes(2));
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "text-delta", text: "Done." })),
+      );
+      await Effect.runPromise(Queue.offer(endpoint.queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(async () =>
+        expect(await operationEvents(host.runtime, operationId(83))).toContainEqual(
+          expect.objectContaining({ kind: "provider-content" }),
+        ),
+      );
+
+      octantHarness.current = false;
+      goOn.resolve();
+      await expect(slower).resolves.toMatchObject(running);
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(83))).toBe(false));
+      expect(endpoint.connection.send).toHaveBeenCalledTimes(2);
+    } finally {
+      goOn.resolve();
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
   it("records nothing when Octant Harness goes off while a turn is prepared, so what the turn carries still waits", async () => {
     const endpoint = provider();
     const octantHarness = { current: true };
