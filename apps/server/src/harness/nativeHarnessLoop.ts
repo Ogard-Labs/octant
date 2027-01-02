@@ -203,8 +203,8 @@ export interface NativeHarnessConnectionOptions {
   /**
    * The price a person typed for a model on its account, or undefined where
    * none is set and Octant's own list decides. It prices only what an endpoint
-   * reported no cost for. Read once per model and turn, so a price changed
-   * while a turn runs counts from the next one.
+   * reported no cost for. Read before a turn sends its first request to the
+   * model, so one changed while the turn runs counts from the next.
    */
   readonly modelPrice?: (target: NativeHarnessLeadTarget) => ProviderModelPrice | undefined;
   /**
@@ -455,8 +455,8 @@ interface SessionState {
   latestReportedUsage: NativeHarnessUsage | undefined;
   estimatedCostUsd: number | null;
   pricingBoundariesKnown: boolean;
-  /** The person's price for each model this turn ran on, or undefined where there is none. */
-  readonly turnPrices: Map<string, ProviderModelPrice | undefined>;
+  /** The person's price for the model this turn asks, or undefined where there is none. */
+  modelPrice: ProviderModelPrice | undefined;
   requestEstimateUsd: number | null | undefined;
   /** When the request now in flight was sent, which dates the usage it reports. */
   requestStartedAt: string | undefined;
@@ -720,7 +720,7 @@ export function createNativeHarnessConnection(
         latestReportedUsage: undefined,
         estimatedCostUsd: 0,
         pricingBoundariesKnown: true,
-        turnPrices: new Map(),
+        modelPrice: undefined,
         requestEstimateUsd: undefined,
         requestStartedAt: undefined,
         compaction: input.compaction,
@@ -839,13 +839,14 @@ export function createNativeHarnessConnection(
     const leadTarget = (state: SessionState): NativeHarnessLeadTarget =>
       state.fallback?.target ?? { providerInstanceId: options.instanceId, modelId: state.modelId };
 
-    /** What a request's tokens cost on the model it ran on, where the endpoint named no cost. */
-    const estimateOnLead = (state: SessionState, usage: NativeHarnessUsage): number | undefined => {
-      const target = leadTarget(state);
-      const key = `${String(target.providerInstanceId)}\u0000${String(target.modelId)}`;
-      if (!state.turnPrices.has(key)) state.turnPrices.set(key, options.modelPrice?.(target));
-      return estimateTurnCostUsd(String(target.modelId), usage, state.turnPrices.get(key));
+    /** Settles what the model the turn goes to costs, before its first request there. */
+    const settlePrice = (state: SessionState): void => {
+      state.modelPrice = options.modelPrice?.(leadTarget(state));
     };
+
+    /** What a request's tokens cost on the model it ran on, where the endpoint named no cost. */
+    const estimateOnLead = (state: SessionState, usage: NativeHarnessUsage): number | undefined =>
+      estimateTurnCostUsd(String(leadTarget(state).modelId), usage, state.modelPrice);
 
     /**
      * Sends a request on the lead's model, and on its fallback when the
@@ -1057,6 +1058,7 @@ export function createNativeHarnessConnection(
           state.fallback?.endpoint.release();
           state.pricingBoundariesKnown = false;
           state.fallback = { target: outcome.target, endpoint: outcome.endpoint, ownSearch };
+          settlePrice(state);
           current = moved;
         }
       }
@@ -2195,7 +2197,7 @@ export function createNativeHarnessConnection(
             state.latestReportedUsage = undefined;
             state.estimatedCostUsd = 0;
             state.pricingBoundariesKnown = true;
-            state.turnPrices.clear();
+            settlePrice(state);
             state.acceptingSteering = true;
             void runStep(state, request);
           },

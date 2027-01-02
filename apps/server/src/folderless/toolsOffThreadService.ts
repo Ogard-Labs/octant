@@ -20,6 +20,7 @@ import {
   decodeToolsOffMessage,
   decodeUtcTimestamp,
   type ProviderInstanceId,
+  type ProviderModelPrice,
   type TurnUsage,
   type FolderlessContentReference,
   type FolderlessThreadFailure,
@@ -256,6 +257,8 @@ export class ToolsOffThreadService {
         );
         // Recheck at dispatch, after admission and the journal's listeners.
         try {
+          // One changed while the answer is on its way counts from the next message.
+          const price = this.#personsPrice(thread);
           const response = await request.send(signal, (step) => {
             this.#authorize(threadId);
             const latest = this.#activeThread(threadId);
@@ -277,7 +280,7 @@ export class ToolsOffThreadService {
             outcome = "interrupted";
             onDispatched?.();
           });
-          usage = this.#atPersonsPrice(thread, response.usage);
+          usage = atPersonsPrice(thread, response.usage, price);
           if (!signal.aborted && response.text !== undefined) {
             text = response.text;
             outcome = "completed";
@@ -420,21 +423,11 @@ export class ToolsOffThreadService {
     return endpoint;
   }
 
-  /**
-   * What the request used, with its estimate where the person gave the model a
-   * price, as for a turn Octant Harness runs. Otherwise the ledger takes the
-   * price from Octant's own list.
-   */
-  #atPersonsPrice(
-    thread: ThreadWithoutFolder,
-    usage: TurnUsage | undefined,
-  ): TurnUsage | undefined {
-    const price = this.#options.persistence
+  /** The person's own price for the conversation's model, if they gave it one. */
+  #personsPrice(thread: ThreadWithoutFolder): ProviderModelPrice | undefined {
+    return this.#options.persistence
       .readProviderCatalog?.(thread.providerInstanceId)
       ?.models.find((model) => model.id === thread.modelId)?.priceOverride;
-    if (usage === undefined || price === undefined) return usage;
-    const estimatedCostUsd = estimateTurnCostUsd(String(thread.modelId), usage, price);
-    return estimatedCostUsd === undefined ? usage : { ...usage, estimatedCostUsd };
   }
 
   #reserve(thread: ThreadWithoutFolder, estimatedTokens: number) {
@@ -590,6 +583,21 @@ const TEXT_ATTEMPT_FIELDS = new Set([
   "createdAt",
   "updatedAt",
 ]);
+
+/**
+ * What a request used, with its estimate where the person gave the model a
+ * price, as for a turn Octant Harness runs. Otherwise the ledger takes the
+ * price from Octant's own list.
+ */
+function atPersonsPrice(
+  thread: ThreadWithoutFolder,
+  usage: TurnUsage | undefined,
+  price: ProviderModelPrice | undefined,
+): TurnUsage | undefined {
+  if (usage === undefined || price === undefined) return usage;
+  const estimatedCostUsd = estimateTurnCostUsd(String(thread.modelId), usage, price);
+  return estimatedCostUsd === undefined ? usage : { ...usage, estimatedCostUsd };
+}
 
 function history(view: FolderlessThreadView): ReadonlyArray<ToolsOffMessage> {
   if (

@@ -908,13 +908,20 @@ describe("Tools off host commands", () => {
   });
 
   it("counts a send at the price the person gave the model", async () => {
-    const { thread, send, persistence } = await hostFixture();
-    persistence.readProviderCatalog.mockReturnValue(
-      decodeProviderCatalogSnapshot({
-        ...catalog,
-        models: [{ ...model, priceOverride: { input: 500, output: 1_000 } }],
-      }),
-    );
+    const { thread, send, persistence, fetch } = await hostFixture();
+    const pricedAt = (input: number, output: number) =>
+      persistence.readProviderCatalog.mockReturnValue(
+        decodeProviderCatalogSnapshot({
+          ...catalog,
+          models: [{ ...model, priceOverride: { input, output } }],
+        }),
+      );
+    pricedAt(500, 1_000);
+    // Another price, typed while the answer is on its way, is for the next message.
+    fetch.mockImplementationOnce(async () => {
+      pricedAt(900, 9_000);
+      return reply();
+    });
 
     expect((await send(message(thread)))?.status).toBe(200);
 

@@ -1711,6 +1711,48 @@ describe("fitting a request to the endpoint", () => {
       ]);
     });
 
+    it("prices a request at what the model cost when it was sent", async () => {
+      let price = { input: 10, output: 100 };
+      const transport: NativeHarnessTransport = {
+        open: async () => ({
+          fits: () => true,
+          send: async (_request, stream) => {
+            // The person types another price while the answer is on its way.
+            price = { input: 99, output: 999 };
+            const usage = { inputTokens: 1_000, outputTokens: 10 };
+            stream.onEvent({ kind: "usage", ...usage });
+            return { text: "done", toolCalls: [], usage };
+          },
+          release: () => undefined,
+        }),
+      };
+      const costs = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* connect(
+              transport,
+              new MemoryNativeHarnessTranscriptStore(),
+              undefined,
+              "code",
+              { modelPrice: () => price },
+            );
+            yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+            const turns = [
+              ...(yield* sendAndCollect(connection, "first", isTerminal)),
+              ...(yield* sendAndCollect(connection, "second", isTerminal)),
+            ];
+            return turns.flatMap((event) =>
+              event.kind === "usage" ? [ledgerUsageCost(modelId, event)] : [],
+            );
+          }),
+        ),
+      );
+      expect(costs).toEqual([
+        { kind: "api-estimate", usdMicros: 11_000 },
+        { kind: "api-estimate", usdMicros: 108_990 },
+      ]);
+    });
+
     it("lets a cost the provider reported win over the person's price", async () => {
       const events = await twoRequestTurn(
         { inputTokens: 1_000, outputTokens: 10, costUsd: 0.5 },

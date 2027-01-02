@@ -204,10 +204,10 @@ folder has none.
 A model's [price](model-endpoints.md#models) is the person's own, kept on that
 endpoint's model. It prices every request on the model, the thread's, its
 agents', the Advisor's and every summary's and review's, in the thread and in
-[Usage](provider-usage.md), from the next request. Without one Octant's own
-price list applies, and a model it does not name has no estimate. It is never
-used to pass a model off as cheaper: whether a fallback in a model pool costs
-more is judged by Octant's list alone.
+[Usage](provider-usage.md). Changed while an answer is on its way, it counts
+from the next turn. Without one Octant's own price list applies, and a model it
+does not name has no estimate. It is never used to pass a model off as cheaper:
+whether a fallback in a model pool costs more is judged by Octant's list alone.
 
 ## Native harness
 
