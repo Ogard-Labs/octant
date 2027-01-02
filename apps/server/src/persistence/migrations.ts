@@ -3763,6 +3763,15 @@ CREATE INDEX validation_evidence_authority_idx
       ALTER TABLE pending_session_sweep_next RENAME TO pending_session_sweep;
     `,
   },
+  {
+    version: 165,
+    name: "accept_managed_onepassword_journal_records",
+    // Changes no table. Managed 1Password configuration, binding, and redacted
+    // operation receipt records join `secret-store.recorded@1`, which an older
+    // build's decoder refuses; advancing the version makes that build refuse
+    // the store instead of failing to replay its journal.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -163,6 +163,8 @@ import {
   isLinkedSecretMaterial,
   linkedSecretStoresStatePath,
   makeLinkedSecretStores,
+  makeManagedOnePasswordStore,
+  managedOnePasswordStatePath,
   prepareHostRuntimePaths,
   readHostInfoReceipt,
   recordHostCrash,
@@ -2386,6 +2388,10 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
   const linkedStores = makeLinkedSecretStores({
     statePath: linkedSecretStoresStatePath(desktopDataDirectory),
   });
+  const managedOnePassword = makeManagedOnePasswordStore({
+    statePath: managedOnePasswordStatePath(desktopDataDirectory),
+    tokenStore: backend.onePasswordServiceAccounts,
+  });
   return await startCredentialBroker(
     backend.store,
     backend.purgeStore,
@@ -2409,6 +2415,7 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
       accounts: backend.storageAccounts,
       installationId: desktopHostId,
     },
+    managedOnePassword,
   );
 }
 

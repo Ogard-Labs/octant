@@ -280,6 +280,7 @@ try {
     "cloud-machine-credential",
     "connect-key",
     "cloud-document",
+    "onepassword-service-account",
   ];
   for (const namespace of namespaces) {
     const store = makeWindowsCredentialStore({

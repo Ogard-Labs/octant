@@ -120,6 +120,7 @@ describe("keychainHelperSpec", () => {
     "cloud-document",
     "storage-vault-key",
     "storage-account-credential",
+    "onepassword-service-account",
   ] as const)("sends %s to its own namespace by reference", (namespace) => {
     const spec = keychainHelperSpec(
       helperPath,

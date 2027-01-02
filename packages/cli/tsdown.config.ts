@@ -8,7 +8,7 @@ export default defineConfig([
   // stay external and are vendored next to it by scripts/package-headless.ts.
   {
     deps: {
-      neverBundle: ["bun:sqlite"],
+      neverBundle: ["bun:sqlite", "@1password/sdk"],
       alwaysBundle: [CLI_INTERNAL_RUNTIME_PATTERN],
       onlyBundle: false,
     },
