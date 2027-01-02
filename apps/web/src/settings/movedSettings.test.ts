@@ -385,6 +385,7 @@ const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "app-background-scene": "app-background",
   "app-background-photo": "app-background",
   "app-background-photo-opacity": "app-background-strength",
+  "chat-personality": "your-instructions",
   "computer-use-permission-actions": "computer-use-setup",
   "thread-provider-icons": "sidebar-activity-rows",
   "hub-auto-apply": "direct-setup-offers",

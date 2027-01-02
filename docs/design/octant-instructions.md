@@ -41,7 +41,8 @@ so it cannot carry a rule the person wants followed.
 | Orchestration        | Settings › Threads › Instructions             | Coordinator threads only (and a Project's designated planner), after the texts above | 4,000 chars |
 
 Each text is plain text the person writes. Octant never generates, rewrites,
-or appends to it, and an empty text sends nothing.
+or appends to it, and an empty text sends nothing. The one exception moves the
+person's own words: [the text saved for text threads](#the-text-saved-for-text-threads).
 
 Orchestration is for the coordinator's job: when to start a worker rather than
 do the work itself, which provider and model suits which kind of task, how a
@@ -60,6 +61,25 @@ every thread, and a repository's own files come first on how that repository
 works ([Octant Harness: Repository instruction
 files](native-harness.md#repository-instruction-files)). The person's other
 agents never get it.
+
+### The text saved for text threads
+
+Text threads once had a text of their own beside Your instructions, so the
+same wish had to be written twice and reached only some threads. No thread is
+sent it now, whether it was saved as the default or with one thread. At start
+the host adds a default the person had changed to the end of Your
+instructions, once, where they can edit or remove it.
+
+- **Only the person's words.** Any paired device could save the old text, and
+  only the person may write Your instructions. The host moves a text the
+  journal says was written at this computer or on a device that acts as its
+  person, and journals the change as theirs. Anyone else's stays saved and
+  unsent.
+- **Nothing is cut.** A text that would pass the limit also stays saved and
+  unsent. The host log says so for both, without the text.
+- **Older apps.** Threads and saved defaults still carry the field, because an
+  app from before this needs it. What such an app saves there is moved at the
+  next start by the same rules.
 
 ## Beside the provider's own files
 
@@ -224,6 +244,8 @@ Each slice lands on its own:
 
 - Domain and contracts: the events decode, stale versions are refused, and the
   limits hold.
+- The text saved for text threads: the person's is added once, also after a
+  start that was cut off; another device's, and one that does not fit, stays.
 - Server: each block reaches a new session in every thread on a
   provider that keeps its own conversation and on Octant Harness, in the order
   above, and Octant Harness's own text reaches no other provider; a held session is not sent a block

@@ -1107,12 +1107,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "fallback backup provider model chat",
         },
         {
-          id: settingId("text-personality"),
-          label: "Instructions for text conversations",
-          scope: "app",
-          keywords: "instructions personality custom system prompt new threads without folder chat",
-        },
-        {
           id: settingId("text-research-enabled"),
           label: "Research by default",
           scope: "app",
@@ -1177,7 +1171,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Your instructions",
           scope: "host",
           keywords:
-            "instructions rules system prompt custom instructions providers models artifact canvas routines board",
+            "instructions rules system prompt custom instructions personality text conversations providers models artifact canvas routines board",
         },
         {
           id: settingId("orchestration-instructions"),

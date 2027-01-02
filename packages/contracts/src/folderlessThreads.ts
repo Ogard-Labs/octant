@@ -863,12 +863,6 @@ export const ChangeFolderlessResearchCommand = Schema.Struct({
   researchRouting: FolderlessResearchRouting,
 });
 
-export const ChangeFolderlessInstructionsCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.changeInstructions),
-  ...FolderlessThreadCommandFields,
-  personalityInstructions: NonEmptyTrimmedString,
-});
-
 /** The thread's Continue after restart switch; only a person at a local window. */
 export const SetFolderlessThreadRestartContinuationCommand = Schema.Struct({
   kind: threadCommandKind(THREAD_COMMAND.text.setRestartContinuation),
@@ -1180,7 +1174,6 @@ export const FolderlessThreadCommand = Schema.Union([
   MoveFolderlessThreadAccountCommand,
   SetFolderlessThreadUsageLimitHandoffCommand,
   ChangeFolderlessResearchCommand,
-  ChangeFolderlessInstructionsCommand,
   SetFolderlessThreadRestartContinuationCommand,
   SetFolderlessThreadHelperModelCommand,
   SendFolderlessTurnCommand,

@@ -2788,14 +2788,13 @@ describe("SettingsView", () => {
     expect(probe).toHaveBeenCalledWith(discoveredId);
   });
 
-  it("keeps the active Chat field and draft when another default is saved", () => {
+  it("keeps the focused text-conversation control when another default is saved", () => {
     const controller = folderlessThreadControllerFixture();
     const { props, rerender } = renderSettings({ folderlessThreadController: controller });
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
-    const field = screen.getByLabelText("Instructions for text conversations");
+    const field = screen.getByRole("combobox", { name: "Search used for research" });
     field.focus();
-    fireEvent.change(field, { target: { value: "An unfinished draft" } });
     const bootstrap = decodeFolderlessThreadBootstrap({
       ...controller.bootstrap,
       settings: {
@@ -2805,9 +2804,8 @@ describe("SettingsView", () => {
       },
     });
     rerender(<SettingsView {...props} folderlessThreadController={{ ...controller, bootstrap }} />);
-    expect(screen.getByLabelText("Instructions for text conversations")).toBe(field);
+    expect(screen.getByRole("combobox", { name: "Search used for research" })).toBe(field);
     expect(field).toHaveFocus();
-    expect(field).toHaveValue("An unfinished draft");
     expect(screen.getByRole("switch", { name: "Enable research by default" })).toBeChecked();
   });
 

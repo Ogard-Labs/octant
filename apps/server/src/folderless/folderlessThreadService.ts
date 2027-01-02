@@ -221,6 +221,7 @@ import {
   resumeFolderlessTurn,
   transitionFolderlessAttempt,
   unsupportedModelOptionValues,
+  UNSENT_TEXT_INSTRUCTIONS,
 } from "@octant/domain/folderless-thread-policy";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import {
@@ -404,7 +405,6 @@ import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
-const DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
 const THREAD_ID_IN_USE_MESSAGE = "That thread ID is already in use.";
 /**
  * What a turn is planned against when neither the provider nor the reviewed
@@ -2286,7 +2286,6 @@ export class FolderlessThreadService {
         case THREAD_COMMAND.text.wake:
         case THREAD_COMMAND.text.changeProvider:
         case THREAD_COMMAND.text.changeResearch:
-        case THREAD_COMMAND.text.changeInstructions:
         case THREAD_COMMAND.text.setRestartContinuation:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#updateThread(command, executionContext?.actor),
@@ -3621,13 +3620,6 @@ export class FolderlessThreadService {
         expectedVersion: command.expectedVersion,
         updatedAt: timestamp,
       });
-    } else if (command.kind === THREAD_COMMAND.text.changeInstructions) {
-      next = {
-        ...current,
-        personalityInstructions: command.personalityInstructions,
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
     } else {
       throw new FolderlessThreadServiceError({
         category: "invalid",
@@ -7640,7 +7632,7 @@ export class FolderlessThreadService {
     return {
       defaultResearchEnabled: false,
       defaultResearchRouting: "automatic",
-      defaultPersonalityInstructions: DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS,
+      defaultPersonalityInstructions: UNSENT_TEXT_INSTRUCTIONS,
       version: 0 as AggregateVersion,
       updatedAt: decodeTimestamp(this.#clock()),
     };
@@ -8632,17 +8624,6 @@ export class FolderlessThreadService {
           ]
         : [];
     const entries = [
-      contextEntry(
-        this.#contextEntry(
-          thread,
-          "user-instructions",
-          thread.personalityInstructions,
-          48,
-          "required",
-          { kind: "instruction", referenceId: `thread:${thread.id}:instructions` },
-        ),
-        { kind: "instructions", text: thread.personalityInstructions },
-      ),
       ...(canvasOffered
         ? [
             contextEntry(
@@ -9670,7 +9651,6 @@ export class FolderlessThreadService {
     thread: ThreadWithoutFolder,
     category:
       | "octant-policy"
-      | "user-instructions"
       | OctantInstructionsCategory
       | "current-request"
       | "conversation"

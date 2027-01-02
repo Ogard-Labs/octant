@@ -88,6 +88,10 @@ import { SandboxRestrictionsService } from "../sandboxRestrictionsService";
 import { createSandboxRestrictionsRoutes } from "../sandboxRestrictionsRoutes";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
+import {
+  moveTextInstructions,
+  type TextInstructionsMove,
+} from "../octantInstructions/textInstructionsMove";
 import { createOctantInstructionsRouteHandler } from "../octantInstructions/octantInstructionsRoutes";
 import { ReviewFlowsStore } from "../reviewFlows/reviewFlowsStore";
 import { createReviewFlowsRouteHandler } from "../reviewFlows/reviewFlowsRoutes";
@@ -402,6 +406,24 @@ export function wireAuthority(deps: AuthorityDependencies) {
     approvedByPerson: personDevices.isPersonDevice,
     hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
   });
+  let textInstructions: TextInstructionsMove = "kept";
+  try {
+    textInstructions = moveTextInstructions({
+      persistence,
+      instructions: octantInstructions,
+      isPersonDevice: (deviceId) =>
+        isPairedDeviceScope(deviceId as WindowId) && !isRestrictedDeviceScope(deviceId as WindowId),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    });
+  } catch {
+    // The text is still saved, and the next start tries again.
+  }
+  if (textInstructions === "kept") {
+    console.warn(
+      "The instructions saved for text threads were not added to Your instructions: they do not fit, or someone else wrote them. They are kept, and no thread is sent them.",
+    );
+  }
   const isPairedDeviceSessionCurrent = (
     principal: {
       readonly deviceId: unknown;

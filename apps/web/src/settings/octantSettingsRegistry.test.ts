@@ -693,7 +693,6 @@ describe("octantSettingsRegistry", () => {
       ["next-message-suggestions-folder", "app"],
       ["text-default-model", "app"],
       ["text-fallback-model", "app"],
-      ["text-personality", "app"],
       ["text-research-enabled", "app"],
       ["text-research-backend", "app"],
       ["text-restart-continuation", "mode"],

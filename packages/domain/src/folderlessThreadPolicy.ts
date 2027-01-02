@@ -91,6 +91,14 @@ function normalizeTitle(title: string): string {
   return normalized;
 }
 
+/**
+ * What a text thread and the saved defaults carry in their instructions field.
+ * No turn is sent it: what the person wants agents told is their own
+ * instructions for Octant, which reach every thread. Clients and journals from
+ * before that change require the field, so it stays filled.
+ */
+export const UNSENT_TEXT_INSTRUCTIONS = "Be calm, direct, and useful.";
+
 function normalizeInstructions(instructions: string): string {
   const normalized = instructions.trim();
   if (normalized.length === 0) {

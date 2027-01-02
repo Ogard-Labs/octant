@@ -2716,6 +2716,10 @@ describe("FolderlessThreadService", () => {
         { kind: "project-instructions", key: "octant-project-instructions:p", text: "Ship." },
       ],
       personMemoryBlock: () => "Remembered: prefers tables.",
+      resolveAppManagedTools: () => ({
+        definitions: [{ name: "octant_canvas", inputSchema: { type: "object" } }],
+        execute: async () => ({ result: {} }),
+      }),
     });
     const planSpy = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
@@ -2725,12 +2729,15 @@ describe("FolderlessThreadService", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
-    await service.execute({
-      kind: THREAD_COMMAND.text.sendTurn,
-      threadId: created.thread.id,
-      expectedVersion: service.read(created.thread.id).thread.version,
-      prompt: "Hello",
-    });
+    await service.execute(
+      {
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "Hello",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-000000000013") },
+    );
 
     const kinds = (fakeDriver.sentTurns[0]?.context ?? []).map((block) => block.kind);
     const yours = kinds.indexOf("person-instructions");
@@ -4050,7 +4057,6 @@ describe("FolderlessThreadService", () => {
     const planned = planSpy.mock.calls.at(-1)?.[0];
     expect(planned?.entries.map((entry) => entry.category)).toEqual(
       expect.arrayContaining([
-        "user-instructions",
         "project-memory",
         "current-request",
         "workspace-context",
@@ -4063,10 +4069,7 @@ describe("FolderlessThreadService", () => {
       bytes: attachmentBytes,
     });
     expect(fakeDriver.sentTurns[0]?.context).toEqual(
-      expect.arrayContaining([
-        { kind: "instructions", text: "Be calm." },
-        { kind: "project-memory", text: "Remember the launch date." },
-      ]),
+      expect.arrayContaining([{ kind: "project-memory", text: "Remember the launch date." }]),
     );
   });
 
@@ -8377,12 +8380,13 @@ describe("FolderlessThreadService", () => {
       prompt: "Second question",
     });
 
-    expect(fakeDriver.sentTurns[1]?.context).toEqual(
-      expect.arrayContaining([
-        { kind: "instructions", text: "Be calm." },
-        { kind: "user-message", text: "First question" },
-      ]),
-    );
+    expect(fakeDriver.sentTurns[1]?.context).toContainEqual({
+      kind: "user-message",
+      text: "First question",
+    });
+    // The instructions saved with an older thread are kept and never sent.
+    expect(service.read(created.thread.id).thread.personalityInstructions).toBe("Be calm.");
+    expect(JSON.stringify(fakeDriver.sentTurns)).not.toContain("Be calm.");
     expect(
       fakeDriver.sentTurns[1]?.context?.some((block) => block.text === "Second question"),
     ).toBe(false);
