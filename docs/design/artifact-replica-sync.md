@@ -414,7 +414,7 @@ them in.
   artifact mirror listens on - hands every committed version to artifact sync,
   whichever surface made it; a deletion is queued through the same service as a
   tombstone over every version head this host knows. Nothing is queued while
-  sync is off or this host has no replica identity, nor for a Code thread with
+  sync is off or this host has no replica identity, nor for a checkout thread with
   Plan access, so neither calls the store. Before queuing, the title, every
   string a block carries, and each source's display name pass the share filter;
   a version that fails, or exceeds the bundle size bound, is journaled as a
@@ -568,8 +568,8 @@ them in.
   browser sends the open command from its Artifact library.
   Opening a synced artifact binds it to a thread the
   person chooses among those `decideReplicaArtifactBinding` finds
-  compatible from the thread's durable state: same mode, active thread,
-  active Project of that mode, a workspace the host resolves now, and not
+  compatible from the thread's durable state: same binding, active thread,
+  active Project of that kind, a workspace the host resolves now, and not
   Plan access. It is checked again at the commit. The content first enters
   the thread through thread external-content ingestion
   (`replica-artifact:<canvas>:<version>`, labelled with the writer's name),
@@ -581,7 +581,7 @@ them in.
   replica host id, so a refresh or Open here fails closed rather than resolving
   another computer's references. With nothing compatible the command is
   refused as `no-compatible-thread`, and the library names the mode to start
-  a thread in (offering to start one only for Chat, the kind it starts) or
+  a thread in (offering to start one only for text threads, the kind it starts) or
   leaves it unbound. Keep, Merge, and Restore refuse as `sync-off` before
   committing anything when this computer cannot publish, re-check the bound
   thread before recording ingestion on it, and report a version the share
@@ -798,7 +798,7 @@ the [member listing](artifact-format.md#member-listing).
   recreate threads, Projects, or settings. Binding an imported version to a
   local Project follows the existing artifact import rule and is not widened
   here. Scope is artifact and Canvas versions and tombstones, and changes to
-  a Canvas's comment threads under the same rules; a Canvas owned by a Chat
+  a Canvas's comment threads under the same rules; a Canvas owned by a text
   thread outside every Project has no Project to file under and is never
   published. Threads and settings are
   not in this log. A

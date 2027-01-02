@@ -8,7 +8,7 @@ across all threads, alongside other requests for attention.
 
 - **Decisions** is a tool of the thread's side panel, never a place in the
   sidebar or on the rail (maintainer decision, 2026-12-23). While an existing
-  Chat, Work or Code thread holds due Open or Suggested cards and the person is
+  thread holds due Open or Suggested cards and the person is
   in it, its header says **Needs you**, with their number from two, and a press
   opens the tool. A thread alone in its window leaves it out while the card above
   its composer asks. Its name says how many wait and what for ("Decisions, 1 waiting: permission", "Decisions, 2 waiting: input", or
@@ -44,16 +44,16 @@ across all threads, alongside other requests for attention.
   tab use the thread portion of the Inbox count. When the window loses focus,
   its open thread can count again. A page covering the thread also ends the
   suppression. A change in the count alone never causes another notification.
-- Read once for the window, with its enabled modes, Projects and host authority.
+- Read once for the window, with its enabled bindings, Projects and host authority.
   Reuse that read in the panel. The host also lists what waits in a
-  Code Project the window has not opened: the question whole, with **Answer…** (which opens the
+  checkout Project the window has not opened: the question whole, with **Answer…** (which opens the
   thread) and **Snooze**. Read again when the window opens another Project. Until that read answers, the counts
   and the rows drawn from it hold to the last one, so nothing blinks; only the panel clears its cards. A thread in a Project the read does not hold is counted from
   its own attention signal and is a row that opens it. An archived thread's question leaves
   Needs you and every count, and returns when the thread is restored. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
   cover the returned cards. A paired computer's thread cannot borrow local
-  records. Show paired computers’ current Code requests from the same
+  records. Show paired computers’ current checkout requests from the same
   feed as Home. Opening one goes to the owning computer. A disconnected
   computer keeps only the cached title, with no answer or count.
 - When only a paired computer's request read fails, keep its current thread
@@ -68,7 +68,7 @@ across all threads, alongside other requests for attention.
   Home uses the same live thread links and reports a partial read even
   when local requests are available.
 - Refresh each paired computer independently. The sidebar and To-dos can
-  each use a Code navigation response once within five seconds in the same
+  each use a checkout navigation response once within five seconds in the same
   session. The sidebar still asks for pending requests. Command refreshes need a fresh read.
   Reconnecting replaces the reader and late replies from the previous
   connection cannot change the current list.
@@ -110,7 +110,7 @@ a gap. Toggling the summary preserves drafts and sends nothing. An action on the
 card shows its name at any width. Keep urgency, earlier turns, second opinions
 and full approval actions visible.
 
-For a Work or Code decision show the one to four options the agent supplied. The
+For a folder or checkout decision show the one to four options the agent supplied. The
 field accepts a standalone answer when the host can recheck and resolve this
 card. Selecting an option switches the field to an optional note. Selecting it
 again restores the standalone draft. Keep the drafts separate and send only what
@@ -141,7 +141,7 @@ row for each. A permission reads "Allowed once", "Allowed for this session" or
 "Denied". A secret says that Octant did not keep it. A call Shield decided, and
 one that lapsed, is not the person's answer and is left out. The list reads the
 records the host keeps with the thread: an Octant harness session's questions
-and permissions, and a Chat reply's questions. A Work or Code thread on another
+and permissions, and a text reply's questions. A folder or checkout thread on another
 provider keeps no such record beyond its transcript, so its panel has no
 Answered part. Inbox never shows it.
 

@@ -25,12 +25,12 @@ additional named account profiles on the same host:
 | Profile       | Lives                                           | Shared by                                                        | Survives a restart |
 | ------------- | ----------------------------------------------- | ---------------------------------------------------------------- | ------------------ |
 | Private       | In memory, one per browsing context             | That page and the tabs it opens                                  | No                 |
-| Project       | On disk, one per Work or Code Project           | Every page of that Project, in any thread                        | Yes                |
+| Project       | On disk, one per folder or checkout Project     | Every page of that Project, in any thread                        | Yes                |
 | Personal      | On disk, one per host                           | Every page that chooses it, in any Project                       | Yes                |
 | Named account | On disk, one per host-assigned account identity | Every page that explicitly chooses that account, across Projects | Yes                |
 
 - Private is the initial default. A person can choose a different default for
-  their Project pages or explicitly for a Work or Code task, as described below.
+  their Project pages or explicitly for a folder or checkout task, as described below.
   Private remains an isolated, ephemeral context.
 - A Project profile is how a team of threads shares one sign-in: sign in to the
   staging site once in that Project's profile, and every thread of the Project
@@ -43,7 +43,7 @@ additional named account profiles on the same host:
   [cookie import](#cookie-import) into a stored profile. An
   extension from another browser reaches Octant only as a copy, through
   [Importing from another browser](#importing-from-another-browser).
-- Chat opens only Private pages, so it has no stored profile. A Chat Project has
+- A text thread opens only Private pages, so it has no stored profile. A memory Project has
   no Project profile.
 - The person signs in manually or approves a selected-item brokered fill under
   the [held Browser sign-in boundary](browser-agent-tool.md#asking-the-person-to-sign-in).
@@ -97,7 +97,7 @@ Missing or invalid native metadata refuses creation/use without removing stores.
 - The control remembers the person's last choice per Project for new pages they
   open. It never changes the profile of a page the agent opens.
 - An agent's own new page is Private unless the person explicitly chose a
-  **Default browser profile for this task**. That Work or Code thread's
+  **Default browser profile for this task**. That folder or checkout thread's
   optional `browserTaskProfile` choice is journaled on the host with the
   thread and survives turns and host restart; absence keeps Private. The
   host resolves Project to the thread's live Project, never another Project
@@ -430,8 +430,8 @@ thread made.
   or return password/one-time-code values, and a screenshot of a frame that
   holds one is withheld. Explicit page scripts have ordinary DOM/account
   authority; see [bounded page scripts](browser-agent-tool.md#bounded-page-scripts).
-  At Full access they are offered to Work as well as Code. Below Full access, a
-  local Code task needs exact-source one-use permission
+  At Full access they are offered to folder threads as well as checkout threads. Below Full access, a
+  local checkout task needs exact-source one-use permission
   naming that account authority, plus native credential/coverage checks. Private
   describes storage lifetime and never proves that a page is signed out.
 - **Plan access** admits on every profile only the reads of the page already
@@ -563,13 +563,13 @@ The permission binds one execution host, run/generation, model/provider,
 Project/workspace authority, profile and origin set. Another Project's profile,
 HTTP, URL paths, credentials and query values refuse. Queued and waiting
 children may be reviewed without starting or resuming them; only a currently
-active child with its own tool authority can execute. Work retains its
+active child with its own tool authority can execute. A folder thread retains its
 ambient `network: false`: the explicit site-limited host Browser permission
 allows only this Browser context, without granting network access to the
 child process or other tools. Completed, failed or cancelled
-children, Chat children, provider-native children and unavailable or unverified
+children, text children, provider-native children and unavailable or unverified
 workspaces are not eligible.
-For Code routines, the reviewed source checkout remains part of the definition
+For checkout routines, the reviewed source checkout remains part of the definition
 identity. A new-thread run executes in its own managed checkout. A same-thread
 follow-up instead uses the reviewed origin thread and its exact bound checkout.
 The host proves that checkout belongs to the exact run thread and repository, and checks
@@ -579,7 +579,7 @@ unavailable or unrelated checkout refuses rather than borrowing the reviewed
 source checkout's authority.
 
 A routine permission binds its definition revision, execution profile/model,
-Project binding and effective authority. Only enabled local Work/Code routines
+Project binding and effective authority. Only enabled local folder/checkout routines
 with current Project/provider/profile receipts and managed-tool support are
 offered. A run must carry the dispatcher's exact run reference, current thread,
 matching definition and authority snapshots, and no cancellation or terminal
@@ -592,7 +592,7 @@ Granting starts no run. No eligible native owner means unavailable on every
 platform; there is no profile copy or headless fallback.
 
 A terminal permission is separate from the local person's transport switch. It
-binds one running terminal grant, Code task/model/authority, stored profile and
+binds one running terminal grant, checkout task/model/authority, stored profile and
 exact HTTPS sites. Review identifies the terminal session, not only the task.
 Its stored-profile context belongs to the terminal grant; it never borrows the
 managed turn's profile page. Closing the terminal, switching its transport off,
@@ -602,7 +602,7 @@ model, posture, binding or tool constraints invalidates the old permission.
 A stale profile read refuses; it never falls back to the task's Private page.
 Returning to Private requires an explicit navigate with that profile. Concurrent
 calls during profile cleanup refuse busy until the earlier context closes.
-Observations taint the actual Code task. Credentials, scripts and file transfers
+Observations taint the actual checkout task. Credentials, scripts and file transfers
 remain separately refused, and no account authority enters the terminal's
 ambient filesystem or network permissions.
 
@@ -632,7 +632,7 @@ whether the permission can continue when windows close. Review and confirmation
 bind the native owner's exact generation; a changed generation requires a fresh
 review. A renderer can select neither the generation nor an execution lease.
 
-Managed children and dispatcher-proven local Work/Code routine runs may use that
+Managed children and dispatcher-proven local folder/checkout routine runs may use that
 reviewed generation. The server binds every native lease to the current grant,
 execution/task, Project, model/provider, authority revision, stored profile,
 exact HTTPS sites and grant expiry. It checks the current run and grant before
@@ -937,7 +937,7 @@ system passkey prompt, Windows's native security-key prompt, or Octant's native
 FIDO security-key sheet (touching the physical key, entering its PIN, and
 choosing an account when several match).
 Octant adds no approval card and no separate ask, at every guardrail level,
-Strict on or off, in every mode, and checks nothing about who drives the page
+Strict on or off, in every thread, and checks nothing about who drives the page
 (maintainer decisions, 2026-12-07). Neither a passkey nor a security-key PIN
 leaves the host or authenticator. No passkey, PIN, credential id, user handle,
 account name or site is journaled, logged, exported, synced or shown to an
@@ -1122,7 +1122,7 @@ own. None of it is ever part of an agent's tool result.
 ## Browser sessions
 
 - **Browser sessions.** A Browser session is the person's open page in a
-  thread's Browser pane in a Work or Code thread (maintainer decision,
+  thread's Browser pane in a folder or checkout thread (maintainer decision,
   2026-11-25). The host journals its start as `browser.page-opened@1` and its
   end as `browser.page-closed@1`, one aggregate per page, so a start with no end
   when the host next starts is what a restart, a crash or a Quit took. A record
@@ -1157,7 +1157,7 @@ own. None of it is ever part of an agent's tool result.
   loss revokes nothing and
   offers the page. The start settles what is left: a page whose thread is
   archived or deleted is ended, a page whose thread is live but cannot open a
-  Browser now (its mode switched off, its Project archived) is held and not
+  Browser now (its kind of thread switched off, its Project archived) is held and not
   shown until it can, only the newest page of each thread stays, and no more
   than 25 pages stay in all. The projection holds only the pages open now. A run
   deletes nothing from the journal: the persistence start removes the events of
@@ -1202,7 +1202,7 @@ own. None of it is ever part of an agent's tool result.
 
 ## Project browsing contexts, pages, and profiles
 
-- **Project browsing contexts.** A person may open a browser for a Work or Code
+- **Project browsing contexts.** A person may open a browser for a folder or checkout
   Project with no thread, under the same separation: it is the person's
   browser, never an agent's. Its page lives in its own isolated, ephemeral
   context unless the person chose a Browser profile for it, registered with the browser runtime under an owner id derived from
@@ -1214,7 +1214,7 @@ own. None of it is ever part of an agent's tool result.
   at a local window whose workspace holds that Project for its mode or at a
   paired device that reaches it, may open, read, or close it (maintainer
   decision, 2026-11-12). Built: a device the host's own person paired opens,
-  reads and closes its own Private page for an active Work or Code Project;
+  reads and closes its own Private page for an active folder or checkout Project;
   the page belongs to the device's scope and closes when the device is
   revoked or expires. A profile page, which opens in the desktop's native
   Browser with the person's sign-ins, opens only at a window, and an unproved device is refused, because a Project page has no
@@ -1241,7 +1241,7 @@ own. None of it is ever part of an agent's tool result.
   per browsing context) unless the person, at a local window or a paired device, puts it in their
   Project's persistent profile or the host's Personal profile; a profile page
   opens only in the desktop app's native Browser, never headless. Octant never
-  opens another browser's profile in place. The Work and Code agent adapters
+  opens another browser's profile in place. The folder and checkout agent adapters
   accept a stored profile request and the task's journaled default profile;
   neither grants access by itself. An agent reads or acts on an origin in a profile page only after a site approval naming the profile, or after the person typed that site into that page themselves (maintainer decision, 2026-12-04);
   a paired device uses profile pages and answers their site approvals as a local window does (maintainer decision, 2026-11-12; built for a device the host's own person paired; an unproved or restricted device is still refused on profile pages). A managed child, named routine

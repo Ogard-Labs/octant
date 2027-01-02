@@ -10,7 +10,7 @@ behavior rule where it lives.
 
 ## Sidebar navigation reads
 
-Each mode keeps its sidebar current with a projection-only navigation read:
+Each binding keeps its sidebar current with a projection-only navigation read:
 `GET /api/chat/navigation`, `GET /api/work/navigation`, and
 `GET /api/code/navigation`. The behavior rule is in
 [Workspace: navigation and Projects](workspace.md#navigation-and-projects).
@@ -21,7 +21,7 @@ A successful current read advertises `x-octant-list-changes: 1`. A client that
 sees it may ask for `changes=start` on its next refresh. The response is
 `{kind: "full", cursor, value}`, where the value is the complete current answer.
 For later reads of that same list the client sends `changes=<cursor>`. Never
-send it for a paged Chat read or a settled or archived shelf.
+send it for a paged text thread read or a settled or archived shelf.
 
 A `delta` names its `base` cursor and the next `cursor`. Its `value` contains
 only new or changed rows in each table, including live progress between journal
@@ -51,23 +51,23 @@ loss or a change of transport. A silent renewal that changes the session
 forces a full answer from the host. If an older host refuses the query with 400, retry
 once without it. The Machine change feed and its sequence are independent.
 
-Chat navigation answers at most 1,000 rows by descending `updatedAt`, cut in
+Text navigation answers at most 1,000 rows by descending `updatedAt`, cut in
 SQL. A reader that sends `reads=pages` is told the list was cut with `truncated` and
 `nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. A
 plain read gets the rows alone. Paging and changes cannot be combined. The
-running-thread read lists a running Chat of any age. Outside Chat, the desktop
+running-thread read lists a running text thread of any age. Outside text threads, the desktop
 can build the sidebar from navigation alone, including Tools off, parent thread,
 restart and automatic settlement choices. It reads the full bootstrap when
-Chat or another surface needs its settings or detailed threads. A plain read
+a text thread or another surface needs its settings or detailed threads. A plain read
 of exactly 1,000 rows cannot prove the list is complete, so the desktop also
-takes the full bootstrap then. Older Chats stay listed, with activity marks
-from the newest page alone. A new, retried or resumed turn moves a Chat to
+takes the full bootstrap then. Older text threads stay listed, with activity marks
+from the newest page alone. A new, retried or resumed turn moves a text thread to
 the top of that order as it starts. The reply arriving or finishing does not
-move it again, so an unread or waiting Chat falls past the cut only when
-1,000 other Chats changed after it last moved.
+move it again, so an unread or waiting text thread falls past the cut only when
+1,000 other text threads changed after it last moved.
 
-Code navigation, Code bootstrap and the running-thread read list threads that
-are not archived, and the Work bootstrap does the same, so a list stops growing
+Checkout navigation, checkout bootstrap and the running-thread read list threads that
+are not archived, and the folder bootstrap does the same, so a list stops growing
 with history and a paired device stays under its answer cap. Archived threads
 page by most recent [activity](workspace.md#thread-visibility-and-completion)
 first, then by ascending thread id, through `GET /api/code/archived`,
@@ -76,51 +76,50 @@ first, then by ascending thread id, through `GET /api/code/archived`,
 `?before=` is the opaque cursor of the previous page, and any other query is
 refused. The timestamp in each cursor follows the same rule as the rows.
 A pin, unpin or rename between reads leaves the boundary in place. Each
-route is admitted through the same prefix as its mode's other reads. Code
-cuts the stored rows before the browse rule runs, so a page can be empty and
-still carry a cursor. Chat and Code compute activity from the archived
-records in SQL and decode only the page. Work pages its visible threads in
+route is admitted through the same prefix as its mode's other reads. The checkout read cuts the stored rows before the browse rule runs, so a page can be empty and
+still carry a cursor. The text and checkout reads compute activity from the archived
+records in SQL and decode only the page. The folder read pages its visible threads in
 memory.
-Chat's bootstrap and navigation have always listed active threads only, and its
-title search answers nothing for an empty query, so the Chat archive read is
-the one list of archived Chat threads; it cuts the page in the database and
-leaves a Side Chat's hidden thread out, as the other Chat lists do. A thread
+The text bootstrap and navigation have always listed active threads only, and their
+title search answers nothing for an empty query, so the text archive read is
+the one list of archived text threads; it cuts the page in the database and
+leaves a Side Chat's hidden thread out, as the other text thread lists do. A thread
 archived while a window or phone has it open is read through its own thread
-route, not found in a list: `GET /api/code/threads/:id` for Code and
-`GET /api/work/threads/:id` for Work, which answers `{thread}` for a thread the
-window may use, archived or not, and refuses a query. Opening an archived Work
+route, not found in a list: `GET /api/code/threads/:id` for checkout threads and
+`GET /api/work/threads/:id` for folder threads, which answers `{thread}` for a thread the
+window may use, archived or not, and refuses a query. Opening an archived folder
 thread from the Archive page or search, the phone, the thread's environment
 panel, its files and the command line read it there, and a window never
 discards an unsent draft because a list lacks the thread. A host that predates
 an archive route answers 404, and a client then shows no archived threads of
 that mode, and says that part of the archive is unavailable, rather than
-failing its page; one that predates the Work thread route
-answers 404 and the client reads the Work bootstrap, which still lists every
+failing its page; one that predates the folder thread route
+answers 404 and the client reads the folder bootstrap, which still lists every
 thread (maintainer decision, 2026-12-13).
 
-Code navigation and Code bootstrap list each thread's journaled activity in
+Checkout navigation and checkout bootstrap list each thread's journaled activity in
 `activity`: its latest operation position (`lastSequence`, what unread marks
 follow) and, when the thread has run a turn, `lastTurnAt`, the time its last
-turn moved. A Code turn is journaled beside its thread and leaves the thread's
-`updatedAt` alone, so a client ages and orders a Code row by the later of the
+turn moved. A checkout turn is journaled beside its thread and leaves the thread's
+`updatedAt` alone, so a client ages and orders a checkout row by the later of the
 thread's activity time and `lastTurnAt`
 ([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
 A row of the [thread list for paired devices](#thread-list-for-paired-devices)
-carries the same `lastTurnAt` for a Code thread. The field is absent for a
+carries the same `lastTurnAt` for a checkout thread. The field is absent for a
 thread with no turn and from a host that predates it; the row then ages from
-the thread's record. Chat rows carry none, since a Chat turn stamps its
-thread as it starts. A Work turn leaves an active thread's record alone too.
-Work navigation and Work bootstrap carry a Work thread's `lastTurnAt` on its
+the thread's record. Text rows carry none, since a text turn stamps its
+thread as it starts. A folder turn leaves an active thread's record alone too.
+Folder navigation and folder bootstrap carry a folder thread's `lastTurnAt` on its
 runtime row, once: a bootstrap's `activity` does not repeat it. A thread list
-row carries the same for a Work thread.
+row carries the same for a folder thread.
 
-A running reply grows on the phone without a thread read. Chat asks its event
+A running reply grows on the phone without a thread read. A text thread asks its event
 stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
 from each frame with the applier the desktop uses (`folderlessThreadStreamFrames`, shared in
 `packages/client-runtime`); it reads the newest window again only when a frame
 cannot be applied (a settled attempt, an attempt or turn the view does not hold,
 a missing body), when the stream fails, and on returning to the foreground. A
-Code turn is followed through its operation events after a cursor, with the
+checkout turn is followed through its operation events after a cursor, with the
 provider text inline. The phone asks for a live answer, which the host keeps
 open and sends each frame on as it is journaled; an older host answers at once
 with at most 100 frames or, when no frame follows the cursor yet and the turn
@@ -134,7 +133,7 @@ whole reply, and each later reply frame asks for a read), when the turn ends,
 when the host answers 409 (the replay cannot continue), and on returning to the
 foreground; a host without the route is read on the window cadence as before.
 
-A Work turn is followed over the live stream the desktop window reads ([Host
+A folder turn is followed over the live stream the desktop window reads ([Host
 protocol](host-protocol.md#work-turn-stream)). The newest window names the frame
 its turns are current to (`liveCursor`), and the phone holds its turns together
 with that place. A frame is put on them only when it is the next one, and moves
@@ -149,7 +148,7 @@ read on the window cadence, newest window only.
 
 The stream stays open between turns, since a turn can start from the queue or on
 another device, and only while the thread's screen is in front. A screen that
-another one covers follows no Work or Code turn and reads no running one on a
+another one covers follows no folder or checkout turn and reads no running one on a
 timer; it goes on from the frame it reached, with the words it had, or from a
 new read, when it is in front again. While no turn runs, a host that gives the phone no stream, or none that
 says anything, is asked ever less often, up to five minutes apart, until a turn
@@ -167,16 +166,16 @@ compared, including tool-step status and tasks).
 
 ## Settings reads
 
-`GET /api/code/settings` and `GET /api/work/settings` answer the Code and Work
+`GET /api/code/settings` and `GET /api/work/settings` answer the checkout and folder
 settings alone, the same values each bootstrap carries, under the same window
 authority as that bootstrap. Both refuse a query string. The command line and
 the phone read them when they need no thread list: a default model, a default
 access level, or the branch prefix. A host that predates a route answers 404,
-and the client reads that mode's bootstrap instead.
-The desktop reads Work defaults at startup, on a settings change and after a
-required snapshot. A Work navigation notice with `workSettingsChanged: false`
+and the client reads that binding's bootstrap instead.
+The desktop reads folder defaults at startup, on a settings change and after a
+required snapshot. A folder navigation notice with `workSettingsChanged: false`
 does not invalidate those defaults. Older hosts omit the field, so their
-Work navigation notices still trigger a read. An older response cannot
+folder navigation notices still trigger a read. An older response cannot
 replace a newer save.
 
 The repository copy action uses the local list of connected computers to
@@ -200,14 +199,14 @@ open turn.
 
 An answer goes through the mode's own command with the handle the host listed:
 
-| Request                   | Command                                                                                      |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| Work approval or question | `resolve-work-request`                                                                       |
-| Code approval             | `answer-provider-approval`                                                                   |
-| Code question             | `answer-provider-input`, with the response kept as evidence first under a fresh operation id |
-| Chat question             | `answer-chat-turn-question`                                                                  |
-| Decision option (Code)    | `start-provider-turn`, with the words kept as prompt evidence                                |
-| Decision option (Work)    | `start-work-thread-turn`, with the thread's current authority                                |
+| Request                            | Command                                                                                      |
+| ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| Folder approval or question        | `resolve-work-request`                                                                       |
+| Checkout approval                  | `answer-provider-approval`                                                                   |
+| Checkout question                  | `answer-provider-input`, with the response kept as evidence first under a fresh operation id |
+| Text question                      | `answer-chat-turn-question`                                                                  |
+| Decision option (checkout threads) | `start-provider-turn`, with the words kept as prompt evidence                                |
+| Decision option (folder threads)   | `start-work-thread-turn`, with the thread's current authority                                |
 
 A decision's prompt is the option's words alone, or the words, a blank line, and
 the person's note (at most 2,000 characters) when one was added; the host treats
@@ -218,17 +217,16 @@ A waiting subagent's request has no row here: it is listed with no answer
 handle, and its **Review request** action opens the parent thread's Agents tab,
 where the child's own approval or question controls answer through the
 harness session route. The agent's own harness approval is listed the same way
-(`lead-approval`, in any mode): no answer handle, and **Review request** opens
+(`lead-approval`, in any thread): no answer handle, and **Review request** opens
 the thread, whose approval card above the composer decides it through the same
 session route, with the host checking the window and principal first. After a
 restart it stays listed, marked `lostInRestart`, until the session is resumed;
-the card then offers only **Resume**. A Work agent's own harness question is
+the card then offers only **Resume**. A folder agent's own harness question is
 listed as `lead-question`, also with no answer handle: **Review request** opens
 the thread, whose question card above the composer answers it through the
 session's question route (`POST /api/native-harness/sessions/:thread/questions`),
 the one the Agents tab uses. It leaves the list once it is answered, cancelled,
-or expired, and a question a restart left behind is never listed. A Code,
-Work or Chat provider question marked `secret` keeps its answer handle but is
+or expired, and a question a restart left behind is never listed. A checkout, folder or text provider question marked `secret` keeps its answer handle but is
 a find-only row too: **Review request** opens the thread, whose masked
 question card answers it with `secretAnswer`, since an answer from the list
 would be recorded ([Provider runtimes: Codex](runtime-codex.md)).
@@ -237,17 +235,17 @@ The command palette's **Approve** and **Deny** commands use
 `resolve-work-request` and `answer-provider-approval` without opening the
 thread.
 
-A Code answer counts as refused when the host says `operation-failed` or reports
+A checkout answer counts as refused when the host says `operation-failed` or reports
 the turn `failed`, or `interrupted` with a reason. A Deny goes back to the
 model and the turn keeps running, however many denials it has had, so the
 answer reports the turn `running`; a bare `interrupted` still counts as
-answered. Home's Needs you, the command palette, and the open Code thread
-all read Code answers this way.
+answered. Home's Needs you, the command palette, and the open checkout thread
+all read checkout answers this way.
 
 ## Thread list for paired devices
 
-`GET /api/thread-list` is the person's own read of one computer's threads across
-Chat, Work and Code, for a person-paired device (maintainer decision,
+`GET /api/thread-list` is the person's own read of one computer's threads,
+whatever their binding, for a person-paired device (maintainer decision,
 2026-12-13). With no query it returns every active and snoozed thread, a settled
 thread that runs or waits on the person included, by the same `threadShelf`
 policy. It adds the newest 300 settled threads plus every thread settled in the
@@ -255,24 +253,24 @@ last 48 hours, and `olderSettled` (the count left and a cursor).
 `shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time.
 The settled rows here and in the current answer come newest first by
 `completedAt`, falling back to activity time if absent. The archive uses
-activity time throughout. Ties break by mode (Chat, Work, Code), then by
+activity time throughout. Ties break by binding (text, folder, then checkout), then by
 ascending thread id. Each cursor uses the same time, mode and id as the cut.
 
 The host keeps the 20,000 most recently active current threads if there are
-more and marks the answer `truncated`. A Code or Work thread's later
+more and marks the answer `truncated`. A checkout or folder thread's later
 `lastTurnAt` counts toward that cut. A pin, rename or snooze leaves activity
 time alone. The record's `updatedAt` remains the change mark and the time
 retention counts from. `modes=` narrows to some modes. Runtime, review and pull
 request facts are filled for the current shelf only. The read composes the
 modes' own listing reads on the host, saving bytes and round trips.
 
-For Chat, the host chooses one runtime read. It needs the full list only
-when an active Chat past the first 1,000 is unsettled or snoozed. Older
-settled Chats keep the same cutoff for runtime facts. Archive needs no Chat
-runtime read. Work uses its navigation rows, including the last turn position.
-The Code board fields use the window's authorized navigation rows and the
+For text threads, the host chooses one runtime read. It needs the full list only
+when an active text thread past the first 1,000 is unsettled or snoozed. Older
+settled text threads keep the same cutoff for runtime facts. Archive needs no text
+runtime read. Folder threads use their navigation rows, including the last turn position.
+The checkout board fields use the window's authorized navigation rows and the
 board's current pull request snapshot. Checkout recovery still runs over
-the entire authorized Code list before the host excludes coordinators and
+the entire authorized checkout-thread list before the host excludes coordinators and
 completed threads from the board. A phone may reconnect first after restart.
 
 Here and in the three archive routes, a cursor from a host that paged by
@@ -280,11 +278,11 @@ Here and in the three archive routes, a cursor from a host that paged by
 for settled threads). Switching order partway could repeat a row the earlier
 host had already sent. A fresh read uses activity time.
 
-## Code check snooze
+## Check snooze
 
-Code navigation and bootstrap can advertise `checkWaitSupported` on the
+Checkout navigation and bootstrap can advertise `checkWaitSupported` on the
 person's runtime rows. Only then offer `snooze-code-thread-until-checks`
-on the Code command route with the thread ID, expected version and exact
+on the checkout command route with the thread ID, expected version and exact
 [linked request and head](pull-requests.md#git-and-pull-requests). A
 runtime row's optional `checkWait` holds the generation, target and
 outcome. Show it only for the generation on the thread's current snooze.
@@ -296,10 +294,10 @@ journal containing it.
 ## Thread pin and archive commands
 
 A row's Pin to sidebar, Unpin from sidebar, Archive and Restore go through the
-thread's own mode, on that mode's command route. The behavior rule is in
+thread's own binding, on that binding's command route. The behavior rule is in
 [Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion).
 
-| Row action | Chat                                        | Work                                        | Code                                        |
+| Row action | Text threads                                | Folder threads                              | Checkout threads                            |
 | ---------- | ------------------------------------------- | ------------------------------------------- | ------------------------------------------- |
 | Pin, Unpin | `pin-chat-thread`                           | `pin-work-thread`                           | `pin-code-thread`                           |
 | Archive    | `change-chat-thread-lifecycle` (`archived`) | `change-work-thread-lifecycle` (`archived`) | `change-code-thread-lifecycle` (`archived`) |
@@ -309,21 +307,21 @@ Each carries the thread id and the version the client last saw, and a pin
 carries `pinned`. The host journals one `thread.updated@1` event,
 which holds the whole thread, so a replay rebuilds the pin and the lifecycle
 with no event of their own. Unpinning drops `pinned` from the record. A row
-reads its pin from the reads that list it: the Work and Code navigation and
-bootstrap and the Chat bootstrap carry the thread, a Chat navigation row
+reads its pin from the reads that list it: the folder and checkout navigation and
+bootstrap and the text bootstrap carry the thread, a text navigation row
 carries `pinned` only when it is set, and the
 [thread list for paired devices](#thread-list-for-paired-devices) carries it
-for every mode. A host that predates the Chat and Work pin commands refuses
+for every thread. A host that predates the text and folder pin commands refuses
 them as unknown commands, and its rows carry no pin; the phone then shows that
 refusal's sentence.
 
 Old journals replay with the pin absent. The reverse is unsafe. A host
-whose strict event reader predates Chat and Work pins may reject a journal
+whose strict event reader predates text and folder pins may reject a journal
 that contains one, even after a later unpin. Keep the newer host and
 upgrade older clients that reject the added field. The event registry
 keeps strict validation and the original history.
 
-A window changes a Code thread only while it shows the thread's Project
+A window changes a checkout thread only while it shows the thread's Project
 ([Approvals](approvals.md)), though its sidebar lists every Project's. The
 host answers `unauthorized` for the others, and the row's notice says what to
 do instead: "This window isn’t showing the thread’s Project. Open the thread,
@@ -338,8 +336,8 @@ journal, beside the `updatedAt` they stamp: `at` is that stamp and
 the same whole-thread event, so a replay rebuilds it, and no other command
 clears it: one that stamps a later `updatedAt` leaves the record naming an
 old time, which voids it. The reads that list a thread carry it as they
-carry the pin: the Work and Code navigation and bootstrap and the Chat
-bootstrap carry the thread, and a Chat navigation row and a row of the
+carry the pin: the folder and checkout navigation and bootstrap and the text
+bootstrap carry the thread, and a text navigation row and a row of the
 [thread list for paired devices](#thread-list-for-paired-devices) carry
 `quietUpdate` only when the thread holds one. A host that predates it sends
 none, and a client then orders and ages the row by `updatedAt`.
@@ -356,20 +354,20 @@ the stamp it makes and `settledFrom.activityAt`, only while `completedAt` and
 `updatedAt` both still equal `settledFrom.at`. The rule reads the thread
 record alone: every message and turn on a settled thread rewrites it (a
 person's or an agent's turn and an admitted report clear `completedAt`, a
-usage-limit resume and Chat's limit recovery stamp `updatedAt`), and an event
-the host only records beside a past turn does not count. In Code and Work the
+usage-limit resume and a text thread's limit recovery stamp `updatedAt`), and an event
+the host only records beside a past turn does not count. In checkout and folder threads the
 resume stamps the thread just after it dispatches the turn, so an Undo landing
 in that gap restores the old age; that is accepted, since the gap is
 milliseconds wide and the resume's own stamp voids the restored time a moment
-later ([Workspace](workspace.md#thread-visibility-and-completion)). Chat's
+later ([Workspace](workspace.md#thread-visibility-and-completion)). A text thread's
 resume stamps in the same write. Otherwise, and for a
 reopen without the field, it writes nothing and the reopen is activity. Both records are part of the
 whole-thread event, so a replay gives the same ages. The reads that list a
 thread carry `settledFrom` as they carry `quietUpdate`, the
 [thread list for paired devices](#thread-list-for-paired-devices) included.
 Commands are decoded strictly, and a host that predates the field answers one
-that carries it as it answers any malformed command (Chat and Code with
-`invalid`, Work with `unavailable`), so no refusal tells it apart. A client
+that carries it as it answers any malformed command (text and checkout threads with
+`invalid`, folder threads with `unavailable`), so no refusal tells it apart. A client
 therefore sends the field only when the thread it holds carries `settledFrom`
 (`reopenMayMarkSettleUndo`), which only a host that understands the field
 writes; elsewhere it sends the plain reopen, and it never resends a refused
@@ -383,14 +381,14 @@ a device the host's person paired, and an agent whose grant includes
 ([Agent access](agent-access.md)). Each mode's service checks the thread, the
 window's Project and the version as it does for Archive, and refuses to
 restore a thread that is not archived. The archive reads
-are not forwarded to a paired computer in any mode, so a window that shows
+are not forwarded to a paired computer for any kind of thread, so a window that shows
 another computer's threads lists none of its archived threads and offers no
 Restore on its Archive page or in a notice for them; the Undo of an Archive the
 window sent there is the one Restore it can make, through the same forwarded
 command route as the Archive. Widening the forwarding is not part of this rule.
 
 `GET /api/chat/archived` also takes `projectId`, and then lists that Project's
-archived Chat threads only, a page at a time, for a Chat Project's **Show
+archived text threads only, a page at a time, for a memory Project's **Show
 archived threads**. A host that predates the parameter refuses the query, and
 the page then says the archived threads could not be read.
 
@@ -406,13 +404,13 @@ repeated safely, and a command on a paused run carries `pausedAt`, so the host
 refuses one that answers a pause that has moved on. A run answer lists the
 buttons the host admits now and the question the run holds open (for a person,
 never an agent), and `GET /api/workflows/turn-owner` names the run that owns a
-Work or Code turn, so a thread shows Open run in place of its own continue
+folder or checkout turn, so a thread shows Open run in place of its own continue
 buttons; a paired device may read it. See
 [Workflows: Routes](workflows.md#routes).
 
-## Stopping a Code turn
+## Stopping a checkout turn
 
-Every Code Stop, including the terminal client's, uses a fresh operation ID.
+Every checkout thread Stop, including the terminal client's, uses a fresh operation ID.
 The start ID would replay the start's saved result without cancelling anything.
 The terminal reports interruption only for an `interrupted` turn result bearing
 the Stop's own operation ID; HTTP success alone is not confirmation.
@@ -430,13 +428,13 @@ newest window again. Each read is a GET, runs the same authority check as the
 whole-thread read beside it before reading anything, and is a
 `project.overview.read` for a paired device.
 
-| Mode | Route                                                 | Anchor                                                 | Page                                                                                                                                        |
-| ---- | ----------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Work | `GET /api/work/turns/window/:threadId`                | `before=<requestId>` (or none)                         | `limit` 1 to 64 (the client asks 30), at most 2 MiB of encoded turns (a paired device's response is cut at 8 MiB), always at least one turn |
-| Chat | `GET /api/chat/threads/:threadId/window`              | one of `before`, `after`, `through=<turnId>` (or none) | `limit` 1 to 50 (the client asks 30), at most 2 MiB of encoded turns with their bodies, always at least one turn                            |
-| Code | `GET /api/code/threads/:threadId/conversation/window` | one of `before`, `through=<operationId>` (or none)     | `limit` 1 to 100 (the client asks 20, the CLI 50), at most 2 MiB of encoded turns, always at least one turn                                 |
+| Mode             | Route                                                 | Anchor                                                 | Page                                                                                                                                        |
+| ---------------- | ----------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Folder threads   | `GET /api/work/turns/window/:threadId`                | `before=<requestId>` (or none)                         | `limit` 1 to 64 (the client asks 30), at most 2 MiB of encoded turns (a paired device's response is cut at 8 MiB), always at least one turn |
+| Text threads     | `GET /api/chat/threads/:threadId/window`              | one of `before`, `after`, `through=<turnId>` (or none) | `limit` 1 to 50 (the client asks 30), at most 2 MiB of encoded turns with their bodies, always at least one turn                            |
+| Checkout threads | `GET /api/code/threads/:threadId/conversation/window` | one of `before`, `through=<operationId>` (or none)     | `limit` 1 to 100 (the client asks 20, the CLI 50), at most 2 MiB of encoded turns, always at least one turn                                 |
 
-A Chat window answers `FolderlessThreadWindow`: the unchanged `FolderlessThreadView` shape
+A text window answers `FolderlessThreadWindow`: the unchanged `FolderlessThreadView` shape
 holding only the page, plus the bounds and `supersededTurnCount`. It pages over
 the active conversation, so an anchor an edit (in an old journal) or a rewind has left out is
 `stale` like one the thread never held, and the left-out-message count comes from the host
@@ -458,23 +456,23 @@ on coming back to the thread) never jumps back to it; a run that joins the
 newest turns keeps the reader's rows. The detached range is let go when a newest
 read counts a different number of superseded turns than the range was last
 known whole at. The client holds at most the newest run and one detached range,
-never two runs with a gap shown as one. A Work or Code transcript on the desktop jumps
+never two runs with a gap shown as one. A folder or checkout transcript on the desktop jumps
 to a hit that is not loaded by reading earlier pages, one at a time, until the
 turn is among them, so the run stays one with the newest turns and needs no
 detached range; a page that fails, or a thread with nothing earlier left (a
 rewind removed the turn), spends the jump and leaves the reader at the newest
-turns. The phone shows one Code page at a time: a hit older than the newest
+turns. The phone shows one checkout page at a time: a hit older than the newest
 page opens the page `through` its turn, which stays anchored across refreshes
 until the reader chooses Jump to latest or sends a follow-up.
 Readers that need the whole thread read the unchanged whole-thread route: the
 Markdown copy and save, and the thread's attachment, source, and turn counts
 in the Environment panel while it is open. Those routes (`GET
 /api/chat/threads/:threadId`, `GET /api/work/turns/transcript/:threadId`, and
-the Code forward `GET /api/code/threads/:threadId/conversation`) carry
+the checkout forward `GET /api/code/threads/:threadId/conversation`) carry
 `cache-control: no-store` like the window reads, since a thread changes under
 any cached copy.
 
-A Code window answers `CheckoutConversationWindow`: the thread's own turns in the
+A checkout window answers `CheckoutConversationWindow`: the thread's own turns in the
 forward page's turn shape, the bounds, and `earlierUsage`, the fold of every
 turn of the thread older than the page's first, in the shape the client totals
 usage in; the host and the client fold with the same domain function, so the
@@ -501,7 +499,7 @@ toward its usage. A new fork with fewer turns of its own than one page reads
 its first inherited page when it opens. The forward conversation read
 (`CheckoutConversationPage` version 3) is unchanged, and export, fork points,
 hand-off, mentions, merge back, and the CLI's live feed still read it. The
-Review page reads a Code thread's last turn as a one-turn newest window, so its
+Review page reads a checkout thread's last turn as a one-turn newest window, so its
 cost does not walk the forward pages; against a host with no window route it
 walks them as before.
 
@@ -512,27 +510,27 @@ The phone always reads the computer again, quietly, and offers actions
 only after the live read.
 When the computer is out of reach, only the saved offline page applies.
 
-On a fresh open the phone reads the newest Chat, Work or Code window and offers
+On a fresh open the phone reads the newest text, folder or checkout window and offers
 **Load earlier messages** above the oldest turn it shows, which reads the page
 `before` that turn and puts it above the turns held, so the reader stays where
 they were; a newest read that follows joins onto the earlier pages loaded by
 the time it arrives (a page that lands while it is read stays) when its first
 turn is one of them, and otherwise replaces them (maintainer decision,
 2026-12-13). A message search hit in a turn older than the newest window reads
-earlier pages until that turn is held (Code reads the page `through` it
-instead), so the hit still lands on its turn. Chat asks 30 turns through its window route
-(a host without one answers 404 and the phone reads the whole thread), Work
+earlier pages until that turn is held (a checkout thread reads the page `through` it
+instead), so the hit still lands on its turn. A text thread asks 30 turns through its window route
+(a host without one answers 404 and the phone reads the whole thread), a folder thread
 asks 30 through `/api/work/turns/window/:threadId` (a host without it is read
-through the whole transcript, which has no Load earlier), and Code asks 20.
-The CLI opens a Code thread on its newest window and offers no Load earlier.
-The Code phone resolves each page's text in one evidence
+through the whole transcript, which has no Load earlier), and a checkout thread asks 20.
+The CLI opens a checkout thread on its newest window and offers no Load earlier.
+The phone's checkout view resolves each page's text in one evidence
 batch, keeping turns newest first while their references fit it, so the
 newest turn always shows (a very long one its first parts) and an older turn
 is left out rather than shown blank; it says when earlier turns exist. A read of the same thread again does not request the text of a part it already shows unless its turn still runs or waits, and the parts it already shows still count toward the page's 64-item bound, so the page kept is the same. The CLI
 asks 50, and while earlier turns exist its footer counts the turns shown as
 `newest 50 turns`.
 
-A Code turn's conversation page carries its first 64 steps and sets
+A checkout turn's conversation page carries its first 64 steps and sets
 `stepsTruncated` when it made more. `GET /api/code/threads/:threadId/operations/:operationId/steps?after=&limit=`
 reads the turn's kept steps from the operation's own journal, in arrival order:
 `after` is the count of steps already read (default 0) and `limit` is at most
@@ -546,7 +544,7 @@ conversation window, an operation that is not a turn of the thread answers 409
 the steps its page carried. Paired computers forward it.
 
 A host without a window route answers 404, and the client reads the thread's
-whole-transcript route instead and shows it as fully loaded. For Code the phone
+whole-transcript route instead and shows it as fully loaded. For checkout threads the phone
 and the CLI walk the forward read to its end and keep only its tail, the same
 newest turns the window would answer; the CLI asks the window once per thread
 and starts each later walk at the page its shown tail began on. A walk cut off
@@ -561,30 +559,30 @@ searches the loaded turns only, with **Load earlier messages** in view.
 
 ## Message search
 
-Each mode answers message search with one GET a paired device reaches under
+Each binding answers message search with one GET a paired device reaches under
 the overview read grant: `/api/chat/transcript-search?q=`,
 `/api/work/transcript-search?q=`, and `/api/code/transcript-search?q=`. Any
 other query key, or another method, is refused; a host without a mode's read
-answers `unavailable`. Every answer shares the Chat bounds: a query of at most
+answers `unavailable`. Every answer shares the same bounds: a query of at most
 200 characters (trimmed; longer is refused, empty answers no hits), at most 50
 hits with `truncated` when more matched, and a snippet of at most 160 characters
 clipped around the first match. LIKE wildcards in a query are text.
 
 A read lists the threads its mode's sidebar and Archived group list, filtered
 on the host before the cap, so `truncated` counts only matches the caller may
-see: Chat leaves out deleted threads and hidden Side Chat sidecars; Work leaves
+see: the text read leaves out deleted threads and hidden Side Chat sidecars; the folder read leaves
 out threads being deleted and threads whose Project is gone or not an active
-Work Project; Code lists the threads it browses by the same rule, archived
+folder Project; the checkout read lists the threads it browses by the same rule, archived
 ones too: search keeps archived threads even though bootstrap no longer lists
 them. Each hit carries the thread, its title, `active` or `archived` (a waiting
-or interrupted Code thread reads `active`), its Project, and the turn holding
-the match: `turnId` for Chat and Work, the provider turn's `operationId` for
-Code. Work and Code answer one hit per turn, the prompt's match before the
+or interrupted checkout thread reads `active`), its Project, and the turn holding
+the match: `turnId` for text and folder threads, the provider turn's `operationId` for
+checkout threads. Folder and checkout threads answer one hit per turn, the prompt's match before the
 reply's. What the person sent into a turn while it ran is searched with that
 turn's prompt.
 
-Work turns are searched in the rebuildable in-memory turn projection, so a turn
-a rewind removed has left its thread's order and is not found. Code text lives
+Folder turns are searched in the rebuildable in-memory turn projection, so a turn
+a rewind removed has left its thread's order and is not found. Checkout text lives
 in the evidence store, one row per streamed burst, so the
 `code-transcript-search` projection keeps each turn's prompt, with the messages
 sent into the turn while it ran, and its reply's message parts up to the parts
@@ -595,9 +593,9 @@ per burst grew from about 160 KB to about 494 KB by the 256th part. It is a deri
 the operation journal and the steered-message records, marks the turns a conversation rewind removed so they
 are not matched, and its rows are swept by a thread purge.
 
-## Search across modes
+## Search across threads
 
-`GET /api/search?q=&scope=&project=` searches Chat, Work, and Code at once;
+`GET /api/search?q=&scope=&project=` searches text, folder and checkout threads at once;
 `scope` is `all` (the default), `chat`, `work`, or `code`. `project` may repeat,
 up to 32 Project ids, and narrows the search to threads filed in those
 Projects; absent, every Project and the threads filed in none are searched.
@@ -608,7 +606,7 @@ overview read grant. The
 query shares the message-search bounds (at most 200 characters, trimmed, empty
 answers no hits), and an answer holds at most 50 hits with `truncated`.
 
-Each mode names the threads it lists for the caller, by the same rules as its
+Each binding names the threads it lists for the caller, by the same rules as its
 message search above; only those are searched, before the cap. The Project
 narrowing applies to those listed threads, also before the cap, so a thread
 outside the Projects never takes a place one inside them could hold, and a
@@ -617,7 +615,7 @@ cannot list (not running, or not ready) is named in `unavailable` and the
 others are still searched. Each hit carries its mode, the thread, its title,
 `active` or `archived`, its Project when it has one, when the thread last
 changed, the field that matched (`title`, `prompt`, `reply`, `tool`, or
-`canvas`), the turn that holds it (a Chat or Work `turnId`, or a Code
+`canvas`), the turn that holds it (a text or folder thread's `turnId`, or a checkout thread's
 `operationId`; none for a title or a Canvas, which names its `canvasId`), and a
 snippet of at most 160 characters with every term marked. A snippet from a
 streamed reply runs on into the pieces that followed it, so it never ends
@@ -639,7 +637,7 @@ thread that is not theirs. It answers the same hits, one per turn, ranked as
 above, up to 500 with `truncated`, in a `ThreadFind` answer that differs from
 `ThreadSearch` only in that cap and in its order: the kept hits come oldest
 turn first, so Find steps through the thread. A host that predates the parameter refuses the
-key with 400, which a client reads as "unavailable". Code reply text past the
+key with 400, which a client reads as "unavailable". Checkout reply text past the
 256 parts the conversation keeps is not indexed, so a long reply may hold
 words the host does not report.
 
@@ -648,11 +646,11 @@ three or more characters matches without reading every row; a shorter term is
 read from the matching rows. It holds each thread's title; each turn's prompt;
 its reply, one row per streamed piece, each led in by the end of the piece
 before it so a word split across two pieces still matches; and its tool text:
-each tool step's name and summary, the files a Work turn wrote, and a Code
+each tool step's name and summary, the files a folder turn wrote, and a checkout
 terminal's output, its newest 64 pieces of at most 32 KB each, a redraw
-replacing what it showed. A Chat attachment's file name joins its
+replacing what it showed. A text attachment's file name joins its
 turn's prompt (its bytes live outside the journal and are not read), and a
-purged attachment leaves it. What the person sent into a Work or Code turn
+purged attachment leaves it. What the person sent into a folder or checkout turn
 while it ran joins that turn's prompt too. A Canvas is one `canvas` document filed under the
 thread its provenance names: its title and the text, titles, labels and cells
 of its blocks, read by field name (never an id, URL or colour); each version
@@ -660,15 +658,15 @@ replaces the words, and a Canvas hit names its `canvasId` and `canvasTitle`
 and, when available for a published visual, the turn that hosts it.
 The visible words captured at publication are a separate indexed part of that
 document. A revision removes that part and opens as a standalone Artifact.
-The creation event records the publishing Chat turn, Work turn or Code operation.
-Search returns this anchor only while its prompt remains in the same mode and
+The creation event records the publishing text turn, folder turn or checkout operation.
+Search returns this anchor only while its prompt remains in the same
 thread. A missing anchor, including an earlier visual with no recorded turn,
 opens the saved Artifact directly. Who may read a Canvas is who may open that
-thread, so the listing rule above covers it. A title, prompt, or Work reply keeps at most its
+thread, so the listing rule above covers it. A title, prompt, or folder reply keeps at most its
 first 256 KB, and a turn's joined tool steps their newest 32 KB.
-The projection is derived and rebuilt from the journal; Chat and Code text is
+The projection is derived and rebuilt from the journal; text and checkout text is
 read from their content stores when an event applies. A turn an edit
-superseded or a rewind removed leaves the index, a deleted Chat thread's rows
+superseded or a rewind removed leaves the index, a deleted text thread's rows
 go with it, and a thread purge sweeps its rows; the index's own tables are
 kept in step by triggers, so a data reset clears it through its content table.
 
@@ -714,7 +712,7 @@ in [Browser captures](browser-captures.md).
 
 ## Terminal output
 
-A Code thread terminal's live output is `GET /api/code/terminals/live` with
+A checkout thread terminal's live output is `GET /api/code/terminals/live` with
 `threadId`, `checkoutId`, `terminalId`, and an optional `afterCharacters`
 resume offset. It is a held stream of newline-delimited frames that never
 touches the journal. The window's request coordinator passes this route through
@@ -740,7 +738,7 @@ An `issues` read of closed issues may name `closedReason` (`completed` or
 
 Create from an issue frames redacted issue text through
 `apps/server/src/context/externalContentFraming.ts` and appends
-`thread.external-content-ingested@1`. A Code thread created from an issue is
+`thread.external-content-ingested@1`. A checkout thread created from an issue is
 also linked to it ([Linked issues](#linked-issues)).
 
 ## Terminal sessions
@@ -753,7 +751,7 @@ The list reads `projects/<folder>` under `CLAUDE_CONFIG_DIR` (default
 `~/.claude`) and the newest day folders of `sessions` under `CODEX_HOME`
 (default `~/.codex`), the head and tail of each file only, and keeps a session
 whose recorded working directory resolves inside the Project's canonical bound
-root, or a server-verified managed worktree of that Code Project. Subfolders
+root, or a server-verified managed worktree of that checkout Project. Subfolders
 retain their exact canonical provenance. A symlink outside the admitted root is
 refused. The scan is bounded to 400 candidate files per provider and at most
 64 additional managed scopes; it never accepts a client-supplied source path.
@@ -778,7 +776,7 @@ creating anything when historical account binding and exclusive session
 ownership cannot be proved; its adapters report `account-binding-unavailable`.
 Neither a source folder nor a currently logged-in account is substituted for
 that missing evidence. Claude Code's own adoption of a session for an empty
-Code thread is a separate path that has that proof
+checkout thread is a separate path that has that proof
 ([Provider runtimes: Sessions started outside
 Octant](runtime-claude.md#sessions-started-outside-octant)).
 
@@ -823,12 +821,12 @@ from a Linear issue frames redacted issue text through the same
 `externalContentFraming.ts` and appends `thread.external-content-ingested@1`
 recording the account reference.
 
-Work and Code Projects may bind a Linear team (and optional Linear project, plus
+Folder and checkout Projects may bind a Linear team (and optional Linear project, plus
 optional `accountRef` when more than one account is in play) via the host-person
 `change-project-linear-target` command, journaled as
 `project.linear-target-changed@1`. Single-account legacy bindings omit
-`accountRef` so journals remain readable by older builds. For a Code Project
-with a binding and an effective Linear integration, Code agents are offered
+`accountRef` so journals remain readable by older builds. For a checkout Project
+with a binding and an effective Linear integration, checkout agents are offered
 `octant_linear` (its reads, and the issue writes in
 [agent tools](agent-tools.md)) pinned server-side to that Project's bound account,
 team, and optional Linear project; a model-supplied account selector is refused.
@@ -847,7 +845,7 @@ The behavior rules for both integrations are in
 
 ## Linked issues
 
-Code commands `link-code-thread-issue { threadId, reference }` and
+Checkout commands `link-code-thread-issue { threadId, reference }` and
 `unlink-code-thread-issue { threadId, issue }` answer `thread-issue-links`
 with the thread's links or a refusal (`invalid-reference`, `not-found`,
 `too-many`, `not-linked`, `linear-unavailable`). Only a person may send them; a
@@ -857,12 +855,12 @@ routine or the host's own actor is refused. Links are journaled on the
 `thread.issue-unlinked@1 { threadId, issue }`, where `issue` is
 `{ forge: "github", owner, repository, number }` or
 `{ forge: "linear", identifier, issueId }`; at most ten per thread. Creating a
-Code thread from an issue links it with `source: "created-from"` right after
+checkout thread from an issue links it with `source: "created-from"` right after
 the thread's own events. Navigation rows carry `linkedIssues`.
 
 ## Linked pull requests
 
-Code commands `link-code-thread-pull-request` and `unlink-code-thread-pull-request`
+Checkout commands `link-code-thread-pull-request` and `unlink-code-thread-pull-request`
 `{ threadId, expectedVersion, owner, repository, number }` answer `thread-updated`. Only a person
 may send them, at a window on this computer or on a device they paired at Full. Both are kept on
 the thread's own record, as `linkedPullRequests` (`linkedAt`) and `unlinkedPullRequests`
@@ -916,8 +914,8 @@ read; there is no `threadLinkedIssues` projection table.
 ### Admitted original input details
 
 `GET /api/conversation-inputs` reads a private manifest for `mode`, `threadId`,
-`admissionId` and `snapshotId`. The host resolves the receipt from the named Chat
-attempt, Work request or Code operation after that mode's normal thread read
+`admissionId` and `snapshotId`. The host resolves the receipt from the named text
+attempt, folder request or checkout operation after that binding's normal thread read
 authorization, reads only the destination-owned purgeable snapshot, and rechecks
 the same admission after the file read. Callers supply no path, bytes, digest or
 free-standing store reference. Responses are uncached, schema-checked available

@@ -6940,7 +6940,7 @@ export class CoordinatorService {
       const facts = canRead(projectId) ? this.#scopeProjectFacts(projectId) : undefined;
       const closed = coordinatorProjectClosed(facts);
       if (closed === "project-unavailable") {
-        return "Choose an active Code Project on this computer.";
+        return "Choose an active checkout Project on this computer.";
       }
       if (closed !== undefined) {
         const name = this.#ports.readProject(projectId)?.name ?? "That Project";

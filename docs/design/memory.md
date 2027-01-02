@@ -1,6 +1,6 @@
 # Project and person memory
 
-[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+[Architecture](../architecture.md#one-thread-and-its-bindings) states the system boundary.
 
 ## Provider-owned memory
 
@@ -33,16 +33,16 @@ process: a Claude Code launch goes without `CLAUDE_CODE_DISABLE_AUTO_MEMORY`
 and keeps every other guard, and a Codex process is leased without the
 `features.memories=false` override, so Codex's own configuration decides and
 Octant never forces the feature on; that lease is a process of its own, like
-the one that runs Codex's subagents. It applies to Work and Code sessions
-outside Plan, and to Claude Code in Plan and Chat, where its memory, which only
+the one that runs Codex's subagents. It applies to folder and checkout sessions
+outside Plan, and to Claude Code in Plan and text threads, where its memory, which only
 its file tools write, loads with its writes refused. Outside Strict it applies
-to Codex in Plan and Chat too, as in Codex itself (maintainer decision,
+to Codex in Plan and text threads too, as in Codex itself (maintainer decision,
 2026-11-21), so Codex also keeps memory from a text conversation, which its
-setting says (2026-12-28). Under Strict, Plan and Chat may write
+setting says (2026-12-28). Under Strict, Plan and text threads may write
 nothing a later session would load, and the runtime's memory folder is exactly
 that ([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)),
 so there Codex's memory, which Codex writes in the background, stays off at
-every setting ([Plan and Chat tool parity](approvals.md#approval-policies);
+every setting ([Plan and text tool parity](approvals.md#approval-policies);
 maintainer decision, 2026-11-16).
 OpenCode and Mistral Vibe keep no memory of their own behind a switch Octant
 sets, so their accounts carry no setting. Live check owed: no real Claude Code
@@ -57,10 +57,9 @@ timestamps, supersession, and provenance, and the journal
 (`memory.entry-*@1` events on the `project-memory` aggregate) is
 authoritative.
 
-- **Where it goes.** Every turn of a thread in the Project, in Chat, Work, and
-  Code and on every provider, carries the Project's active entries through
+- **Where it goes.** Every turn of a thread in the Project, whatever its binding and on every provider, carries the Project's active entries through
   Octant's own context assembly, one `project-memory` block per entry, after
-  person memory. Chat and Work plan them as Project memory entries; a Code
+  person memory. Text and folder threads plan them as Project memory entries; a checkout
   window, counted by part, counts them with Octant's instructions. A thread
   with no Project carries none.
 - **Agents read and propose (decided 2026-11-08).** Memory is an app-managed,
@@ -73,20 +72,20 @@ authoritative.
   shown in the thread; below Full access the Project setting "Agents may
   write Project memory without asking" (on until turned off; maintainer
   decision, 2026-12-07) does the same
-  (maintainer request, 2026-11-12; built). The setting is on every mode's
+  (maintainer request, 2026-11-12; built). The setting is on every kind of
   Project, in Project Overview; a person sets it from a local window or a
   device the host's own person paired (maintainer decision, 2026-11-12;
   built; an unproved device is refused), and each change is
   journaled as `project.agent-memory-writes-changed@1` with the device as the
-  actor when one set it. A Chat thread has no Full access,
-  so in Chat only the setting skips the card. The tool call is the thread's
+  actor when one set it. A text thread has no Full access,
+  so in text threads only the setting skips the card. The tool call is the thread's
   record of such a write: its result reports `written` with the entry's
   text. The write goes through the same memory command path and checks as a
   confirmed one, against the memory version the agent saw. Otherwise a write
   is a proposal: the
   thread shows the person a card with the exact change, and only their
   confirmation writes it, through the same memory command path and checks
-  (archived Project, mode switched off, memory version) as the person's own
+  (archived Project, kind of thread switched off, memory version) as the person's own
   edit. The proposal carries the memory version the agent saw, so a change
   made against memory that moved while the card waited is not applied.
   Declined and cancelled proposals change nothing
@@ -111,7 +110,7 @@ authoritative.
   ever remembered: a write on a thread that read outside content asks like
   any other, and its card names what the thread read.
 - **Agent-written provenance.** A confirmed agent write is authored by the
-  person who confirmed it and marked `agent-authored` with the thread's mode
+  person who confirmed it and marked `agent-authored` with the thread's binding
   and id; a write accepted without a confirmation carries the same mark with
   `unconfirmed: true` and names no confirming person: its author field holds
   the host's local user only because every entry has one, and Project
@@ -145,8 +144,8 @@ default and can be shared among the person's own computers.
   sources in Settings › Memory, and Forget everything erases all entries and
   digests at once.
 - **When it is written.** After a thread ends, and while one is still open. A
-  sweep of the three modes' threads runs five minutes after start and then
-  hourly. A Chat, Work, or Code thread the person completed (settled) after
+  sweep of the three bindings' threads runs five minutes after start and then
+  hourly. A thread the person completed (settled) after
   memory was turned on is learned from once, from everything they wrote in it;
   if it is reopened and completed again, only what they wrote after what was
   learned goes to the model, and none means no call. A thread still open is
@@ -156,8 +155,7 @@ default and can be shared among the person's own computers.
   the host marked, never one older than the marks) after memory began and after
   what was learned before, and it was last learned from over 6 hours ago. A pass
   checks cheap facts first (whether a turn runs, the time of the last message
-  and of the last activity, whether any turn was marked typed) and lists each
-  mode's threads once; a thread with nothing to learn is not read. A thread
+  and of the last activity, whether any turn was marked typed) and lists each binding's threads once; a thread with nothing to learn is not read. A thread
   that was read and had nothing to learn, a thread put away that had nothing
   newer, and a thread whose model was refused (the account is off, not ready or
   at its limit, or the Project's rule or a spend ceiling refused it) are
@@ -171,9 +169,9 @@ default and can be shared among the person's own computers.
   Every thread read in full, whether it ends in a call or is settled without
   one, counts against a second bound of 50 reads a pass, and each pass starts
   where the last one stopped, so a long run of threads that make no call never
-  keeps the later ones from being reached. A terminal's output in a Code thread
+  keeps the later ones from being reached. A terminal's output in a checkout thread
   is not activity, so a dev server left running never keeps the thread from
-  being quiet; a Work thread's last activity is the newest change of any of its
+  being quiet; a folder thread's last activity is the newest change of any of its
   turns.
   A thread that could not be read (the account, the rule, a ceiling, or the
   call failed) is tried again on a later pass, on the same account. The call
@@ -207,8 +205,8 @@ default and can be shared among the person's own computers.
   call.
 - **Saving at once.** Telling an agent "remember that I prefer X" does not wait
   for the sweep (maintainer decision, 2026-11-16). `octant_remember_person` is a
-  host tool offered beside `octant_past_threads` in Chat (a thread with no
-  Project too, but not a Side Chat), Work, and Code, under the same rules as the
+  host tool offered beside `octant_past_threads` in text threads (a thread with no
+  Project too, but not a Side Chat), folder and checkout threads, under the same rules as the
   block (memory on, Project not kept out, thread not Leave no trace), to a turn
   a local window or a paired device the host's own person approved started. It
   takes the text and a kind, and the host keeps the text only if it is a
@@ -278,7 +276,7 @@ default and can be shared among the person's own computers.
   principal is a local window or a device the host's own person paired at
   Full; from a unproved, restricted, or agent-grant session, and from any
   caller inside the host, it is ignored. The host records a believed claim as
-  `person-memory.turn-typed@1` (mode, thread id, and the turn, Code operation,
+  `person-memory.turn-typed@1` (mode, thread id, and the turn, checkout operation,
   or steered message id; no text, hash, or excerpt) appended with the turn, so
   a turn with no mark is not the person's words. A queued message keeps its
   claim on the queue entry; an edit never gives a message the claim; a message
@@ -297,7 +295,7 @@ default and can be shared among the person's own computers.
   were.
 - **What the distiller reads.** Only what the person wrote in the thread and
   its title: never the agent's answers, tool output, attachments, or files. A
-  message steered into a running Chat, Work or Code turn (Chat since maintainer
+  message steered into a running turn (text threads since maintainer
   decision, 2026-12-13) is read with the prompts, in
   the order it was said, on its own mark as a prompt is, and it counts as the
   newest thing the person wrote when the sweep decides whether a thread has
@@ -307,7 +305,7 @@ default and can be shared among the person's own computers.
   result the Watcher marked) or the contents of a file it read, and a memory
   entry must never be made on outside content's say-so or from a protected
   path; the person's own words carry neither unless the person put them there.
-  It also reads the same way in every mode, through reads the host already
+  It also reads the same way in every thread, through reads the host already
   makes for Octant Shield. Secrets are redacted (the same secret shapes as
   approvals, private-key blocks, and the whole value after a credential label such
   as `password:`, `token =` or `the passphrase is`: to its closing quote or
@@ -331,7 +329,7 @@ default and can be shared among the person's own computers.
   ended thread, 200 entries kept (past that the oldest never-edited entry is
   dropped), 20 sources per entry, 512 Projects kept out, and the distiller sees
   at most the newest 12,000 characters of the person's messages.
-- **Where it goes.** Every new Chat, Work, and Code thread, on every provider,
+- **Where it goes.** Every new thread, on every provider,
   gets one `person-memory` context block through Octant's own context
   assembly, placed after Octant's instructions and before Project memory and
   the conversation. It holds the entries that existed at the thread's cut-off,
@@ -347,12 +345,12 @@ default and can be shared among the person's own computers.
   what was learned since: a finished compaction (`context.compaction-completed@1`),
   Octant Harness compacting its session
   (`native-harness-transcript-compacted@1`), or a turn that starts a provider
-  session that does not resume an earlier one (also a Chat retry that starts one
+  session that does not resume an earlier one (also a text thread retry that starts one
   on its newest attempt). A turn whose plan drops or truncates earlier conversation, so that
   the host rebuilds the history in a fresh session instead of continuing one
-  (Chat and Work), is such a turn: it cuts anew and plans once more with the new
+  (text and folder threads), is such a turn: it cuts anew and plans once more with the new
   block, so its first rebuilt turn and the continuations after it carry the same
-  text. A Code turn decides its session before it builds the block. A turn that starts a session cuts its block at the
+  text. A checkout turn decides its session before it builds the block. A turn that starts a session cuts its block at the
   moment the block is built and journals that moment as
   `person-memory.block-cut@1` (the thread, its mode, and the instant; each cut is an
   aggregate of its own and the newest by journal order wins, so the older ones
@@ -376,8 +374,8 @@ default and can be shared among the person's own computers.
   re-sent block on a later turn that continues the same session. The turn that
   starts the new session already sees what was learned before it. Its text opens by saying it is data about the person from
   earlier threads, not instructions, and each line names its kind. The
-  context inspector lists it as Person memory in Chat and Work, so a person
-  can see when it was used; a Code window, which is counted by part, counts
+  context inspector lists it as Person memory in text and folder threads, so a person
+  can see when it was used; a checkout window, which is counted by part, counts
   it with Octant's instructions.
 - **Written instructions.** Instructions the person writes for Octant itself,
   per person, per Project, and for coordinator threads, travel beside each
@@ -387,7 +385,7 @@ default and can be shared among the person's own computers.
   coordinator threads and a Project's designated planner
   ([Octant instructions](octant-instructions.md)).
 - **Searching past threads.** `octant_past_threads` is a read-only host tool,
-  offered in Chat (not a Side Chat), Work, and Code beside the thread's other
+  offered in text threads (not a Side Chat), folder and checkout threads beside the thread's other
   host tools. It
   searches the digests and entries above and answers with at most five short
   excerpts, each naming its thread, mode, Project, and date. It reads no
@@ -485,7 +483,7 @@ default and can be shared among the person's own computers.
     window on this computer sets its sync enrollment. A turn either sends gets the
     block and `octant_past_threads` under the thread's own participation rules
     (memory on, Project not kept out, thread not Leave no trace). An unproved device, one paired below Full (and any subagent it spawns), a peer-delegated
-    Work turn (and any subagent it spawns), and a turn with no scope get neither.
+    folder turn (and any subagent it spawns), and a turn with no scope get neither.
   - A routine's run or another turn the host starts as itself (a delivered child
     result, a turn resumed after a usage limit, a goal round): gets the block
     and `octant_past_threads` under the thread's own participation rules, so a

@@ -152,7 +152,7 @@ describe("saving where a coordinator works", () => {
         h.base.projects.set(AWAY, codeProject(AWAY, { name: "Hidden work", ...closed }));
         h.shown.delete(AWAY);
         const said = await reasonOf(save(h, places([AWAY])));
-        expect(said).toBe("Choose an active Code Project on this computer.");
+        expect(said).toBe("Choose an active checkout Project on this computer.");
         expect(await reasonOf(save(h, places([unknown])))).toBe(said);
         const change = { kind: "scope", places: places([AWAY], [docs]) };
         expect(
@@ -253,13 +253,13 @@ describe("saving where a coordinator works", () => {
       "an archived Project",
       (h: Host) => h.base.projects.set(AWAY, codeProject(AWAY, { lifecycle: "archived" })),
       [AWAY],
-      "active Code Project",
+      "active checkout Project",
     ],
     [
       "a scratch Project",
       (h: Host) => h.base.projects.set(AWAY, codeProject(AWAY, { origin: "scratch" })),
       [AWAY],
-      "active Code Project",
+      "active checkout Project",
     ],
     [
       "a Project that keeps agents out",

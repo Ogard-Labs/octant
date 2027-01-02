@@ -8,11 +8,11 @@ real-device or store-review acceptance.
 
 ## Listing copy
 
-| Field                        | Draft                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name                         | Octant                                                                                                                                                                                                                                                                                                                                            |
-| Subtitle / short description | Your workspace, remotely                                                                                                                                                                                                                                                                                                                          |
-| Description                  | Keep up with your Octant workspace from your phone. Connect to Octant on your own computer, read Chat, Work and Code conversations, and send follow-up instructions within each task's existing permissions. Explore the offline sample workspace before pairing. No Octant account is needed. Your computer decides which actions are available. |
+| Field                        | Draft                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name                         | Octant                                                                                                                                                                                                                                                                                                                       |
+| Subtitle / short description | Your workspace, remotely                                                                                                                                                                                                                                                                                                     |
+| Description                  | Keep up with your Octant workspace from your phone. Connect to Octant on your own computer, read your threads, and send follow-up instructions within each task's existing permissions. Explore the offline sample workspace before pairing. No Octant account is needed. Your computer decides which actions are available. |
 
 Do not claim that a particular host platform, push capability, background mode,
 provider or release channel works until its corresponding acceptance passes.
@@ -24,8 +24,8 @@ legal assessment still owns their final store presentation.
 1. Use a fresh install with no saved computer. Choose **Explore offline demo**
    before device authentication or pairing. The **Offline demo · sample data**
    banner remains visible while browsing.
-2. Browse the Inbox, where a sample Work thread waits on an approval, and the
-   sample Chat, Work and Code threads. Create a sample conversation or send a
+2. Browse the Inbox, where a sample thread waits on an approval, and the
+   other sample threads. Create a sample conversation or send a
    sample reply: only the in-memory fixture changes, and the sample answers
    with a reply that says it is a sample.
 3. Device recording, file capture, pairing, owner recovery and device settings

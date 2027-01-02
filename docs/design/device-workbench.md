@@ -56,7 +56,7 @@ journaled and dies with the process.
 The host chooses the live view's size, quality and frame rate. Frames are
 dropped under pressure, every viewer of a Simulator shares one stream, and
 frames are never journaled or put in model context.
-A paired browser opens the same pane beside a Code thread, and the phone
+A paired browser opens the same pane beside a checkout thread, and the phone
 opens it as a thread surface, for a device the host's person paired at Full
 or at Approve and steer (maintainer request, 2026-11-30). It opens the live
 view over its session without a desktop's vouching; the host answers with
@@ -580,7 +580,7 @@ pane reports a stopped recording as saved evidence only.
 
 ## Agent device ownership
 
-One Code thread at a time may use a particular Simulator or emulator through
+One checkout thread at a time may use a particular Simulator or emulator through
 Octant's agent tools. This rule applies outside Strict too. Two workflows
 acting on one screen could type into each other's apps, read the wrong
 evidence or shut down a device during a test. The host keys claims by
@@ -618,7 +618,7 @@ feedback cannot clear the requirement. A call crossed by person input
 carries a note. Input already delivered stays delivered. This rule covers
 actions Octant observes through the workbench.
 
-An attended Code child shares its parent's claim and takes its turn on the
+An attended checkout child shares its parent's claim and takes its turn on the
 device. Its checkout, evidence, approvals, observations and input authority
 remain its own. Ending a child releases only its share. Cleanup can shut
 down a device the child booted while it still owns that boot. When another
@@ -1245,11 +1245,11 @@ change what runs or answer the next question, and so does a space at either end
 ("my-app[Return][Space]"). A Return between two lines breaks them. Input that
 types no text is named by its keys ("Press Return", "Press Ctrl-L"), and what
 nobody could see is written out. A blank command, and one too long to show whole
-(over 8,192 characters, or about 2,000 in a Code thread), are refused unasked
+(over 8,192 characters, or about 2,000 in a checkout thread), are refused unasked
 (2026-12-29). `run`
 waits up to 30 seconds for its command to finish; one still running then,
 such as a dev server started in the foreground, is left running, and `run`
-returns its output so far with `commandCompleted: false`, in Code, Work and a
+returns its output so far with `commandCompleted: false`, in checkout and folder threads and a
 helper's terminal alike (maintainer decision, 2026-11-26). While that command
 still owns the terminal, a new `run` is refused as busy rather than typed into
 it, and `read`, `write` and `stop` still work; the next `read` after it ends
@@ -1264,7 +1264,7 @@ cannot take it, and it follows the shell the terminal started in, which the
 terminal keeps, with that command, across turns. A clean PowerShell `return`
 reports zero. When the final PowerShell pipeline fails on a native command,
 its exit code can be reported even if an earlier cmdlet wrote an error.
-`$LASTEXITCODE` remains available to later input. In Work it is one shell per
+`$LASTEXITCODE` remains available to later input. In folder threads it is one shell per
 thread in the thread's folder, at the thread's level and confined as its own
 commands are; on macOS and Linux it is confined at that level below Full
 access even outside Strict, and runs natively only at Full access outside

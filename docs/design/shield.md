@@ -116,7 +116,7 @@ through a place, as for a runtime. Taint suspends places for a command as it
 suspends standing rules, so a marked thread's command reaches only the hosts
 a person confirmed for it. A runtime's own bytes taint no thread, but a
 launch that names its thread (Claude's own process and its sandbox, through
-the session a running Code turn holds or a Work request's thread) loses its
+the session a running checkout turn holds or a folder request's thread) loses its
 places while that thread is marked, and an open tunnel a place carried
 closes at once; a launch no thread holds (a probe, and OpenCode, ACP
 agents, Pi, and Codex, which serve a folder) keeps them. A mark that cannot
@@ -136,7 +136,7 @@ goes to the person. _Rationale:_ places apply to commands only while limits
 are on, like everything else here, so turning the switch off returns every
 command to exactly its thread and Project rules.
 
-**Servers over SSH,** in Work and Code alike:
+**Servers over SSH,** in folder and checkout threads alike:
 
 - The person registers their own servers: a host alias from their SSH config,
   a user, and an action profile (Read-only, Operate, or Admin).
@@ -261,7 +261,7 @@ public keys) so the person can whitelist hosts into the server registry first
 with one click, and carries a journaled toggle
 (`shield-servers.ssh-discovery-changed@1`, default off) controlling whether
 unregistered `~/.ssh/config` aliases and local SSH readiness are also shared
-with agents outside Strict. Work and Code turns on every runtime carry the
+with agents outside Strict. Folder and checkout turns on every runtime carry the
 thread's whitelisted servers and their runbooks (the first 8 KB of each, read
 when the turn starts) — plus, when the local-SSH-discovery toggle is on outside
 Strict, the remaining concrete `~/.ssh/config` aliases and detected SSH auth
@@ -545,20 +545,20 @@ widens nothing because every counted decision was a refusal. A class the
 person already allowed for the session goes through on their word without
 asking Shield. On the Octant Harness an allow or deny is journaled as a
 settled harness approval carrying the decision, an ask is journaled as the
-pending approval with Shield's reason, and the Code transcript shows each
-decision as an `approval-reviewed` row beside the tool rows. A Work thread
+pending approval with Shield's reason, and the checkout transcript shows each
+decision as an `approval-reviewed` row beside the tool rows. A folder thread
 at Auto is reviewed the same way, judged against its Project folder, with
 its own turn prompts as the person's messages and its model calls counted
-against its spend ceilings as a Work thread. On the Octant Harness its
+against its spend ceilings as a folder thread. On the Octant Harness its
 decisions are journaled with its harness approvals, and the running turn
 shows each as a review row among its tool steps, keyed by the call it was
 for. Claude Code, Codex,
-OpenCode, ACP agents, and Pi on a Work thread take the path they take on a
-Code thread: the approval reaches Shield before it becomes a request, an
+OpenCode, ACP agents, and Pi on a folder thread take the path they take on a
+checkout thread: the approval reaches Shield before it becomes a request, an
 allow or deny goes back to the runtime for that one call and nobody is
 asked, an ask or a failure becomes the ordinary request for the person, and
-the decision shows on the Work turn's transcript as a review row among its
-tool steps. Work's Auto reviewer is Settings' choice, since a Work Project
+the decision shows on the folder turn's transcript as a review row among its
+tool steps. A folder thread's Auto reviewer is Settings' choice, since a folder Project
 has no override. A subagent asks
 under its parent's reviewer, judged against its own worktree, with its own
 taint counted beside the parent's. A provider runtime's prompt reaches
@@ -582,11 +582,11 @@ Octant and Shield answers them. Mistral Vibe's own auto-approve mode is
 built, so Shield is its alternative reviewer; Shield is the only reviewer for
 OpenCode, every other ACP agent, and Pi.
 
-The choices are built for Code and Work: Settings › Threads › Access, and that
+The choices are built for checkout and folder threads: Settings › Threads › Access, and that
 page's fold for folder threads, have **Auto reviewer** (Provider's own / Octant Shield, stored as
 `CheckoutSettings.autoReviewer` and `FolderSettings.autoReviewer`); the Judge's model
 is chosen under Automatic model calls (stored as `CheckoutSettings.shieldModel`),
-and a Code or Work Project's overview overrides the reviewer
+and a checkout or folder Project's overview overrides the reviewer
 (`change-code-project-auto-reviewer` / `change-work-project-auto-reviewer`,
 journaled `project.code-auto-reviewer-changed@1` /
 `project.work-auto-reviewer-changed@1`). The picker offers Auto, marked
@@ -619,9 +619,9 @@ finding in the person's review of the mark, and is forgotten with the mark when
 the person clears it. The result goes on unchanged; a label that cannot be
 journaled withholds the result, as a mark that cannot be journaled does. The
 Judge's input carries the labels as kinds, never text, and a labelled thread
-counts as tainted. A Code tool row whose result was outside content says
+counts as tainted. A checkout tool row whose result was outside content says
 "Outside content", followed by what the Watcher found, which stands out as a
-warning except at Full access. A Code board card is marked while the thread is,
+warning except at Full access. A checkout board card is marked while the thread is,
 and as a warning when a label was found. A runtime's own web search or fetch
 hands its result straight to its model, so the thread is marked when the call
 starts and nothing can be withheld. Where the adapter sees the result text (an
@@ -637,21 +637,21 @@ so that search is marked but not read. OpenCode's tool success carries the
 result as content items (opencode 2.2.0 `Tool.Content`), and the adapter hands
 over the text items of a call it marked (`webfetch`, `websearch`, `codesearch`,
 or a provider-run tool), never a file item. Both arrive after the model has the
-page, so the labels inform later calls rather than this one. The Chat and Work
-tool rows carry the same "Outside content" words as Code's: the turn's tool
+page, so the labels inform later calls rather than this one. The text and folder
+tool rows carry the same "Outside content" words as a checkout thread's: the turn's tool
 steps hold the Watcher's labels for a runtime web tool and for an app-managed
 tool's result, and a later progress or result message keeps them. The Judge
 still never sees the text, only the labels. The secret guard's list in force is
 handed to the Watcher and the Judge (see [Secret
 guard](secret-guard.md#secret-guard)), so `secret-path-read` is raised for every
 call of Octant's own tools that names a protected path, and a refused call's row
-says so too. At Full access a Work tool row stands out no more than Code's. A
-client built before a tool step carried Shield's decision reads a Work turn with
+says so too. At Full access a folder tool row stands out no more than a checkout thread's. A
+client built before a tool step carried Shield's decision reads a folder turn with
 a review row as an ordinary completed step: clients decode a host's answer
 ignoring fields they do not know (`decodeHostAnswer`), and a contract test
 decodes such a turn with the older step shape.
 
 **Build order.** (1) Octant Harness; (2) every runtime through the approval
 path; (3) the picker and Settings; (4) the Watcher; (5) safe networks; (6)
-the server registry and SSH. Work gets SSH under the rule that
-[Work and Code are guarded identically](approvals.md#guardrail-levels-and-strict).
+the server registry and SSH. A folder thread gets SSH under the rule that
+[folder and checkout threads are guarded identically](approvals.md#guardrail-levels-and-strict).

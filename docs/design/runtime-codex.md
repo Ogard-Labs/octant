@@ -9,13 +9,13 @@ plugin mentions, and review integration. Shared provider runtime rules live in
 
 Under
 [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)
-(maintainer decision, 2026-11-15; built for Codex), a Work or Code thread at
+(maintainer decision, 2026-11-15; built for Codex), a folder or checkout thread at
 Guarded or Reviewed outside Strict runs Codex's native workspace-write sandbox
 and escalation in place of Octant's profile. The shared rule for every
 provider decides it (`providerHoldsLevelWithoutSandbox`, maintainer decision,
 2026-11-21; `codexRunsNativeSandbox`): a thread that chose a sandbox policy,
 or kept the sandbox at Full access, stays in Octant's profile, as Strict,
-Plan and Chat do. The mapping per level is Ask first `untrusted`, Accept
+Plan and text threads do. The mapping per level is Ask first `untrusted`, Accept
 edits `on-request` with Octant answering in-root file changes, Auto
 `on-request` with Codex's reviewer, each with `workspace-write`; Full access
 keeps `danger-full-access`. A file change is in-root only when Codex named its
@@ -51,7 +51,7 @@ run every command unasked (below).
   `scope: "turn"`, so Codex holds it until the turn ends, whatever the
   person's setting. The card says so, on a thread and for a helper, and names
   the network and each folder it would read or change, or says that Codex did
-  not say. In Work, where no path is shown, it gives each folder's own name. It
+  not say. In folder threads, where no path is shown, it gives each folder's own name. It
   says "outside the Project's folders" only when the folder Codex works in, or
   one it names, lies outside them. It offers no longer answer (2026-12-29).
 - Codex's request for a file change names no file. Octant reads them, both ends
@@ -90,7 +90,7 @@ run every command unasked (below).
   keeps the fixed list plus the names the person let through for Codex, and
   its key carries that list, so a changed list starts a new Strict process
   ([Architecture: Security and authority](../architecture.md#security-and-authority),
-  the Environment rule). A Plan or Chat
+  the Environment rule). A Plan or text-thread
   lease outside Strict keeps Octant's read-only profile, with only other
   providers' sign-ins refused among the protected files.
 - Octant's protected paths become Codex deny rules. Codex's built-in
@@ -122,7 +122,7 @@ run every command unasked (below).
   The runtime's own `ssh` uses the person's own setup, so such a launch gets
   no server folder.
 
-Under Strict, in Plan and in Chat, every Codex app-server below Full access
+Under Strict, in Plan and in text threads, every Codex app-server below Full access
 runs under Octant's profile, and the
 [confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix) owns what that
 profile allows and why. The wire mapping that follows from that profile:
@@ -170,7 +170,7 @@ authorize a Strict launch.
   auto-accept-edits thread the driver answers each file-change request itself,
   so the person is asked for commands and not for patches; one that also
   carries `autoApprove` still reads as Accept edits, keeps `untrusted`, and
-  hands its prompts to the reviewer. Plan and Chat keep `never`, so a write
+  hands its prompts to the reviewer. Plan and text threads keep `never`, so a write
   fails at the profile rather than at a prompt.
 - Full access keeps `danger-full-access` and an unwrapped process.
 - A Plan session runs in Codex's own Plan mode: every `turn/start` carries the
@@ -203,8 +203,8 @@ authorize a Strict launch.
   with optional choices and a free answer. Questions about secrets stay out
   of this ordinary message path. An answer confers no tool permissions.
   The person submits all answers together through the authenticated message
-  queue. A running turn can take them as steering when eligible, in Chat as
-  in Work and Code (maintainer decision, 2026-12-13). Otherwise they wait for
+  queue. A running turn can take them as steering when eligible, in text threads as
+  in folder and checkout threads (maintainer decision, 2026-12-13). Otherwise they wait for
   a turn of their own. Dismiss
   sends nothing and leaves the turn running. A stale card cannot send a
   second answer or dismiss a newer ask. The shortcut belongs to the thread,
@@ -228,7 +228,7 @@ authorize a Strict launch.
   or private key, is never shown: Codex is answered at once with a refusal
   telling the model Octant does not collect secrets in chat. Outside Strict
   such a set is shown to the person as Codex shows it, its answer kept out of
-  the journal, logs and evidence, in a Code, Work or Chat thread and in an
+  the journal, logs and evidence, in a thread and in an
   Octant subagent of one (maintainer decisions, 2026-11-21; built): each
   secret question carries `secret` on its `user-input-request` and on the
   surface's question record, the question card takes the answer in a masked
@@ -236,12 +236,12 @@ authorize a Strict launch.
   answer command as `secretAnswer` (at most 4,096 characters), so it reaches
   the Codex process in memory and the record holds only that a secret answer
   was given:
-  - Code: `answer-provider-input` carries `secretAnswer` in place of a
+  - Checkout threads: `answer-provider-input` carries `secretAnswer` in place of a
     `response` put as evidence; the journaled `input-requested` is marked.
-  - Chat: `answer-chat-turn-question` carries `secretAnswer` in place of
+  - Text threads: `answer-chat-turn-question` carries `secretAnswer` in place of
     `answer`; the attempt's `pendingQuestion` is marked and its answered
     question keeps `secret: true` with no `answer`.
-  - Work: the request's `user-input` detail is marked, and
+  - Folder threads: the request's `user-input` detail is marked, and
     `resolve-work-request` carries the resolution `{ kind: "user-input",
     secret: true }` with `secretAnswer` beside it, so neither the delivery
     intent nor the settled request holds the value.
@@ -267,10 +267,10 @@ authorize a Strict launch.
 
 **Codex's own review** (maintainer decisions, 2026-11-16 and 2026-11-18;
 built). Codex's built-in `/review` works in Octant as it does in Codex on its
-own: in every Work and Code mode, Plan and Strict included, Octant starts
+own: in every folder and checkout thread, Plan and Strict included, Octant starts
 Codex's review run (`review/start` on the app-server) on the thread's
 checkout and never refuses it there. Its findings show in the thread as a
-review result, not as edits or a plan. Chat, which has no Project, does not
+review result, not as edits or a plan. Text threads, which have no Project, do not
 start one, and only a release without `review/start` reports it unsupported.
 The probe lists `/review` among Codex's commands, and a turn whose prompt
 opens with it starts the review instead of a turn; text after the name
@@ -281,7 +281,7 @@ The review runs inline on an `ephemeral` thread of its own, started with
 `approvalPolicy: "never"` and the session's config overrides, at the
 session's level. Codex's review agent always runs with no approvals and the
 sandbox of the thread it runs on (`AskForApproval::Never` in codex-rs
-`core/src/tasks/review.rs`). Outside Octant's profile (a Work or Code thread
+`core/src/tasks/review.rs`). Outside Octant's profile (a folder or checkout thread
 outside Strict below Full access, or Full access without the sandbox) the
 review thread starts `read-only`, Codex's own read-only sandbox. Inside it
 (Strict, Plan, Full access that keeps the sandbox) Codex's own sandbox
@@ -308,7 +308,7 @@ Its `exitedReviewMode` item becomes the reply's own paragraph under a
 **Codex review** heading, and the completed turn names the session's own
 thread in its resume cursor, with no native anchor. The review takes only a
 target, so what the turn carries reaches the session's own thread instead:
-Octant's context, pending Work agent messages, a provider-switch handoff and
+Octant's context, a folder thread's pending agent messages, a provider-switch handoff and
 the images the person attached are appended there with `thread/inject_items`
 (raw Responses messages that start no turn, codex-rs
 `ThreadInjectItemsParams`, rust-v0.169.0) before the review starts, Octant's
@@ -333,7 +333,7 @@ that a follow-up turn will not see them.
 **Codex's own Project configuration** (maintainer decisions, 2026-11-16 and
 2026-11-18; built). Adding a Project, or an extra folder, in Octant is the
 person's trust decision for every agent on its threads, so outside Plan
-every Codex Work and Code thread's `thread/start` and `thread/resume` config
+every Codex folder and checkout thread's `thread/start` and `thread/resume` config
 records the Project folder and each extra folder as
 `projects.<folder>.trust_level = "trusted"` (`codexProjectTrustConfig`),
 which Codex reads before it loads Project layers (`project_trust_context`).
@@ -365,7 +365,7 @@ in their own Codex CLI keeps that record, so in Plan such a folder's
 configuration loads, inside Plan's read-only profile.
 
 **Codex sessions started outside Octant** (maintainer request, 2026-11-18;
-built). An empty Work or Code thread can continue one of the person's own
+built). An empty folder or checkout thread can continue one of the person's own
 Codex sessions in its folder, under the same rules as a Claude Code session
 ([Sessions started outside Octant](runtime-claude.md#sessions-started-outside-octant)): only
 the person adopts, the host journals it and marks the thread as carrying
@@ -407,7 +407,7 @@ person's own Codex keeps its writer there, and the resume reports that
 another Codex process is using the thread until it closes.
 
 **Codex fork and rewind** (maintainer request, 2026-11-18; built for fork and
-rewind, maintainer decision 2026-11-19). A Code fork or rewind continues a copy
+rewind, maintainer decision 2026-11-19). A checkout fork or rewind continues a copy
 of Codex's own thread rather than a text handoff where it can, as Claude Code's
 does ([Fork and rewind](runtime-claude.md#fork-and-rewind)). Each completed turn journals its
 Codex turn id as its native anchor, and the driver's `forkSession` calls
@@ -446,7 +446,7 @@ again. An older release is not asked, and resumes as before.
 
 **Installed plugin discovery.** Codex returns the entire installed plugin
 catalog in one response. With codex-cli 0.179.0 a 1.56 MiB catalog closed the
-connection during discovery, leaving Chat unable to offer linked helpers.
+connection during discovery, leaving text threads unable to offer linked helpers.
 While a `plugin/installed` request is pending, Octant can buffer up to 4 MiB
 for its reply. Only a successful response matching that request ID gets the
 extra room. Other replies, errors and notifications retain the normal limit.
@@ -474,14 +474,14 @@ account's skills with `skills/list` (no folder: the `user`, `system` and
 `admin` scopes; a Project's skills are not the account's) and its installed,
 enabled plugins with `plugin/installed` (codex-cli 0.135.0 and later), into the
 observation's `mentions`; a release that lists neither offers none, and a failed
-read never fails the probe. In a local Work or Code thread (or draft), opening
+read never fails the probe. In a local folder or checkout thread (or draft), opening
 `/`, `$`, or `@` also queries `skills/list` for the thread's own folder (`cwd`
 / checkout / working directory, bypassing Codex's cache) **only when the
 thread's launch actually loads Project skills** (`nativeSetup.skills === true`).
 Project skills are marked `scope: "project"` and labelled **Project** beside the
 account's skills (winning deduplication if a Project skill shares a name with an
 account skill); when Project skills are off (`nativeSetup.skills !== true`), or
-for a Chat thread or server Project with no local folder, no Project skills are
+for a text thread or server Project with no local folder, no Project skills are
 listed and no disabled or greyed rows appear. Choosing one writes Codex's own
 reference into the draft: `$name` for a skill, `@name` for a plugin. At send the driver reads the
 prompt's `$name` and `@name` references and resolves each against Codex's
@@ -490,7 +490,7 @@ becomes a `skill` input item with the `SKILL.md` path `skills/list`
 reported, a plugin a `mention` item naming `plugin://<name>@<marketplace>`,
 beside the text, which keeps the reference. A Project skill Octant switched
 off for the thread, a disabled skill or plugin, plugins on a thread whose
-plugins are off (Chat), and a name two skills or two plugins share are never
+plugins are off (text threads), and a name two skills or two plugins share are never
 sent as items; a listing that fails sends none, and Codex still reads a
 `$name` in the text by itself. At most 16 items go with one turn.
 

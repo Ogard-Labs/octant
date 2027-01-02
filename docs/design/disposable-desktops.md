@@ -2,7 +2,7 @@
 
 ## Paired Mac display
 
-In an active Code thread, a device paired by the host's person can open the
+In an active checkout thread, a device paired by the host's person can open the
 logged-in Mac's primary display from Desktop when Computer use is enabled.
 Opening starts in watch mode. Take control drains agent input before enabling
 pointer and keyboard input. Hand back returns control to the agent, whose
@@ -31,8 +31,8 @@ conformance suite, host lease service, host-local Linux provider (with optional
 per-recipe filtered outbound egress via `hostLocalDesktopEgress.ts` and hosted
 Linux CI enforcing `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`), artifact transfer
 (including macOS `openConfinedPath` / `O_NOFOLLOW_ANY`), agent
-`octant_computer` lease binding, Desktop pane, Code and Work composer per-send
-destination picker (`ComposerDesktopDestination.tsx`), Work-mode leasing,
+`octant_computer` lease binding, Desktop pane, checkout and folder composer per-send
+destination picker (`ComposerDesktopDestination.tsx`), folder-thread leasing,
 Project recipe storage and key entry (preserving existing network posture),
 paired browser and mobile spend-cap and Project recipe controls for Full
 host-person paired devices, HTTPS port and E2B and Boat.dev drivers
@@ -54,7 +54,7 @@ third meaning would blur which one a refusal or approval is about.
 
 ## Outcome
 
-A Code thread on a headless host builds a Linux GUI app or a web app. It leases
+A checkout thread on a headless host builds a Linux GUI app or a web app. It leases
 a disposable desktop, sends one named build artifact across, launches it, and
 the agent drives it while the person watches in a Desktop tab and can take the
 mouse at any time. When the lease ends (released, expired, thread ended, host
@@ -151,7 +151,7 @@ the confinement the host has now.
   the unit of ownership: it belongs to exactly one thread and is never
   transferred. A thread may hold at most two leases by default; the host caps
   live leases across all threads ([decision 4](#maintainer-decisions)).
-  Work and Code threads may lease; Chat cannot (a Chat
+  Folder and checkout threads may lease; text threads cannot (a memory
   Project has no root to send an artifact from).
 - **Tab.** A Desktop tab is a view onto one lease. Two leases are two tabs.
   Closing a tab does not end the lease.
@@ -184,7 +184,7 @@ lease anyway.
 
 - The server checks every lease command except teardown against the thread's
   current authority before any provider call: the thread is active, the caller
-  may open it, the mode is Work or Code, the Project has a recipe, and the
+  may open it, the thread is a folder or checkout thread, the Project has a recipe, and the
   provider's plugin is installed, trusted, enabled, and effective. Each failure
   is a named refusal (`no-provider-configured`, `provider-disabled`,
   `not-leasable-mode`, `lease-limit`, `leased-by-another-thread`,
@@ -302,7 +302,7 @@ lease anyway.
 - Only an explicit, journaled transfer (`desktop.artifact-sent@1` on
   `desktop-lease`, carrying path, base name, size, and SHA-256—never contents—written
   before delivery, bounded at 60 seconds) moves bytes in. A transfer names one
-  checkout-relative regular file (Work: Project-root-relative) from an active
+  checkout-relative regular file (folder threads: Project-root-relative) from an active
   thread's current checkout/root (`no-root` otherwise). Closed path refusal set
   (`DesktopArtifactRefusalReason`): `no-root`, `path-invalid`, `path-absolute`,
   `path-escapes-root`, `path-in-git`, `path-symlink`, `not-found`, `not-a-file`,
@@ -333,7 +333,7 @@ lease anyway.
   (`rememberedDesktopFileTransfers` in shell settings, Settings › Computer use
   › Remembered desktop files with **Forget**) covers host-local desktops only
   (never cloud desktops, even with "Confirm each billed desktop" off), is
-  withheld on tainted threads under Strict, and travels on the strict Code
+  withheld on tainted threads under Strict, and travels on the strict checkout
   approval as `canRememberForProject` (minimum compatible client: first release
   built with this field, after `0.1.0-preview.20261122.11`). At Full access an
   agent's transfer to a host-local desktop does not ask, on a tainted thread
@@ -421,7 +421,7 @@ A desktop provider is a bundled contribution of kind
 `desktop-provider`, declared in `@octant/plugin-api` beside the replica-store
 and Computer use ports (`@octant/plugin-api/desktop-provider`). The component
 kind is executable, so a manifest must name its entry point, and it is
-mode-safe in Work and Code only. A driver also declares its `id`,
+mode-safe in folder and checkout threads only. A driver also declares its `id`,
 `displayName`, `locality` (`host-local` or `cloud`), and whether it is
 `billed`. A driver imports only `@octant/contracts` and that seam; a test
 fails on any other import, as for image drivers. Every operation
@@ -482,7 +482,7 @@ and `move-cursor` to the command set is its own contract change.
 ## Lease-bound dev-server preview
 
 A person at a window on this host, or on a device they paired at Full, may share
-one healthy, Octant-owned HTTP(S) dev server from a Code task's own worktree
+one healthy, Octant-owned HTTP(S) dev server from a checkout task's own worktree
 with that task's ready host-local desktop. The Desktop pane asks for a port from
 1024 through 65535, prepares a
 review naming the process, port and lease expiry, and requires **Share preview**.
@@ -491,7 +491,7 @@ providers refuse. The first adapter is the Linux host-local provider with an
 available Node runtime; E2B and Cua have no preview adapter. Ordinary desktop
 readiness does not depend on Node.
 
-The permission binds this host's live lease and provider, exact Code thread,
+The permission binds this host's live lease and provider, exact checkout thread,
 checkout/binding/access, reviewing window or device and observed listener
 identity. A review expires after two minutes. The grant ends at the original
 lease expiry;
@@ -550,7 +550,7 @@ host-process Unix fixture is integration evidence, not namespace evidence.
 | A person-extended lease dies at the old provider timeout | An extension is accepted only after the driver confirms the new provider-side expiry; otherwise it is refused and the original expiry stands                                                                                                    |
 | The app under test or an injected agent reads secrets    | No checkout, home, keyring, session bus, SSH agent, or `OCTANT_*` in the desktop; cloud key never leaves the host                                                                                                                               |
 | The desktop reaches the host                             | Own network namespace with no host loopback; standard streams and an explicitly approved lease-bound preview socket only; bounded parsing of everything returned                                                                                |
-| Kernel escape from a host-local desktop                  | Same Bubblewrap boundary Code tool launches already rely on; a VM-backed provider is the stronger boundary                                                                                                                                      |
+| Kernel escape from a host-local desktop                  | Same Bubblewrap boundary checkout tool launches already rely on; a VM-backed provider is the stronger boundary                                                                                                                                  |
 | Transfer used to exfiltrate                              | One named file, refused outside the root or under `.git`, hash journaled, the person sees it; cloud transfers ask while "Confirm each billed desktop" is on                                                                                     |
 | Desktop content steers the agent                         | Results taint the thread; standing approvals stop; sensitive-field protection and per-app approval unchanged                                                                                                                                    |
 | Another thread or a stale tab takes over a screen        | Leases are thread-bound; a restored tab shows unavailable and never rebinds                                                                                                                                                                     |
@@ -639,13 +639,13 @@ in Settings › Computer use › Disposable desktops.
 
 ## Recipe storage, keys, and offered providers
 
-- **Project recipe.** A Work or Code Project stores an optional `desktopRecipe`
-  (Code: `change-code-project-desktop-recipe`,
-  `project.code-desktop-recipe-changed@1`; Work:
+- **Project recipe.** A folder or checkout Project stores an optional `desktopRecipe`
+  (checkout Projects: `change-code-project-desktop-recipe`,
+  `project.code-desktop-recipe-changed@1`; folder Projects:
   `change-work-project-desktop-recipe`, `project.work-desktop-recipe-changed@1`),
   edited under Project settings › **Disposable desktop** (local windows and
   Full host-person paired devices; restricted, unproved, and agent
-  sessions are refused, and Chat Projects never hold
+  sessions are refused, and memory Projects never hold
   one). The host validates every save against `DesktopRecipe` (screen,
   four-hour limit, offered provider, network rules, credential or placement
   rules, and hourly cost when billed); no-ops and archived Projects refuse,
@@ -710,7 +710,7 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   legacy `computerUseSelection`). On a headless host reporting `leasable`, an
   unspecified destination auto-binds the thread's sole `ready` lease and binds
   none when two exist (never guessing); with no live desktop, Computer refuses
-  `no-destination` and points to the Desktop tab. Both Code and Work turns carry
+  `no-destination` and points to the Desktop tab. Both checkout and folder turns carry
   a destination when their Project has a ready desktop lease. Agents neither
   acquire nor release through `octant_computer`.
 - **Apps, screenshots, and approvals.** An app is a file delivered to the
@@ -727,7 +727,7 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   decision, 2026-12-07). `desktop.operated@1` journals input kind and actor
   before dispatch, never typed text or keys.
 - **Desktop pane.** Served at `/api/code/desktops` and
-  `/api/code/desktops/frame` under `code.desktop.operate` (Work and Code threads;
+  `/api/code/desktops/frame` under `code.desktop.operate` (folder and checkout threads;
   states: `setup`, `acquiring`, `live`, `interrupted`, `releasing`,
   `release-failed`, `ended`, `not-shown`). Views (`DesktopViewId`) live in
   host memory only—never journaled or reconnected on reload or restart—expire
@@ -743,7 +743,7 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   since the sentence alone named a place with no way to get there. It confirms
   Release, extends up to 30 minutes at a time
   within recipe maximum, and offers no file transfer. A directly paired laptop
-  opens **Desktop** from the selected remote Code thread and closes its view
+  opens **Desktop** from the selected remote checkout thread and closes its view
   when switching threads or closing the pane.
 
 ## Cloud providers and E2B

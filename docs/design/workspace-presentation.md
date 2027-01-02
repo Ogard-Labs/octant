@@ -129,7 +129,7 @@ and Open thread. A restored tab keeps its namespace. Thread chips and the
 `#` reference catalog stay GitHub-only even for linked merge requests.
 
 Main-pane content opens in a closable tab beside its conversation. Files, previews,
-artifacts and a Code thread's pull requests (one tab per pull request, opened from
+artifacts and a checkout thread's pull requests (one tab per pull request, opened from
 the Environment's list) retain navigation references, and selecting one uses the ordinary
 host-authorized open command. Image creation is a pane-owned view that retains
 its draft while the user switches back to the conversation.
@@ -237,7 +237,7 @@ their existing controls.
 Until someone saves a unified local view, read both earlier sets without
 writing to either. Keep views with colliding names independent. Use All
 Projects if their active selections conflict. Merge environment and status
-filters and prefer the Code preference for a conflicting single choice.
+filters and prefer the checkout preference for a conflicting single choice.
 A view changes the list, never the draft, its folder or its access.
 
 A desktop Project view starts local. **Share with paired devices** on a
@@ -281,7 +281,7 @@ The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
 [workspace navigation rule](workspace.md#navigation-and-projects). A card counts threads by the
 same facts as the Project's page. The directory provides search and All,
-Chat, Work, and Code filters. A folder's whole path is in a tooltip and for a screen reader.
+memory, folder and checkout filters. A folder's whole path is in a tooltip and for a screen reader.
 Relink required, Unverified or Archived is said on the card. Artifacts are not threads and are not
 counted. A view or a search that matches no Project keeps the header, the search and the modes and
 says "No Projects match.", with **Clear
@@ -295,7 +295,7 @@ the only automations left are completed ones, which the list hides, the line say
 completed automations are left." with **Show completed** as its link. The Project being
 read is named to assistive technology. Project detail is thread-first, with memory and
 settings on tabs of their own; its layout is in
-[Workspace](workspace.md#navigation-and-projects). A Work Project other than the default
+[Workspace](workspace.md#navigation-and-projects). A folder Project other than the default
 folder also has a **Status file** row with a switch: off by default, its copy says what
 turning it on keeps in the folder.
 
@@ -514,7 +514,7 @@ The card shows the full title, the age, the states in words, then, while the
 thread works or waits on the person, its live state with the running step or
 what it waits on ("Working 14m · Running tests"), the Project, the branch, the provider with
 the model, read from its id, and fork lineage.
-A forked Chat's fork mark opens who it was forked from and what was forked from it. It comes
+A forked a text thread's fork mark opens who it was forked from and what was forked from it. It comes
 with the row's actions on hover, focus or an open menu, and stays in view by touch and at 560px
 and under. A
 mentioned thread's chip opens the same card
@@ -569,7 +569,7 @@ its Project's own row, Projects stand a little apart, and folded ones that stand
 together make one short list. Threads on other computers and Projects on a server are drawn by the same rows.
 
 **Checkouts and folds in the tree.** Each group of threads belongs visibly to its heading, and an
-owner's listed workers to their owner. In Code, a Project whose threads run
+owner's listed workers to their owner. A checkout Project whose threads run
 in two or more checkouts parts them with one heading per checkout, primary
 checkouts first, with the branch and "Primary checkout" or "Worktree". The heading is inert
 text without a fill, not a button, so keyboard focus skips it. A Project with a single checkout shows no
@@ -703,7 +703,7 @@ headings and coordinators keep the folds they have.
 - **Collapse all** and **Expand all** are one command in the list's menu,
   in the list and in the tree; its label says which it does, and it reaches
   every group the arrangement shows.
-- Folds are kept on this device, across reload and restart, for each mode and
+- Folds are kept on this device, across reload and restart, for each binding and
   arrangement, under the group's or the Project's id. At most 300 are kept,
   and a value that cannot be read is no choice. They are presentation, so they
   are not part of the host's settings.
@@ -743,10 +743,10 @@ Under All Projects it
 searches every Project and the threads filed in none. Titles and Project names
 among the listed threads match immediately when no earlier matches are
 on screen. After a 150ms pause, and from two
-characters, the host's search across modes (`GET /api/search`) adds the
+characters, the host's search across threads (`GET /api/search`) adds the
 threads that matched inside, narrowed to the view's Projects with the
 repeatable `project` key before the host's cap
-([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
+([Host reads and commands](host-reads-and-commands.md#search-across-threads)).
 Typing on abandons the request in flight. Each thread is one row, and the
 whole row is one target. A row shows the title, the state, the Project and the time.
 Mark the matching words in the
@@ -793,10 +793,10 @@ appear and a quoted phrase must appear as written. Listed titles match at
 once. Host hits follow, marked `Tool output` when a tool's text matched and
 `Artifact` when an artifact the thread made matched. A published visual hit
 with a turn scrolls to the visual and outlines it. Other artifact hits open
-the artifact itself in its thread's mode and Project. A
+the artifact itself in its thread's binding and Project. A
 message or tool hit names the turn that holds it and opens the thread
-scrolled to that turn in every mode: Chat reads the page that ends with the
-turn, and Work and Code read earlier pages, one at a time, until it arrives.
+scrolled to that turn in every thread: a text thread reads the page that ends with the
+turn, and folder and checkout threads read earlier pages, one at a time, until it arrives.
 The jump happens once; a turn the thread no longer holds (an edit or rewind
 removed it) leaves the thread at its newest turns
 ([Host reads and commands](host-reads-and-commands.md)).
@@ -849,12 +849,11 @@ but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). A hidden destination stays
 hidden on the rail in both states. Home, the account face and the Inbox remain
 visible, because the Inbox count is the one sign
-on the rail that an agent waits on the person, in every mode (maintainer
+on the rail that an agent waits on the person, whichever thread is open (maintainer
 decision, 2026-12-09).
 The places are the same on Home, on a page and on an
-open thread of any kind, and each opens its page from all of them: Automations acts for Work
-and Code and is offered
-beside a Chat thread too (maintainer decision, 2026-12-23). What a page cannot
+open thread of any kind, and each opens its page from all of them: Automations acts for folder and checkout threads and is offered
+beside a text thread too (maintainer decision, 2026-12-23). What a page cannot
 do from there, the page says; the rail does not hide the place.
 [Decisions](decision-inbox.md) is not a place; a stored order that names it loads with the entry
 skipped. More holds the menu-only
@@ -1096,30 +1095,30 @@ Both keep their tabs and their height and return
 with the thread, and their toggle leaves the reader rather than closing a
 region that was only stepped aside. The bottom panel hosts
 exactly Review, Terminal, Browser, Files and Side chat. The dock can host
-Review, Pull requests (open rows for a Code thread's Project), Files, Document
+Review, Pull requests (open rows for a checkout thread's Project), Files, Document
 (after a file choice or a turn writes a document), Browser, Terminal, an artifact, Plan (only for a
 real plan artifact), Decisions (for an existing thread), Delivery (only for a configured target),
 Agents (when
 children exist or explicitly invoked), Tasks (opened by the person; see
 [Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
-Artifacts (a Work or Code thread in a Project on this host), Simulator, and
-Side chat. Only an existing Code thread outside a server Project reads and
+Artifacts (a folder or checkout thread in a Project on this host), Simulator, and
+Side chat. Only an existing checkout thread outside a server Project reads and
 follows changes to Delivery destinations, once its primary view is ready.
 The Artifacts tool lists the thread's Project's artifacts, scoped by
 the host as the Artifacts page is, and opens one by `canvasId` in the
 dock. The artifacts this thread made come first, then the rest of the Project. The open artifact
 has its version
 picker beside its title, and **All artifacts** returns to the list.
-Chat has no Project to list, and a server Project's thread is not offered
+A text thread has no Project to list, and a server Project's thread is not offered
 it (maintainer request, 2026-11-13). A Markdown or
-text file a Code turn creates or rewrites, and an artifact a Work or Code turn
+text file a checkout turn creates or rewrites, and an artifact a folder or checkout turn
 authors, open in the dock beside the transcript once, the first time they appear: the
 offer never moves focus from the composer, a rewrite never reopens a tab, and a
 tab the person closed stays closed. Document
 reads the file through the same host-authorized open the editor uses and
 renders Markdown with the preview's own viewer.
 
-In a local Work or Code thread, choosing an existing Office or PDF file in
+In a local folder or checkout thread, choosing an existing Office or PDF file in
 Files opens Document beside the conversation, with its name, folder and
 read-only preview. Offer [Edit](workspace.md#editing-local-office-files) for
 supported selections in an authorized local Office file. A compact picker
@@ -1131,8 +1130,7 @@ suspend Files and preserve its editor tabs and drafts until the person
 returns. Keep these choices separate from Outputs and from what is open in
 Artifacts. **Open in tab** opens the loaded file in the workspace. **Refresh** keeps the reader's
 place following the
-[preview rules](workspace.md#panes-and-content-navigation). An existing Code
-checkout change notice can refresh the selected document when its path is
+[preview rules](workspace.md#panes-and-content-navigation). An existing checkout change notice can refresh the selected document when its path is
 affected. It never picks a file or opens a closed tool.
 
 With no open tab, the dock opens on the **Open a tool** launcher
@@ -1181,7 +1179,7 @@ dock chrome is shown.
 
 A welcome, Project, or other pane with neither a bound thread nor a valid
 launchable tool keeps the dock closed and draws no panel toggles. So does a new task's
-pane before its thread exists, in every mode, with a Project chosen as well: no
+pane before its thread exists, whatever its binding will be, with a Project chosen as well: no
 dock, no bottom panel and no controls for them, and nothing opens them, so the window's
 saved choice is neither shown nor changed there; once the task has a thread the
 window's own choice applies again (maintainer request, 2026-11-18). Restored presentation for
@@ -1199,7 +1197,7 @@ every other tool one tab named for the tool. A tool's tab draws its close under
 the pointer only, over the end of the name, which fades beneath it; the keyboard closes
 with Delete, and a touch screen draws every close beside its name. A pull request opened with
 `Open as a tab` is a standalone `code-pr` tab in the workspace, with or without a
-Code thread in view. A tool tab shows its whole name or its icon alone, with the
+checkout thread in view. A tool tab shows its whole name or its icon alone, with the
 name as its tooltip and accessible name, and can be dragged from anywhere. The selected tool
 keeps its name. Tabs that do not fit fold into a **…** button ("N more open
 tools") whose menu lists each folded tool by icon and name, and choosing one moves no other tab.
@@ -1274,7 +1272,7 @@ in front, else to the +. A tab dragged along the bar marks the place it would ta
 closes that tool as closing a tool always did: a page or a shell the + added
 ends with its tab, and the thread's Browser page ends the thread's session. The
 View menu's **Show or hide the terminal** and its chord close the thread's
-Terminal when it is the only one open; where an added Terminal, or a Work
+Terminal when it is the only one open; where an added Terminal, or a folder
 window's Terminal, is open they hide the side panel instead, so no shell ends
 on a toggle. The thread's Terminal is the thread's shell, which keeps running when its tab
 closes, as when it moves below, so the + or the bottom panel brings it back with
@@ -1390,7 +1388,7 @@ its first read failed.
 The whole summary, including running servers, stays one sentence for assistive
 technology.
 
-1. **Computer and folder** (Computer and Project in Chat) leads with the host's name, then the
+1. **Computer and folder** (Computer and Project in text threads) leads with the host's name, then the
    folder's row described under Git. On this computer's own
    thread, in the desktop app, **Open in** and the application's name is a row under the folder,
    with that application's own icon. It opens the
@@ -1409,7 +1407,7 @@ technology.
      value (Main checkout, Worktree) and, on a second line, where commands run
      when that is not the folder itself. It opens to the rare things about the
      folder, closed by default and kept as the person left it while the checkout
-     is re-read: **Move to Project…** whenever another active Code Project
+     is re-read: **Move to Project…** whenever another active checkout Project
      exists, **Working folder**, **Paths**, the Project's extra folders,
      **Thread folders and repositories**, and moving or sharing the thread
      ([Moving a personal conversation](hub-and-spokes.md#moving-a-personal-conversation)).
@@ -1477,8 +1475,8 @@ technology.
      reason in words, for a checkout that cannot be read.
    - The order is the branch, the thread's **pull requests**, **Create pull request** where it is
      offered (a named branch with no open request of its own), the thread's
-     **issues**, Changes and, in Code, its **Sources** (the image attachments). Pull requests and
-     issues stand in every Code thread that has them, on a server and in a plain folder too. A Chat shows its counts here
+     **issues**, Changes and, in checkout threads, its **Sources** (the image attachments). Pull requests and
+     issues stand in every checkout thread that has them, on a server and in a plain folder too. A text thread shows its counts here
      (Turns, Attachments, Sources) and leaves out one
      whose value is none; **Memory** appears only when unavailable.
    - Environment stays filled while the thread's Git page stands in its place.
@@ -1542,7 +1540,7 @@ technology.
 
 **Add…** at the end holds what a person can give
 the thread: New automation, Follow up later, Wait for another thread,
-Set a goal… (Work, while it has none), and Link an issue… and Link a pull request… (Code).
+Set a goal… (folder threads, while it has none), and Link an issue… and Link a pull request… (checkout threads).
 What it opens comes into view and takes the keyboard.
 
 **A thread on a server.** This computer reads nothing of such a checkout or folder, so Environment
@@ -1577,12 +1575,12 @@ worktree choice with its Where > Start from picker already open and loading
 the checkout's real refs; it is absent without a connected, readable
 Project. **Move to Project…**, in the folder row, opens the same dialog the
 sidebar row menu opens, never a second move surface, whenever another
-active Code Project exists, even one the host would refuse: the dialog
+active checkout Project exists, even one the host would refuse: the dialog
 lists every destination and greys the refused ones with the reason — a
 different folder, the thread's working folder being bound to its current
 Project, a remote-root or unavailable checkout, or a provider policy the
 thread's provider or model fails, naming the unknown instead when the
-model is not yet known. With no other active Code Project there is no such
+model is not yet known. With no other active checkout Project there is no such
 row.
 
 **Switching a thread's branch.** The Switch branch dialog reads the working
@@ -1660,7 +1658,7 @@ pane and commits nothing itself, and stays away from a comparison that is not th
 changes and from a thread in Plan.
 
 **Moving a busy thread.** The Move to Project dialog offers turn timing while
-a Code turn is executing or waiting for the person's input. An idle thread
+a checkout turn is executing or waiting for the person's input. An idle thread
 with an open follow-up offers an immediate move. The two timing choices are
 **Move after this turn**, the default, and **Stop and move now**. The first queues an intent scoped to
 that thread and that turn — the dialog stays open with the queue visible;
@@ -1737,7 +1735,7 @@ one offers no step (maintainer decision, 2026-11-24).
 The Project's own open pull requests are under **More Git actions**.
 
 A person can also link a pull request by hand (maintainer request, 2026-12-31), in every kind of
-Code thread and under the same rule for who may. **Link a pull request…** under Add… opens the
+checkout thread and under the same rule for who may. **Link a pull request…** under Add… opens the
 thread's pull requests, each with Unlink, and one field that searches the open ones the host already
 holds for the Project, by title, number, author or branch. The field also takes an address on the
 Project's GitHub host, `owner/repo#12`, or `#12` in the thread's own repository. One the host does
@@ -1780,7 +1778,7 @@ reach anything beside the conversation. Its sheet lists the full-screen views
 the host would fill (Browser today); choosing one replaces the
 transcript, and a Conversation chip leads back. It also opens Environment, Review,
 Context & usage, and Agents, read-only. Environment
-and Review appear only on a Code thread. Commit, push, Stop, and steering a
+and Review appear only on a checkout thread. Commit, push, Stop, and steering a
 subagent stay at a window, and a subagent is shown by its counts rather than
 one row per run, because AgentRun reads authorize a local window only. The
 reads it uses and the gaps are in
@@ -1802,7 +1800,7 @@ A control appears only when it applies:
 - The **profile** control names its profile (Private, Project, Personal or a named account) at
   rest, imports cookies into a stored profile and signs out of one (see
   [Cookie import](browser-profiles.md#cookie-import)).
-- **More Browser actions** holds Screenshot, Record, Draw on page (only in a Work or Code
+- **More Browser actions** holds Screenshot, Record, Draw on page (only in a folder or checkout
   thread's Browser), Find on page, Zoom in, Zoom out and Reset zoom (desktop),
   Open in default browser (desktop), Login permission, Hand
   back while a remote owner holds the page, the agent-availability recovery
@@ -1928,7 +1926,7 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 ## Board
 
-The Board is optional and shows active Work and Code threads. The two share
+The Board is optional and shows active folder and checkout threads. The two share
 server-authoritative statuses and the reason the host gives for each. The view
 draws them as lanes, a pure reading of status and reason in the domain policy
 (`threadBoardGroup`), in this order (maintainer decision, 2026-12-23):
@@ -1954,7 +1952,7 @@ heading bar every list has (mark, name, count and why its threads are there) and
 itself; a wide lane sets its cards side by side. **Focus**, the default, names the empty lanes in
 one line at the page's foot. **All columns** shows all five.
 The choice is **Columns** in the View menu, beside grouping
-and Code's layout. It applies only to the open status board, including
+and the checkout board's layout. It applies only to the open status board, including
 its narrow layout. Project grouping and the List layout keep their own
 presentation. On a wide board the List's Project, branch or folder, agent and age stand in
 columns that start at the same place in every part, and what only some threads have follows
@@ -1994,7 +1992,7 @@ where independent.
 
 ## Zen
 
-Zen is a desk: the place to follow several threads at once, from any mode,
+Zen is a desk: the place to follow several threads at once, of any kind,
 beside their terminals, a browser, an artifact and notes. No other surface mixes
 modes; a split tree holds one. The account menu, the command palette and
 Settings › Keybindings name it the Zen desk. Zen is dark in both themes: it wears the person's
@@ -2076,8 +2074,8 @@ the keyboard, and always on a window that is folded. Windows, bars and sheets ar
 increased contrast, the app's or the space's own, turns them opaque. A desk with nothing on it says what it is for in one line, with
 **Pin a thread**. Add terminal and Add browser list the threads they
 can open in,
-the focused card's first: a terminal runs in a Code thread's checkout and a
-browser in a Work or Code thread's browsing context, under that thread's
+the focused card's first: a terminal runs in a checkout thread's checkout and a
+browser in a folder or checkout thread's browsing context, under that thread's
 authority. The browser is a window too. It moves and resizes for the session,
 and minimized it is a key named **Browser** beside **Tidy**.
 
@@ -2096,7 +2094,7 @@ thread at once. A closed window has no desk in front of it. A window that shows
 its workspace makes sure the host has the desk closed: after it closed with the
 desk open and started again, after Zen was switched off over an open desk, and
 after an exit the host refused. It tries a few times, with longer waits, while
-the host does not answer. The desk's thread list also offers a Code
+the host does not answer. The desk's thread list also offers a checkout
 thread whose folder nobody has checked since the host started; opening the
 thread checks it. A thread whose folder is known to be gone stays off the list.
 
@@ -2259,7 +2257,7 @@ GitHub Project status is not shown, because reading it needs access the sign-in
 does not ask for.
 
 The issue reader offers **Start a thread**, which
-opens a Code draft with the issue attached as its Create from context.
+opens a checkout draft with the issue attached as its Create from context.
 
 **One list page.** A page's Refresh says in its tooltip how old the list is ("Refresh issues ·
 Updated 6m ago"). The bar says it in words only when the last read failed ("Couldn't refresh ·
@@ -2366,9 +2364,9 @@ Cancel; Tab can leave the warning to continue reviewing. Escape within the warni
 or Cancel returns focus to Merge (or the review heading if Merge is unavailable).
 An attempted merge keeps its existing freshness and reviewed-head checks, and
 focus moves to its result when the attempt completes. It is not a trusted task
-approval surface. Who may merge (a person, or a Code thread the person
+approval surface. Who may merge (a person, or a checkout thread the person
 allowed) and what the host checks are owned by
-[architecture](../architecture.md#modes-chat-work-and-code).
+[architecture](../architecture.md#one-thread-and-its-bindings).
 
 **One pull request menu everywhere.** Every pull request row, chip, card, thread mention and page
 header uses one shared `OctantContextMenu` right-click menu, and a matching `…` menu where shown
@@ -2376,7 +2374,7 @@ header uses one shared `OctantContextMenu` right-click menu, and a matching `…
 
 1. **Open in side panel** (opens or focuses the pull request's own `#N` side-panel tab).
 2. **Open as a tab** (opens a standalone `code-pr` content tab, with or without a thread in view).
-3. **Open in Browser** (disabled only in Chat).
+3. **Open in Browser** (disabled only in text threads).
 4. **Open in system browser**.
 5. **Copy link**.
 6. **Unlink from thread** (only when a thread is in view and linked to that pull request).
@@ -2428,7 +2426,7 @@ within that thread/checkout presentation, not the URL or journal. Search results
 show individual nodes rather than inventing graph edges across omitted commits.
 Loading, unavailable, no-result, shallow, and truncated states remain explicit.
 Historical file inspection is read-only. File disclosures mount only their open preview. Unified and
-Side by side are a compact Settings row on Code, used only until this window
+Side by side are a compact Settings row for checkout threads, used only until this window
 stores a layout for that thread.
 
 ## Review layout
@@ -2550,7 +2548,7 @@ covered: the card stands on any side with room.
 | 3    | The side panel's button in the thread's header       | Files, Review, Browser and Terminal open in the side panel       |
 | 3    | The account face or row, where no thread is open yet | Providers, appearance and permissions                            |
 
-A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat
+A step whose control is not drawn (a hidden sidebar, a narrow window, a text
 thread with no side panel) is skipped, and the count holds
 only the steps shown, so it never points at nothing. The ring and card follow the
 control as the window is resized or the layout changes; a step that loses its
@@ -2587,20 +2585,20 @@ since the controls it points at are under it.
 
 ## Mode-specific utility chrome
 
-An existing Chat thread offers [Decisions](decision-inbox.md) from the tool menu.
-Chat admits the Agents dock when helpers exist, it was explicitly requested,
+An existing text thread offers [Decisions](decision-inbox.md) from the tool menu.
+A text thread admits the Agents dock when helpers exist, it was explicitly requested,
 or its tab is retained; see the [workspace rule](workspace-tool-lifecycles.md#subagents). It also admits
 the Tasks dock tool while the thread shows a task list, or while its tab is
 retained, so the side panel's + can offer it; nothing opens it for the person
-(maintainer decision, 2026-11-24). A Chat thread also admits a read-only Files
+(maintainer decision, 2026-11-24). A text thread also admits a read-only Files
 dock tab only when the person opens a file a reply cited; the `+` launcher never
-offers an empty Files tab in Chat. Navigator and a pull request the person opened
-are dock tools there too. A Chat thread's side panel shows for its
+offers an empty Files tab in text threads. Navigator and a pull request the person opened
+are dock tools there too. A text thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
-panel's + is the only way to its tools. Chat has no bottom panel. A Chat artifact opens
-as a content tab beside the thread (**Open artifact**). Work and Code both keep Browser in the dock. Use
+panel's + is the only way to its tools. A text thread has no bottom panel. A text thread's artifact opens
+as a content tab beside the thread (**Open artifact**). Folder and checkout threads both keep Browser in the dock. Use
 [Settle](workspace.md#thread-visibility-and-completion) to put a thread aside.
-Work threads with a legacy Done mark offer **Reopen**.
+Folder threads with a legacy Done mark offer **Reopen**.
 
 ## Shell edge cases
 
@@ -2644,8 +2642,8 @@ which command the chord is: `Mod+Z` (Undo); `Mod+Shift+Z`, `Mod+Y` and
 default. The Review page's and the terminal's own actions keep their own chord
 rules. The reason: the message editor and the window's listeners act on the same key press.
 
-In Code, **New coordinator** defaults to `Mod+Alt+C`. **New thread** keeps
-`Mod+N` in every mode. Both can be rebound.
+In checkout threads, **New coordinator** defaults to `Mod+Alt+C`. **New thread** keeps
+`Mod+N` in every thread. Both can be rebound.
 
 Zen's default is `Mod+Alt+E`. A chord saved for Zen
 that another action also holds stays with that action, and Settings marks Zen as
@@ -2684,8 +2682,7 @@ nothing and leaves the key alone. **Raise the effort level** and **Lower the
 effort level** step the same composer's reasoning level one step through the
 command a pick sends, and ship with no chord. The composer answers its own:
 **Send the other way** (`Mod+Enter`, `Mod+Shift+Enter` while `Mod+Enter`
-sends), **Send the first queued message now** (`Mod+Shift+Enter`, Work and
-Code) and **Edit the last queued message** (`Alt+ArrowUp`, with the caret at the
+sends), **Send the first queued message now** (`Mod+Shift+Enter`, folder and checkout threads) and **Edit the last queued message** (`Alt+ArrowUp`, with the caret at the
 start of the prompt). The open model picker answers **Show the previous
 provider** and **Show the next provider** (`Mod+Shift+ArrowUp` and
 `Mod+Shift+ArrowDown`), which share their chords with the terminal cycle
@@ -2752,7 +2749,7 @@ The command palette shows a row's shortcut where it has one the person can bind.
 under any search is **Search messages for “<words>”**, which opens
 the full search on the words typed.
 
-While a Code thread is in view the palette lists **Find in repository** and
+While a checkout thread is in view the palette lists **Find in repository** and
 **Go to file** under Workspace. Each opens the same dialog as its chord
 (`code-content-search`, `code-file-search`) for that thread's repository.
 
@@ -2825,7 +2822,7 @@ instead. While a program reads the mouse, a plain click is the program's and
 is under [Links in terminal output](workspace.md#terminal-output-and-shell-configuration)
 (maintainer decisions, 2026-12-07 and 2026-12-08).
 
-**Splits.** A Code Terminal tab splits: **Split right** (`terminal-split-right`)
+**Splits.** A checkout thread Terminal tab splits: **Split right** (`terminal-split-right`)
 puts a second shell beside the one with the caret, **Split down**
 (`terminal-split-down`) one below it, each from the terminal's actions menu or
 its chord. Every split is a shell of its own, with its own id, started at once
@@ -2851,7 +2848,7 @@ no tab around it, such as a card on Home or in Zen, leaves these chords where
 they went before, and so does a pane with nothing to do for one: a split in
 Plan, or New terminal where no other tab can open. Held down, a chord that
 splits, opens or closes acts once: its repeats are claimed and do nothing, so
-neither a row of splits opens nor the shell reads the key. In a Work window's
+neither a row of splits opens nor the shell reads the key. In a folder window's
 Terminal tool the close chord closes the tool's tab and stops its shell, and
 the tool does not split; neither does a provider program's tab.
 
@@ -2935,7 +2932,7 @@ the caret stays where it is. Left out: other threads' terminals, anything a focu
 window, covering content
 view, or closed dock or panel hides, a Terminal tab behind the one in front,
 a pane whose shell is not running, Zen's cards and Project terminals, which belong to no thread view.
-Only Code threads have thread terminals. The commands are keyboard only: the
+Only checkout threads have thread terminals. The commands are keyboard only: the
 command palette lists no terminal focus command.
 
 The defaults were chosen because shells read the arrows alone, with Alt or with

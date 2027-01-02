@@ -92,8 +92,8 @@
   - **Continue on desktop.** A directly paired Full device acting as this host’s
     person can offer a location to [one desktop window](workspace.md#navigation-and-projects)
     on this computer. Only `POST /api/threads/continue-on-desktop` is forwarded.
-    It takes the mode and thread id, optionally a turn id (a Code operation id)
-    or a Code checkout id and relative diff path. The location accepts no URL,
+    It takes the mode and thread id, optionally a turn id (a checkout operation id)
+    or a checkout id and relative diff path. The location accepts no URL,
     prompt, window, host or permission. The host checks the sender’s Open
     access, thread and turn membership or current checkout, and signals a
     change notice without putting the location on the Machine feed. One local window takes
@@ -129,7 +129,7 @@
     Open the host checks that the Canvas came from that exact thread, that
     its current version holds a design with that block, and, as the phone's
     own Canvas read requires, that the thread is still filed in the Canvas's
-    Project and that Project is active and of the Canvas's mode (a Chat
+    Project and that Project is active and of the Canvas's mode (a text
     Canvas made outside every Project stays its thread's). The offer carries no
     page, picture or draft, and one that names a draft is refused when
     decoded. The phone opens the Canvas at that design in its Canvases sheet
@@ -138,7 +138,7 @@
     already open from the thread. A phone too old to know a design cannot
     decode the offer and shows nothing.
   - **Exact locations in either direction.** A message names the user or
-    assistant in its turn, plus the content id in Chat to distinguish replies.
+    assistant in its turn, plus the content id in text threads to distinguish replies.
     Check that it belongs to the requested turn. A selected changed line names
     the original or modified side, positive line number and checkout state
     token. Recheck the token and the removed or added line in the current
@@ -167,8 +167,8 @@
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every
-    active Work or Code Project; skills; design systems; usage history and
-    ledger; a server-hosted Work thread's files and a server's catalog and
+    active folder or checkout Project; skills; design systems; usage history and
+    ledger; a server-hosted folder thread's files and a server's catalog and
     load; provider command scan; server Projects and cloud jobs; file and
     event routines; extensions; Full access; person
     memory on its turns; stopping any Computer use session; Project switches
@@ -189,7 +189,7 @@
     (`/api/providers/device-sign-in/{begin,poll}`), Cloud IAM, tooling and
     integration sign-in; live tasks and session adoption; memory proposals;
     replica store and membership (`/api/replica-store/*`,
-    `/api/replica-membership/*`); structured Chat/Work tool-call records
+    `/api/replica-membership/*`); structured text/folder tool-call records
     (`/api/threads/tool-call-records`); connector sign-in; diagnostics export,
     journal growth and the support bundle. The paired browser shows these to a
     Full host-person session only (`actsAsHostPerson === true && !readOnly`):
@@ -200,30 +200,28 @@
     **Orchestration**, **Navigator & background tasks**, **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
-    thread's outside-content mark and Review/Clear dialog across Chat, Work and
-    Code; a thread's Browser captures, downloads, and prompts, and its live
+    thread's outside-content mark and Review/Clear dialog across every thread; a thread's Browser captures, downloads, and prompts, and its live
     page, which the person takes over and hands back; Project memory confirmation cards and one-use credential cards;
-    expandable structured tool-call records on Chat and Work tool rows (Code
+    expandable structured tool-call records on text and folder tool rows (checkout
     threads already carry structured tool-activity rows); each Project's
     switches beside its default mode (the default-branch and own-branch push
-    switches are in a window's pull-request menu only). Work and Code's **Project tools** lists a terminal, the Project's
+    switches are in a window's pull-request menu only). Folder and checkout threads' **Project tools** lists a terminal, the Project's
     running terminals to pick up (each with where it was opened), saved Project
-    terminal actions (for Code Projects and Work Projects with Developer tools
+    terminal actions (for checkout Projects and folder Projects with Developer tools
     enabled, local and Server Projects, through the host-resolved review
     dialog), the device's Private page (a profile choice there is refused with
     the host's sentence), and **Vitals** for a bound server Project (also
-    offered in Thread tools on any thread in a bound server Project); Work and
-    Code thread start also offers **From session…** to start a thread with a
+    offered in Thread tools on any thread in a bound server Project); folder and checkout thread start also offers **From session…** to start a thread with a
     labeled text handoff from a Claude Code or Codex session in the Project's
-    folder; a Chat thread's Canvas tools hold both Create Canvas and **Import
+    folder; a text thread's Canvas tools hold both Create Canvas and **Import
     HTML…**.
     The phone offers the companion subset in Views and panes (a **Terminal**
     that lists the Project's running terminals first when there are any, beside
     **New terminal**; a terminal keeps running when the sheet closes, opened
     there or picked up, and has **Stop terminal**; saved Project actions;
     Canvas; Browser and Simulator; a **Private page** with address, picture,
-    title, Refresh and Close page; **Import HTML…** in Chat; No-project scratch
-    threads; and every Work/Code approval request the host exposes to
+    title, Refresh and Close page; **Import HTML…** in text threads; No-project scratch
+    threads; and every folder/checkout approval request the host exposes to
     companions, including the Plan block, **Provider approval**, questions, and
     questionnaires with **Dismiss**), each answered with the version read; a
     tool or plan approval asks for the phone's own confirmation (maintainer
@@ -278,7 +276,7 @@
     device `remote-device`, so every check of the host's person refuses it and
     the product dispatch holds it to the catalogue, and at Read only to the
     reads, before any route runs; a narrowed device can never raise itself.
-    Read only keeps eligible pending Work, harness and MCP tool requests
+    Read only keeps eligible pending folder threads, harness and MCP tool requests
     visible on the phone. The cards omit decisions and editable answers.
     On the phone, Read only disables **New thread** with an explanation.
     Existing threads remain openable. When the person chooses another
@@ -304,7 +302,7 @@
     can say why a control is missing; like `actsAsHostPerson` it grants
     nothing.
   - **A device confirms its own actions** (maintainer request, 2026-11-30).
-    Where a window confirms a Code action natively (staging, unstaging or
+    Where a window confirms a checkout action natively (staging, unstaging or
     reversing hunks in Review, a Simulator action such as Allow input), a
     device its person paired at Full or at Approve and steer confirms it on
     its own screen: the paired browser's page, the phone's system alert.
@@ -410,15 +408,15 @@
     conversation.
   - **What a person-paired device does.** As at a local window, a person
     can set a thread, a Project or the default to Full access and start
-    a Work or Code thread there. The same device
-    changes a Project's access, actions, Work Developer tools, desktop
+    a folder or checkout thread there. The same device
+    changes a Project's access, actions, a folder Project's Developer tools, desktop
     recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
-    and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); reviews and enables discovered skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
+    and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a folder thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); reviews and enables discovered skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
     provider sign-in, and stores, replaces, or removes a provider key
-    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, an unproved device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
-    thread from a terminal session; stages, commits and pushes in a Code
+    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active folder or checkout Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, an unproved device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
+    thread from a terminal session; stages, commits and pushes in a checkout
     thread's checkout, makes a branch there and switches and pulls it
     (`/api/code/commands`; maintainer request, 2026-12-26); merges a pull request or a stack, acts on
     a pull request, and switches Merge when ready, Auto-fix and Babysit.
@@ -469,7 +467,7 @@
     only; a device below Full, an unproved device and an agent grant are
     refused both); changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); reads and changes a thread's goal and its goal loop, and opens and answers from its Side Chat ([Goals and Side Chat from a device](#goals-and-side-chat-from-a-device)); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads linked computers' provider plan limits (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own checkout turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own checkout turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); reads and changes a thread's goal and its goal loop, and opens and answers from its Side Chat ([Goals and Side Chat from a device](#goals-and-side-chat-from-a-device)); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads linked computers' provider plan limits (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
@@ -479,10 +477,10 @@
     and revoking every device takes the asking one with the rest. The paired
     browser offers these where its shell has a control: the thread access
     picker, Default access (including "Ask again" for retained Project image and
-    video generation choices, and Chat mode generation choices when retained),
-    starting a Work or Code thread, tool prompts, Project memory confirmation
+    video generation choices, and a memory Project's generation choices when retained),
+    starting a folder or checkout thread, tool prompts, Project memory confirmation
     cards, one-use credential cards and saved-command run approvals, a
-    coordinator's proposed workers, Code thread Terminal with the Browser grant
+    coordinator's proposed workers, checkout thread Terminal with the Browser grant
     switch, Browser downloads view and direct "Let agents download files"
     toggle in the thread Browser panel, Computer settings › Extensions,
     Providers (key entry and Claude artifacts switch included), Threads,
@@ -567,7 +565,7 @@
     host's terminal or in a local window is the local person's. A device
     is named by its own id in every record, a restricted device's included;
     a second test refuses a module that writes a device's actor under any
-    other id. A Code operation's own events name whoever started it, a local
+    other id. A checkout operation's own events name whoever started it, a local
     window or a paired device: what the request journals names its caller,
     and what the operation journals after answering (a turn's streamed
     output, a terminal's) names whoever its first event names. A person's
@@ -579,7 +577,7 @@
     system's. Cancelling a connector sign-in that is still waiting, by
     signing out or by removing the server, names whoever cancelled it, never
     whoever began the attempt. Adopting a session started outside Octant
-    journals the adoption, the imported earlier conversation and (in Code)
+    journals the adoption, the imported earlier conversation and (in checkout threads)
     the thread's session-ready record as whoever adopted it, the local person
     or the paired device that asked; the payloads are unchanged.
 
@@ -1174,7 +1172,7 @@
       `GET /api/todos/notes` and `POST /api/todos/notes/commands`;
       `GET /api/thread-folders` and `POST /api/thread-folders/commands`, which
       answer only a host-person device
-      ([thread groups](workspace.md#thread-groups)); and the Code routes a
+      ([thread groups](workspace.md#thread-groups)); and the checkout thread routes a
       window needs to start a thread on that computer and follow it there:
       `GET /api/code/bootstrap`, `/api/code/navigation`,
       `/api/code/threads/:id`, `.../conversation`, `.../conversation/window`,
@@ -1208,9 +1206,9 @@
       connector's state on that computer and connect it there (each answers by
       the computer's own rules; a view-only session reads the snapshot only); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
-      choose a folder on that computer and make it a Code Project there. An
+      choose a folder on that computer and make it a checkout Project there. An
       `:id` segment matches only a lowercase UUID.
-      A paired desktop Code thread also carries the Browser client's named
+      A paired desktop checkout thread also carries the Browser client's named
       `POST` operations for scope, contexts, page reopening offers, actions,
       task profiles, credential use, permissions, session grants, profiles,
       extensions, approvals, flows, steps, downloads, captures and remote
@@ -1304,7 +1302,7 @@
       JDK JSSE rather than Android Conscrypt, so physical iPhone and Android
       device smokes confirm on-device group negotiation).
       The reply's body is a stream that delivers bytes as they arrive, so the
-      phone's Chat event subscription, an NDJSON stream, streams over a
+      phone's text event subscription, an NDJSON stream, streams over a
       pinned connection as it does over the platform `fetch`; aborting the
       request closes the connection. The phone uses
       no WebSocket or other upgraded connection. A head over 64 KiB, or a
@@ -1763,7 +1761,7 @@ browser result follows from these checks.
 - The [route policy](../../apps/server/src/remoteRoutePolicy.ts) admits
   same-origin hello and device reads and refuses the cross-site versions
   with 403. For pairing, status, challenge, negotiation, session, device,
-  Browser streaming, attachment upload and download and Code file save, the
+  Browser streaming, attachment upload and download and checkout file save, the
   harness inspects synthetic `OPTIONS` requests. The control must name the
   listener origin, method and requested headers in its answer. Changing
   the caller to `https://app.example` and `cross-site` must give 403.
@@ -1834,7 +1832,7 @@ separate results for direct and Connect selection of the same endpoint.
 Test [local-network permission](https://developer.chrome.com/blog/local-network-access)
 from the actual worker on a fresh profile. Check response headers visible to
 the app, including `Retry-After` on throttling and the length and digest used
-by [Code](../../packages/client-runtime/src/checkoutThreadClient.ts). Verify the first
+by [checkout threads](../../packages/client-runtime/src/checkoutThreadClient.ts). Verify the first
 stream frame arrives before completion and that revocation stops delivery.
 An [Access session](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)
 requires its own cookie on the actual request, while the preflight carries
