@@ -1,5 +1,5 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,6 +7,7 @@ import {
   decodeProviderSessionId,
   type CheckoutConversationTurn,
   type ThreadWithCheckout,
+  type ProviderContextBlock,
   type ProviderFailure,
   type ProviderModelId,
   type ProviderResumeCursor,
@@ -35,6 +36,7 @@ import {
   MemoryNativeHarnessTranscriptStore,
   type NativeHarnessTranscriptStore,
 } from "./nativeHarnessTranscriptStore";
+import { localRepositoryInstructions } from "./repositoryInstructionFiles";
 import { sendWithEndpointRetry } from "../providers/endpointRetry";
 import type {
   NativeHarnessLeadFallback,
@@ -111,6 +113,7 @@ function connect(
       | "backgroundCompaction"
       | "unusedBackgroundSummaries"
       | "modelPrice"
+      | "contextWindow"
     >
   > = {},
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
@@ -148,6 +151,14 @@ function sendAndCollect(
 
 const isTerminal = (event: ProviderRuntimeEvent) =>
   event.kind === "completed" || event.kind === "failed" || event.kind === "interrupted";
+
+/** What a turn carries of a folder whose AGENTS.md holds `text`, as the host reads it. */
+async function instructionFile(text: string): Promise<ReadonlyArray<ProviderContextBlock>> {
+  const workingFolder = mkdtempSync(join(tmpdir(), "octant-harness-loop-files-"));
+  directories.push(workingFolder);
+  writeFileSync(join(workingFolder, "AGENTS.md"), text);
+  return localRepositoryInstructions({ workingFolder, maximumBytes: 64 * 1024 });
+}
 
 /**
  * How the model is told that a compaction summary stands for the session's
@@ -1222,6 +1233,64 @@ describe("a lead whose model keeps failing", () => {
     });
   });
 
+  it("gives up a repository's instruction files before the conversation on a fallback with a smaller window", async () => {
+    const down = downEndpoint();
+    const backup = answeringEndpoint("from the backup");
+    let answered = false;
+    const lead: NativeHarnessTransportSession = {
+      ...down.session,
+      send: (request, stream) => {
+        if (answered) return down.session.send(request, stream);
+        answered = true;
+        return Promise.resolve({ text: "one", toolCalls: [] });
+      },
+    };
+    const rules = "Run the checks. ".repeat(250).trim();
+    const carriesRules = (request: NativeHarnessRequest) => request.system?.includes(rules) === true;
+    const first = `first ${"f".repeat(6_000)}`;
+    const context = await instructionFile(rules);
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* connect(
+            { open: async () => lead },
+            new MemoryNativeHarnessTranscriptStore(),
+            {
+              next: async () => ({
+                status: "switched",
+                target: backupTarget,
+                endpoint: {
+                  ...backup.session,
+                  // Room for the files or for the earlier turn, never both.
+                  fits: (request) =>
+                    (carriesRules(request) ? rules.length : 0) +
+                      JSON.stringify(request.history).length <=
+                    7_000,
+                },
+              }),
+            },
+            "code",
+            // The host cut the files to the lead's window, which says nothing of the fallback's.
+            { contextWindow: () => 200_000 },
+          );
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          yield* sendAndCollect(connection, first, isTerminal, context);
+          return yield* sendAndCollect(connection, "second", isTerminal, context);
+        }),
+      ),
+    );
+
+    expect(events.at(-1)?.kind).toBe("completed");
+    expect(down.requests.map(carriesRules)).toEqual([true]);
+    expect(backup.requests.map(carriesRules)).toEqual([false]);
+    expect(backup.requests[0]?.system).toContain("The files: AGENTS.md.");
+    expect(backup.requests[0]?.history.map((message) => message.text)).toEqual([
+      first,
+      "one",
+      "second",
+    ]);
+  });
+
   it("fails with the endpoint's own failure and says why when no other model is configured", async () => {
     const down = downEndpoint();
     const [events] = await run(down.session, {
@@ -1356,6 +1425,42 @@ describe("fitting a request to the endpoint", () => {
       fitRequest(acceptsAll, forced ?? withMore, { reduceOnce: true }),
       "nothing is left to leave out",
     ).toBeUndefined();
+  });
+
+  describe("when the prompt carries the text of a repository's instruction files", () => {
+    const systemWithout = "Rules. The files: AGENTS.md.";
+    const withText = { ...base, system: `${systemWithout} ${"r".repeat(2_000)}` };
+    const size = (request: NativeHarnessRequest) =>
+      (request.system?.length ?? 0) + JSON.stringify(request.history).length;
+    const under = (characters: number) => ({
+      fits: (request: NativeHarnessRequest) => size(request) <= characters,
+    });
+
+    it("keeps text cut to this model until only the latest message is left beside it", () => {
+      const repositoryText = { systemWithout, sized: true };
+      const shortened = fitRequest(under(size(withText) - 1), withText, { repositoryText });
+      expect(shortened?.system).toBe(withText.system);
+      expect(shortened?.history[2]?.toolResults?.[0]?.resultJson).toContain('"omitted":true');
+
+      // No message fits beside the text here, and the whole conversation does without it.
+      expect(fitRequest(under(2_000), withText, { repositoryText })).toEqual({
+        ...withText,
+        system: systemWithout,
+      });
+    });
+
+    it("gives up text that was not cut to this model before any of the conversation", () => {
+      const repositoryText = { systemWithout, sized: false };
+      expect(fitRequest(under(size(withText) - 1), withText, { repositoryText })).toEqual({
+        ...withText,
+        system: systemWithout,
+      });
+
+      const cut = fitRequest(under(systemWithout.length + 260), withText, { repositoryText });
+      expect(cut?.system).toBe(systemWithout);
+      expect(cut?.history[0]?.text).toContain("left out to fit the context window");
+      expect(cut?.history.at(-1)).toEqual({ role: "user", text: "new question" });
+    });
   });
 
   it("names the journaled messages a cut left out, and journal-lookup reads one back", async () => {
@@ -2165,12 +2270,20 @@ describe("recovering from a request the endpoint refuses as too large", () => {
   const runTurn = async (
     transport: NativeHarnessTransport,
     answers: ReadonlyArray<readonly [requestId: string, resultJson: string]>,
+    context: ReadonlyArray<ProviderContextBlock> = [],
+    contextWindow?: number,
   ): Promise<ReadonlyArray<ProviderRuntimeEvent>> => {
     const events: ProviderRuntimeEvent[] = [];
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const connection = yield* connect(transport, new MemoryNativeHarnessTranscriptStore());
+          const connection = yield* connect(
+            transport,
+            new MemoryNativeHarnessTranscriptStore(),
+            undefined,
+            "code",
+            { contextWindow: () => contextWindow },
+          );
           yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
           const collected = yield* Effect.forkChild(
             Stream.runForEach(
@@ -2178,7 +2291,7 @@ describe("recovering from a request the endpoint refuses as too large", () => {
               (event) => Effect.sync(() => events.push(event)),
             ),
           );
-          yield* connection.send({ sessionId, prompt: "look", attachments: [], tools });
+          yield* connection.send({ sessionId, prompt: "look", context, attachments: [], tools });
           for (const [requestId, resultJson] of answers) {
             yield* Effect.promise(() => whenRequested(events, requestId));
             yield* connection.answerTool({ sessionId, requestId, resultJson, isError: false });
@@ -2247,6 +2360,97 @@ describe("recovering from a request the endpoint refuses as too large", () => {
     expect(JSON.stringify(refused?.history)).not.toContain(first);
     expect(retried?.history).not.toEqual(refused?.history);
     expect(JSON.stringify(retried?.history)).not.toContain(second);
+  });
+
+  describe("when the turn carries a repository's instruction files", () => {
+    const rule = "Run the checks.";
+    const carriesRule = (request: NativeHarnessRequest) => request.system?.includes(rule) === true;
+    /** A refusal that does not say how large the window is, so nothing is learned from it. */
+    const unnamedLimit: ProviderFailure = {
+      category: "provider-failed",
+      message: "The provider rejected the request because it exceeded the model's context length.",
+    };
+
+    it("leaves their text out for the rest of the turn where no window is known, and still names them", async () => {
+      const replies = [callTool("a", "read"), { text: "done", toolCalls: [] }];
+      const scripted = endpointWithSizeEstimate(async (request) => {
+        if (carriesRule(request)) throw unnamedLimit;
+        return replies.shift() ?? { text: "", toolCalls: [] };
+      });
+
+      const events = await runTurn(scripted.transport, [["a", "{}"]], await instructionFile(rule));
+
+      expect(events.at(-1)?.kind).toBe("completed");
+      expect(scripted.requests.map(carriesRule)).toEqual([true, false, false]);
+      expect(scripted.requests[2]?.system).toContain("The files: AGENTS.md.");
+    });
+
+    it("gives up text it could not cut to the model before it summarizes earlier turns, and tries it again next turn", async () => {
+      const replies = ["one", "two"];
+      const scripted = endpointWithSizeEstimate(async (request) => {
+        if (carriesRule(request)) throw unnamedLimit;
+        return { text: replies.shift() ?? "", toolCalls: [] };
+      });
+      const context = await instructionFile(rule);
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* connect(
+              scripted.transport,
+              new MemoryNativeHarnessTranscriptStore(),
+            );
+            yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+            yield* sendAndCollect(connection, "first", isTerminal, context);
+            yield* sendAndCollect(connection, "second", isTerminal, context);
+          }),
+        ),
+      );
+
+      expect(
+        scripted.requests.map((request) => [
+          carriesRule(request),
+          request.history.map((message) => message.text),
+        ]),
+      ).toEqual([
+        [true, ["first"]],
+        [false, ["first"]],
+        [true, ["first", "one", "second"]],
+        [false, ["first", "one", "second"]],
+      ]);
+    });
+
+    it("gives up text cut to the model's window last, once the conversation has given way", async () => {
+      const replies = [callTool("a", "read"), callTool("b", "grep")];
+      const scripted = endpointWithSizeEstimate(async (request) => {
+        const next = replies.shift();
+        if (next !== undefined) return next;
+        if (carriesRule(request)) throw unnamedLimit;
+        return { text: "recovered", toolCalls: [] };
+      });
+
+      const events = await runTurn(
+        scripted.transport,
+        [
+          ["a", "{}"],
+          ["b", "{}"],
+        ],
+        await instructionFile(rule),
+        8_192,
+      );
+
+      expect(events.at(-1)?.kind).toBe("completed");
+      const omitted = (request: NativeHarnessRequest) =>
+        JSON.stringify(request.history).includes("An older tool result was removed");
+      expect(
+        scripted.requests.map((request) => [carriesRule(request), omitted(request)]),
+      ).toEqual([
+        [true, false],
+        [true, false],
+        [true, false],
+        [true, true],
+        [false, true],
+      ]);
+    });
   });
 });
 

@@ -155,14 +155,19 @@ folder has none.
   opened.
 - **How much.** At most 32 KB of one file and 64 KB in all, and no more than
   about a quarter of what the turn can carry: a small context window, or the
-  24,000 tokens a Work turn is planned to. In a long Work thread the earlier
-  conversation gives way before they do. The turn always names every file there
-  is, so the model can read one whose text was cut or left out.
+  24,000 tokens a Work turn is planned to. The turn always names every file
+  there is, so the model can read one whose text was cut or left out.
+- **When a turn is too large.** Their text gives way last, after the earlier
+  conversation and, in Work, whatever else a turn can go without, such as person
+  and Project memory. On a model it was not cut to, one whose window nothing
+  names or the fallback a turn moved to, it gives way first, for the rest of
+  that turn.
 - **From a server.** The message waits for this read, so a server gets 10
   seconds to answer. One that does not is asked once, and the model is told to
   look for the files itself.
-- **Standing.** They are two `repository-instructions` blocks, last in the
-  system prompt: one that names the files and marks them as written by whoever
+- **Standing.** They are two `repository-instructions` blocks in the system
+  prompt, after every other instruction and before the list of tools: one that
+  names the files and marks them as written by whoever
   keeps them and not by the person or Octant, then their text. The person's own
   instructions and Octant's come first where they differ, a file nearer the
   working folder comes before one further out, and none of them allows a file, a
@@ -233,7 +238,8 @@ the model at another size.
   images) is admitted such a turn. A request that outgrows the
   endpoint is shrunk in the request only — older tool results first, then
   whole earlier exchanges behind a note — and refused if the latest message
-  alone does not fit. On a Chat, Work, or Code connection, before any whole
+  alone does not fit. The text of a repository's instruction files gives way
+  too ([Repository instruction files](#repository-instruction-files)). On a Chat, Work, or Code connection, before any whole
   exchange is left out, the loop first compacts: it summarizes the turns before
   the running turn exactly as a Code connection's `compact` does (below),
   journals the marker, emits `context-compacted` with `trigger: "automatic"`,
@@ -314,7 +320,8 @@ the model at another size.
   the turn, summarizes earlier turns as above
   and sends the rebuilt request; otherwise, or when that request is refused
   too, the loop shrinks it one further ladder step and sends it once more; a
-  refusal after that stands. That step always
+  refusal after that stands once no instruction file's text is left in the
+  request. That step always
   changes the refused request, which may itself have been reduced already: a
   result already omitted or a note already in front is skipped, and when
   nothing is left to leave out the refusal stands. The size estimate

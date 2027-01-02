@@ -50,6 +50,7 @@ import {
   type NativeHarnessTranscriptCompaction,
   type NativeHarnessTranscriptStore,
 } from "./nativeHarnessTranscriptStore";
+import { isRepositoryInstructionText } from "./repositoryInstructionFiles";
 import type {
   NativeHarnessLeadFallback,
   NativeHarnessLeadFallbackOutcome,
@@ -340,6 +341,14 @@ interface ProviderSearchRecord {
   journaled: boolean;
 }
 
+/** What a turn can give up of its system prompt when a request is too large for a model. */
+interface RepositoryText {
+  /** The system prompt without the instruction files' text. It still names every file. */
+  readonly systemWithout: string | undefined;
+  /** Whether the host cut the text to a share of this model's window, which it must know for that. */
+  readonly sized: boolean;
+}
+
 interface SessionState {
   readonly predictionsEnabled: boolean;
   /** Present only after a successful lead reply. A new turn invalidates an outstanding read. */
@@ -363,6 +372,8 @@ interface SessionState {
   }>;
   acceptingSteering: boolean;
   system: string | undefined;
+  /** Present while the turn carries the text of the folder's own instruction files. */
+  repositoryText: RepositoryText | undefined;
   /** The harness tools the person blocked, by name. */
   readonly blockedTools: ReadonlyArray<string>;
   /**
@@ -678,6 +689,7 @@ export function createNativeHarnessConnection(
         steering: [],
         acceptingSteering: false,
         system: undefined,
+        repositoryText: undefined,
         blockedTools,
         withheldTools,
         tools: withoutWithheld(input.tools ?? [], withheldTools),
@@ -855,7 +867,7 @@ export function createNativeHarnessConnection(
         : fitRequest(
             state.fallback.endpoint,
             { ...request, modelId: state.fallback.target.modelId },
-            { journalNumberOf: journalNumberIn(state), mode: options.mode },
+            fittingFor(state, "fallback"),
           );
 
     const sendOnLead = async (
@@ -951,6 +963,9 @@ export function createNativeHarnessConnection(
       // as too large. A summary of earlier turns goes first; failing that, or
       // if the summarized request is refused too, one ladder step is forced
       // and the request sent once more before the failure is allowed to stand.
+      // The text of instruction files goes before all of that where it was not
+      // cut to this model, and after it where it was. Once out it stays out for
+      // the turn, whose later requests would be refused for it again.
       let recoveredFromOverflow = false;
       for (;;) {
         try {
@@ -961,6 +976,17 @@ export function createNativeHarnessConnection(
           );
         } catch (error) {
           if (!signal.aborted && isContextOverflowFailure(sanitizeFailure(error))) {
+            const fitting = fittingFor(state, state.fallback === undefined ? "lead" : "fallback");
+            const unsized =
+              fitting.repositoryText?.sized === false
+                ? withoutRepositoryText(current, fitting.repositoryText)
+                : undefined;
+            if (unsized !== undefined) {
+              state.pricingBoundariesKnown = false;
+              state.system = unsized.system;
+              current = unsized;
+              continue;
+            }
             const compacted = compactionTried ? undefined : await compactToFit(state, signal);
             compactionTried = true;
             if (compacted !== undefined) {
@@ -969,15 +995,15 @@ export function createNativeHarnessConnection(
               continue;
             }
             const refit = recoveredFromOverflow
-              ? undefined
+              ? withoutRepositoryText(current, fitting.repositoryText)
               : fitRequest(state.fallback?.endpoint ?? state.endpoint, current, {
+                  ...fitting,
                   reduceOnce: true,
-                  journalNumberOf: journalNumberIn(state),
-                  mode: options.mode,
                 });
             if (refit !== undefined) {
               state.pricingBoundariesKnown = false;
               recoveredFromOverflow = true;
+              state.system = refit.system;
               current = refit;
               continue;
             }
@@ -1019,7 +1045,7 @@ export function createNativeHarnessConnection(
               modelId: outcome.target.modelId,
               ...searchOffer(state, { target: outcome.target, ownSearch }),
             },
-            { journalNumberOf: journalNumberIn(state), mode: options.mode },
+            fittingFor(state, "fallback"),
           );
           if (moved === undefined) {
             outcome.endpoint.release();
@@ -1895,8 +1921,26 @@ export function createNativeHarnessConnection(
           history,
           ...searchOffer(state, state.fallback),
         },
-        { journalNumberOf: journalNumberIn(state), mode: options.mode },
+        fittingFor(state, "lead"),
       );
+
+    /**
+     * What fitting a request to a model may leave out. The host cut the
+     * instruction files to the lead's window only, so on a fallback they may
+     * be most of what it can hold.
+     */
+    const fittingFor = (state: SessionState, model: "lead" | "fallback"): RequestFitting => ({
+      journalNumberOf: journalNumberIn(state),
+      mode: options.mode,
+      ...(state.repositoryText === undefined
+        ? {}
+        : {
+            repositoryText: {
+              ...state.repositoryText,
+              sized: model === "lead" && state.repositoryText.sized,
+            },
+          }),
+    });
 
     return {
       subscribe: Effect.map(PubSub.subscribe(events), Stream.fromSubscription),
@@ -2095,9 +2139,18 @@ export function createNativeHarnessConnection(
             retirePrediction(state);
             const rejected = options.admitTurn(input, state.modelId);
             if (rejected !== undefined) throw rejected;
-            const { system, rest } = splitInstructions(input.context);
+            const context = input.context ?? [];
+            const { system, rest } = splitInstructions(context);
             const offered = withoutWithheld(input.tools, state.withheldTools);
             state.system = composeSystem(system, offered);
+            const withoutText = context.filter((block) => !isRepositoryInstructionText(block));
+            state.repositoryText =
+              withoutText.length === context.length
+                ? undefined
+                : {
+                    systemWithout: composeSystem(splitInstructions(withoutText).system, offered),
+                    sized: options.contextWindow?.(state.modelId) !== undefined,
+                  };
             state.tools = offered;
             state.providerWebSearch = input.providerWebSearch;
             state.providerWebSearchWithdrawn = false;
@@ -2291,10 +2344,10 @@ export function createNativeHarnessConnection(
 }
 
 /**
- * A repository's own instruction files. They join the system prompt last, so
- * the same files stay in the same place from turn to turn, and keep a tag that
- * says what they are: text from a checkout must not read as Octant's or the
- * person's own.
+ * A repository's own instruction files. They join the system prompt after
+ * every other instruction, so the same files stay in the same place from turn
+ * to turn, and keep a tag that says what they are: text from a checkout must
+ * not read as Octant's or the person's own.
  */
 function fromRepository(block: ProviderContextBlock): boolean {
   return block.kind === "repository-instructions";
@@ -2658,12 +2711,25 @@ export function sortToolDefinitionsByName(
   });
 }
 
+interface RequestFitting {
+  readonly reduceOnce?: boolean | undefined;
+  readonly journalNumberOf?: ((message: NativeHarnessMessage) => number | undefined) | undefined;
+  /** The session's mode; absent, the note points at no folder. */
+  readonly mode?: ThreadRoute | undefined;
+  readonly repositoryText?: RepositoryText | undefined;
+}
+
 /**
  * Shrinks the request until the endpoint accepts its size, without touching
  * the conversation itself: first older tool results are
  * replaced by a marker, oldest first, then whole earlier exchanges are left
  * out behind a note. The latest message is never cut. Undefined means even
  * that does not fit.
+ *
+ * The text of a repository's instruction files goes too, and the prompt still
+ * names them: once the conversation has nothing left to give where the text
+ * was cut to this model's window, and before any of the conversation where it
+ * was not.
  *
  * `reduceOnce` forces at least one step of the ladder even when the endpoint's
  * own size estimate says the request fits. It is used after the endpoint has
@@ -2681,14 +2747,33 @@ export function sortToolDefinitionsByName(
 export function fitRequest(
   endpoint: Pick<NativeHarnessTransportSession, "fits">,
   request: NativeHarnessRequest,
-  options?: {
-    readonly reduceOnce?: boolean | undefined;
-    readonly journalNumberOf?: ((message: NativeHarnessMessage) => number | undefined) | undefined;
-    /** The session's mode; absent, the note points at no folder. */
-    readonly mode?: ThreadRoute | undefined;
-  },
+  options?: RequestFitting,
 ): NativeHarnessRequest | undefined {
   if (options?.reduceOnce !== true && endpoint.fits(request)) return request;
+  const without = withoutRepositoryText(request, options?.repositoryText);
+  if (without === undefined || options?.repositoryText?.sized === true) {
+    const shortened = shortenHistory(endpoint, request, options);
+    if (shortened !== undefined || without === undefined) return shortened;
+  }
+  return endpoint.fits(without) ? without : shortenHistory(endpoint, without, options);
+}
+
+/** The request without the instruction files' text, or undefined when it carries none. */
+function withoutRepositoryText(
+  request: NativeHarnessRequest,
+  text: RepositoryText | undefined,
+): NativeHarnessRequest | undefined {
+  return text === undefined || request.system === text.systemWithout
+    ? undefined
+    : { ...request, system: text.systemWithout };
+}
+
+/** The ladder over the conversation alone, which takes at least one step. */
+function shortenHistory(
+  endpoint: Pick<NativeHarnessTransportSession, "fits">,
+  request: NativeHarnessRequest,
+  options: RequestFitting | undefined,
+): NativeHarnessRequest | undefined {
   const history = [...request.history];
   const fits = (candidate: ReadonlyArray<NativeHarnessMessage>) =>
     endpoint.fits({ ...request, history: candidate });

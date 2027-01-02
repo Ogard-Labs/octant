@@ -6830,6 +6830,31 @@ describe("FolderTurnService", () => {
       expect(third?.context?.some((block) => block.kind === "assistant-message")).toBe(true);
     });
 
+    it("leaves out memory and earlier turns before the text of the folder's own instruction files", async () => {
+      const sent: Array<Parameters<FolderTurnRuntimePort["run"]>[0]> = [];
+      const remembered = "Remembered: prefers tables.";
+      const rules = `Contents of AGENTS.md: ${"Be short. ".repeat(120)}`;
+      const fixture = serviceFixture({
+        // The budget of the test above, with room for the files and the memory.
+        safeInputBudgetTokens: 1_340,
+        turnRuntime: { run: resumableRun(sent) },
+        resolveDriver: resumable,
+        personMemoryBlock: () => remembered,
+        repositoryInstructions: async () => [
+          { kind: "repository-instructions", key: "named", text: "The files: AGENTS.md." },
+          { kind: "repository-instructions", key: "text", text: rules },
+        ],
+      });
+      await runTurns(fixture, 3, 100);
+      const texts = sent.map((input) => (input.context ?? []).map((block) => block.text));
+      expect(texts[0]).toEqual(expect.arrayContaining([remembered, rules]));
+      // The third turn is over its budget, and the files' text is the last to go.
+      expect(sent[2]?.resumeCursor).toBeUndefined();
+      expect(texts[2]).toEqual(expect.arrayContaining([rules, prompt(2, 100)]));
+      expect(texts[2]).not.toContain(remembered);
+      expect(texts[2]).not.toContain(prompt(1, 100));
+    });
+
     it("gives the session it rebuilds the block cut for a fresh session, not the one it first built for the continuation", async () => {
       const sent: Array<Parameters<FolderTurnRuntimePort["run"]>[0]> = [];
       const asked: boolean[] = [];
