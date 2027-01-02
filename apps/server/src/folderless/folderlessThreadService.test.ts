@@ -15299,6 +15299,57 @@ describe("agent result delivery", () => {
     await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
   });
 
+  it("adds no receipt to the conversation each time a child's result waits for a model in the pool", async () => {
+    const runs = new Map<string, AgentRun>();
+    const octantHarness = { current: true };
+    const fixture = openFixture({
+      octantHarness,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    // Every model of the pool is on an endpoint.
+    await fixture.service.execute({
+      kind: THREAD_COMMAND.text.selectMultiModelPool,
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      pool: {
+        candidates: ["model-a", "model-b"].map((modelId) => ({
+          hostId: "local",
+          providerInstanceId: ids.provider,
+          modelId,
+        })),
+        mixedVendorEnabled: false,
+        fallbackAllowed: false,
+        higherCostFallbackAllowed: false,
+      },
+    });
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = createFolderlessAgentResultDeliveryPort({
+      readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+      chat: fixture.service,
+    });
+
+    octantHarness.current = false;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "deferred" });
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "deferred" });
+    expect(fixture.service.read(created.thread.id).routeDecisions ?? []).toEqual([]);
+
+    octantHarness.current = true;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+    expect(fixture.service.read(created.thread.id).routeDecisions).toMatchObject([
+      { decision: { kind: "selected" } },
+    ]);
+  });
+
   it("delivers a child's result on Chat's fallback while Octant Harness keeps the parent's own account back", async () => {
     const fallbackProvider = "84000000-0000-4000-8000-000000000007";
     const runs = new Map<string, AgentRun>();

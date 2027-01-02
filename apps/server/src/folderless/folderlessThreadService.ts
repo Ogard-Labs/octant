@@ -4454,7 +4454,8 @@ export class FolderlessThreadService {
       const turnId = this.#uuid() as FolderlessTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        await this.#multiModelRoute.persistTurnRoute(routing.decision);
+        // The host offers this again until it lands, so unlike a person's send
+        // it keeps no receipt: each try would add one to the conversation.
         throw new FolderlessThreadServiceError(
           decodeFolderlessThreadFailure({
             category: "waiting",
@@ -4746,7 +4747,8 @@ export class FolderlessThreadService {
       const turnId = this.#uuid() as FolderlessTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        await this.#multiModelRoute.persistTurnRoute(routing.decision);
+        // The host offers this again until it lands, so unlike a person's send
+        // it keeps no receipt: each try would add one to the conversation.
         throw new FolderlessThreadServiceError(
           decodeFolderlessThreadFailure({
             category: "waiting",
