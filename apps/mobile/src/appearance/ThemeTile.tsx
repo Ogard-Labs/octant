@@ -37,7 +37,12 @@ export function ThemeTile(props: {
     >
       <View style={styles.app}>
         {plain ? null : (
-          <BackgroundSwatch colors={swatch} picture={background} scheme={props.scheme} />
+          <BackgroundSwatch
+            colors={swatch}
+            picture={background}
+            scheme={props.scheme}
+            width={props.width}
+          />
         )}
         <View
           style={[

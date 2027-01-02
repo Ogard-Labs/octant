@@ -207,6 +207,8 @@ function reasonLabel(view: ActivityView): string {
 interface ActivityAnswer {
   readonly view: ActivityView;
   readonly input: ActivityCardInput;
+  /** When it came. */
+  readonly at: number;
 }
 
 interface CardRead {
@@ -300,6 +302,7 @@ export function useHomeActivityReading(
   if (counts.every((count) => count.status === "failed")) {
     return { status: "failed", sentence: "Octant could not read your activity." };
   }
+  const kept = counts.flatMap((count) => count.keptFrom ?? []);
   return {
     ...figuresReading(
       counts.flatMap((count) => (count.figure === undefined ? [] : [count.figure])),
@@ -307,7 +310,7 @@ export function useHomeActivityReading(
         <OctantDialogPresence key={count.card}>{count.records}</OctantDialogPresence>
       )),
     ),
-    ...(counts.some((count) => count.stale) ? { stale: true as const } : {}),
+    ...(kept.length > 0 ? { keptFrom: Math.min(...kept) } : {}),
   };
 }
 
@@ -324,8 +327,8 @@ interface RecordsNavigation {
 interface ActivityCount {
   readonly card: ActivityKind;
   readonly status: "loading" | "failed" | "read";
-  /** A refresh failed, so the count is the one before it. */
-  readonly stale: boolean;
+  /** A refresh failed, so the count is the one that came then. */
+  readonly keptFrom: number | undefined;
   /** Absent for a count of none, and for one nobody can know. */
   readonly figure: HomeCount | undefined;
   readonly records: ReactNode;
@@ -346,7 +349,7 @@ function useActivityCount(
   return {
     card: input.card,
     status: activityStatus(read),
-    stale: read.stale === true,
+    keptFrom: read.stale === true ? read.answer?.at : undefined,
     figure: activityFigure(input, read, openRecords),
     records:
       drill === undefined ? null : (
@@ -537,7 +540,7 @@ function useActivityCardContent(input: ActivityCardInput, epoch: number): Activi
     }
     setRead((previous) =>
       (refresh || renew) && !scopeChanged && previous.answer !== undefined
-        ? { phase: "refreshing", answer: previous.answer }
+        ? { ...previous, phase: "refreshing" }
         : { phase: "loading" },
     );
     const query = refresh ? { ...input.query, refresh: true } : input.query;
@@ -548,7 +551,7 @@ function useActivityCardContent(input: ActivityCardInput, epoch: number): Activi
         // A fresh answer with no navigable basis — unavailable or a labeled
         // fallback — retires the last snapshot's open records dialog too.
         if (view.status === "unavailable" || view.fallback !== undefined) setDrill(undefined);
-        setRead({ phase: "settled", answer: { view, input } });
+        setRead({ phase: "settled", answer: { view, input, at: Date.now() } });
       },
       () => {
         if (!active) return;

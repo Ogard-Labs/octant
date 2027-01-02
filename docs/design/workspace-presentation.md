@@ -631,7 +631,7 @@ between the rail and the list, which share one ground, so the list starts right 
 rail.
 
 Inbox has a row under the head, or a face on the rail when it stands beside
-the list. The Board and To-dos start under More.
+the list. The Board and Notebook start under More.
 [Decisions](decision-inbox.md) is no place of its own: the open thread's header
 counts them. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
@@ -720,7 +720,8 @@ wait in a More menu that closes the destination list, with Customize sidebar; th
 setting that turns the More row off returns them to the account menu. The
 account menu leads with Settings (with its key, ⌘, in the Mac app; a browser has no such key
 and names none), Usage (with what is left
-where it runs out first, "Codex 30% left"), Providers and,
+where it runs out first at its end, "30% left", and that account's name on a line of its own
+under it; maintainer request, 2027-01-01), Providers and,
 while no More menu stands to offer it, Customize sidebar, then the destinations that wait in
 it, then Navigator where the rail does not hold it, Archive, Zen desk and **Take the tour**.
 The person's name heads it.
@@ -871,9 +872,9 @@ Artifacts, or More when Artifacts waits there.
 
 The number that waits stands on Inbox, and the accessible name and the tooltip say it in
 words. A Project's mark says what its threads come to, one thing at a time: one asks, one
-finished unread, or one works. To-dos' open total stays in the tooltip and accessible
+finished unread, or one works. Notebook's open to-dos stay in the tooltip and accessible
 name; the rail reserves its counts for unread or waiting items
-([To-dos](todos.md#the-to-dos-destination)).
+([To-dos](todos.md#the-notebook-destination)).
 
 **Navigator**, the first bot, stands at the rail's foot in every window that has one. Its
 avatar opens and closes Navigator, follows [Settings](settings.md), and reports its expanded
@@ -2197,8 +2198,9 @@ comparison and an explicit apply action. Behavioral detail is in
 ## Pull requests and issues
 
 Pull requests and usage surfaces use explicit loaded, refreshing, stale,
-rate-limited, empty, unavailable, and error states. GitHub refresh is user
-triggered and asks `gh` only for open/draft rows. Connected repositories refresh
+rate-limited, empty, unavailable, and error states. GitHub is asked when a
+person refreshes or [opens the list](workspace.md#boards-and-integrations),
+and `gh` only for open/draft rows. Connected repositories refresh
 with at most four concurrent reads, then reconcile in stable Project order under
 the global preview bound. Known closed or merged identities are recovered
 separately. A signed-out host has one notice that names the host, says what to do, and offers

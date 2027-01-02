@@ -76,8 +76,8 @@ access, and **Plan** is read-only in every thread.
 
 Use **Inbox** for requests across computers. **Settle** puts work aside,
 **Snooze** brings it back later and **Archive** keeps it out of use until
-restored. A finished turn can include proof from checks. To-dos and the
-Board are optional sidebar destinations.
+restored. A finished turn can include proof from checks. Notebook (your
+to-dos, notes and prompts) and the Board are optional sidebar destinations.
 
 ## Key features
 

@@ -681,10 +681,11 @@ export function queryUsageRecords(
   }
   // The caller's authority scope narrows the same bounded query, so it can
   // never be widened by a filter and never spends the row cap on rows the
-  // caller may not see.
+  // caller may not see. The host's own person reads every row, so theirs adds
+  // no condition.
   if (projectScope.kind === "unfiled") {
     conditions.push(usageUnfiledConditionSql());
-  } else {
+  } else if (projectScope.kind === "projects") {
     if (projectScope.projectIds.length === 0) {
       return { records: [], hasMore: false, nextAfterSequence: undefined };
     }

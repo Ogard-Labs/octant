@@ -89,12 +89,12 @@ Calm, clean and consistent, with depth from tone, light and texture instead of b
 Where everyday work starts from. Each file that owns a screen marks its own.
 
 - **The sidebar** opens on one list: the person's groups, the pinned threads, then the rest, with Working, Snoozed and Settled docked at the foot. Search, the list's menu and New thread are one plain row over it (maintainer request, 2026-12-31). Its views are Activity, Projects and Groups, and saved Project views have a row of their own. A thread's row says its Project and state, its title, then its computer and linked work, and says the state once (2026-12-26 to 2026-12-28).
-- **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23), and the list of its pages stands where the threads do (2026-12-30). Environment floats unless it is pinned (2026-12-27), and holds the thread's pull requests, issues and agents, now and before (maintainer request, 2026-12-31).
+- **The window.** The rail and the list share one ground, and nothing draws a frame round the page (2026-12-03, 2026-12-10). Settings is a page beside them (2026-12-23), and the list of its pages stands where the threads do (2026-12-30), with the open page's parts under it (maintainer request, 2027-01-01). Environment floats unless it is pinned (2026-12-27), and holds the thread's pull requests, issues and agents, now and before (maintainer request, 2026-12-31).
 - **Starting.** There is one Home, which is read and not written in. New thread is a blank page whose box holds only what the message needs (2026-12-27).
 - **Answering.** Every card that asks looks the same and comes out of the message box as its drawer, a little narrower than the box, and none is filled with a colour (2026-12-03, 2026-12-08, 2026-12-27, 2026-12-31). One button denies, with an optional reason (2026-12-30).
 - **Reading.** Tool calls stand where they happened (2026-12-29). What the thread has in hand is a row of pills above the box (2026-12-26). Suggestions stand only there, and are answered with New thread, Do it here or Skip (2026-12-27).
 - **Pages** fill their pane. A page's name, its state, search, one Filter and its actions stand in the window's own row, and one line at its foot says how things stand (2026-12-23, 2026-12-31). What a row offers shows under the pointer or the keyboard (2026-12-27). The app's notices stand in one stack at the top centre (2026-12-10).
-- **The look.** Glass is one slider, for the sidebar or the whole window, and the scenery is one of six pictures drawn in dots, with a strength (2026-12-30). It lies behind the whole window from the start, every page alike (2026-12-27, 2026-12-31). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
+- **The look.** Glass is one slider, for the sidebar or the whole window, and the scenery is one of seven pictures drawn in dots, with a strength (2026-12-30, 2027-01-01). It lies behind the whole window from the start, every page alike (2026-12-27, 2026-12-31). One table gives every state its word, mark and colour (2026-12-23). Of the buttons, only the primary one is filled with the accent, and icons are one family, Octicons (2026-12-26). Cards are flat unless the person picks another depth (2026-12-23).
 
 ## Voice and words
 
@@ -278,7 +278,7 @@ One family, GitHub's Octicons (maintainer decision, 2026-12-26), drawn only thro
 | Person with a pointer           | The person takes over from an agent                                                |
 | Pencil, pencil on a square      | Edit or rename, New thread                                                         |
 | Gear, sliders                   | Opens Settings, tunes options                                                      |
-| Ticked rows                     | To-dos                                                                             |
+| Open book, ticked rows, a page  | Notebook, its to-dos, its notes                                                    |
 | Bookmark, box, signpost, target | Saved drafts, skills and plugins, Decisions, Goal                                  |
 
 Stop is a filled square, since an outlined one reads as an empty box to tick. Provider marks are bundled, licensed artwork. They are never fetched and never emoji. Navigator wears the avatar the person chose.
@@ -484,7 +484,7 @@ The kit is `settings/primitives.tsx`, and the contents are in [Settings](docs/de
 - What is on, trusted, protected or allowed stays readable while a section is folded. A section that holds a remembered approval, a refusal or a removed protection opens by itself. Search and deep links open the fold that holds their row and focus it (maintainer request, 2026-11-11).
 - A row that matters only while the row above it is on stands a step in and is quiet while that row is off.
 - What is on or off is a switch, except where turning on is a review the person goes through first. What adds to a list is its last row. A form's **Save** is off until something in it has changed.
-- A long page has its own tabs or a list of its sections in the margin, and neither moves the page. Settings has no close: it is a page, and any other place leaves it. The list of its pages stands in the sidebar, in the threads' place and in their form.
+- A page read in parts has them under it in the list, and as tabs beside its title only where the list is out of sight. A long page has a list of its sections in the margin. Neither moves the page. Settings has no close: it is a page, and any other place leaves it. The list of its pages stands in the sidebar, in the threads' place and in their form.
 
 ### Dialogs and sheets
 
@@ -610,7 +610,7 @@ Every share and every chart is one drawing: small squares on whole pixels (maint
 ### Home with the drawn ground
 
 - **New thread** is the question, the box under it, and the box's tray of where and how the thread runs. Nothing else stands there but the one row a new Code thread offers its templates behind, and nothing below the question moves when something is added to it.
-- **Home** is flat (maintainer decision, 2026-12-23). Beside each other stand what the person has to do and how things go, with one line of state under both. A part with nothing in it takes no space, and no number is drawn at zero.
+- **Home** is flat (maintainer decision, 2026-12-23). Beside each other stand what the person has to do and how things go, with one line of state under both. A part with nothing in it takes no space, and no number is drawn at zero. A section in the main column takes a full line, a half or a quarter, as the person chooses, so several can share a line (maintainer request, 2027-01-01). A page too narrow for a width draws it wider.
 - **The landscape** is a picture in points of light behind the whole window (maintainer decision, 2026-12-30, and request, 2026-12-31). It is sharp where nothing is written, and what is read stands on a sheet of the page's colour over the same picture out of focus. Small things in it move on a start screen and a quiet Home, and nowhere else. Its light comes up when something waits for the person. A person can keep it behind the message box, choose another ground, or none. The kinds and their controls are in [Application ground](docs/design/application-ground.md).
 - **Rules for every ground.** It is drawn behind the content and hidden from assistive technology. It takes no pointer and answers no click, stops while it is out of sight, and waits for idle time. Text never sits on it bare: what stands on it has a sheet, a veil or the foot's glass. Reduced motion holds a still frame, and increased contrast turns it off.
 

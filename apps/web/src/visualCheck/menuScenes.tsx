@@ -62,7 +62,7 @@ function AccountMenuScene() {
           destinations={[
             { id: "inbox", label: "Inbox", onSelect: noop, active: false, count: 3 },
             { id: "thread-board", label: "Board", onSelect: noop, active: false },
-            { id: "todos", label: "To-dos", onSelect: noop, active: false, count: 2 },
+            { id: "todos", label: "Notebook", onSelect: noop, active: false, count: 2 },
           ]}
           home={{ onOpen: noop, active: true }}
           onOpenSettings={noop}
@@ -160,7 +160,7 @@ const PALETTE_COMMANDS = buildOctantCommands({
     { id: "home", label: "Home", onOpen: noop },
     { id: "inbox", label: "Inbox", onOpen: noop },
     { id: "thread-board", label: "Board", onOpen: noop },
-    { id: "todos", label: "To-dos", onOpen: noop },
+    { id: "todos", label: "Notebook", onOpen: noop },
     { id: "pull-requests", label: "Pull requests", onOpen: noop },
   ],
   projectNames: new Map([[String(CODE_PROJECT.id), "Octant"]]),

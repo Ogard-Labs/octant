@@ -96,7 +96,12 @@ function serviceFixture(options: {
     | undefined
   >;
   readonly list?: (
-    request: { readonly owner: string; readonly name: string; readonly limit: number },
+    request: {
+      readonly host?: string;
+      readonly owner: string;
+      readonly name: string;
+      readonly limit: number;
+    },
     signal: AbortSignal,
   ) => Promise<ForgeActivePullRequestListResult>;
   readonly detail?: (
@@ -125,6 +130,10 @@ function serviceFixture(options: {
     signal: AbortSignal,
   ) => Promise<{ readonly closedAt: string; readonly title: string } | undefined>;
   readonly observeViewerLogin?: (host: string, signal: AbortSignal) => Promise<string | undefined>;
+  readonly baseRepository?: (request: {
+    readonly owner: string;
+    readonly name: string;
+  }) => Promise<{ readonly nodeId: string } | undefined>;
   readonly merge?: CodeProjectPullRequestMergePort;
   readonly mergeJournal?: Journal;
   readonly recordMerge?: (record: CodeProjectPullRequestMergeRecorded) => void;
@@ -137,6 +146,8 @@ function serviceFixture(options: {
   readonly cacheStats?: CacheStatsRecorder;
   readonly snapshotStore?: CodeProjectPullRequestSnapshotStore;
   readonly onSnapshotRefreshed?: PullRequestSnapshotListener;
+  readonly admittedHosts?: () => ReadonlySet<string>;
+  readonly admittedHostsRead?: () => Promise<void>;
 }) {
   const listActive = vi.fn(
     options.list ??
@@ -192,7 +203,12 @@ function serviceFixture(options: {
         );
       },
     },
-    list: { listActive },
+    list: {
+      listActive,
+      ...(options.baseRepository === undefined
+        ? {}
+        : { observeBaseRepository: options.baseRepository }),
+    },
     detail: {
       observeReviewByIdentity,
       ...(options.observeIssueClosure === undefined
@@ -220,6 +236,10 @@ function serviceFixture(options: {
       list: listThreads,
     },
     clock: options.clock ?? (() => now),
+    ...(options.admittedHosts === undefined ? {} : { admittedHosts: options.admittedHosts }),
+    ...(options.admittedHostsRead === undefined
+      ? {}
+      : { admittedHostsRead: options.admittedHostsRead }),
     ...(options.cacheStats === undefined ? {} : { cacheStats: options.cacheStats }),
     ...(options.snapshotStore === undefined ? {} : { snapshotStore: options.snapshotStore }),
     ...(options.onSnapshotRefreshed === undefined
@@ -462,35 +482,64 @@ describe("CodeProjectPullRequestService", () => {
     expect(remoteLookup).toHaveBeenCalledTimes(2);
   });
 
-  it("drops the cached list after a merge so the merged row cannot stay open", async () => {
-    const mergeByIdentity = vi.fn(async () => ({ status: "merged" }) as const);
-    const fixture = serviceFixture({ merge: { mergeByIdentity } });
+  const mergeTwelve = {
+    projectId: projectA,
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+    number: 12,
+    method: "squash",
+    headSha: "9".repeat(40),
+  } as const;
 
-    await fixture.service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
-    const before = await fixture.service.query(windowId, { version: 1 });
-    expect(before.rows.some((row) => row.number === 12 && row.state === "open")).toBe(true);
+  it("takes only the merged pull request out of the list after a merge, and it stays out after a restart", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+    try {
+      const snapshotStore = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+      const mergeByIdentity = vi.fn(async () => ({ status: "merged" }) as const);
+      const { service } = serviceFixture({
+        snapshotStore,
+        merge: { mergeByIdentity },
+        list: async () => ({ status: "ok", rows: [ghRow(), ghRow({ number: 13 })] }),
+      });
+      const signal = new AbortController().signal;
+      await service.refresh(windowId, { kind: "refresh-all" }, signal);
+      const numbers = async (from: CodeProjectPullRequestService) =>
+        (await from.query(windowId, { version: 1 })).rows.map((row) => row.number);
+      expect(await numbers(service)).toEqual([12, 13]);
 
-    const outcome = await fixture.service.merge(
-      windowId,
-      {
-        projectId: projectA,
-        repositoryOwner: "octant",
-        repositoryName: "octant",
-        number: 12,
-        method: "squash",
-        headSha: "9".repeat(40),
+      expect((await service.merge(windowId, mergeTwelve, signal)).status).toBe("merged");
+
+      expect(mergeByIdentity).toHaveBeenCalledWith(
+        expect.objectContaining({ number: 12, headSha: "9".repeat(40) }),
+        expect.any(AbortSignal),
+      );
+      expect(await numbers(service)).toEqual([13]);
+      expect(await numbers(serviceFixture({ snapshotStore }).service)).toEqual([13]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not let a refresh that was already reading bring a merged pull request back", async () => {
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    const { service } = serviceFixture({
+      merge: { mergeByIdentity: async () => ({ status: "merged" }) },
+      list: async () => {
+        asked.resolve();
+        await answer.promise;
+        return { status: "ok", rows: [ghRow(), ghRow({ number: 13 })] };
       },
-      new AbortController().signal,
-    );
+    });
+    const signal = new AbortController().signal;
+    const refresh = service.refresh(windowId, { kind: "refresh-all" }, signal);
+    await asked.promise;
+    await service.merge(windowId, mergeTwelve, signal);
+    answer.resolve();
 
-    expect(outcome.status).toBe("merged");
-    expect(mergeByIdentity).toHaveBeenCalledWith(
-      expect.objectContaining({ number: 12, headSha: "9".repeat(40) }),
-      expect.any(AbortSignal),
-    );
-    // The stale snapshot is gone: a query can no longer return the row as open.
-    const after = await fixture.service.query(windowId, { version: 1 });
-    expect(after.rows.filter((row) => row.number === 12 && row.state === "open")).toEqual([]);
+    expect((await refresh).rows.map((row) => row.number)).toEqual([13]);
+    const held = await service.query(windowId, { version: 1 });
+    expect(held.rows.map((row) => row.number)).toEqual([13]);
   });
 
   describe("merge journal", () => {
@@ -2143,6 +2192,10 @@ describe("CodeProjectPullRequestService", () => {
         failureStreak: 0,
       }),
     ]);
+    // What was read of it before stands: no answer does not undo a merge.
+    expect((await fixture.service.boardSnapshot(windowId)).rows).toContainEqual(
+      expect.objectContaining({ number: 11, title: "Merged pull request", state: "merged" }),
+    );
   });
 
   it("bounds restart-recovered identities before returning a board snapshot", async () => {
@@ -2201,6 +2254,1293 @@ describe("CodeProjectPullRequestService", () => {
     expect(listActive.mock.calls[0]?.[0]).toMatchObject({ owner: "octant", name: "docs" });
     expect(view.rows.map((row) => row.number)).toEqual([12, 4]);
     expect(fresh.at(-1)).toEqual([4]);
+  });
+
+  describe("when a person opens a list of pull requests", () => {
+    const opened = { kind: "refresh-all", occasion: "opened" } as const;
+    const signal = new AbortController().signal;
+    const remoteOf = (name: string) => {
+      const url = `https://github.com/octant/${name}.git`;
+      return [{ name: "origin", fetchUrl: url, pushUrl: url }];
+    };
+    const twoProjects = {
+      projects: [
+        codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
+        codeProject({ id: projectC, name: "Docs", root: "/repos/docs" }),
+      ],
+      remotes: { "/repos/octant": remoteOf("octant"), "/repos/docs": remoteOf("docs") },
+    };
+    const enterpriseDocs = "https://code.example.com/octant/docs.git";
+    const docsPage = { ...detailQuery, projectId: projectC, repositoryName: "docs" };
+    const docsReview = {
+      ...observedDetail,
+      pullRequest: { ...observedDetail.pullRequest, baseRepository: "octant/docs" },
+    };
+    /** A host whose clock the test moves, and the repositories it was asked for since last time. */
+    const openedFixture = (options: Parameters<typeof serviceFixture>[0]) => {
+      const clock = { seconds: 0 };
+      const fixture = serviceFixture({
+        ...options,
+        clock: () => new Date(Date.parse(now) + clock.seconds * 1_000).toISOString(),
+      });
+      const asked = () => {
+        const names = fixture.listActive.mock.calls.map(([request]) => request.name);
+        fixture.listActive.mockClear();
+        return names;
+      };
+      return { ...fixture, clock, asked };
+    };
+
+    it("reads only the Projects whose last read is half a minute old", async () => {
+      const { service, clock, asked } = openedFixture(twoProjects);
+      await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant", "docs"]);
+
+      clock.seconds = 20;
+      await service.refresh(windowId, { kind: "refresh-project", projectId: projectC }, signal);
+      expect(asked()).toEqual(["docs"]);
+      await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual([]);
+
+      clock.seconds = 30;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+      expect(view.freshness.status).toBe("fresh");
+    });
+
+    it("asks once when two lists are opened at the same moment", async () => {
+      const { service, asked } = openedFixture({});
+      const views = await Promise.all([
+        service.refresh(windowId, opened, signal),
+        service.refresh(windowId, opened, signal),
+      ]);
+      expect(asked()).toEqual(["octant"]);
+      expect(views.map(({ rows }) => rows.length)).toEqual([1, 1]);
+    });
+
+    it("drops a pull request merged on GitHub, and does not read a merged one it knows again", async () => {
+      let rows = [ghRow({ number: 11 })];
+      const { service, clock, observeReviewByIdentity } = openedFixture({
+        knownPullRequests: [{ number: 11, observedAt: "2026-08-21T08:00:00Z" }],
+        list: async () => ({ status: "ok", rows }),
+        detail: async () => ({
+          ...observedDetail,
+          pullRequest: {
+            ...observedDetail.pullRequest,
+            number: 11,
+            url: "https://github.com/octant/octant/pull/11",
+            state: "merged",
+          },
+        }),
+      });
+      expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
+
+      rows = [];
+      clock.seconds = 30;
+      expect((await service.refresh(windowId, opened, signal)).rows).toEqual([]);
+      expect((await service.boardSnapshot(windowId)).rows).toMatchObject([
+        { number: 11, state: "merged" },
+      ]);
+      clock.seconds = 60;
+      await service.refresh(windowId, opened, signal);
+      expect(observeReviewByIdentity).toHaveBeenCalledTimes(1);
+      // Nor after somebody looked at its own page.
+      await service.refreshDetail(windowId, { ...detailQuery, number: 11 }, signal);
+      clock.seconds = 90;
+      await service.refresh(windowId, opened, signal);
+      expect(observeReviewByIdentity).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets a repository that fails hold back no other, and waits longer each time before asking it", async () => {
+      let gone = false;
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        list: async ({ name }) =>
+          gone && name === "octant"
+            ? { status: "timeout" }
+            : { status: "ok", rows: [ghRow({ title: gone ? "Later" : "Earlier" })] },
+      });
+      await service.refresh(windowId, opened, signal);
+      gone = true;
+      clock.seconds = 60;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(view.rows.map((row) => row.title)).toEqual(["Earlier", "Later"]);
+      expect(view.freshness.status).toBe("fresh");
+      expect(view.projectFreshness?.map(({ freshness }) => freshness)).toMatchObject([
+        { status: "stale", staleReason: "timeout", lastSuccessfulRefreshAt: now },
+        { status: "fresh" },
+      ]);
+      asked();
+
+      // Half a minute after the first failure, a whole one after the second.
+      for (const [seconds, names] of [
+        [90, ["octant", "docs"]],
+        [120, ["docs"]],
+        [150, ["octant", "docs"]],
+      ] as const) {
+        clock.seconds = seconds;
+        await service.refresh(windowId, opened, signal);
+        expect(asked(), String(seconds)).toEqual(names);
+      }
+      // The person's own Refresh waits for nothing.
+      await service.refresh(windowId, { kind: "refresh-all" }, signal);
+      expect(asked()).toEqual(["octant", "docs"]);
+    });
+
+    it("waits until a rate limit lifts", async () => {
+      let limited = true;
+      const { service, clock, asked } = openedFixture({
+        list: async () =>
+          limited
+            ? { status: "rate-limited", retryAfterSeconds: 600 }
+            : { status: "ok", rows: [ghRow()] },
+      });
+      await service.refresh(windowId, opened, signal);
+      asked();
+      limited = false;
+      clock.seconds = 599;
+      expect((await service.refresh(windowId, opened, signal)).rows).toEqual([]);
+      expect(asked()).toEqual([]);
+      clock.seconds = 600;
+      expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
+    });
+
+    /** A thread that knows this many merged pull requests of its repository, the newest first. */
+    const knowsMerged = (projectId: typeof projectA, name: string, count: number) => ({
+      threadId: `20000000-0000-4000-8000-0000000000${String(projectId).slice(-2)}`,
+      projectId: String(projectId),
+      title: "Long history",
+      repository: { owner: "octant", name },
+      checkoutId: "30000000-0000-4000-8000-000000000001",
+      deliveryBranch: "feature/next",
+      pullRequestNumbers: Array.from({ length: count }, (_, index) => ({
+        number: 1_000 + index,
+        observedAt: new Date(Date.parse(now) - index * 60_000).toISOString(),
+      })),
+    });
+    const readsAsMerged = async ({ name, number }: { name: string; number: number }) => ({
+      ...observedDetail,
+      pullRequest: {
+        ...observedDetail.pullRequest,
+        number,
+        url: `https://github.com/octant/${name}/pull/${number}`,
+        baseRepository: `octant/${name}`,
+        state: "merged" as const,
+      },
+    });
+
+    /** Two Projects on one repository, each with a thread that knows its pull request. */
+    const oneRepository = {
+      ...twoProjects,
+      remotes: { "/repos/octant": remoteOf("octant"), "/repos/docs": remoteOf("octant") },
+      threads: [projectA, projectC].map((projectId) => ({
+        ...knowsMerged(projectId, "octant", 0),
+        pullRequestNumbers: [{ number: 12, observedAt: now }],
+      })),
+    };
+
+    it("keeps an older open one beside any number of merged ones, and reads no merged one again", async () => {
+      let docsFails = false;
+      const { service, clock, observeReviewByIdentity } = openedFixture({
+        ...twoProjects,
+        threads: [knowsMerged(projectA, "octant", 120), knowsMerged(projectC, "docs", 120)],
+        list: async ({ name }) => {
+          if (name === "octant") return { status: "ok", rows: [ghRow()] };
+          if (docsFails) return { status: "timeout" };
+          return { status: "ok", rows: [ghRow({ number: 4, updatedAt: "2026-07-30T08:00:00Z" })] };
+        },
+        detail: readsAsMerged,
+      });
+      const numbers = async (command: Parameters<typeof service.refresh>[1] = opened) =>
+        (await service.refresh(windowId, command, signal)).rows.map((row) => row.number);
+      expect(await numbers()).toEqual([12, 4]);
+      expect(observeReviewByIdentity).toHaveBeenCalledTimes(98);
+
+      // From here on the two Projects are due at different times.
+      clock.seconds = 20;
+      expect(await numbers({ kind: "refresh-project", projectId: projectC })).toEqual([12, 4]);
+      observeReviewByIdentity.mockClear();
+      for (const seconds of [30, 50, 60, 80, 110]) {
+        clock.seconds = seconds;
+        docsFails = seconds >= 80;
+        expect(await numbers(), String(seconds)).toEqual([12, 4]);
+      }
+      expect(observeReviewByIdentity).not.toHaveBeenCalled();
+    });
+
+    it("keeps a thread's own pull requests on its card beside a hundred open ones of others", async () => {
+      const { service } = openedFixture({
+        knownPullRequests: [{ number: 900, observedAt: "2026-08-21T07:59:00Z" }],
+        list: async ({ limit }) => ({
+          status: "ok",
+          rows: Array.from({ length: Math.min(100, limit) }, (_, index) =>
+            ghRow({ number: index + 1, headBranch: `feature/other-${index + 1}` }),
+          ),
+        }),
+      });
+      await service.refresh(windowId, opened, signal);
+      const { rows } = await service.boardSnapshot(windowId);
+      expect(rows).toHaveLength(100);
+      expect(rows.find((row) => row.number === 900)?.linkedThreads).toMatchObject([{ threadId }]);
+      // The one Babysit would watch.
+      expect(await service.linkedPullRequests(windowId, threadId)).toMatchObject([{ number: 900 }]);
+      // The list itself still shows every open one.
+      expect((await service.query(windowId, { version: 1 })).rows).toHaveLength(100);
+    });
+
+    it("lists a Project added a moment after the others were read", async () => {
+      const active = [twoProjects.projects[0]!];
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        projectSource: { bootstrap: async () => ({ active }) },
+        threads: [knowsMerged(projectA, "octant", 120)],
+        list: async ({ name }) => ({
+          status: "ok",
+          rows: [
+            name === "octant" ? ghRow() : ghRow({ number: 4, updatedAt: "2026-07-30T08:00:00Z" }),
+          ],
+        }),
+        detail: readsAsMerged,
+      });
+      await service.refresh(windowId, opened, signal);
+      asked();
+      active.push(twoProjects.projects[1]!);
+      clock.seconds = 10;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["docs"]);
+      expect(view.rows.map((row) => row.number)).toEqual([12, 4]);
+      expect(view.projectFreshness?.map(({ freshness }) => freshness.status)).toEqual([
+        "fresh",
+        "fresh",
+      ]);
+    });
+
+    it("finds out first what became of one that left the list, however many newer ones others know", async () => {
+      let docs = [ghRow({ number: 4 })];
+      const { service, clock, observeReviewByIdentity } = openedFixture({
+        ...twoProjects,
+        threads: [
+          knowsMerged(projectA, "octant", 120),
+          {
+            ...knowsMerged(projectC, "docs", 0),
+            pullRequestNumbers: [{ number: 4, observedAt: "2026-06-01T08:00:00Z" }],
+          },
+        ],
+        list: async ({ name }) => ({ status: "ok", rows: name === "docs" ? docs : [] }),
+        detail: async (request) => {
+          const read = await readsAsMerged(request);
+          return request.name === "octant"
+            ? read
+            : { ...read, pullRequest: { ...read.pullRequest, updatedAt: now } };
+        },
+      });
+      await service.refresh(windowId, opened, signal);
+      observeReviewByIdentity.mockClear();
+      docs = [];
+      clock.seconds = 30;
+      await service.refresh(windowId, opened, signal);
+      expect(
+        observeReviewByIdentity.mock.calls.map(([{ name, number }]) => [name, number]),
+      ).toEqual([["docs", 4]]);
+      expect((await service.boardSnapshot(windowId)).rows).toContainEqual(
+        expect.objectContaining({ projectId: projectC, number: 4, state: "merged" }),
+      );
+    });
+
+    it("takes a read its window gave up on for no failure of GitHub's", async () => {
+      for (const given of ["the list", "a known pull request"] as const) {
+        const leaving = new AbortController();
+        const cutOff = (reading: AbortSignal) =>
+          new Promise<void>((resolve) => {
+            if (reading === leaving.signal) reading.addEventListener("abort", () => resolve());
+            else resolve();
+          });
+        const { service, listActive, observeReviewByIdentity } = openedFixture({
+          ...twoProjects,
+          threads: [knowsMerged(projectA, "octant", 1)],
+          list: async (_request, reading) => {
+            if (given !== "the list") return { status: "ok", rows: [ghRow()] };
+            await cutOff(reading);
+            return reading.aborted ? { status: "disconnected" } : { status: "ok", rows: [ghRow()] };
+          },
+          detail: async (request, reading) => {
+            await cutOff(reading);
+            return reading.aborted ? { status: "unavailable" } : readsAsMerged(request);
+          },
+        });
+        const left = service.refresh(windowId, opened, leaving.signal);
+        const waiting = service.refresh(windowId, opened, signal);
+        await vi.waitFor(() =>
+          expect(given === "the list" ? listActive : observeReviewByIdentity).toHaveBeenCalled(),
+        );
+        leaving.abort();
+        expect((await left).freshness, given).toEqual({ status: "empty" });
+        // The window that waited its turn has the list read for it at once.
+        const view = await waiting;
+        expect(view.freshness, given).toEqual({ status: "fresh", lastSuccessfulRefreshAt: now });
+        expect(view.rows, given).toHaveLength(2);
+      }
+    });
+
+    it("asks again which issue a merge closed when the window left before GitHub had said", async () => {
+      const leaving = new AbortController();
+      const recordDelivery = vi.fn();
+      const closure = vi.fn(async (_issue: unknown, reading: AbortSignal) => {
+        if (reading !== leaving.signal) return { closedAt: "2026-08-21T07:00:00Z", title: "Crash" };
+        await new Promise((resolve) => reading.addEventListener("abort", resolve, { once: true }));
+        return undefined;
+      });
+      const { service } = openedFixture({
+        knownPullRequests: [{ number: 11, observedAt: now }],
+        list: async () => ({ status: "ok", rows: [] }),
+        detail: async () => ({
+          ...observedDetail,
+          pullRequest: {
+            ...observedDetail.pullRequest,
+            number: 11,
+            url: "https://github.com/octant/octant/pull/11",
+            state: "merged",
+            mergedAt: "2026-08-21T07:00:00Z",
+            mergedBy: "octocat",
+            closingIssueNumbers: [34],
+          },
+        }),
+        observeIssueClosure: closure,
+        recordDelivery,
+      });
+      const left = service.refresh(windowId, opened, leaving.signal);
+      await vi.waitFor(() => expect(closure).toHaveBeenCalled());
+      leaving.abort();
+      await left;
+      await service.refresh(windowId, opened, signal);
+      expect(recordDelivery).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "issues-closed", number: 34 }),
+      );
+    });
+
+    it("asks once more what a merge closed after a pull request's own page read it, in every Project", async () => {
+      const recordDelivery = vi.fn();
+      let merged = false;
+      let githubSays = false;
+      let answers = true;
+      const { service, clock, observeReviewByIdentity } = openedFixture({
+        ...oneRepository,
+        list: async () => ({ status: "ok", rows: merged ? [] : [ghRow()] }),
+        detail: async () =>
+          answers
+            ? {
+                ...observedDetail,
+                pullRequest: {
+                  ...observedDetail.pullRequest,
+                  state: "merged",
+                  mergedAt: "2026-08-22T07:30:00Z",
+                  mergedBy: "octocat",
+                  closingIssueNumbers: [34],
+                },
+              }
+            : { status: "unavailable" },
+        observeIssueClosure: async () =>
+          githubSays ? { closedAt: "2026-08-22T07:30:00Z", title: "Crash" } : undefined,
+        recordDelivery,
+      });
+      await service.refresh(windowId, opened, signal);
+      merged = true;
+      await service.refreshDetail(windowId, detailQuery, signal);
+      expect((await service.query(windowId, { version: 1 })).rows).toEqual([]);
+
+      // A try GitHub does not answer is not that once, and leaves both as they are.
+      answers = false;
+      clock.seconds = 30;
+      await service.refresh(windowId, opened, signal);
+      expect((await service.boardSnapshot(windowId)).rows).toMatchObject([
+        { projectId: projectA, state: "merged" },
+        { projectId: projectC, state: "merged" },
+      ]);
+      answers = true;
+      githubSays = true;
+      recordDelivery.mockClear();
+      observeReviewByIdentity.mockClear();
+      clock.seconds = 60;
+      await service.refresh(windowId, opened, signal);
+      const recorded = recordDelivery.mock.calls.map(([{ projectId, kind }]) => [projectId, kind]);
+      expect(recorded.map(String).toSorted()).toEqual(
+        [projectA, projectC].flatMap((projectId) => [
+          `${projectId},issues-closed`,
+          `${projectId},prs-merged`,
+        ]),
+      );
+      clock.seconds = 90;
+      await service.refresh(windowId, opened, signal);
+      expect(observeReviewByIdentity).toHaveBeenCalledTimes(2);
+    });
+
+    it("records a merge in every Project also when Octant restarts before the next list", async () => {
+      const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+      try {
+        const snapshotStore = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+        let merged = false;
+        const start = () => {
+          const recordDelivery = vi.fn();
+          const fixture = openedFixture({
+            ...oneRepository,
+            snapshotStore,
+            list: async () => ({ status: "ok", rows: merged ? [] : [ghRow()] }),
+            detail: async () => ({
+              ...observedDetail,
+              pullRequest: {
+                ...observedDetail.pullRequest,
+                state: "merged",
+                mergedAt: "2026-08-22T07:30:00Z",
+                mergedBy: "octocat",
+              },
+            }),
+            recordDelivery,
+          });
+          const recordedFor = () => recordDelivery.mock.calls.map(([{ projectId }]) => projectId);
+          return { ...fixture, recordedFor };
+        };
+        const first = start();
+        await first.service.refresh(windowId, opened, signal);
+        merged = true;
+        await first.service.refreshDetail(windowId, detailQuery, signal);
+        expect(first.recordedFor()).toEqual([projectA]);
+
+        const second = start();
+        expect((await second.service.boardSnapshot(windowId)).rows).toMatchObject([
+          { state: "merged" },
+          { state: "merged" },
+        ]);
+        second.clock.seconds = 30;
+        await second.service.refresh(windowId, opened, signal);
+        expect(second.recordedFor()).toEqual([projectA, projectC]);
+
+        const third = start();
+        third.clock.seconds = 60;
+        await third.service.refresh(windowId, opened, signal);
+        expect(third.listActive).toHaveBeenCalled();
+        expect(third.observeReviewByIdentity).not.toHaveBeenCalled();
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("leaves a merge to the next list when its page's window closed before GitHub had said all", async () => {
+      const leaving = new AbortController();
+      const { service } = openedFixture({
+        detail: async () => ({
+          ...observedDetail,
+          pullRequest: {
+            ...observedDetail.pullRequest,
+            state: "merged",
+            mergedAt: "2026-08-22T07:30:00Z",
+            mergedBy: "octocat",
+            closingIssueNumbers: [34],
+          },
+        }),
+        observeIssueClosure: async () => {
+          leaving.abort();
+          return undefined;
+        },
+        recordDelivery: vi.fn(),
+      });
+      await service.refresh(windowId, opened, signal);
+      await service.refreshDetail(windowId, detailQuery, leaving.signal);
+      expect((await service.boardSnapshot(windowId)).rows).toMatchObject([{ state: "open" }]);
+    });
+
+    it.each([
+      ["another repository", "https://github.com/octant/renamed-away.git"],
+      ["the same name on another host", "https://code.example.com/octant/octant.git"],
+    ])(
+      "asks at once again when a Project that could not be read points at %s",
+      async (_, before) => {
+        let remotes = [{ name: "origin", fetchUrl: before, pushUrl: before }];
+        const { service, clock, asked } = openedFixture({
+          remoteLookup: async (root) => (root === "/repos/octant" ? remotes : []),
+          admittedHosts: () => new Set(["code.example.com"]),
+          list: async ({ host, name }) =>
+            host === "github.com" && name === "octant"
+              ? { status: "ok", rows: [ghRow()] }
+              : { status: "disconnected" },
+        });
+        for (const seconds of [0, 30, 90, 210]) {
+          clock.seconds = seconds;
+          await service.refresh(windowId, opened, signal);
+        }
+        expect(asked()).toHaveLength(4);
+        remotes = remoteOf("octant");
+        clock.seconds = 271;
+        expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      { meanwhile: "its folder gave no answer", waits: true },
+      { meanwhile: "it had one of them alone", waits: false },
+      { meanwhile: "the list of Projects named the one it had", waits: false },
+    ])(
+      "holds the look-up of a Project's two repositories back when $meanwhile: $waits",
+      async ({ meanwhile, waits }) => {
+        const two = [
+          { ...remoteOf("octant")[0]!, name: "upstream" },
+          { ...remoteOf("renamed")[0]!, name: "origin" },
+        ];
+        const connectedRepository = { host: "github.com", owner: "octant", repository: "renamed" };
+        let changed = false;
+        const lookup = vi.fn(async () => undefined);
+        const { service, clock } = openedFixture({
+          projectSource: {
+            bootstrap: async () => ({
+              active: [
+                {
+                  ...twoProjects.projects[0]!,
+                  ...(changed && meanwhile.startsWith("the list") ? { connectedRepository } : {}),
+                },
+              ],
+            }),
+          },
+          remoteLookup: async () => (!changed ? two : waits ? undefined : two.slice(1)),
+          baseRepository: lookup,
+        });
+        for (const seconds of [0, 30, 90, 210]) {
+          clock.seconds = seconds;
+          await service.refresh(windowId, opened, signal);
+        }
+        changed = true;
+        clock.seconds = 271;
+        await service.query(windowId, { version: 1 });
+        changed = false;
+        clock.seconds = 332;
+        lookup.mockClear();
+        await service.refresh(windowId, opened, signal);
+        expect(lookup).toHaveBeenCalledTimes(waits ? 0 : 1);
+      },
+    );
+
+    it("looks up a Project's two repositories no more often than one that fails", async () => {
+      const lookup = vi.fn(async ({ owner }: { readonly owner: string }) => ({ nodeId: owner }));
+      const remotes = [
+        { ...remoteOf("octant")[0]!, name: "upstream" },
+        {
+          name: "origin",
+          fetchUrl: "https://github.com/someone/octant.git",
+          pushUrl: "https://github.com/someone/octant.git",
+        },
+      ];
+      const { service, clock } = openedFixture({
+        remotes: { "/repos/octant": remotes },
+        baseRepository: lookup,
+      });
+      const lookedUpAt = async (
+        seconds: number,
+        command: Parameters<typeof service.refresh>[1] = opened,
+      ) => {
+        clock.seconds = seconds;
+        lookup.mockClear();
+        await service.refresh(windowId, command, signal);
+        return lookup.mock.calls.length;
+      };
+      expect(await lookedUpAt(0)).toBe(2);
+      expect(await lookedUpAt(5)).toBe(0);
+      expect(await lookedUpAt(29)).toBe(0);
+      expect(await lookedUpAt(30)).toBe(2);
+      expect(await lookedUpAt(89)).toBe(0);
+      // The person's own Refresh asks, and so does a change of remotes.
+      expect(await lookedUpAt(89, { kind: "refresh-all" })).toBe(2);
+      remotes[1] = {
+        name: "origin",
+        fetchUrl: "https://github.com/someone-else/octant.git",
+        pushUrl: "https://github.com/someone-else/octant.git",
+      };
+      expect(await lookedUpAt(150)).toBe(2);
+    });
+
+    it("looks the two repositories up at once for a pull request's own page", async () => {
+      let known = false;
+      const { service } = openedFixture({
+        remotes: {
+          "/repos/octant": [
+            { ...remoteOf("octant")[0]!, name: "upstream" },
+            { ...remoteOf("renamed")[0]!, name: "origin" },
+          ],
+        },
+        baseRepository: async () => (known ? { nodeId: "R_octant" } : undefined),
+        detail: async () => observedDetail,
+      });
+      await service.refresh(windowId, opened, signal);
+      known = true;
+      const page = await service.refreshDetail(windowId, detailQuery, signal);
+      expect(page.detail.state).toBe("observed");
+    });
+
+    it("keeps the pull requests of a Project whose folder could not be read for a moment", async () => {
+      let readable = true;
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        remoteLookup: async (root) =>
+          root === "/repos/octant" ? remoteOf("octant") : readable ? remoteOf("docs") : undefined,
+      });
+      await service.refresh(windowId, opened, signal);
+      asked();
+      readable = false;
+      clock.seconds = 70;
+      // Where its repository is stands unproven meanwhile, so nothing of it is shown.
+      const meanwhile = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(meanwhile.rows.map((row) => row.projectId)).toEqual([projectA]);
+      readable = true;
+      const { rows } = await service.query(windowId, { version: 1 });
+      expect(rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+      // It is also as old as it was: read a moment ago, it is not read again.
+      clock.seconds = 80;
+      await service.refresh(windowId, { kind: "refresh-project", projectId: projectC }, signal);
+      readable = false;
+      await service.refresh(windowId, { kind: "refresh-project", projectId: projectA }, signal);
+      readable = true;
+      asked();
+      clock.seconds = 90;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual([]);
+      expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+    });
+
+    it("keeps them though the folder answers another window while the list still waits", async () => {
+      const waiting = Promise.withResolvers<void>();
+      let later = false;
+      let looks = 0;
+      const { service, clock } = openedFixture({
+        ...twoProjects,
+        remoteLookup: async (root) => {
+          if (root === "/repos/octant") {
+            if (later) await waiting.promise;
+            return remoteOf("octant");
+          }
+          if (!later) return remoteOf("docs");
+          looks += 1;
+          return looks === 1 ? undefined : remoteOf("docs");
+        },
+      });
+      await service.refresh(windowId, opened, signal);
+      later = true;
+      clock.seconds = 70;
+      const opening = service.refresh(windowId, opened, signal);
+      await vi.waitFor(() => expect(looks).toBe(1));
+      const elsewhere = service.query(windowId, { version: 1 });
+      await vi.waitFor(() => expect(looks).toBe(2));
+      waiting.resolve();
+      await Promise.all([opening, elsewhere]);
+      const { rows } = await service.query(windowId, { version: 1 });
+      expect(rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+    });
+
+    it("lets a Project whose folder is gone take no room from the others", async () => {
+      let gone = false;
+      const { service, clock } = openedFixture({
+        ...twoProjects,
+        threads: [knowsMerged(projectA, "octant", 20)],
+        remoteLookup: async (root) =>
+          root === "/repos/octant" ? remoteOf("octant") : gone ? undefined : remoteOf("docs"),
+        list: async ({ name, limit }) => ({
+          status: "ok",
+          rows: Array.from(
+            { length: Math.min(name === "docs" ? 90 : gone ? 30 : 5, limit) },
+            (_, index) =>
+              ghRow({
+                number: index + 1,
+                updatedAt: name === "docs" ? "2026-08-22T07:30:00Z" : "2026-08-01T07:00:00Z",
+              }),
+          ),
+        }),
+        detail: readsAsMerged,
+      });
+      await service.refresh(windowId, opened, signal);
+      gone = true;
+      clock.seconds = 70;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(view.rows).toHaveLength(30);
+      expect(view.pullRequestsTruncated).toBe(false);
+      const { rows } = await service.boardSnapshot(windowId);
+      expect(rows.filter((row) => row.state === "merged")).toHaveLength(20);
+      // What had room of its own is there again with the folder, and says it is not all.
+      gone = false;
+      const back = await service.query(windowId, { version: 1 });
+      expect(back.rows.filter((row) => row.projectId === projectC)).toHaveLength(50);
+      expect(back.pullRequestsTruncated).toBe(true);
+    });
+
+    it("keeps nothing of a Project nobody has read since the start, whose host a sign-out could not reach", async () => {
+      const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+      try {
+        const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+        const earlier = openedFixture({ ...twoProjects, snapshotStore: store });
+        await earlier.service.refresh(windowId, opened, signal);
+        let readable = false;
+        const { service, asked, clock } = openedFixture({
+          ...twoProjects,
+          snapshotStore: store,
+          remoteLookup: async (folder) =>
+            folder === "/repos/octant"
+              ? remoteOf("octant")
+              : readable
+                ? remoteOf("docs")
+                : undefined,
+        });
+        clock.seconds = 40;
+        await service.refresh(windowId, opened, signal);
+        expect(store.load()?.rows.map((row) => row.projectId)).toEqual([projectA]);
+        readable = true;
+        asked();
+        await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["docs"]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("writes nothing back after a sign-out of a Project whose folder it could not ask whose it was", async () => {
+      const project = {
+        ...twoProjects.projects[0]!,
+        githubProfile: { host: "github.com", login: "work" },
+      };
+      for (const next of ["its own page", "a list", "the other Project"] as const) {
+        const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+        try {
+          const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+          const shared = { projects: [project, twoProjects.projects[1]!], snapshotStore: store };
+          const earlier = openedFixture({ ...twoProjects, ...shared });
+          await earlier.service.refresh(windowId, opened, signal);
+          expect(store.load()?.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+
+          let readable = false;
+          const { service, clock } = openedFixture({
+            ...shared,
+            remoteLookup: async (folder) =>
+              folder === "/repos/octant"
+                ? remoteOf("octant")
+                : readable
+                  ? remoteOf("docs")
+                  : undefined,
+            list: async ({ name }) =>
+              name === "docs" ? { status: "unauthorized" } : { status: "ok", rows: [ghRow()] },
+            detail: async () => ({
+              ...observedDetail,
+              pullRequest: { ...observedDetail.pullRequest, state: "merged" },
+            }),
+          });
+          await service.revokeGithubDotCom();
+          expect(store.load()).toBeUndefined();
+          clock.seconds = 70;
+          if (next === "its own page") await service.refreshDetail(windowId, detailQuery, signal);
+          else {
+            readable = true;
+            const only = { kind: "refresh-project", projectId: projectA } as const;
+            await service.refresh(windowId, next === "a list" ? opened : only, signal);
+          }
+          expect(
+            store.load()?.rows.map((row) => row.projectId),
+            next,
+          ).toEqual([projectA]);
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      }
+    });
+
+    it("reads a Project at once when it is back in the list after being archived", async () => {
+      const active = [...twoProjects.projects];
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        projectSource: { bootstrap: async () => ({ active }) },
+      });
+      await service.refresh(windowId, opened, signal);
+      const archived = active.splice(1);
+      clock.seconds = 10;
+      await service.refresh(windowId, { kind: "refresh-project", projectId: projectA }, signal);
+      asked();
+      active.push(...archived);
+      clock.seconds = 12;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["docs"]);
+      expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+    });
+
+    it.each(["archived", "without a repository", "on a host gh was signed out of"])(
+      "asks at once again for a Project that was %s, however often it had failed before",
+      async (left) => {
+        const onEnterprise = [
+          { name: "origin", fetchUrl: enterpriseDocs, pushUrl: enterpriseDocs },
+        ];
+        let away = false;
+        const { service, clock, asked } = openedFixture({
+          projectSource: {
+            bootstrap: async () => ({
+              active: twoProjects.projects.slice(0, away && left === "archived" ? 1 : 2),
+            }),
+          },
+          remoteLookup: async (root) =>
+            root === "/repos/octant"
+              ? remoteOf("octant")
+              : left === "without a repository"
+                ? away
+                  ? []
+                  : remoteOf("docs")
+                : onEnterprise,
+          admittedHosts: () =>
+            new Set(away && left === "on a host gh was signed out of" ? [] : ["code.example.com"]),
+          list: async ({ name }) =>
+            name === "docs" ? { status: "timeout" } : { status: "ok", rows: [ghRow()] },
+        });
+        for (const seconds of [0, 30, 90, 210]) {
+          clock.seconds = seconds;
+          await service.refresh(windowId, opened, signal);
+        }
+        expect(asked().filter((name) => name === "docs")).toHaveLength(4);
+        clock.seconds = 280;
+        await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["octant"]);
+
+        // Any list that was drawn meanwhile saw it gone.
+        away = true;
+        clock.seconds = 341;
+        await service.query(windowId, { version: 1 });
+        away = false;
+        clock.seconds = 402;
+        await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["octant", "docs"]);
+      },
+    );
+
+    it("knows GitHub's hosts before it decides which Projects are on GitHub", async () => {
+      const url = "https://code.example.com/octant/octant.git";
+      let hosts: ReadonlySet<string> = new Set();
+      const { service, asked } = openedFixture({
+        remotes: { "/repos/octant": [{ name: "origin", fetchUrl: url, pushUrl: url }] },
+        admittedHosts: () => hosts,
+        admittedHostsRead: async () => {
+          hosts = new Set(["code.example.com"]);
+        },
+      });
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(view.rows).toHaveLength(1);
+    });
+
+    it("reads at once again after GitHub was signed out and in", async () => {
+      const { service, clock, asked } = openedFixture(twoProjects);
+      for (const signOut of [
+        async () => service.revokeGithub(),
+        async () => service.revokeGithubDotCom(),
+      ]) {
+        clock.seconds += 60;
+        await service.refresh(windowId, opened, signal);
+        asked();
+        await signOut();
+        clock.seconds += 5;
+        // The one read by hand first does not stand in for the other.
+        await service.refresh(windowId, { kind: "refresh-project", projectId: projectA }, signal);
+        expect(asked()).toEqual(["octant"]);
+        const view = await service.refresh(windowId, opened, signal);
+        expect(asked()).toEqual(["docs"]);
+        expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+      }
+    });
+
+    it("asks at once again after GitHub was signed out and in, however often it had failed before", async () => {
+      const ownLogin = { githubProfile: { host: "github.com", login: "work" } };
+      for (const other of [{}, ownLogin]) {
+        let answers = false;
+        const { service, clock, asked } = openedFixture({
+          ...twoProjects,
+          projects: [twoProjects.projects[0]!, { ...twoProjects.projects[1]!, ...other }],
+          list: async () =>
+            answers ? { status: "ok", rows: [ghRow()] } : { status: "disconnected" },
+        });
+        for (const seconds of [0, 30, 90, 210]) {
+          clock.seconds = seconds;
+          await service.refresh(windowId, opened, signal);
+        }
+        expect(asked()).toHaveLength(8);
+        await service.revokeGithubDotCom();
+        answers = true;
+        clock.seconds = 215;
+        await service.refresh(windowId, opened, signal);
+        // A Project with a login of its own was not signed out, and waits on.
+        expect(asked()).toEqual(other === ownLogin ? ["octant"] : ["octant", "docs"]);
+      }
+    });
+
+    it("looks a Project's two repositories up at once again after GitHub was signed out and in", async () => {
+      const ownLogin = { githubProfile: { host: "github.com", login: "work" } };
+      for (const other of [{}, ownLogin]) {
+        let signedIn = false;
+        const { service, clock } = openedFixture({
+          projects: [twoProjects.projects[0]!, { ...twoProjects.projects[1]!, ...other }],
+          remotes: {
+            ...twoProjects.remotes,
+            "/repos/octant": [
+              { ...remoteOf("octant")[0]!, name: "upstream" },
+              { ...remoteOf("renamed")[0]!, name: "origin" },
+            ],
+          },
+          baseRepository: async () => (signedIn ? { nodeId: "R_octant" } : undefined),
+        });
+        const first = await service.refresh(windowId, opened, signal);
+        expect(first.rows.map((row) => row.projectId)).toEqual([projectC]);
+        await service.revokeGithubDotCom();
+        signedIn = true;
+        clock.seconds = 5;
+        const view = await service.refresh(windowId, opened, signal);
+        expect(view.rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+      }
+    });
+
+    it.each([
+      { meanwhile: "answers", rows: [ghRow()] },
+      { meanwhile: "gives no answer", rows: [ghRow()] },
+      { meanwhile: "answers, and that had no pull request", rows: [] },
+    ])(
+      "keeps nothing of a Project whose Enterprise host is signed out while its folder $meanwhile, and reads it at once when it is back",
+      async ({ meanwhile, rows }) => {
+        const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+        try {
+          const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+          let away = false;
+          const { service, clock, asked } = openedFixture({
+            projects: [twoProjects.projects[1]!],
+            remoteLookup: async () =>
+              away && meanwhile === "gives no answer"
+                ? undefined
+                : [{ name: "origin", fetchUrl: enterpriseDocs, pushUrl: enterpriseDocs }],
+            admittedHosts: () => new Set(away ? [] : ["code.example.com"]),
+            list: async () => ({ status: "ok", rows }),
+            snapshotStore: store,
+          });
+          await service.refresh(windowId, opened, signal);
+          expect(asked()).toEqual(["docs"]);
+          expect(store.load()?.rows).toHaveLength(rows.length);
+          away = true;
+          clock.seconds = 70;
+          await service.refresh(windowId, opened, signal);
+          expect(store.load()).toMatchObject({ rows: [], projectFreshness: [] });
+
+          away = false;
+          clock.seconds = 71;
+          const { projectFreshness } = await service.query(windowId, { version: 1 });
+          expect(projectFreshness?.map(({ freshness }) => freshness)).toEqual([
+            { status: "empty" },
+          ]);
+          expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(rows.length);
+          expect(asked()).toEqual(["docs"]);
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      },
+    );
+
+    it.each([
+      { moved: "the same name on github.com", next: remoteOf("docs"), signedOut: false },
+      { moved: "the same name on github.com", next: remoteOf("docs"), signedOut: true },
+      { moved: "no repository", next: [], signedOut: true },
+    ])(
+      "keeps nothing read on an Enterprise host of a Project that has $moved now, signed out: $signedOut",
+      async ({ next, signedOut }) => {
+        const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+        try {
+          const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+          const onEnterprise = [
+            { name: "origin", fetchUrl: enterpriseDocs, pushUrl: enterpriseDocs },
+          ];
+          let remotes = onEnterprise;
+          let away = false;
+          const { service, clock } = openedFixture({
+            projects: [twoProjects.projects[1]!],
+            remoteLookup: async () => remotes,
+            admittedHosts: () => new Set(away ? [] : ["code.example.com"]),
+            detail: async () => docsReview,
+            snapshotStore: store,
+          });
+          const shown = async () => ({
+            rows: (await service.query(windowId, { version: 1 })).rows.length,
+            page: (await service.queryDetail(windowId, docsPage)).detail.state,
+          });
+          await service.refresh(windowId, opened, signal);
+          await service.refreshDetail(windowId, docsPage, signal);
+          expect(await shown()).toEqual({ rows: 1, page: "observed" });
+
+          // Any list that was drawn meanwhile saw its host signed out.
+          away = signedOut;
+          await service.query(windowId, { version: 1 });
+          remotes = next;
+          clock.seconds = 70;
+          expect(await shown()).toEqual({ rows: 0, page: "empty" });
+          expect(store.load()?.rows).toEqual([]);
+
+          remotes = onEnterprise;
+          away = false;
+          clock.seconds = 140;
+          expect(await shown()).toEqual({ rows: 0, page: "empty" });
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      },
+    );
+
+    it("brings nothing back with a page that was asked for before its Enterprise host was signed out and in", async () => {
+      const answer = Promise.withResolvers<typeof docsReview>();
+      let away = false;
+      const { service, observeReviewByIdentity } = openedFixture({
+        projects: [twoProjects.projects[1]!],
+        remotes: {
+          "/repos/docs": [{ name: "origin", fetchUrl: enterpriseDocs, pushUrl: enterpriseDocs }],
+        },
+        admittedHosts: () => new Set(away ? [] : ["code.example.com"]),
+        detail: () => answer.promise,
+      });
+      const page = service.refreshDetail(windowId, docsPage, signal);
+      await vi.waitFor(() => expect(observeReviewByIdentity).toHaveBeenCalledOnce());
+      away = true;
+      await service.refresh(windowId, opened, signal);
+      away = false;
+      await service.query(windowId, { version: 1 });
+      answer.resolve(docsReview);
+      await page;
+      expect((await service.queryDetail(windowId, docsPage)).detail.state).toBe("empty");
+    });
+
+    it.each(["their Enterprise host was signed out and in", "it was archived and back"])(
+      "looks a Project's two repositories up at once again after %s",
+      async (event) => {
+        let away = false;
+        let signedIn = false;
+        const { service } = openedFixture({
+          projectSource: {
+            bootstrap: async () => ({
+              active:
+                away && event === "it was archived and back" ? [] : [twoProjects.projects[1]!],
+            }),
+          },
+          remotes: {
+            "/repos/docs": ["docs", "renamed"].map((name) => {
+              const url = `https://code.example.com/octant/${name}.git`;
+              return { name, fetchUrl: url, pushUrl: url };
+            }),
+          },
+          admittedHosts: () => new Set(away ? [] : ["code.example.com"]),
+          baseRepository: async () => (signedIn ? { nodeId: "R_docs" } : undefined),
+        });
+        expect((await service.refresh(windowId, opened, signal)).rows).toEqual([]);
+        away = true;
+        await service.query(windowId, { version: 1 });
+        away = false;
+        signedIn = true;
+        expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
+      },
+    );
+
+    it("keeps what the file holds of a Project whose folder is gone while GitHub gives no answer", async () => {
+      const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+      try {
+        const store = new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json"));
+        const earlier = openedFixture({ ...twoProjects, snapshotStore: store });
+        await earlier.service.refresh(windowId, opened, signal);
+        let readable = false;
+        const { service, clock } = openedFixture({
+          ...twoProjects,
+          snapshotStore: store,
+          remoteLookup: async (folder) =>
+            folder === "/repos/octant"
+              ? remoteOf("octant")
+              : readable
+                ? remoteOf("docs")
+                : undefined,
+          list: async () => ({ status: "disconnected" }),
+        });
+        clock.seconds = 40;
+        await service.refresh(windowId, opened, signal);
+        readable = true;
+        const { rows } = await service.query(windowId, { version: 1 });
+        expect(rows.map((row) => row.projectId)).toEqual([projectA, projectC]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps the pull requests of a Project with a login of its own through github.com's sign-out, though its folder gave no answer", async () => {
+      const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+      try {
+        const shared = {
+          projects: [
+            { ...twoProjects.projects[0]!, githubProfile: { host: "github.com", login: "work" } },
+            twoProjects.projects[1]!,
+          ],
+          snapshotStore: new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json")),
+        };
+        const earlier = openedFixture({ ...twoProjects, ...shared });
+        await earlier.service.refresh(windowId, opened, signal);
+        let readable = false;
+        const { service } = openedFixture({
+          ...shared,
+          remoteLookup: async (folder) =>
+            folder === "/repos/docs" ? remoteOf("docs") : readable ? remoteOf("octant") : undefined,
+        });
+        await service.revokeGithubDotCom();
+        readable = true;
+        const { rows } = await service.query(windowId, { version: 1 });
+        expect(rows.map((row) => row.projectId)).toEqual([projectA]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    it.each(["a sign-out", "a list that is opened"])(
+      "keeps no pull request's own page of an archived Project through %s",
+      async (event) => {
+        const own = { githubProfile: { host: "github.com", login: "work" } };
+        const active = [{ ...twoProjects.projects[0]!, ...own }, twoProjects.projects[1]!];
+        const { service, clock } = openedFixture({
+          ...twoProjects,
+          projectSource: { bootstrap: async () => ({ active }) },
+          list: async () => ({ status: "ok", rows: [] }),
+          detail: async () => docsReview,
+        });
+        await service.refresh(windowId, opened, signal);
+        const read = await service.refreshDetail(windowId, docsPage, signal);
+        expect(read.detail.state).toBe("observed");
+        const archived = active.splice(1);
+        await service.query(windowId, { version: 1 });
+        if (event === "a sign-out") await service.revokeGithubDotCom();
+        // Nothing is due yet, and no login left.
+        else await service.refresh(windowId, opened, signal);
+        active.push(...archived);
+        clock.seconds = 60;
+        await service.refresh(windowId, opened, signal);
+        expect((await service.queryDetail(windowId, docsPage)).detail.state).toBe("empty");
+      },
+    );
+
+    it("reads at once again after a pull request's own page found GitHub signed out", async () => {
+      const githubProfile = { host: "github.com", login: "work" };
+      for (const [own, staleReason] of [
+        [{}, "disconnected"],
+        [{ githubProfile }, "github-signed-out"],
+      ] as const) {
+        const { service, clock, asked } = openedFixture({
+          projects: [{ ...twoProjects.projects[0]!, ...own }],
+          detail: async () => ({ status: "unauthorized", signedOut: true }),
+        });
+        await service.refresh(windowId, opened, signal);
+        await service.refreshDetail(windowId, detailQuery, signal);
+        const signedOut = await service.query(windowId, { version: 1 });
+        expect(signedOut.rows).toEqual([]);
+        expect(signedOut.projectFreshness).toEqual([
+          { projectId: projectA, freshness: { status: "stale", staleReason } },
+        ]);
+        asked();
+        clock.seconds = 10;
+        const view = await service.refresh(windowId, opened, signal);
+        expect(asked(), staleReason).toEqual(["octant"]);
+        expect(view.rows).toHaveLength(1);
+      }
+    });
+
+    it("reads at once again after a list found GitHub signed out, however often it was opened since", async () => {
+      const githubProfile = { host: "github.com", login: "work" };
+      for (const own of [{}, { githubProfile }]) {
+        let signedIn = true;
+        const { service, clock } = openedFixture({
+          projects: [{ ...twoProjects.projects[0]!, ...own }],
+          list: async () =>
+            signedIn ? { status: "ok", rows: [ghRow()] } : { status: "unauthorized" },
+        });
+        await service.refresh(windowId, opened, signal);
+        signedIn = false;
+        for (const seconds of [60, 120, 240]) {
+          clock.seconds = seconds;
+          expect((await service.refresh(windowId, opened, signal)).rows).toEqual([]);
+        }
+        signedIn = true;
+        clock.seconds = 241;
+        expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
+      }
+    });
+
+    it("looks a Project's two repositories up at once with its new login", async () => {
+      let login = "personal";
+      const { service, clock } = openedFixture({
+        projectSource: {
+          bootstrap: async () => ({
+            active: [{ ...twoProjects.projects[0]!, githubProfile: { host: "github.com", login } }],
+          }),
+        },
+        remotes: {
+          "/repos/octant": [
+            { ...remoteOf("octant")[0]!, name: "upstream" },
+            { ...remoteOf("renamed")[0]!, name: "origin" },
+          ],
+        },
+        baseRepository: async () => (login === "work" ? { nodeId: "R_octant" } : undefined),
+      });
+      expect((await service.refresh(windowId, opened, signal)).rows).toEqual([]);
+      login = "work";
+      clock.seconds = 5;
+      expect((await service.refresh(windowId, opened, signal)).rows).toHaveLength(1);
+    });
+
+    it("tries a Project's new login at once, however often the one before it failed", async () => {
+      const project = twoProjects.projects[0]!;
+      let login = "personal";
+      const { service, clock, asked } = openedFixture({
+        projectSource: {
+          bootstrap: async () => ({
+            active: [{ ...project, githubProfile: { host: "github.com", login } }],
+          }),
+        },
+        list: async () =>
+          login === "work" ? { status: "ok", rows: [ghRow()] } : { status: "disconnected" },
+      });
+      for (const seconds of [0, 30, 90, 210, 450]) {
+        clock.seconds = seconds;
+        await service.refresh(windowId, opened, signal);
+      }
+      expect(asked()).toHaveLength(5);
+      login = "work";
+      clock.seconds = 455;
+      const view = await service.refresh(windowId, opened, signal);
+      expect(asked()).toEqual(["octant"]);
+      expect(view.rows).toHaveLength(1);
+    });
+
+    it("says the list was cut until the Project that was cut is read again", async () => {
+      let octant = 101;
+      const { service, clock, asked } = openedFixture({
+        ...twoProjects,
+        list: async ({ name, limit }) => ({
+          status: "ok",
+          rows:
+            name === "docs"
+              ? []
+              : Array.from({ length: Math.min(octant, limit) }, (_, index) =>
+                  ghRow({ number: index + 1 }),
+                ),
+        }),
+      });
+      const cut = async (command: Parameters<typeof service.refresh>[1] = opened) => {
+        const view = await service.refresh(windowId, command, signal);
+        expect((await service.query(windowId, { version: 1 })).pullRequestsTruncated).toBe(
+          view.pullRequestsTruncated,
+        );
+        return view.pullRequestsTruncated;
+      };
+      expect(await cut()).toBe(true);
+      clock.seconds = 20;
+      expect(await cut({ kind: "refresh-project", projectId: projectC })).toBe(true);
+      asked();
+      octant = 40;
+      clock.seconds = 30;
+      expect(await cut()).toBe(false);
+      expect(asked()).toEqual(["octant"]);
+    });
   });
 
   it("does not treat an untouched connected Project as an authoritative empty snapshot", async () => {
@@ -2788,6 +4128,48 @@ describe("CodeProjectPullRequestService", () => {
     });
     expect(view.linkedThreads).toEqual([{ threadId, title: "Manual refresh" }]);
     expect(view.freshness).toEqual({ status: "fresh", lastSuccessfulRefreshAt: now });
+  });
+
+  it("takes a pull request out of the list in every Project on its repository once its own read says it is merged", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-pull-requests-"));
+    try {
+      const url = "https://github.com/octant/octant.git";
+      const origin = [{ name: "origin", fetchUrl: url, pushUrl: url }];
+      const open = () =>
+        serviceFixture({
+          snapshotStore: new CodeProjectPullRequestSnapshotStore(join(root, "snapshot.json")),
+          projects: [
+            codeProject({ id: projectA, name: "Octant", root: "/repos/octant" }),
+            codeProject({ id: projectC, name: "Octant again", root: "/repos/again" }),
+          ],
+          remotes: { "/repos/octant": origin, "/repos/again": origin },
+          list: async () => ({ status: "ok", rows: [ghRow(), ghRow({ number: 13 })] }),
+          detail: async () => ({
+            ...observedDetail,
+            pullRequest: { ...observedDetail.pullRequest, state: "merged" },
+          }),
+        }).service;
+      const service = open();
+      const signal = new AbortController().signal;
+      await service.refresh(windowId, { kind: "refresh-all" }, signal);
+      const listed = async (from: CodeProjectPullRequestService) =>
+        (await from.query(windowId, { version: 1 })).rows
+          .map((row) => `${row.projectName} ${row.number}`)
+          .sort();
+      expect(await listed(service)).toHaveLength(4);
+
+      await service.refreshDetail(windowId, detailQuery, signal);
+
+      expect(await listed(service)).toEqual(["Octant 13", "Octant again 13"]);
+      expect(await listed(open())).toEqual(["Octant 13", "Octant again 13"]);
+      const held = (await service.boardSnapshot(windowId)).rows.filter((row) => row.number === 12);
+      expect(held).toMatchObject([
+        { projectName: "Octant", state: "merged" },
+        { projectName: "Octant again", state: "merged" },
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("records a merged delivery whose GitHub title exceeds the delivery limit", async () => {

@@ -2393,6 +2393,28 @@ export class CheckoutThreadService {
     await this.#observeOwnCheckout(scopeId, bound);
   }
 
+  readonly #looksUnderWay = new Map<string, Promise<CodeCheckoutIdentity | undefined>>();
+
+  /**
+   * Looks at a checkout nothing has looked at since a restart, or that could not
+   * be read, as the thread list does and no more often. A thread opened before the
+   * window's own first read has come round asks for its files, their changes and
+   * its history at once, so those share one look.
+   */
+  #lookAgain(
+    scopeId: WindowId,
+    thread: ThreadWithCheckout,
+  ): Promise<CodeCheckoutIdentity | undefined> {
+    const key = String(thread.checkoutId);
+    const underWay = this.#looksUnderWay.get(key);
+    if (underWay !== undefined) return underWay;
+    const look = this.checkoutsForListedThreads(scopeId, [thread])
+      .then((checkouts) => checkouts.find(({ id }) => String(id) === key))
+      .finally(() => this.#looksUnderWay.delete(key));
+    this.#looksUnderWay.set(key, look);
+    return look;
+  }
+
   /** Code settings alone, for a reader that needs no thread list. */
   settings(): CheckoutSettings {
     return answeredSettings(
@@ -2461,13 +2483,15 @@ export class CheckoutThreadService {
       // on disk.
       // An unavailable checkout of the Project's own folder is asked again
       // once per bound: the folder may have been unreadable only for a moment,
-      // and nothing else would ever notice it came back.
+      // and nothing else would ever notice it came back. Every thread on the
+      // Project shares the one look.
       if (
         persisted.availability !== "waiting" &&
         !(
           persisted.availability === "unavailable" &&
           persisted.kind === "existing-worktree" &&
-          this.#recheckDue(String(thread.projectId))
+          (observedExistingCheckouts.has(String(thread.projectId)) ||
+            this.#recheckDue(String(thread.projectId)))
         )
       ) {
         recoveredCheckouts.set(String(persisted.id), persisted);
@@ -2515,6 +2539,28 @@ export class CheckoutThreadService {
                 thread.projectId,
               );
               observedExistingCheckouts.set(projectId, prepared.checkout);
+              // A thread that was not asked for may be on what this look saw. The bound
+              // holds its own look back, so this is its answer too. Its other
+              // repositories have none of their own: one that waits has only this.
+              const others = (prepared.linkedCheckouts ?? []).map((entry) => entry.checkout);
+              for (const observed of [prepared.checkout, ...others]) {
+                const known = this.#persistence.readCodeCheckout(observed.id);
+                if (
+                  known === undefined ||
+                  checkoutsById.has(String(known.id)) ||
+                  (observed !== prepared.checkout && known.availability !== "waiting") ||
+                  repeatsJournaledCheckout(known, observed)
+                ) {
+                  continue;
+                }
+                this.#append(
+                  "code-checkout",
+                  known.id,
+                  this.#persistence.readCodeCheckoutAggregateVersion(known.id),
+                  "checkout.observed@1",
+                  { kind: "checkout-observed", checkout: observed },
+                );
+              }
               if (prepared.linkedCheckouts !== undefined && prepared.linkedCheckouts.length > 0) {
                 observedExistingLinked.set(
                   projectId,
@@ -8186,7 +8232,11 @@ export class CheckoutThreadService {
     if (effectiveThread.checkoutId !== checkoutId) {
       throw this.#failure("invalid", "File checkout is invalid.");
     }
-    const checkout = this.#persistence.readCodeCheckout(checkoutId);
+    const recorded = this.#persistence.readCodeCheckout(checkoutId);
+    const checkout =
+      recorded === undefined || recorded.availability === "available"
+        ? recorded
+        : await this.#lookAgain(authenticatedWindowId, effectiveThread);
     if (
       checkout === undefined ||
       checkout.repositoryId !== thread.repositoryId ||

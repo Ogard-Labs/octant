@@ -188,10 +188,16 @@
 - **A window newer than its host still saves.** Nightly can work on the data of
   an older Octant. When that host refuses the theme or the shell settings as
   invalid, and they carry a field added since (what a background was left with,
-  `remembered`; how a hidden thread row fact is drawn, `hiddenDisplays`), the
-  window sends them once more without it. Once that is saved it leaves the field
-  out until it is loaded again. A theme refused both times goes back to the
-  saved one, so a refused choice never stops the next (2026-12-28).
+  `remembered`; how a hidden thread row fact is drawn, `hiddenDisplays`; how wide
+  a section on Home is, `width`), the window sends them again without it, the
+  newest field first. Once they are saved it leaves the field out until it is
+  loaded again. A theme refused every time goes back to the saved one, so a
+  refused choice never stops the next (2026-12-28).
+- **It still reads, too.** Such a host refuses the word that says a list of pull
+  requests was opened (`occasion`), and the Pull requests page then goes by the
+  first visit's rule without saying that anything failed. It refuses the word
+  that asks for the agent runs of the whole computer (`scope=host`), and Home
+  lists those of the threads the window has open.
 
 ## Changing what crosses versions
 

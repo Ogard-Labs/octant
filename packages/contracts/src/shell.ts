@@ -402,9 +402,24 @@ export type HomeBoardPlacements = typeof HomeBoardPlacements.Type;
 export const HomeSectionColumn = Schema.Literals(["main", "side"]);
 export type HomeSectionColumn = typeof HomeSectionColumn.Type;
 
+/** How much of the main column's line a section takes. */
+export const HomeSectionWidth = Schema.Literals(["full", "half", "quarter"]);
+export type HomeSectionWidth = typeof HomeSectionWidth.Type;
+
 export const HomeSectionPlacement = Schema.Struct({
   id: HomeWidgetId,
   column: HomeSectionColumn,
+  /**
+   * The section's width in the main column. Absent in a stored document is a
+   * full line, which is what every section was before widths. Absent in a
+   * replacement keeps the width stored for the same section, since a client
+   * built before widths writes the order without them; so a client that knows
+   * widths always writes one in the main column, the full line too, or going
+   * back to a full line would be read as saying nothing. The side column has
+   * one width of its own, and a placement there carries none. The three are
+   * fixed for this wire version, like the columns.
+   */
+  width: Schema.optional(HomeSectionWidth),
 });
 export type HomeSectionPlacement = typeof HomeSectionPlacement.Type;
 

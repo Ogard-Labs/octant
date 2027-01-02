@@ -1,3 +1,4 @@
+import type { HomeSectionWidth } from "@octant/contracts/shell";
 import { homeDetail, homeGreeting, type HomeThreadCounts } from "../home/homeCounts";
 import { HomeColumns } from "../home/HomeColumns";
 import { HomeRowsSkeleton } from "../home/HomeRowsSkeleton";
@@ -54,7 +55,11 @@ export interface HomeOutlineProps {
   /** How many requests the window lists; undefined before its read of them has answered. */
   readonly requests: number | undefined;
   /** The sections the window can promise before the page asks, at as many rows as it can promise. */
-  readonly sections: ReadonlyArray<{ readonly id: string; readonly rows: number }>;
+  readonly sections: ReadonlyArray<{
+    readonly id: string;
+    readonly rows: number;
+    readonly width?: HomeSectionWidth | undefined;
+  }>;
 }
 
 /**
@@ -83,14 +88,18 @@ function HomeOutline(props: HomeOutlineProps) {
       <div aria-hidden="true" className="surface__body">
         <div className="surface__inner">
           <HomeColumns
-            main={props.sections.map(({ id, rows }) => (
-              <div className="home-section" data-widget={id} key={id}>
-                <div className="home-section__head">
-                  <span className="skeleton home-section__bar-name" />
+            main={props.sections.map(({ id, rows, width }) => ({
+              id,
+              width,
+              node: (
+                <div className="home-section" data-widget={id}>
+                  <div className="home-section__head">
+                    <span className="skeleton home-section__bar-name" />
+                  </div>
+                  <HomeRowsSkeleton rows={rows} section={id} />
                 </div>
-                <HomeRowsSkeleton rows={rows} section={id} />
-              </div>
-            ))}
+              ),
+            }))}
             side={[]}
           />
         </div>

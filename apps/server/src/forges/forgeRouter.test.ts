@@ -1311,6 +1311,37 @@ describe("forge router, GitLab writes", () => {
     });
   }
 
+  it("says that GitLab was not reached when its sign-in or the action got no usable answer", async () => {
+    const send = (comment: ForgeAdapter["comment"], signIn: Parameters<typeof routerOver>[1]) =>
+      routerOver(
+        pluginAdapter({ capabilities: ["comment"], ...(comment && { comment }) }),
+        signIn,
+      ).forgeWrites.comment({ ...target, body: "Hi" }, signal);
+    for (const reason of ["timeout", "failed", "rate-limited"] as const) {
+      const refused = { signIn: async () => ({ status: "refused", reason }) as const };
+      await expect(
+        send(async () => ({ status: "done" }), refused),
+        reason,
+      ).resolves.toEqual({
+        status: "unavailable",
+        reason: "disconnected",
+      });
+    }
+    const signIn = signedInAt("https://gitlab.example", "");
+    for (const [reason, said] of [
+      ["timeout", { status: "unavailable", reason: "disconnected" }],
+      ["failed", { status: "unavailable", reason: "disconnected" }],
+      ["rate-limited", { status: "unavailable", reason: "disconnected" }],
+      ["malformed", { status: "unavailable", reason: "disconnected" }],
+      ["signed-out", { status: "unavailable", reason: "unauthenticated" }],
+      ["forbidden", { status: "refused", reason: "failed" }],
+      ["not-found", { status: "refused", reason: "failed" }],
+    ] as const) {
+      const comment = async () => ({ status: "unavailable", reason }) as const;
+      await expect(send(comment, { signIn }), reason).resolves.toEqual(said);
+    }
+  });
+
   it("refuses a write the adapter does not declare even when the adapter has the method, before reading the sign-in", async () => {
     const fetch = vi.fn(async () => new Response("{}"));
     const signIn = vi.fn(signedInAt("https://gitlab.example", ""));

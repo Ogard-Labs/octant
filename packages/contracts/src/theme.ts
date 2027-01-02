@@ -251,6 +251,7 @@ export const AppBackgroundLandscape = Schema.Literals([
   "fjord",
   "lighthouse",
   "undersea",
+  "signal",
 ]);
 export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
 

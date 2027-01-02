@@ -374,7 +374,12 @@ describe("the destination, sidebar and dock commands", () => {
           alsoFoundAs: page.alsoFoundAs,
           onOpen: vi.fn(),
         })),
-        destinations: [{ id: "todos", label: "To-dos", onOpen: vi.fn() }],
+        destinations: [
+          { id: "todos", label: "Notebook", onOpen: vi.fn() },
+          { id: "to-dos", label: "To-dos", within: "Notebook", onOpen: vi.fn() },
+          { id: "notes", label: "Notes", within: "Notebook", onOpen: vi.fn() },
+          { id: "prompts", label: "Prompts", within: "Notebook", onOpen: vi.fn() },
+        ],
       }),
     );
     const found = (query: string) =>
@@ -403,9 +408,12 @@ describe("the destination, sidebar and dock commands", () => {
       expect(found(name)).not.toContainEqual(expect.stringMatching(/^Switch to /));
     }
     // The old page's name ranks as a title, so it is not pushed behind every
-    // command that merely mentions the word: beside the To-dos page's own
+    // command that merely mentions the word: beside the To-dos view's own
     // command, the Settings page is still among the title matches.
     expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "To-dos"]);
+    expect(found("settings: notebook")[0]).toBe("Data & storage");
+    // A place is found by its name, and each of its views by its own or by the place's.
+    expect(found("notebook")).toEqual(["Notebook", "Data & storage", "To-dos", "Notes", "Prompts"]);
   });
 
   it("offers a new note and a new prompt beside a new to-do", () => {

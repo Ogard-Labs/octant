@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   openLandscape,
@@ -5,8 +6,9 @@ import {
   type LandscapePrint,
   type PrintedLandscape,
 } from "./landscape";
+import { filling, landOf } from "./landscapeFrame";
 
-const KINDS = ["ridges", "dunes", "aurora", "fjord", "lighthouse", "undersea"] as const;
+const KINDS = ["ridges", "dunes", "aurora", "fjord", "lighthouse", "undersea", "signal"] as const;
 /** The ones whose light is a sun, a moon or the sky's own. */
 const SKIES = ["ridges", "dunes", "aurora", "fjord"] as const;
 /** The ones with a lamp in them, in the colour of what waits. */
@@ -60,7 +62,16 @@ describe("printLandscape", () => {
     const picture = printLandscape({ ...RISEN, kind });
     expect([picture.columns, picture.rows]).toEqual([300, 150]);
     expect(samePicture(picture.rgba, printLandscape({ ...RISEN, kind }).rgba)).toBe(true);
-    // A lit lamp has five shades of its own.
+    // A lit lamp has five shades of its own, and Signal eight in each of its inks.
+    if (kind === "signal") {
+      const columns = new Map<number, Set<string>>();
+      for (const dot of allDots(picture))
+        columns.set(dot.column, (columns.get(dot.column) ?? new Set()).add(dot.join(" ")));
+      expect(Math.max(...[...columns.values()].map(({ size }) => size))).toBeLessThanOrEqual(
+        SHADES,
+      );
+      return;
+    }
     expect(shadesOf(picture)).toBeLessThanOrEqual(
       SHADES + (SKIES.some((sky) => sky === kind) ? 0 : 5),
     );
@@ -202,6 +213,164 @@ describe("printLandscape", () => {
     const tall = printLandscape({ ...RISEN, height: 600 });
     expect(tall.rows).toBe(200);
     expect(samePicture(tall.rgba.slice(0, short.rgba.length), short.rgba)).toBe(true);
+  });
+});
+
+/** The start of a digest of twelve prints of each picture that has one ink. */
+const ONE_INK = {
+  ridges: "ac8e4099728370fe",
+  dunes: "136fd686ea3c46b5",
+  aurora: "ffa6473c0d4d591d",
+  fjord: "7010c3d89f24c654",
+  lighthouse: "799b2acd1f28beaf",
+  undersea: "463dc3b2b8f729cd",
+};
+
+describe("Signal", () => {
+  const SIGNAL = { ...RISEN, kind: "signal", pose: "whole" } as const;
+  /** The dots a person sees: what is nearly as light as the page is hardly there. */
+  const seen = (picture: PrintedLandscape) =>
+    allDots(picture).flatMap((dot, at) =>
+      (picture.rgba[at * 4 + 3] ?? 0) > 60
+        ? [Object.assign(dot, { row: Math.floor(at / picture.columns) })]
+        : [],
+    );
+  const SHAPES = [
+    ["wide", 2560, 1000],
+    ["as most are", 1800, 1100],
+    ["square", 1000, 1000],
+    ["tall", 700, 1200],
+    ["as narrow as a phone", 390, 844],
+  ] as const;
+
+  it.each(SHAPES)(
+    "runs from low on the left to high on the right, unbroken, in a window that is %s",
+    (_, width, height) => {
+      const composed = Math.round(height * 0.55);
+      for (const cell of [3, 4, 6])
+        for (const dark of [true, false]) {
+          const picture = printLandscape({
+            ...SIGNAL,
+            dark,
+            cell,
+            width,
+            height,
+            composed,
+            sky: height - composed,
+          });
+          const dots = seen(picture);
+          // No break wider than the gap between two of its ribs.
+          const columns = [
+            -1,
+            ...new Set(dots.map(({ column }) => column)),
+            picture.columns,
+          ].toSorted((a, b) => a - b);
+          const gaps = columns.slice(1).map((column, at) => column - (columns[at] ?? 0) - 1);
+          expect(Math.max(...gaps)).toBeLessThanOrEqual(6);
+          const tenth = picture.columns / 10;
+          const ends = [
+            dots.filter(({ column }) => column < tenth),
+            dots.filter(({ column }) => column >= 9 * tenth),
+          ];
+          const [left = 0, right = 0] = ends.map(
+            (end) => mean(end.map(({ row }) => row)) / picture.rows,
+          );
+          expect(left).toBeGreaterThan(0.6);
+          expect(right).toBeLessThan(0.45);
+        }
+    },
+  );
+
+  it("is whole in a tile and on a phone's page, and never cut off at the top", () => {
+    for (const [width, height, cell, wanted] of [
+      [84, 48, 2, 0.76],
+      [176, 48, 2, 0.76],
+      [240, 150, 3, 0.76],
+      [402, 200, 4, 0.8],
+      [402, 480, 4, 0.8],
+      [820, 320, 6, 0.8],
+    ] as const)
+      for (const dark of [true, false]) {
+        const land = landOf("signal", wanted);
+        const picture = printLandscape({
+          ...SIGNAL,
+          ...filling(height, land),
+          dark,
+          cell,
+          width,
+        });
+        expect(Math.min(...seen(picture).map(({ row }) => row))).toBeGreaterThan(0);
+      }
+  });
+
+  it("goes from lavender over blue to mint, in light inks at night and dark ones by day", () => {
+    for (const dark of [true, false]) {
+      const picture = printLandscape({ ...SIGNAL, dark });
+      const inked = seen(picture);
+      const inks = (from: number, to: number) => {
+        const there = inked.filter(({ column }) => column >= from * 300 && column < to * 300);
+        return [0, 1, 2].map((channel) => mean(there.map((dot) => dot[channel] ?? 0)));
+      };
+      const [left, middle, right] = [inks(0, 0.25), inks(0.4, 0.6), inks(0.85, 1)].map(
+        ([red = 0, green = 0, blue = 0]) => ({ red, green, blue }),
+      );
+      expect(left!.blue).toBeGreaterThan(left!.red + 10);
+      expect(left!.red).toBeGreaterThan(left!.green);
+      expect(middle!.blue).toBeGreaterThan(middle!.green);
+      expect(middle!.green).toBeGreaterThan(middle!.red);
+      expect(right!.green).toBeGreaterThan(right!.blue + 5);
+      expect(right!.blue).toBeGreaterThan(right!.red + 20);
+    }
+  });
+
+  it("moves no more at once in a vast window than in one of most sizes, so no band of it shows", () => {
+    /** The most dots that change in a beat, as a share of those drawn anew in it. */
+    const change = (width: number, height: number) => {
+      const picture = openLandscape({ ...SIGNAL, width, height, composed: height });
+      let most = 0;
+      for (let beat = 1; beat <= 48; beat += 1) {
+        const before = new Uint32Array(picture.rgba.slice().buffer);
+        const after = new Uint32Array(picture.rgba.buffer);
+        let [drawn, changed] = [0, 0];
+        for (const { left, top, right, bottom } of picture.step(beat))
+          for (let row = top; row < bottom; row += 1)
+            for (let column = left; column < right; column += 1) {
+              const at = row * picture.columns + column;
+              drawn += 1;
+              if (before[at] !== after[at]) changed += 1;
+            }
+        most = Math.max(most, changed / Math.max(1, drawn));
+      }
+      return most;
+    };
+    const usual = change(1440, 900);
+    expect(usual).toBeGreaterThan(0.01);
+    expect(change(3008, 1692)).toBeLessThan(usual * 1.25);
+  });
+
+  it("has nothing in it that lights up when something waits", () => {
+    for (const dark of [true, false])
+      expect(
+        samePicture(
+          printLandscape({ ...SIGNAL, dark }).rgba,
+          printLandscape({ ...SIGNAL, dark, waits: true }).rgba,
+        ),
+      ).toBe(true);
+  });
+
+  it("leaves the pictures of one ink as they were, dot for dot", () => {
+    // Worked out before a picture could change its ink. Whoever redraws one of them writes its new one here.
+    const prints = Object.fromEntries(
+      KINDS.filter((kind) => kind !== "signal").map((kind) => {
+        const hash = createHash("sha256");
+        for (const dark of [true, false])
+          for (const grey of [true, false])
+            for (const pose of ["low", "risen", "whole"] as const)
+              hash.update(printLandscape({ ...RISEN, kind, dark, grey, pose, waits: true }).rgba);
+        return [kind, hash.digest("hex").slice(0, 16)];
+      }),
+    );
+    expect(prints).toEqual(ONE_INK);
   });
 });
 

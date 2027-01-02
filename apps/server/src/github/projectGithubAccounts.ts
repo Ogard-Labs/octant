@@ -5,7 +5,7 @@ import type {
   ProjectGithubLogins,
 } from "@octant/contracts";
 import { classifyGithubAuthentication } from "@octant/domain";
-import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { ghSignedOut, type GhCommandPort } from "../checkout/ghPullRequestPort";
 import { mapConcurrentOrdered } from "../checkout/boundedReads";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
 import {
@@ -232,10 +232,7 @@ export class ProjectGithubAccounts {
           ...(retry && { retryAfterSeconds: Number(retry) }),
         };
       }
-      return answer.exitCode === 4 ||
-        /HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)
-        ? SIGNED_OUT
-        : DISCONNECTED;
+      return ghSignedOut(answer) ? SIGNED_OUT : DISCONNECTED;
     } catch {
       return DISCONNECTED;
     }

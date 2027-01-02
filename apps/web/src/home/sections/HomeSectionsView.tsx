@@ -8,6 +8,18 @@ import {
 } from "@octant/contracts/home-widgets";
 import type { HomeSectionColumn, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
+import {
+  dropHomeSection,
+  dropHomeSectionAtEnd,
+  hideHomeSection,
+  homeLineLeavesRoomAfter,
+  moveHomeSection,
+  setHomeSectionWidth,
+  type HomeDropMark,
+  type HomeDropPart,
+  type HomeNarrowestWidth,
+  type HomeSectionDrop,
+} from "@octant/domain";
 import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
 import {
   Fragment,
@@ -24,18 +36,23 @@ import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
-import { HomeColumns } from "../HomeColumns";
+import { HomeColumns, type HomeColumnsDrag, type HomeMainPart } from "../HomeColumns";
 import { watchHomeGround } from "../homeGround";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
 import {
+  HOME_SECTION_ROWS,
   HomeNote,
   HomeSection,
   homeSectionState,
   HomeWholeList,
   type HomeToday,
 } from "./HomeSection";
-import type { HomeActivitySourceChoice, HomeSectionArrange } from "./HomeSectionArrange";
+import {
+  homeLineHolds,
+  type HomeActivitySourceChoice,
+  type HomeSectionArrange,
+} from "./HomeSectionArrange";
 import {
   HOME_READ_EMPTY_SENTENCES,
   LOADING,
@@ -45,6 +62,14 @@ import {
 import { HOME_READS, homeReadSeeAll, type HomeReadHook } from "./reads";
 import { useHomeSharedReads, type HomeReadSources, type HomeSharedReads } from "./reads/sources";
 import "./home-sections.css";
+
+/** How old what Home shows is. */
+export interface HomeAge {
+  /** When the oldest answer it shows came; undefined until every fetch has come back. */
+  readonly at: number | undefined;
+  /** Whether it shows anything a later read could not bring up to date. */
+  readonly stale: boolean;
+}
 
 export interface HomeSectionsProps {
   /** The sections in reading order within their columns. */
@@ -57,13 +82,9 @@ export interface HomeSectionsProps {
   readonly generation: number;
   /** Makes every read look again: what Try again does. */
   readonly onRefresh: () => void;
-  /**
-   * Told whenever Home's fetches have all come back, on opening and after a
-   * Refresh: the time, or nothing when a list still shows an answer from before.
-   */
-  readonly onAnswered?: (at: number | undefined) => void;
-  /** Told whether Home shows anything a later read could not bring up to date. */
-  readonly onStale?: (stale: boolean) => void;
+  /** Told whenever Home's fetches have all come back, on opening and after a Refresh. */
+  readonly onAnswered?: () => void;
+  readonly onAge?: (age: HomeAge) => void;
   /** The activity counts' timeframe, at their section's heading. */
   readonly timeframe?: ReactNode;
   /** Present while the person arranges Home. */
@@ -72,12 +93,8 @@ export interface HomeSectionsProps {
 
 /** What arranging Home changes; the page keeps the sections and stores them. */
 export interface HomeArranging {
-  /** Put a section at a place in a column, counted after it leaves its own. */
-  readonly onMove: (
-    id: string,
-    to: { readonly column: HomeSectionColumn; readonly index: number },
-  ) => void;
-  readonly onHide: (id: string) => void;
+  /** The sections after a move, another width or a Hide; the same ones when nothing changed. */
+  readonly onArrange: (next: HomeSections) => void;
   /** Focus returns to the page's header after the last section leaves. */
   readonly addRef: RefObject<HTMLButtonElement | null>;
   /** Where the activity counts come from, offered in their section's menu where the host reads them. */
@@ -86,9 +103,6 @@ export interface HomeArranging {
 
 /** The reads that say whether anything waits, runs or has finished. */
 const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] as const;
-
-/** The reads whose rows say something the host's board answered. */
-const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
 
 /**
  * A Home with nothing on it: what it shows, in one line in the page's middle. The
@@ -262,7 +276,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
     return [...named];
   }, [placed]);
   const shared = useHomeSharedReads(props.sources, props.generation);
-  const staleFetch = useAnswered(shared, reads, props.onAnswered);
+  const readsItself =
+    reads.includes("activity") || placed.some(({ placed: found }) => found.kind === "canvas-block");
+  const fetched = useAnswered(shared, reads, readsItself, props.onAnswered);
   const arrangeOf = useSectionArrange(props.sections, props.arranging);
   // The read whose whole list is open over Home, for a list with no page.
   const [wholeList, setWholeList] = useState<
@@ -302,7 +318,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         // One reason stands once however many sections it leaves empty.
         const said = new Set<string>();
         // A source to connect is no news, so it stands under all there is to read.
-        const toConnect: Array<ReactNode> = [];
+        const toConnect: Array<HomeMainPart> = [];
+        // When each answer came that a later read has failed to renew, of what is drawn here.
+        const kept: Array<number> = [];
         const note = (id: string, reading: HomeWidgetReading): ReactNode => {
           const partial = reading.status === "ready" ? reading.partial : undefined;
           const action = partial?.action ?? noteAction(reading);
@@ -332,6 +350,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             read === "recent-threads" &&
             (!settledEmpty || props.sources.recentWork.listedInSidebar);
           const reading = recentStandsAside ? NOTHING_RECENT : readingOf(read);
+          kept.push(...keptIn(reading));
           const strip = octants && id === "activity";
           const { name, lead } = strip
             ? stripHeading(props.sources)
@@ -361,7 +380,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               if (!chosenPeriod) {
                 const line = note(id, told);
                 if (line === null || told.status === "failed") return line;
-                toConnect.push(line);
+                toConnect.push({ id, node: line });
                 return null;
               }
             }
@@ -456,22 +475,28 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             }
           }
         };
-        const columnOf = (column: HomeSectionColumn): ReadonlyArray<ReactNode> => {
-          const drawn = props.sections.flatMap((section, index) => {
+        const columnOf = (column: HomeSectionColumn): ReadonlyArray<HomeMainPart> => {
+          const drawn = props.sections.flatMap((section, index): ReadonlyArray<HomeMainPart> => {
             if (section.column !== column) return [];
             const node = draw(index);
-            return node === null ? [] : [node];
+            return node === null ? [] : [{ id: section.id, width: section.width, node }];
           });
+          const id = `end-${column}`;
           return props.arranging === undefined
             ? drawn
             : [
                 ...drawn,
-                <HomeColumnEnd
-                  column={column}
-                  empty={drawn.length === 0}
-                  key={`end-${column}`}
-                  {...arrangeOf.columnEnd(column)}
-                />,
+                {
+                  id,
+                  node: (
+                    <HomeColumnEnd
+                      column={column}
+                      empty={drawn.length === 0}
+                      key={id}
+                      target={arrangeOf.marksEnd(column)}
+                    />
+                  ),
+                },
               ];
         };
         const main = columnOf("main");
@@ -479,21 +504,18 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         const last = side.length === 0 ? main : side;
         // Said once every read has answered, so nothing arrives in its place.
         const answered = [...readings.values()].every(({ status }) => status !== "loading");
-        const stale =
-          staleFetch ||
-          [...readings.values()].some((reading) => reading.status === "ready" && reading.stale) ||
-          (props.sources.board.status === "failed" &&
-            BOARD_READS.some((read) => {
-              const reading = readings.get(read);
-              return reading?.status === "ready" && reading.rows.length > 0;
-            }));
         return (
           <>
-            <StaleReport onStale={props.onStale} stale={stale} />
+            <AgeReport
+              at={fetched.at === undefined ? undefined : Math.min(fetched.at, ...kept)}
+              onAge={props.onAge}
+              stale={fetched.stale || kept.length > 0}
+            />
             <HomeColumns
               empty={answered ? <HomeNothing /> : undefined}
               main={last === main ? [...main, ...toConnect] : main}
-              side={last === side ? [...side, ...toConnect] : side}
+              side={(last === side ? [...side, ...toConnect] : side).map(({ node }) => node)}
+              drag={arrangeOf.drag}
               watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>
@@ -513,23 +535,17 @@ export function HomeSectionsView(props: HomeSectionsProps) {
   );
 }
 
-interface ColumnEndDrop {
-  readonly target: boolean;
-  readonly onDragOver: (event: DragEvent<HTMLElement>) => void;
-  readonly onDrop: (event: DragEvent<HTMLElement>) => void;
-}
-
 /** The room under a column's last section, where one dropped goes to its end. */
-function HomeColumnEnd(
-  props: ColumnEndDrop & { readonly column: HomeSectionColumn; readonly empty: boolean },
-) {
+function HomeColumnEnd(props: {
+  readonly column: HomeSectionColumn;
+  readonly empty: boolean;
+  readonly target: boolean;
+}) {
   return (
     <div
       className="home-columns__end"
       data-drop-target={props.target ? "true" : undefined}
       data-empty={props.empty ? "" : undefined}
-      onDragOver={props.onDragOver}
-      onDrop={props.onDrop}
     >
       {props.empty
         ? props.column === "main"
@@ -542,25 +558,93 @@ function HomeColumnEnd(
 
 interface SectionArranger {
   (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined;
-  readonly columnEnd: (column: HomeSectionColumn) => ColumnEndDrop;
+  /** Whether the section in hand would land at this column's end. */
+  readonly marksEnd: (column: HomeSectionColumn) => boolean;
+  readonly drag?: HomeColumnsDrag;
 }
 
-const NOT_ARRANGING: SectionArranger = Object.assign(() => undefined, {
-  columnEnd: () => ({ target: false, onDragOver: () => undefined, onDrop: () => undefined }),
-});
+const NOT_ARRANGING: SectionArranger = Object.assign(() => undefined, { marksEnd: () => false });
+
+/** What is being dragged, and where across the page it was picked up. */
+interface SectionInHand {
+  readonly id: string;
+  readonly from: number;
+}
 
 /**
- * Each section's arrange controls: moves by the grip's menu or a drag onto
- * another section's place, in either column, and Hide. After a Hide, focus
- * goes to the section that took its place (or the one before it, or Add), and
- * after a move to the other column it stays with the section that moved.
+ * How far to the side a drag goes before a section's left or right part means
+ * beside it. The grip hangs before a section's left edge, so a drag straight down
+ * by it, which only changes the order, would stand every section beside another.
+ */
+const STRAIGHT = 24;
+
+/** The one the pointer is over or least outside of, by what `far` makes of its box. */
+function nearest(
+  elements: ReadonlyArray<HTMLElement>,
+  far: (box: DOMRect) => number,
+): HTMLElement | undefined {
+  const measured = elements.map((element) => far(element.getBoundingClientRect()));
+  return elements[measured.indexOf(Math.min(...measured))];
+}
+
+/**
+ * What the pointer is by over Home's columns: a section, or the end of a column,
+ * which stands after its last one. It is the nearest on the line the pointer is
+ * on, so the page's margins, the room a line leaves and the space over a line
+ * all count to one of them. Under the last line the column ends.
+ */
+function heldBy(event: DragEvent<HTMLElement>): HTMLElement | undefined {
+  const { clientX: x, clientY: y, currentTarget } = event;
+  const along = (box: DOMRect) => Math.max(box.left - x, x - box.right, 0);
+  const within = (element: HTMLElement | undefined, selector: string) => [
+    ...(element?.querySelectorAll<HTMLElement>(selector) ?? []),
+  ];
+  const column = nearest(
+    within(currentTarget, ".home-columns__main, .home-columns__side"),
+    (box) => along(box) + Math.max(box.top - y, y - box.bottom, 0),
+  );
+  const places = within(column, ".home-section[data-widget], .home-columns__end");
+  const ahead = places.filter((place) => place.getBoundingClientRect().bottom >= y);
+  const foot = ahead[0]?.getBoundingClientRect().bottom ?? 0;
+  const line = ahead.filter((place) => place.getBoundingClientRect().top < foot);
+  return nearest(line, along) ?? places.at(-1);
+}
+
+/**
+ * The part of a section the pointer is over: its two outer thirds are its sides,
+ * with the margin or the space beside them, and past its right edge is the room its
+ * line leaves, if any. A drag straight up or down means the section as a whole.
+ */
+function partUnder(
+  { clientX }: DragEvent<HTMLElement>,
+  section: HTMLElement,
+  hand: SectionInHand,
+  roomAfter: boolean,
+): HomeDropPart {
+  const { left, right, width } = section.getBoundingClientRect();
+  if (roomAfter && clientX > right) return "room";
+  if (Math.abs(clientX - hand.from) < STRAIGHT) return "middle";
+  const along = (clientX - left) / width;
+  return along < 1 / 3 ? "start" : along > 2 / 3 ? "end" : "middle";
+}
+
+/** The narrowest a line of so many sections draws. */
+function narrowestOf(holds: number): HomeNarrowestWidth {
+  return holds === 1 ? "full" : holds === 2 ? "half" : "quarter";
+}
+
+/**
+ * Each section's arrange controls: its width, its moves by the grip's menu or
+ * a drag onto another section or beside it, and Hide. After a Hide, focus goes
+ * to the section that took its place (or the one before it, or Add), and after
+ * a move it stays with the section that moved.
  */
 function useSectionArrange(
   sections: HomeSections,
   arranging: HomeArranging | undefined,
 ): SectionArranger {
-  const [dragging, setDragging] = useState<string | undefined>(undefined);
-  const [target, setTarget] = useState<string | undefined>(undefined);
+  const [dragging, setDragging] = useState<SectionInHand | undefined>(undefined);
+  const [target, setTarget] = useState<HomeDropMark | undefined>(undefined);
   const focusNext = useRef<string | null | undefined>(undefined);
   useLayoutEffect(() => {
     const next = focusNext.current;
@@ -579,24 +663,47 @@ function useSectionArrange(
     setDragging(undefined);
     setTarget(undefined);
   };
-  const over = (place: string) => (event: DragEvent<HTMLElement>) => {
+  const inColumn = (column: HomeSectionColumn) =>
+    sections.filter((section) => section.column === column);
+  const landing = (
+    event: DragEvent<HTMLElement>,
+    hand: SectionInHand,
+  ): HomeSectionDrop | undefined => {
+    const place = heldBy(event);
+    if (place === undefined) return undefined;
+    // What stands in a line says how many it holds: the column around it does not know.
+    const now = narrowestOf(homeLineHolds(place));
+    // The last one out of the side column leaves its room to the main one.
+    const alone = inColumn("side").every(({ id }) => id === hand.id);
+    const after = alone ? narrowestOf(homeLineHolds(place, true)) : now;
+    const id = place.dataset.widget;
+    if (id === undefined) {
+      const column = place.closest(".home-columns__side") === null ? "main" : "side";
+      return dropHomeSectionAtEnd(sections, hand.id, column, after);
+    }
+    // A page that draws one section to a line has nowhere to stand beside.
+    const part =
+      after === "full"
+        ? "middle"
+        : partUnder(event, place, hand, homeLineLeavesRoomAfter(sections, id, now));
+    return dropHomeSection(sections, hand.id, { id, part }, after, now);
+  };
+  /** Marks where the section in hand would land, or drops it there. */
+  const held = (event: DragEvent<HTMLElement>) => {
     // Only a section of this page is taken here; text or a file dragged over
     // Home is not a move.
     if (dragging === undefined) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    if (target !== place) setTarget(place);
-  };
-  const dropAt =
-    (column: HomeSectionColumn, index: number, onto?: string) =>
-    (event: DragEvent<HTMLElement>) => {
-      if (dragging === undefined) return;
-      event.preventDefault();
+    const found = landing(event, dragging);
+    if (event.type === "drop") {
       settle();
-      if (dragging !== onto) arranging.onMove(dragging, { column, index });
-    };
-  const inColumn = (column: HomeSectionColumn) =>
-    sections.filter((section) => section.column === column);
+      if (found !== undefined) arranging.onArrange(found.sections);
+      return;
+    }
+    event.dataTransfer.dropEffect = "move";
+    const mark = found?.mark;
+    setTarget((marked) => (marked?.by === mark?.by && marked?.at === mark?.at ? marked : mark));
+  };
   return Object.assign(
     (index: number, source?: HomeActivitySourceChoice): HomeSectionArrange | undefined => {
       const section = sections[index];
@@ -606,16 +713,23 @@ function useSectionArrange(
       const place = siblings.findIndex((sibling) => sibling.id === id);
       const move = (to: { readonly column: HomeSectionColumn; readonly index: number }) => {
         focusNext.current = id;
-        arranging.onMove(id, to);
+        arranging.onArrange(moveHomeSection(sections, id, to));
       };
       return {
         column,
+        width:
+          column === "side"
+            ? undefined
+            : {
+                value: section.width ?? "full",
+                onChange: (width) => arranging.onArrange(setHomeSectionWidth(sections, id, width)),
+              },
         onHide: () => {
           focusNext.current = siblings[place + 1]?.id ?? siblings[place - 1]?.id ?? null;
-          arranging.onHide(id);
+          arranging.onArrange(hideHomeSection(sections, id));
         },
-        onMoveUp: place === 0 ? undefined : () => move({ column, index: place - 1 }),
-        onMoveDown:
+        onMoveEarlier: place === 0 ? undefined : () => move({ column, index: place - 1 }),
+        onMoveLater:
           place === siblings.length - 1 ? undefined : () => move({ column, index: place + 1 }),
         onMoveAcross: () => {
           const other = column === "main" ? "side" : "main";
@@ -623,47 +737,67 @@ function useSectionArrange(
         },
         source,
         drag: {
-          dragging: dragging === id,
-          target: target === id && dragging !== id,
+          dragging: dragging?.id === id,
+          target: target?.by === id && target.at !== "end" ? target.at : undefined,
           onDragStart: (event: DragEvent<HTMLElement>) => {
-            setDragging(id);
+            setDragging({ id, from: event.clientX });
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("text/plain", id);
           },
-          onDragOver: over(id),
-          onDrop: dropAt(column, place, id),
           onDragEnd: settle,
         },
       };
     },
     {
-      columnEnd: (column: HomeSectionColumn): ColumnEndDrop => ({
-        target: target === `end:${column}`,
-        onDragOver: over(`end:${column}`),
-        onDrop: dropAt(column, inColumn(column).length),
-      }),
+      marksEnd: (column: HomeSectionColumn) => target?.at === "end" && target.by === column,
+      drag: {
+        onDragOver: held,
+        onDrop: held,
+        // Outside the columns letting go does nothing, so nothing is marked there.
+        onDragLeave: (event: DragEvent<HTMLElement>) => {
+          const into = event.relatedTarget as Node | null;
+          if (!event.currentTarget.contains(into)) setTarget(undefined);
+        },
+      },
     },
   );
 }
 
 /**
- * Says when Home's fetches have all answered, so the page can say when it was
- * last brought up to date. Reads that live in the window's memory (what waits,
- * what works) are current already. A fetch that fails after it once answered
- * leaves its old rows drawn: then the page is no newer than it was, and this
- * returns true. One that fails the first time says so where its section stands.
+ * When each answer came that a failed read has left standing, for the reads that
+ * are no fetch of the page's: the period's counts, and the rows drawn here that the
+ * host's board has filled in, which is read again as threads change.
+ */
+function keptIn(reading: HomeWidgetReading): ReadonlyArray<number> {
+  if (reading.status !== "ready") return [];
+  const drawn = reading.rows.slice(0, HOME_SECTION_ROWS);
+  return [reading, ...drawn].flatMap(({ keptFrom }) => keptFrom ?? []);
+}
+
+/**
+ * Says when Home's fetches have all answered, and how old the oldest of those
+ * answers is: coming back to the window reads the pull requests again and nothing
+ * else. Reads that live in the window's memory (what waits, what works) are
+ * current already. A section that reads for itself (the period's counts, a block
+ * of an artifact) does so with the page and on Refresh. A fetch that fails after
+ * it once answered leaves its old rows drawn, so the page is no newer than they
+ * are. One that fails the first time says so where its section stands.
  */
 function useAnswered(
   shared: HomeSharedReads,
   reads: ReadonlyArray<HomeWidgetRead>,
+  readsItself: boolean,
   onAnswered: HomeSectionsProps["onAnswered"],
-): boolean {
+): HomeAge {
   const told = useRef(onAnswered);
   told.current = onAnswered;
-  const answered = useRef(new Set<string>());
-  const [stale, setStale] = useState(false);
+  const answers = useRef(new Map<string, { readonly fetch: unknown; readonly at: number }>());
+  const [age, setAge] = useState<HomeAge>({ at: undefined, stale: false });
+  const { generation } = shared;
+  const withThePage = useMemo(() => async () => generation, [generation]);
   const shown = new Set(reads);
   const fetches = Object.entries({
+    sectionsOwn: readsItself ? withThePage : undefined,
     pullRequests:
       shown.has("pull-requests") || shown.has("failing-checks") ? shared.pullRequests : undefined,
     automations:
@@ -683,31 +817,31 @@ function useAnswered(
     const keepsOld = async ([name, fetch]: (typeof fetches)[number]) => {
       try {
         await fetch?.();
-        answered.current.add(name);
+        // One that had answered before is as old as that answer.
+        if (answers.current.get(name)?.fetch !== fetch) {
+          answers.current.set(name, { fetch, at: Date.now() });
+        }
         return false;
       } catch {
-        return answered.current.has(name);
+        return answers.current.has(name);
       }
     };
     void Promise.all(latest.current.map(keepsOld)).then((kept) => {
       if (!active) return;
-      const old = kept.includes(true);
-      setStale(old);
-      told.current?.(old ? undefined : Date.now());
+      const times = latest.current.flatMap(([name]) => answers.current.get(name)?.at ?? []);
+      setAge({ at: Math.min(Date.now(), ...times), stale: kept.includes(true) });
+      told.current?.();
     });
     return () => {
       active = false;
     };
   }, [shared, key]);
-  return stale;
+  return age;
 }
 
-/** Tells the page's head, which stands above the reads, what they found. */
-function StaleReport(props: {
-  readonly stale: boolean;
-  readonly onStale: HomeSectionsProps["onStale"];
-}) {
-  const { onStale, stale } = props;
-  useEffect(() => onStale?.(stale), [onStale, stale]);
+/** Tells the page's head, which stands above the reads, how old they are. */
+function AgeReport(props: HomeAge & { readonly onAge: HomeSectionsProps["onAge"] }) {
+  const { at, onAge, stale } = props;
+  useEffect(() => onAge?.({ at, stale }), [at, onAge, stale]);
   return null;
 }

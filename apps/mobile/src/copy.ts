@@ -840,6 +840,7 @@ export const MOBILE_COPY = {
   backgroundLandscapeFjord: t("Fjord"),
   backgroundLandscapeLighthouse: t("Lighthouse"),
   backgroundLandscapeUndersea: t("Undersea"),
+  backgroundLandscapeSignal: t("Signal"),
   backgroundPatternHorizon: t("Horizon"),
   backgroundPatternMesh: t("Aurora mesh"),
   backgroundPatternTopo: t("Topo"),

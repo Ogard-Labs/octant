@@ -1579,6 +1579,11 @@
       opacity: 0;
     }
 
+    /* The fact gives its room to the buttons, so the line keeps none for it. */
+    .pr-page__watch-row:is(:hover, :focus-within):has(.pr-page__row-actions) .work-list__meta {
+      max-width: none;
+    }
+
     .pr-page__watch-row:is(:hover, :focus-within, :has([aria-expanded="true"])):has(
         .pr-page__row-actions
       )

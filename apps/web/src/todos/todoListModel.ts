@@ -244,13 +244,15 @@ export function countTodos(todos: ReadonlyArray<Todo>): TodoCounts {
   return { open, started, waiting: open - started };
 }
 
-/** The page's one sentence of state, in the words of its parts: "4 open, 1 with an agent". */
+/** The view's one line of state, in the words of its parts: "4 open to-dos, 1 with an agent". */
 export function todoStateSentence(counts: TodoCounts): string {
-  const said = [
-    ...(counts.waiting === 0 ? [] : [`${String(counts.waiting)} open`]),
-    ...(counts.started === 0 ? [] : [`${String(counts.started)} with an agent`]),
-  ];
-  return said.length === 0 ? "Nothing is open." : said.join(", ");
+  const many = (count: number) => (count === 1 ? "to-do" : "to-dos");
+  const { started, waiting } = counts;
+  if (waiting === 0) {
+    return started === 0 ? "No open to-dos" : `${String(started)} ${many(started)} with an agent`;
+  }
+  const open = `${String(waiting)} open ${many(waiting)}`;
+  return started === 0 ? open : `${open}, ${String(started)} with an agent`;
 }
 
 /** Every tag in the list, for the tag picker, in first-seen order. */

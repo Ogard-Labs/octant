@@ -38,6 +38,9 @@ import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeCodeBoardCard } from "@octant/contracts/code-operations";
 import type { HomeSections } from "@octant/contracts/shell";
 import { homeSectionsOf } from "@octant/domain/home-sections";
+import { decodeCanvasBlockId, decodeCanvasId } from "@octant/contracts/canvas";
+import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
+import { canvasFixture } from "../canvas/test-fixtures";
 import {
   decodeActivityView,
   type ActivityQuery,
@@ -1447,11 +1450,10 @@ const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
   }),
 ];
 
-/** Four more of the gallery's widgets: Your repositories, Branches with work to push, Routines due today and Pinned threads. */
-function HomeMoreWidgetsScene() {
-  const base = homeSources();
-  const sources: HomeReadSources = {
-    ...base,
+/** Home's sources with the gallery's other reads answered too. */
+function homeMoreSources(): HomeReadSources {
+  return {
+    ...homeSources(),
     repositories: {
       availability: { status: "available" },
       client: {
@@ -1508,6 +1510,10 @@ function HomeMoreWidgetsScene() {
       onOpenThread: noop,
     },
   };
+}
+
+/** Four more of the gallery's widgets: Your repositories, Branches with work to push, Routines due today and Pinned threads. */
+function HomeMoreWidgetsScene() {
   return (
     <div className="visual-check__pane visual-check__pane--padded">
       <HomeSectionsView
@@ -1515,7 +1521,7 @@ function HomeMoreWidgetsScene() {
         generation={0}
         onRefresh={noop}
         sections={MORE_SECTIONS}
-        sources={sources}
+        sources={homeMoreSources()}
       />
     </div>
   );
@@ -2498,6 +2504,64 @@ function InboxOtherComputersScene() {
   );
 }
 
+const PINNED_BLOCK: HomeCustomWidget = {
+  id: "custom:pinned-metric",
+  kind: "canvas-block",
+  title: "Volume",
+  canvasId: decodeCanvasId("11111111-1111-4111-8111-111111111111"),
+  blockId: decodeCanvasBlockId("metric-1"),
+  sourceLabel: "Signed Q3 report",
+  icon: "gauge",
+  sizes: ["small", "wide", "large"],
+  defaultSize: "small",
+};
+
+/** Lines of a half and two quarters, of two halves, and of four quarters. */
+const WIDTH_SECTIONS: HomeSections = [
+  { id: "needs-you", column: "main", width: "half" },
+  { id: "usage", column: "main", width: "quarter" },
+  { id: "activity", column: "main", width: "quarter" },
+  { id: "finished", column: "main", width: "half" },
+  { id: "working-now", column: "main", width: "half" },
+  { id: "pull-requests", column: "main", width: "quarter" },
+  { id: "your-repositories", column: "main", width: "quarter" },
+  { id: "branches-to-push", column: "main", width: "quarter" },
+  { id: PINNED_BLOCK.id, column: "main", width: "quarter" },
+  { id: "open-issues", column: "main", width: "full" },
+];
+
+/** Home with sections side by side, and nothing in the side column. */
+function HomeWidthsScene() {
+  return (
+    <div className="visual-check__pane">
+      <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
+        <HomePage
+          counts={{ needYou: 1, working: 2, finished: 3 }}
+          customization={{
+            order: [],
+            visibility: [],
+            sections: WIDTH_SECTIONS,
+            customWidgets: [PINNED_BLOCK],
+          }}
+          displayName="Grace"
+          onCustomizationChange={noop}
+          onNewThread={noop}
+          sources={{
+            ...homeMoreSources(),
+            canvas: {
+              client: {
+                get: async () =>
+                  ({ kind: "ready", version: { definition: canvasFixture } }) as never,
+              },
+              onOpenCanvas: noop,
+            },
+          }}
+        />
+      </PlanUsageProvider>
+    </div>
+  );
+}
+
 /** Resolves once `selector` is drawn, or rejects after ten seconds. */
 export function drawn(selector: string): () => Promise<void> {
   return async () => {
@@ -2563,6 +2627,16 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "home-customize",
     render: () => <HomePageScene />,
     settled: drawn(BUSY_HOME_READY),
+  },
+  {
+    id: "home-widths",
+    render: () => <HomeWidthsScene />,
+    settled: drawn(`${BUSY_HOME_READY} .home-canvas-block`),
+  },
+  {
+    id: "home-widths-customize",
+    render: () => <HomeWidthsScene />,
+    settled: drawn(`${BUSY_HOME_READY} .home-canvas-block`),
   },
   { id: "home-widget-gallery", render: () => <HomeWidgetGalleryScene /> },
   { id: "inbox-other-computers", render: () => <InboxOtherComputersScene /> },

@@ -4,7 +4,7 @@ import type { PointerEvent, ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { navigationIcon } from "./SidebarNavigation";
+import { navigationIcon, navigationName } from "./SidebarNavigation";
 import { ProjectMark } from "../projects/ProjectMark";
 import type { SidebarNavigationDescriptorId } from "./navigationModel";
 import { botAccessibleName, type BotActivity } from "../bots/botStatus";
@@ -87,7 +87,7 @@ export interface SidebarRailProps {
     readonly label: string;
     readonly onSelect: () => void;
     readonly active: boolean;
-    /** What the sidebar row counts (the Inbox's waiting threads, To-dos' open ones). */
+    /** What the sidebar row counts (the Inbox's waiting threads, Notebook's open to-dos). */
     readonly count?: number;
   }>;
   /** The automatic list: the first Projects, drawn only while the sidebar is hidden. */
@@ -240,11 +240,7 @@ export function SidebarRail(props: SidebarRailProps) {
                     : {})}
                   icon={Icon}
                   key={destination.id}
-                  label={
-                    destination.count === undefined || destination.count === 0
-                      ? destination.label
-                      : `${destination.label}, ${String(destination.count)} ${destination.id === "todos" ? "open" : "waiting"}`
-                  }
+                  label={navigationName(destination, destination.count)}
                   onSelect={destination.onSelect}
                 />
               );

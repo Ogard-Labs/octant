@@ -1,4 +1,5 @@
-import { filling } from "@octant/theme/landscape-frame";
+import type { AppBackgroundLandscape } from "@octant/contracts/theme";
+import { filling, landOf } from "@octant/theme/landscape-frame";
 import { SCREEN_LAND, type LandscapeFrame } from "../../design-system/landscape";
 
 /** Lines of text go out of sight over this much, so the picture stands on none of them. */
@@ -14,6 +15,7 @@ const LAND_OF_PAGE = 0.45;
 const LAND_OF_PICTURE = 0.8;
 
 export interface PageRoom {
+  readonly kind: AppBackgroundLandscape;
   readonly width: number;
   readonly height: number;
   /** Where the page's words end, from its top, once that is known. */
@@ -42,7 +44,8 @@ export function sceneryPlan(page: PageRoom): SceneryPlan | undefined {
   const room = end === undefined ? 0 : height - end - CLEARS;
   if (room >= LEAST) {
     const tall = Math.floor(room / STEP) * STEP;
-    const composed = Math.round(Math.min(height * LAND_OF_PAGE, tall * LAND_OF_PICTURE));
+    const land = landOf(page.kind, LAND_OF_PICTURE);
+    const composed = Math.round(Math.min(height * LAND_OF_PAGE, tall * land));
     return {
       height: room + CLEARS,
       picture: { pose: "whole", height: tall, composed, sky: tall - composed },

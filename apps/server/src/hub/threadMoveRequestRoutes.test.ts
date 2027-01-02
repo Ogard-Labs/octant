@@ -52,7 +52,7 @@ it("lists received threads only for the authenticated local window without accep
   expect((await read(capability, "?mode=work"))?.status).toBe(400);
   expect(received).not.toHaveBeenCalled();
   expect(await (await read(capability))?.json()).toEqual(rows);
-  expect(received).toHaveBeenCalledExactlyOnceWith(windowId);
+  expect(received).toHaveBeenCalledExactlyOnceWith();
 });
 
 it("only the active local window may dismiss its own suggestion and never confirms a move", async () => {

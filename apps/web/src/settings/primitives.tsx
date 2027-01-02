@@ -537,6 +537,8 @@ export function SettingsFormFoot(props: {
 
 export interface SettingGroupProps {
   readonly label: string;
+  /** Drawn before the label, for a group that is one provider's. */
+  readonly mark?: ReactNode;
   readonly description?: ReactNode;
   readonly children: ReactNode;
 }
@@ -544,10 +546,13 @@ export interface SettingGroupProps {
 /**
  * A labelled group of {@link SettingRow}s within a section.
  */
-export function SettingGroup({ label, description, children }: SettingGroupProps) {
+export function SettingGroup({ label, mark, description, children }: SettingGroupProps) {
   return (
     <div className="setgroup" role="group" aria-label={label}>
-      <div className="setgroup-head">{label}</div>
+      <div className="setgroup-head">
+        {mark}
+        {label}
+      </div>
       {description === undefined ? null : <p className="setgroup-note">{description}</p>}
       {children}
     </div>
@@ -557,6 +562,8 @@ export function SettingGroup({ label, description, children }: SettingGroupProps
 export interface SettingsCompactRowProps {
   /** The item's name; also what a screen reader announces the row as. */
   readonly label: string;
+  /** What the name stands for, such as a model's id, in the name's tooltip. */
+  readonly tooltip?: string;
   /** Its short state, in the meta ink: enabled, protected, needs review, from where. */
   readonly meta?: ReactNode;
   /** Paths, permissions and secondary actions, opened by the name. */
@@ -604,7 +611,9 @@ export function SettingsCompactRow(props: SettingsCompactRowProps) {
     >
       <div className="crow__line">
         {props.detail === undefined ? (
-          <span className="crow__name">{props.label}</span>
+          <span className="crow__name" title={props.tooltip}>
+            {props.label}
+          </span>
         ) : (
           <OctantButton
             aria-controls={open ? detailId : undefined}

@@ -73,22 +73,36 @@ describe("the one board read behind Home", () => {
       .fn<() => Promise<CodeBoardView>>()
       .mockResolvedValueOnce(codeView([newer]))
       .mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
     const { result } = renderHook(() => useHomeBoard({ loadCheckout, revision: "0" }));
     await waitFor(() => expect(result.current.status).toBe("ready"));
+    clock.mockReturnValue(9_000);
     act(() => result.current.reread());
     await waitFor(() => expect(loadCheckout).toHaveBeenCalledTimes(2));
     expect(titles(result.current.entries)).toEqual(["Newer"]);
     await act(async () => refuse(new Error("offline")));
     expect(result.current.status).toBe("failed");
     expect(titles(result.current.entries)).toEqual(["Newer"]);
+    // They are as old as the answer they came with.
+    expect(result.current.readAt).toBe(1_000);
+    clock.mockRestore();
   });
 
   it("says it failed when half the board was refused, and shows the half it has", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
     const { result } = renderHook(() =>
       useHomeBoard({ loadCheckout: loadBoth, loadFolder: refuseWork, revision: "0" }),
     );
     await waitFor(() => expect(result.current.status).toBe("failed"));
     expect(titles(result.current.entries)).toEqual(["Newer", "Older"]);
+    expect(result.current.readAt).toBe(1_000);
+
+    // Another half leaves the first one drawn, and as old as it was.
+    clock.mockReturnValue(9_000);
+    act(() => result.current.reread());
+    await act(async () => undefined);
+    expect(result.current.readAt).toBe(1_000);
+    clock.mockRestore();
   });
 });
 

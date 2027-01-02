@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   CODE_PROJECT_PULL_REQUEST_CADENCE_FLOOR_MS,
   CODE_PROJECT_PULL_REQUEST_CADENCE_INTERVAL_MS,
+  CODE_PROJECT_PULL_REQUEST_OPENED_FRESH_MS,
   decidePullRequestCadenceObservation,
+  pullRequestReadDueWhenOpened,
   restartPullRequestCadence,
   settlePullRequestCadenceObservation,
 } from "./codeProjectPullRequestCadencePolicy";
@@ -122,5 +124,31 @@ describe("pull-request cadence policy", () => {
         nowMs: 0,
       }),
     ).toEqual({ kind: "idle", reason: "no-identities" });
+  });
+});
+
+describe("opening the pull-request list", () => {
+  const readAt = "2026-08-22T08:00:00.000Z";
+  const at = Date.parse(readAt);
+
+  it("reads a Project never read, and one whose last read is half a minute old", () => {
+    expect(pullRequestReadDueWhenOpened({ freshness: {}, nowMs: at })).toBe(true);
+    const freshness = { lastSuccessfulRefreshAt: readAt };
+    const old = at + CODE_PROJECT_PULL_REQUEST_OPENED_FRESH_MS;
+    expect(pullRequestReadDueWhenOpened({ freshness, nowMs: old - 1 })).toBe(false);
+    expect(pullRequestReadDueWhenOpened({ freshness, nowMs: old })).toBe(true);
+  });
+
+  it("waits for a rate limit to lift, and for a failing Project's streak", () => {
+    const nowMs = at + 3_600_000;
+    const freshness = {
+      lastSuccessfulRefreshAt: readAt,
+      retryAfter: new Date(nowMs + 1).toISOString(),
+    };
+    expect(pullRequestReadDueWhenOpened({ freshness, nowMs })).toBe(false);
+    expect(pullRequestReadDueWhenOpened({ freshness, nowMs: nowMs + 1 })).toBe(true);
+    const backoff = { failureStreak: 2, retryAt: nowMs + 1 };
+    expect(pullRequestReadDueWhenOpened({ freshness: {}, backoff, nowMs })).toBe(false);
+    expect(pullRequestReadDueWhenOpened({ freshness: {}, backoff, nowMs: nowMs + 1 })).toBe(true);
   });
 });

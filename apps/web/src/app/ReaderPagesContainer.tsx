@@ -25,7 +25,10 @@ import type { ActiveWorkViewProps } from "../activeWork/ActiveWorkView";
 import type { ActiveWorkWaiting } from "../activeWork/activeWorkRows";
 import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork";
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
-import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type {
+  CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestRow,
+} from "@octant/contracts";
 import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import { useMinuteTick } from "../polling/useMinuteTick";
@@ -226,7 +229,7 @@ export interface ReaderPagesContainerProps {
   readonly decisionAccess?: DecisionAccess;
   readonly inboxAttentionItems: ReturnType<typeof buildInboxAttentionItems>;
   readonly inboxOpen: boolean;
-  /** Present while the To-dos page is open. */
+  /** Present while Notebook is open. */
   readonly todosPage?: TodosPageProps;
   readonly isNarrow: boolean;
   /** The computers this window is paired with, for the Agents page's active work. */
@@ -1004,7 +1007,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     workerCoordinatorTitles,
   ]);
 
-  const renderProjectPullRequestDetail = (row: CodeProjectPullRequestRow) => {
+  const renderProjectPullRequestDetail = (
+    row: CodeProjectPullRequestRow,
+    onRead: (read: CodeProjectPullRequestDetailView) => void,
+  ) => {
     const query = {
       projectId: row.projectId,
       repositoryOwner: row.repositoryOwner,
@@ -1033,7 +1039,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }
         onSendLineNotes={actions.sendPullRequestLineNotes}
         query={query}
-        refresh={(command) => checkoutThreadClient.refreshProjectPullRequestDetail(command)}
+        refresh={async (command) => {
+          const read = await checkoutThreadClient.refreshProjectPullRequestDetail(command);
+          onRead(read);
+          return read;
+        }}
+        unlisted={row.state === "unknown"}
         updatedAt={row.updatedAt}
         loadPullRequests={(next) => checkoutThreadClient.queryProjectPullRequests(next)}
         {...(checkoutThreadClient.mergeProjectPullRequestStack === undefined

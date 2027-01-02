@@ -68,6 +68,7 @@ const SCENERY = [
   { id: "fjord", label: "Fjord" },
   { id: "lighthouse", label: "Lighthouse" },
   { id: "undersea", label: "Undersea" },
+  { id: "signal", label: "Signal" },
   { id: "photo", label: "Your photo" },
   { id: "none", label: "None" },
 ] as const satisfies ReadonlyArray<{ id: Choice; label: string }>;
@@ -538,9 +539,15 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
           ? background.scope === "everywhere"
             ? "Drawn behind everything in the window."
             : "Drawn behind your start screens and under short threads."
-          : background.scope === "everywhere"
-            ? "Drawn in dots behind the whole window. Its light comes on when something waits for you."
-            : "Drawn in dots behind the message box and your start screens. Its light comes on when something waits for you."
+          : [
+              background.scope === "everywhere"
+                ? "Drawn in dots behind the whole window."
+                : "Drawn in dots behind the message box and your start screens.",
+              // Signal has no light of that kind.
+              ...(landscape === "signal"
+                ? []
+                : ["Its light comes on when something waits for you."]),
+            ].join(" ")
       }
       title="Scenery"
     >
@@ -554,7 +561,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         >
           <OctantRadioGroup
             aria-label="Scenery"
-            className="settings-ground-tiles"
+            className="settings-ground-tiles settings-ground-tiles--scenery"
             onValueChange={(next) => {
               const source = SCENERY.find((option) => option.id === next);
               if (source !== undefined) choose(source.id);

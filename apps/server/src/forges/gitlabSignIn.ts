@@ -38,11 +38,13 @@ import { GLAB_MIN_VERSION_TEXT, type GlabCredentialRead, type GlabLogin } from "
 /**
  * The GitLab project a remote names, or that it names a GitLab address where
  * glab holds no login, so its merge requests cannot be read until the person
- * signs in.
+ * signs in. `unanswered` is a glab that ran out of time: whose address it is
+ * stays unknown.
  */
 export type GitlabRemoteRepository =
   | { readonly status: "resolved"; readonly host: ForgeHost; readonly path: string }
-  | { readonly status: "signed-out"; readonly host: ForgeHost };
+  | { readonly status: "signed-out"; readonly host: ForgeHost }
+  | { readonly status: "unanswered" };
 
 /**
  * The oldest GitLab Octant connects to: the oldest release still receiving
@@ -478,6 +480,8 @@ interface Refused {
   readonly status: "refused";
   readonly connection: GitlabHostConnection;
   readonly retryAfterSeconds?: number;
+  /** glab gave no answer in time, so the host may well be signed in to. */
+  readonly timedOut?: true;
 }
 
 type Prepared = Ready | Refused;
@@ -546,6 +550,7 @@ export class GitlabSignIn {
     let prefix = "";
     if (location.transport === "https" && host !== GITLAB_COM) {
       const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status === "timeout") return { status: "unanswered" };
       if (login.status !== "signed-in") {
         // Only a host GitLab's name vouches for is told to sign in: any other
         // host with no glab login may be some other forge's, and a look-alike
@@ -561,6 +566,7 @@ export class GitlabSignIn {
       // host GitLab's name does not claim is GitLab's only while glab holds a
       // login on it: `git@bitbucket.org:team/app.git` is never a GitLab project.
       const login = await this.#login.loginOn(host, location.path, signal);
+      if (login.status === "timeout") return { status: "unanswered" };
       if (login.status !== "signed-in") return undefined;
     }
     const path = gitlabInstanceRepositoryPath(location, prefix);
@@ -580,6 +586,7 @@ export class GitlabSignIn {
           retryAfterSeconds: prepared.retryAfterSeconds,
         };
       }
+      if (prepared.timedOut) return { status: "refused", reason: "timeout" };
       return {
         status: "refused",
         reason: prepared.connection.state === "signed-out" ? "signed-out" : "failed",
@@ -631,7 +638,7 @@ export class GitlabSignIn {
     const glab: GitlabCliState =
       version.status === "ok"
         ? { status: "installed", version: version.version }
-        : version.version === undefined
+        : version.status === "timeout" || version.version === undefined
           ? { status: "missing" }
           : { status: "too-old", version: version.version };
     const byHost = new Map<string, string>();
@@ -674,9 +681,12 @@ export class GitlabSignIn {
       case "job-token":
         return this.#unconnected(host, "job-token");
       case "timeout":
-        return recognised
-          ? this.#refusedSignedOut(host, "timeout")
-          : this.#unconnected(undefined, "unknown-host");
+        return {
+          ...(recognised
+            ? this.#refusedSignedOut(host, "timeout")
+            : this.#unconnected(undefined, "unknown-host")),
+          timedOut: true,
+        };
       case "failed":
         return recognised
           ? this.#refusedSignedOut(host, "no-login")

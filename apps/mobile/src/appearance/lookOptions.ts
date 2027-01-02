@@ -28,6 +28,7 @@ export const SCENERY_OPTIONS: ReadonlyArray<BackgroundOption> = [
     "landscape-fjord": MOBILE_COPY.backgroundLandscapeFjord,
     "landscape-lighthouse": MOBILE_COPY.backgroundLandscapeLighthouse,
     "landscape-undersea": MOBILE_COPY.backgroundLandscapeUndersea,
+    "landscape-signal": MOBILE_COPY.backgroundLandscapeSignal,
   } satisfies Record<GroundLandscape, string>).flatMap(([id, label]) =>
     isGroundLandscape(id) ? [{ id, label }] : [],
   ),

@@ -10,6 +10,7 @@ import type { CoordinatorDoneWhenPullRequestFact } from "@octant/domain";
 import {
   ghHostnameArguments,
   ghRepositoryArguments,
+  ghSignedOut,
   sanitizeGhEnvironment,
   validRepository,
   type GhCommandPort,
@@ -2288,9 +2289,7 @@ function classifyFailure(result: GhCommandResult):
       reason: "disconnected" | "unauthenticated" | "unavailable";
     }> {
   const diagnostic = `${result.stderr ?? ""}\n${result.stdout}`;
-  if (/HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)) {
-    return { status: "unavailable", reason: "unauthenticated" };
-  }
+  if (ghSignedOut(result)) return { status: "unavailable", reason: "unauthenticated" };
   if (
     /Could not resolve host|no such host|connection refused|network is unreachable|TLS handshake|connection reset/i.test(
       diagnostic,

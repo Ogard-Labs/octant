@@ -1,4 +1,5 @@
 import {
+  createContext,
   useContext,
   useLayoutEffect,
   useRef,
@@ -7,33 +8,66 @@ import {
   type ReactNode,
 } from "react";
 import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
-import { InSettingsPageBar } from "./SettingsPageBar";
 import { SETTINGS_REVEAL_EVENT, SettingsOutlineRegistration } from "./primitives";
 
-export interface SettingsPageTab {
+/** One of the parts a page keeps itself, such as Usage's Spending. */
+export interface SettingsOwnPart {
   readonly id: string;
   readonly label: string;
+}
+
+/**
+ * Settings as the one that shows a page's own parts, as rows in its list or as
+ * tabs in its bar. A page drawn anywhere else has them as tabs of its own.
+ */
+export interface SettingsOwnPartsFrame {
+  readonly open: string | undefined;
+  readonly onOpen: (id: string) => void;
+  /** Takes the parts the page has now. */
+  readonly onParts: (parts: ReadonlyArray<SettingsOwnPart>) => void;
+}
+
+export const SettingsOwnParts = createContext<SettingsOwnPartsFrame | undefined>(undefined);
+
+/** Which of its own parts a page shows, and what opens another. */
+export function useSettingsOwnParts(parts: ReadonlyArray<SettingsOwnPart>) {
+  const frame = useContext(SettingsOwnParts);
+  const [chosen, setChosen] = useState<string>();
+  const wanted = frame === undefined ? chosen : frame.open;
+  const names = JSON.stringify(parts.map(({ id, label }) => ({ id, label })));
+  const onParts = frame?.onParts;
+  // Before the page is painted, so its parts are in the list as it arrives.
+  useLayoutEffect(() => {
+    onParts?.(JSON.parse(names) as ReadonlyArray<SettingsOwnPart>);
+  }, [names, onParts]);
+  return {
+    open: parts.some(({ id }) => id === wanted) ? wanted : parts[0]?.id,
+    onOpen: frame?.onOpen ?? setChosen,
+    framed: frame !== undefined,
+  };
+}
+
+export interface SettingsPageTab extends SettingsOwnPart {
   readonly content: ReactNode;
 }
 
 /**
- * A page too long to read in one go, in tabs beside its title. Every tab stays
+ * A page too long to read in one go, in parts of its own. Every part stays
  * mounted: what is typed or read on one is there on the way back, and a link
- * to a row on another opens that tab as it opens a fold.
+ * to a row on another opens that part as it opens a fold.
  */
 export function SettingsPageTabs(props: {
   /** What the row of tabs is called for a screen reader. */
   readonly label: string;
   readonly tabs: ReadonlyArray<SettingsPageTab>;
-  /** What waits for an answer: it stands under the tabs whichever is open. */
+  /** What waits for an answer: it stands over whichever part is open. */
   readonly onEveryTab?: ReactNode;
 }): ReactElement {
-  const [chosen, setChosen] = useState<string>();
-  const open = props.tabs.some(({ id }) => id === chosen) ? chosen : props.tabs[0]?.id;
+  const { open, onOpen, framed } = useSettingsOwnParts(props.tabs);
   return (
     <>
-      <InSettingsPageBar>
-        <OctantTabs onValueChange={(value) => setChosen(String(value))} value={open ?? null}>
+      {framed ? null : (
+        <OctantTabs onValueChange={(value) => onOpen(String(value))} value={open ?? null}>
           <OctantTabsList aria-label={props.label} className="settings-view__parts">
             {props.tabs.map(({ id, label }) => (
               <OctantTabsTab key={id} value={id}>
@@ -42,10 +76,10 @@ export function SettingsPageTabs(props: {
             ))}
           </OctantTabsList>
         </OctantTabs>
-      </InSettingsPageBar>
+      )}
       {props.onEveryTab}
       {props.tabs.map(({ id, content }) => (
-        <TabPage key={id} onReveal={() => setChosen(id)} open={id === open}>
+        <TabPage key={id} onReveal={() => onOpen(id)} open={id === open}>
           {content}
         </TabPage>
       ))}
@@ -76,7 +110,7 @@ function TabPage(props: {
     return () => element.removeEventListener(SETTINGS_REVEAL_EVENT, open);
   }, []);
   return (
-    // "On this page" lists the sections of the open tab alone.
+    // "On this page" lists the sections of the open part alone.
     <SettingsOutlineRegistration.Provider value={props.open ? register : undefined}>
       <div
         className="settings-section-stack"

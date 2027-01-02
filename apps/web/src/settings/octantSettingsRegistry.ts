@@ -182,7 +182,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Scenery",
           scope: "app",
           keywords:
-            "scenery landscape ridges dunes aurora fjord lighthouse undersea sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
+            "scenery landscape ridges dunes aurora fjord lighthouse undersea signal wave ribbon sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
         },
         {
           id: settingId("app-background-scene"),
@@ -432,7 +432,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Sidebar destinations",
           scope: "app",
           keywords:
-            "sidebar destinations customize show hide rows more menu reorder order board to-dos todos",
+            "sidebar destinations customize show hide rows more menu reorder order board notebook to-dos todos notes prompts",
         },
         {
           id: settingId("sidebar-more"),
@@ -3075,7 +3075,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.data,
       keywords:
-        "data privacy backup snapshot restore recovery retention purge export erase delete history to-dos todo list keep host hub paired computer where sync data folder move disk drive external tool call records xcode builds derived data",
+        "data privacy backup snapshot restore recovery retention purge export erase delete history notebook to-dos todo list notes prompts keep host hub paired computer where sync data folder move disk drive external tool call records xcode builds derived data",
       settings: [
         {
           id: settingId("data-folder"),
@@ -3127,9 +3127,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("todo-list-host"),
-          label: "Keep the to-do list on",
+          label: "Keep to-dos and notes on",
           scope: "host",
-          keywords: "to-dos list host hub paired computer this computer where",
+          keywords: "notebook todo list prompts host hub paired computer this computer where",
         },
         {
           id: settingId("thread-retention"),

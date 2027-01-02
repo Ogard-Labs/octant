@@ -67,7 +67,8 @@ import {
   buildAgentRunForestCanvasBlocks,
   effectiveAgentRunExecutionTarget,
 } from "@octant/domain";
-import { authenticateRouteWindowId } from "../principalRouteContext";
+import { principalAnswererKind } from "../clientPrincipal";
+import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import {
@@ -137,6 +138,13 @@ export interface AgentRunRouteDependencies {
     readonly run: AgentRun;
     readonly windowId: string;
   }) => boolean;
+  /**
+   * Whether a run belongs to a thread the host's own person has, whichever
+   * threads a window shows. It answers the `host` scope of the center list,
+   * once the route knows that person asks, and nothing else: results, reviews,
+   * steering and stopping keep the checks around it.
+   */
+  readonly hostPersonReachesRun: (run: AgentRun) => boolean;
   /**
    * Resolve and authorize a parent thread for the authenticated window.
    *
@@ -234,14 +242,15 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     let authenticatedWindowId: string;
+    let askedByHostPerson: boolean;
     try {
-      authenticatedWindowId = String(
-        authenticateRouteWindowId({
-          request,
-          store: dependencies.windowAuthorityStore,
-          now: now(),
-        }),
-      );
+      const context = authenticateRoutePrincipal({
+        request,
+        store: dependencies.windowAuthorityStore,
+        now: now(),
+      });
+      authenticatedWindowId = String(context.scopeId);
+      askedByHostPerson = principalAnswererKind(context.principal) === "host-person";
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failure("AgentRun request is unauthorized.", 401, origin);
@@ -250,7 +259,7 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
     }
 
     if (request.method === "GET" && url.pathname === "/api/agent-runs/center") {
-      return handleCenter(dependencies, authenticatedWindowId, url, origin);
+      return handleCenter(dependencies, authenticatedWindowId, askedByHostPerson, url, origin);
     }
 
     if (request.method === "POST" && url.pathname === "/api/agent-runs/canvas-snapshot") {
@@ -955,6 +964,7 @@ async function handleCanvasSnapshot(
 async function handleCenter(
   dependencies: AgentRunRouteDependencies,
   windowId: string,
+  askedByHostPerson: boolean,
   url: URL,
   origin: string | null,
 ): Promise<Response> {
@@ -967,6 +977,7 @@ async function handleCenter(
     "search",
     "limit",
     "cursor",
+    "scope",
   ]);
   if (![...url.searchParams.keys()].every((key) => allowed.has(key))) {
     return failure("AgentRun center query is invalid.", 400, origin);
@@ -1020,6 +1031,7 @@ async function handleCenter(
   }
   const cursor = url.searchParams.get("cursor") ?? undefined;
   const search = url.searchParams.get("search") ?? undefined;
+  const scope = url.searchParams.get("scope") ?? undefined;
   let query;
   try {
     query = decodeAgentRunCenterQuery({
@@ -1031,9 +1043,13 @@ async function handleCenter(
       ...(search === undefined || search.trim().length === 0 ? {} : { search: search.trim() }),
       limit,
       ...(cursor === undefined ? {} : { cursor }),
+      ...(scope === undefined ? {} : { scope }),
     });
   } catch {
     return failure("AgentRun center query is invalid.", 400, origin);
+  }
+  if (query.scope === "host" && !askedByHostPerson) {
+    return failure("AgentRun center is not authorized for this whole computer.", 403, origin);
   }
 
   const candidates = dependencies.persistence.listCenterCandidates({
@@ -1048,15 +1064,15 @@ async function handleCenter(
   });
   const authorized: AgentRunCenterCandidate[] = [];
   for (const candidate of candidates) {
-    if (
-      dependencies.authorizeCancellation({ run: candidate.run, windowId }) &&
-      (await dependencies.authorizeParentThread({
-        parentThreadId: candidate.run.parentThreadId,
-        windowId,
-      }))
-    ) {
-      authorized.push(candidate);
-    }
+    const listed =
+      query.scope === "host"
+        ? dependencies.hostPersonReachesRun(candidate.run)
+        : dependencies.authorizeCancellation({ run: candidate.run, windowId }) &&
+          (await dependencies.authorizeParentThread({
+            parentThreadId: candidate.run.parentThreadId,
+            windowId,
+          }));
+    if (listed) authorized.push(candidate);
   }
   const page = paginateCenterCandidates(authorized, query.limit, query.cursor);
   const startsWithoutPerson = dependencies.orchestration.waitsOnItsOwn();

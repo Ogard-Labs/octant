@@ -34,6 +34,7 @@ import type {
   IssuesReadSource,
   OtherComputerAsk,
   PinnedThreadEntry,
+  PullRequestsReadSource,
   WorkingThreadsReadSource,
 } from "../home/sections/reads/sources";
 import { currentCodeProjectBranches } from "../home/ciFailures";
@@ -148,6 +149,7 @@ export interface HomeStartInput {
   readonly isDesktop: boolean;
   readonly windowCapability?: string;
   readonly loadHomePullRequests: ReturnType<typeof sharePullRequestRead>;
+  readonly refreshHomePullRequests?: PullRequestsReadSource["refresh"];
   /** GitLab merge requests, in a window on this computer. */
   readonly gitlabPullRequests?: HomeGitlabPullRequests | undefined;
   readonly needsYouCoordinatorTitles: ReadonlyMap<string, string>;
@@ -220,14 +222,13 @@ export type HomeSources = Omit<
   | "issues"
   | "onOpenBoardEntry"
   | "loadHomePullRequests"
+  | "refreshHomePullRequests"
   | "gitlabPullRequests"
   | "needsYouCoordinatorTitles"
   | "needsYouThreadProviders"
   | "workingNowBoardFacts"
   | "workingNowModes"
 > & {
-  /** Every Project of this computer, for saying which of them the numbers cover. */
-  readonly allProjects: ReadonlyArray<ProjectSummary>;
   /** Code's own navigation revision: Home reads the board again when it moves. */
   readonly checkoutThreadNavigationRevision: number;
   /** Work's, for the same read. */
@@ -630,6 +631,9 @@ function buildHomeReadSources(
       viewerLogin,
       projectLogins: githubLoginsByProject(input.checkoutProjects ?? []),
       load: loadHomePullRequests,
+      ...(input.refreshHomePullRequests === undefined
+        ? {}
+        : { refresh: input.refreshHomePullRequests }),
       onOpenRow: (row: PullRequestCardRow) => {
         actions.closeWorkspaceReaders();
         actions.selectProjectPullRequestIdentity({

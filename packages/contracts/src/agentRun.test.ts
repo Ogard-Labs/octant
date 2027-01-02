@@ -542,6 +542,12 @@ describe("agentRun pool-derived route receipts", () => {
       search: "implement",
     });
     expect(query.status).toBe("active");
+    expect(
+      decodeAgentRunCenterQuery({ status: "active", mode: "all", limit: 50, scope: "host" }).scope,
+    ).toBe("host");
+    expect(() =>
+      decodeAgentRunCenterQuery({ status: "active", mode: "all", limit: 50, scope: "window" }),
+    ).toThrow();
     const response = decodeAgentRunCenterResponse({
       items: [
         {

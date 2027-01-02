@@ -142,7 +142,7 @@ export function PageScenery(props: {
   const { guess } = use(PageEdgeContext);
   const [page, setPage] = useState({ width: 0, height: 0 });
   if (landscape === undefined) return null;
-  const plan = sceneryPlan({ ...page, ...props.foot, end: props.end });
+  const plan = sceneryPlan({ ...page, ...props.foot, end: props.end, kind: landscape.kind });
   return (
     <View
       {...HIDDEN}

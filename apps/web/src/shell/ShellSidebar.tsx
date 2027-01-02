@@ -115,7 +115,7 @@ export interface ShellSidebarProps {
   readonly githubIssuesReadAvailable?: boolean;
   /** Threads waiting on the user right now; mirrors the dock badge count. */
   readonly inboxCount?: number;
-  /** Open to-dos not yet started, for the To-dos row's badge. */
+  /** Open to-dos not yet started, for the Notebook row's badge. */
   readonly todosCount?: number;
   /**
    * The search at the list's head, whose results stand in for the list while

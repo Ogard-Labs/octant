@@ -635,6 +635,7 @@ describe("application background contracts", () => {
       "fjord",
       "lighthouse",
       "undersea",
+      "signal",
       "burst",
       "drift",
       "picture",

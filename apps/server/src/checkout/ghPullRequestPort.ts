@@ -49,6 +49,16 @@ export interface GhCommandResult {
   readonly stdoutCut?: true;
 }
 
+/** Whether `gh` says it is signed out. With no login at all it exits 4 and asks GitHub nothing. */
+export function ghSignedOut(result: GhCommandResult): boolean {
+  return (
+    result.exitCode === 4 ||
+    /HTTP 401|bad credentials|authentication required|not logged in/i.test(
+      `${result.stderr ?? ""}\n${result.stdout}`,
+    )
+  );
+}
+
 export interface GhCommandOptions {
   readonly environment: NodeJS.ProcessEnv;
   readonly stdin: string | undefined;
@@ -1506,9 +1516,7 @@ function decodeReviewDetail(output: string): GhPullRequestReviewDetail | undefin
 
 function classifyMergeFailure(result: GhCommandResult): ForgePullRequestMergeResult {
   const diagnostic = `${result.stderr ?? ""}\n${result.stdout}`;
-  if (/HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)) {
-    return { status: "unavailable", reason: "unauthenticated" };
-  }
+  if (ghSignedOut(result)) return { status: "unavailable", reason: "unauthenticated" };
   if (
     /Could not resolve host|no such host|connection refused|network is unreachable|TLS handshake|connection reset/i.test(
       diagnostic,
@@ -1536,9 +1544,7 @@ function classifyActiveListFailure(result: GhCommandResult): ForgeActivePullRequ
       ...(retryAfter === undefined ? {} : { retryAfterSeconds: Number(retryAfter) }),
     };
   }
-  if (/HTTP 401|bad credentials|authentication required|not logged in/i.test(diagnostic)) {
-    return { status: "unauthorized" };
-  }
+  if (ghSignedOut(result)) return { status: "unauthorized" };
   if (
     /Could not resolve host|no such host|connection refused|network is unreachable|TLS handshake|connection reset/i.test(
       diagnostic,

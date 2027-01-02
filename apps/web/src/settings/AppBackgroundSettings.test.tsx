@@ -96,7 +96,9 @@ describe("AppBackgroundSettings", () => {
         onChange={vi.fn()}
       />,
     );
-    const names = within(screen.getByRole("radiogroup", { name: "Scenery" }))
+    // Signal is a picture under More backgrounds too, so these are asked for here.
+    const scenery = within(screen.getByRole("radiogroup", { name: "Scenery" }));
+    const names = scenery
       .getAllByRole("radio")
       .map((radio) => radio.getAttribute("aria-label") ?? "");
     expect(names).toEqual([
@@ -106,11 +108,15 @@ describe("AppBackgroundSettings", () => {
       "Fjord",
       "Lighthouse",
       "Undersea",
+      "Signal",
       "Your photo",
       "None",
     ]);
     const drawn = names.map(
-      (name) => tile(name).querySelector<HTMLElement>(".app-backdrop")?.dataset["scene"],
+      (name) =>
+        scenery.getByRole("radio", { name }).querySelector<HTMLElement>(".app-backdrop")?.dataset[
+          "scene"
+        ],
     );
     // Your photo has none to draw until one is chosen.
     expect(drawn).toEqual([
@@ -120,6 +126,7 @@ describe("AppBackgroundSettings", () => {
       "fjord",
       "lighthouse",
       "undersea",
+      "signal",
       undefined,
       undefined,
     ]);
@@ -246,6 +253,7 @@ describe("AppBackgroundSettings", () => {
       /behind the whole window\. Its light comes on/,
       "Everything",
     ],
+    [{ scene: "signal", scope: "everywhere" }, /behind the whole window\.$/, "Everything"],
     [{ scene: "burst", scope: "everywhere" }, /behind everything in the window/, "Everything"],
     [{ scene: "burst", scope: "welcome" }, /behind your start screens/, "Start screens"],
   ] as const)("says where the background stands: %o", (background, sentence, pressed) => {

@@ -30,3 +30,19 @@ export function filling(
   const composed = Math.round(height * land);
   return { pose: "whole", height, composed, sky: height - composed };
 }
+
+/**
+ * How much of a frame the land takes where this much is wanted. Signal's crest
+ * stands almost half as high again as its land, so it gets more sky to be whole.
+ */
+export function landOf(kind: LandscapePrint["kind"], wanted: number): number {
+  return kind === "signal" ? Math.min(wanted, 0.62) : wanted;
+}
+
+/**
+ * Whether a landscape is composed for where its frame ends: things stand at its
+ * sides, or a ribbon runs from one to the other.
+ */
+export function endsAtItsSides(kind: LandscapePrint["kind"]): boolean {
+  return kind === "lighthouse" || kind === "undersea" || kind === "signal";
+}

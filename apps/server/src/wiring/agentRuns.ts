@@ -329,7 +329,7 @@ export function authorizeAgentRunParentThread(input: {
   );
 }
 
-/** Full devices can reach unfiled threads and those in an active Project. */
+/** The host's own person reaches unfiled threads and those in an active Project. */
 export function devicePartOfAgentRunParent(input: {
   readonly persistence: PersistenceService;
   readonly parentThreadId: string;
@@ -362,6 +362,25 @@ export function authorizeScopedAgentRunCreation(
     : authorizeAgentRunCreation({ ...input, deviceParent });
 }
 
+/** Whether a run is this host's own, of a thread its person reaches, and still fits that thread. */
+function hostPersonReachesRun(persistence: PersistenceService, run: AgentRun): boolean {
+  const parent = devicePartOfAgentRunParent({
+    persistence,
+    parentThreadId: String(run.parentThreadId),
+  });
+  const mode = run.routingReceipt.mode;
+  return (
+    parent !== undefined &&
+    parent.mode === mode &&
+    run.workspaceReceipt.mode === mode &&
+    String(run.routingReceipt.hostId) === String(LOCAL_HOST_ID) &&
+    (run.routingReceipt.projectId === undefined ||
+      String(run.routingReceipt.projectId) === String(parent.projectId)) &&
+    (run.workspaceReceipt.kind === THREAD_WORKSPACE.text ||
+      String(run.workspaceReceipt.projectId) === String(parent.projectId))
+  );
+}
+
 /**
  * Who may read a parent thread's subagents and stop one through the AgentRun
  * routes. A window here is judged by its own workspace, as before. A device
@@ -369,13 +388,19 @@ export function authorizeScopedAgentRunCreation(
  * thread whose Project is active on this host, as it reaches the thread's live
  * tasks. Every other device (a narrower level, an unproved one, an
  * agent grant) is refused here as well as by the remote action catalogue.
+ *
+ * `hostPersonReachesRun` is asked only once the route knows the request is the
+ * person's own, for a list that names runs and opens their threads.
  */
 export function createAgentRunRouteAuthority(input: {
   readonly persistence: PersistenceService;
   readonly readWindowReach: WindowReachReader;
   readonly isPairedDeviceScope: (scopeId: WindowId) => boolean;
   readonly isRestrictedDeviceScope: (scopeId: WindowId) => boolean;
-}): Pick<AgentRunRouteDependencies, "authorizeCancellation" | "authorizeParentThread"> {
+}): Pick<
+  AgentRunRouteDependencies,
+  "authorizeCancellation" | "authorizeParentThread" | "hostPersonReachesRun"
+> {
   const { persistence, readWindowReach } = input;
   const fullDevice = (windowId: string): boolean | undefined => {
     const scopeId = windowId as WindowId;
@@ -393,23 +418,9 @@ export function createAgentRunRouteAuthority(input: {
           windowId,
         });
       }
-      if (!device) return false;
-      const parent = devicePartOfAgentRunParent({
-        persistence,
-        parentThreadId: String(run.parentThreadId),
-      });
-      const mode = run.routingReceipt.mode;
-      return (
-        parent !== undefined &&
-        parent.mode === mode &&
-        run.workspaceReceipt.mode === mode &&
-        String(run.routingReceipt.hostId) === String(LOCAL_HOST_ID) &&
-        (run.routingReceipt.projectId === undefined ||
-          String(run.routingReceipt.projectId) === String(parent.projectId)) &&
-        (run.workspaceReceipt.kind === THREAD_WORKSPACE.text ||
-          String(run.workspaceReceipt.projectId) === String(parent.projectId))
-      );
+      return device && hostPersonReachesRun(persistence, run);
     },
+    hostPersonReachesRun: (run) => hostPersonReachesRun(persistence, run),
     authorizeParentThread: ({ parentThreadId, windowId }) => {
       const device = fullDevice(windowId);
       if (device === undefined) {

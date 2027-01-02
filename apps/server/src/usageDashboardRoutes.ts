@@ -2,13 +2,12 @@ import {
   decodeUsageDashboardRequest,
   type UsageDashboardRequest,
   type UsageLatencyStats,
-  type WindowId,
 } from "@octant/contracts";
 import type { CacheStatsProjection } from "./cacheStatsProjection";
-import { authenticateRouteWindowId } from "./principalRouteContext";
+import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isLoopbackHostname } from "./shellRoutes";
 import { readUsageDashboard } from "./usageDashboardService";
-import type { UsageProjectScope } from "./usageProjectScope";
+import { isOutsideUsageScope, type UsageProjectScope, type UsageReader } from "./usageProjectScope";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 
@@ -21,17 +20,15 @@ export interface UsageDashboardRouteDependencies {
   readonly connection: SqliteConnection;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * Resolve which Projects the authenticated window may read usage for.
+   * Resolve which Projects the authenticated reader may read usage for.
    *
-   * A window capability proves the caller is a live renderer of this host; it
-   * says nothing about which Project that renderer is in. Usage detail names
-   * providers, models, Projects, threads, and token counts, so without this an
-   * empty request from any valid capability — including one forwarded by a
-   * remote client — would read the host-wide ledger. Required rather than
-   * optional: a host that cannot resolve the window's scope must not serve the
-   * dashboard at all.
+   * Usage detail names providers, models, Projects, threads, and token counts,
+   * and a device held to a narrower level or an agent's grant reaches this
+   * route too, so without this an empty request from any of them would read the
+   * host-wide ledger. Required rather than optional: a host that cannot resolve
+   * the reader's scope must not serve the dashboard at all.
    */
-  readonly readWindowProjectScope: (windowId: WindowId) => UsageProjectScope;
+  readonly readUsageProjectScope: (reader: UsageReader) => UsageProjectScope;
   readonly maxJsonBodySize?: number;
   readonly now?: () => number;
   readonly clock?: () => string;
@@ -46,7 +43,7 @@ export interface UsageDashboardRouteDependencies {
  * Attributed usage dashboard read surface.
  *
  * The dashboard is operational metadata about the local host, so the route
- * proves window authority before any projection is read and answers only over
+ * proves who asks before any projection is read and answers only over
  * loopback from an allowed renderer origin. The request body is small by
  * construction — a filter and two limits — so the bound is far below the
  * export ceiling and a malformed body fails closed rather than being repaired.
@@ -74,9 +71,9 @@ export function createUsageDashboardRouteHandler(dependencies: UsageDashboardRou
       return failure("Usage dashboard requires POST.", 405, origin);
     }
 
-    let windowId: WindowId;
+    let reader: UsageReader;
     try {
-      windowId = authenticateRouteWindowId({
+      reader = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -107,19 +104,16 @@ export function createUsageDashboardRouteHandler(dependencies: UsageDashboardRou
 
     let projectScope: UsageProjectScope;
     try {
-      projectScope = dependencies.readWindowProjectScope(windowId);
+      projectScope = dependencies.readUsageProjectScope(reader);
     } catch {
       return failure("Usage dashboard is unavailable.", 503, origin);
     }
-    // A Project the window is not in is refused rather than quietly filtered
-    // away, so a caller learns its request was denied instead of reading an
-    // empty dashboard as if that Project had no usage. An unnamed Project is
-    // scoped instead, which is what makes an empty request honest.
     const requestedProjectId = decoded.filter?.projectId;
     if (
-      requestedProjectId !== undefined &&
-      (projectScope.kind === "unfiled" ||
-        !projectScope.projectIds.includes(String(requestedProjectId)))
+      isOutsideUsageScope(
+        projectScope,
+        requestedProjectId === undefined ? undefined : String(requestedProjectId),
+      )
     ) {
       return failure("Usage dashboard request is not authorized for this Project.", 403, origin);
     }

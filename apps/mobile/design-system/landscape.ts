@@ -14,7 +14,7 @@ import { mixHex } from "@octant/theme/contrast";
 import { frostOf, type Pixels } from "@octant/theme/frost";
 import { printLandscape, type LandscapePrint } from "@octant/theme/landscape";
 import { thinOut } from "@octant/theme/landscape-end";
-import { dotOf, filling } from "@octant/theme/landscape-frame";
+import { dotOf, endsAtItsSides, filling, landOf } from "@octant/theme/landscape-frame";
 import { frostVeil, tonesOf } from "@octant/theme/reading-veil";
 import type { ViewStyle } from "react-native";
 import { dotPicture } from "./dotPicture";
@@ -64,10 +64,8 @@ export function lightIn(
   kind: AppBackgroundLandscape,
   width: number,
 ): Pick<LandscapeFrame, "light" | "aside"> {
-  // A tower and a reef stand where the frame ends, on both sides of the light.
-  return kind === "lighthouse" || kind === "undersea"
-    ? { light: 0.5, aside: width / 2 }
-    : { light: 0.62 };
+  // What stands where the frame ends stands on both sides of the light.
+  return endsAtItsSides(kind) ? { light: 0.5, aside: width / 2 } : { light: 0.62 };
 }
 
 /** What the tones are measured from: a phone's screen in dots this large, at no cost to speak of. */
@@ -225,7 +223,11 @@ export function landscapeSample(
   { height, width }: { readonly width: number; readonly height: number },
   ratio: number,
 ): LandscapeImage {
-  return inDots(SAMPLE_DOT, { ...look, ...filling(height, SAMPLE_LAND), width }, ratio);
+  return inDots(
+    SAMPLE_DOT,
+    { ...look, ...filling(height, landOf(look.kind, SAMPLE_LAND)), width },
+    ratio,
+  );
 }
 
 function inDots(

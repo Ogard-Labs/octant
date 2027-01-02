@@ -558,11 +558,13 @@ hold for every action in it:
     `glab` login names no repository, so a `bitbucket.org` remote is never
     offered a GitLab sign-in. A resolution is remembered for 30 seconds and
     served as last known after that, at most four at once.
-  - **When it is read.** Only Refresh pull requests or a Project refresh reads the
-    list from GitLab. This includes the Pull requests page's first-visit
-    refresh ([Boards and integrations](workspace.md#boards-and-integrations)).
-    Detail refreshes, actions and the Merge when ready check below make
-    their own reads on demand. No background tick asks GitLab.
+  - **When it is read.** Refresh pull requests, a Project refresh, and a person
+    opening the Pull requests page or Home ([Boards and
+    integrations](workspace.md#boards-and-integrations)) read the list from
+    GitLab. Detail refreshes, actions and the Merge when ready check below make
+    their own reads on demand. No background tick asks GitLab. A merge request
+    that its own read finds merged or closed leaves the list with that read,
+    and a list read that began earlier does not bring it back.
     Every GitLab list read and detail read takes a rising
     sequence number, and a finished read is kept only when no newer read of the
     same Project (or the same merge request) has already been kept; otherwise

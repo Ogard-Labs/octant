@@ -104,6 +104,21 @@ describe("agentRunClient", () => {
     expect(response.items[0]?.parentThreadTitle).toBe("Design chat");
   });
 
+  it("asks for the whole computer's runs only when told to", async () => {
+    const asked: Array<string | null> = [];
+    const client = createAgentRunClient({
+      baseUrl: "http://127.0.0.1:8787",
+      fetch: (async (input: RequestInfo | URL) => {
+        asked.push(new URL(String(input)).searchParams.get("scope"));
+        return Response.json({ items: [] });
+      }) as unknown as typeof fetch,
+      windowCapability: "cap",
+    });
+    await client.center({ status: "active", scope: "host" });
+    await client.center({ status: "active" });
+    expect(asked).toEqual(["host", null]);
+  });
+
   it("reads a coordinator's workers' runs and refuses an answer about another coordinator", async () => {
     const graph = (coordinatorThreadId: string) => ({
       coordinatorThreadId,

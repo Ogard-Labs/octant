@@ -83,7 +83,7 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "GitHub", contributedSection: "github" },
     { label: "Linear", contributedSection: "linear" },
   ],
-  data: [{ label: "To-dos" }],
+  data: [{ label: "Notebook" }, { label: "To-dos" }],
   experimental: [{ label: "Public entrance" }, { label: "Workflows" }, { label: "WebMCP" }],
   connectors: [{ label: "MCP & Connectors" }, { label: "Skills & Extensions" }],
   "mcp-servers": [{ label: "MCP" }],

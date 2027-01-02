@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Bot,
   CalendarClock,
   Folders,
@@ -8,7 +9,6 @@ import {
   Issue,
   Layers,
   Box,
-  SquareCheck,
   SquareKanban,
   SquarePen,
   type IconComponent,
@@ -106,11 +106,7 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
         // span: the compact sidebar clips that span to one pixel, and the
         // shell's accessibility tree has reported these rows as unnamed
         // buttons. The name always starts with the visible label.
-        aria-label={
-          count > 0
-            ? `${descriptor.label}, ${count} ${descriptor.id === "todos" ? "open" : "waiting"}`
-            : descriptor.label
-        }
+        aria-label={navigationName(descriptor, count)}
         aria-current={props.activeDestination === descriptor.id ? "page" : undefined}
         className="sidebar-item window-no-drag justify-start"
         data-navigation-id={descriptor.id}
@@ -141,6 +137,17 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
   );
 }
 
+/** A destination's accessible name, with what its number counts. */
+export function navigationName(
+  destination: { readonly id: SidebarNavigationDescriptorId; readonly label: string },
+  count = 0,
+): string {
+  if (count <= 0) return destination.label;
+  const counted =
+    destination.id === "todos" ? (count === 1 ? "open to-do" : "open to-dos") : "waiting";
+  return `${destination.label}, ${String(count)} ${counted}`;
+}
+
 /**
  * A destination's glyph, the same drawing in the rail and in a sidebar row.
  */
@@ -157,8 +164,7 @@ export function navigationIcon(id: SidebarNavigationDescriptorId): IconComponent
     case "inbox":
       return Inbox;
     case "todos":
-      // A checked box, so it does not read as the ticked circle of a finished state.
-      return SquareCheck;
+      return BookOpen;
     case "artifact-library":
       return Layers;
     case "image-library":

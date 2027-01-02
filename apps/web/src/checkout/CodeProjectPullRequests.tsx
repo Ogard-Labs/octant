@@ -4,6 +4,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   CodeProjectPullRequestBackgroundRefreshState,
   CodeProjectPullRequestConnection,
+  CodeProjectPullRequestDetailView,
   CodeProjectPullRequestForge,
   CodeProjectPullRequestFreshness,
   CodeProjectPullRequestQuery,
@@ -59,7 +60,8 @@ import {
   readStoredValue,
   writeStoredValue,
 } from "../threadBoard/threadBoardState";
-import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { refusedAsInvalid } from "../lib/sendWithNewField";
+import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { RowWatchHandoff } from "./PullRequestHandoff";
 import { BulkBabysitDialog } from "./BulkBabysitDialog";
 import { pullRequestControlsLoadMessage } from "./ProjectPullRequestSupport";
@@ -110,6 +112,11 @@ import {
   describePullRequestChecks,
 } from "./PullRequestChecksPopover";
 import {
+  mayReadListedProjects,
+  projectFreshnessFor,
+  pullRequestListReadDue,
+} from "./pullRequestListAge";
+import {
   NO_PULL_REQUEST_FILTERS,
   PULL_REQUEST_CHECKS_OPTIONS,
   PULL_REQUEST_INVOLVEMENT_OPTIONS,
@@ -120,6 +127,7 @@ import {
   activeFilterNames,
   babysitProgress,
   blockingFact,
+  departedPullRequestRow,
   filterByRepositories,
   filterPullRequests,
   groupPullRequestsByCategory,
@@ -137,6 +145,7 @@ import {
   type PullRequestChecksFilter,
   type PullRequestFilters,
   type PullRequestInvolvementFilter,
+  type PullRequestOwnReading,
   type PullRequestReviewFilter,
   type PullRequestSort,
   type PullRequestStateFilter,
@@ -250,9 +259,13 @@ export interface CodeProjectPullRequestsProps {
   readonly agentForgeChoices?: AgentForgeChoices;
   /**
    * The page's reading pane. Given, a row opens its pull request beside the
-   * list instead of in the dock; the page keeps the choice itself.
+   * list instead of in the dock; the page keeps the choice itself. The pane
+   * hands back what it reads, so the row beside it never says otherwise.
    */
-  readonly renderDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
+  readonly renderDetail?: (
+    row: CodeProjectPullRequestRow,
+    onRead: (read: CodeProjectPullRequestDetailView) => void,
+  ) => ReactNode;
   /**
    * The signed-in GitHub login, which the Involvement choices need. The shell
    * gives it only while GitHub is connected and the pull-request read is
@@ -269,6 +282,12 @@ export interface CodeProjectPullRequestsProps {
    * page shows GitLab only when the view says the host included it.
    */
   readonly forges?: ReadonlyArray<CodeProjectPullRequestForge>;
+  /**
+   * Opening the page, and coming back to the window with it open, has the host
+   * read the Projects whose last read is old. Given with `forges`, for the same
+   * reason; any other window asks on its first visit and on Refresh.
+   */
+  readonly readsWhenOpened?: boolean;
   /**
    * The GitLab connection's reading (Settings › Integrations), for the sign-in
    * line of a GitLab address that holds no sign-in. Read once per visit, never
@@ -384,8 +403,18 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     };
   }, [reloadCached]);
   const canReadWatches = props.babysitClient?.queryProjectPullRequestSwitches !== undefined;
+  const askedSinceOpened = useRef(false);
+  // A host older than this window does not know that a list was opened and
+  // refuses the read. The rule it came with, the first visit's, stands there.
+  const [openingRefused, setOpeningRefused] = useState(false);
   useEffect(() => {
-    if (canReadWatches) return scheduleVisibleInterval(() => void reloadCached(), 20_000);
+    if (!canReadWatches) return;
+    return scheduleVisibleInterval(() => void reloadCached(), 20_000, {
+      // Coming back to the window opens the page anew.
+      onHidden: () => {
+        askedSinceOpened.current = false;
+      },
+    });
   }, [canReadWatches, reloadCached]);
 
   async function runRefresh(command: CodeProjectPullRequestRefreshCommand): Promise<void> {
@@ -409,6 +438,13 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       setWorkspace({ status: "ready", view });
     } catch (error) {
       if (listRevision.current !== revision) return;
+      if (command.kind === "refresh-all" && command.occasion && refusedAsInvalid(error)) {
+        setOpeningRefused(true);
+        setWorkspace((previous) =>
+          previous.status === "refreshing" ? { status: "ready", view: previous.view } : previous,
+        );
+        return;
+      }
       setWorkspace((previous) => ({
         status: "error",
         message:
@@ -499,10 +535,48 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       : projectFreshnessFor(view, projectId);
   const pastedLink = pullRequestLink(search);
   const normalizedSearch = pastedLink === undefined ? search.trim().toLocaleLowerCase() : "";
-  const scopedRows =
+  const listedRows =
     view?.rows.filter(
       (row) => projectId === undefined || String(row.projectId) === String(projectId),
     ) ?? [];
+  // The pull request open beside the list keeps its row until another is
+  // opened: one found merged neither shuts its page nor leaves without a word.
+  const [lastPicked, setLastPicked] = useState<CodeProjectPullRequestRow>();
+  const [ownReading, setOwnReading] = useState<PullRequestOwnReading>();
+  const pickedRow =
+    props.renderDetail === undefined || pickedKey === undefined
+      ? undefined
+      : listedRows.find((row) => projectPullRequestKey(row) === pickedKey);
+  useEffect(() => {
+    if (pickedRow !== undefined) setLastPicked(pickedRow);
+  }, [pickedRow]);
+  const departedRow = useMemo(
+    () =>
+      view === undefined ||
+      pickedRow !== undefined ||
+      lastPicked === undefined ||
+      projectPullRequestKey(lastPicked) !== pickedKey
+        ? undefined
+        : departedPullRequestRow(
+            lastPicked,
+            projectFreshnessFor(view, lastPicked.projectId),
+            ownReading?.key === pickedKey ? ownReading : undefined,
+          ),
+    [lastPicked, ownReading, pickedKey, pickedRow, view],
+  );
+  const scopedRows =
+    departedRow !== undefined &&
+    scopedProjects.some(
+      (project) =>
+        project.kind === "connected" && String(project.projectId) === String(departedRow.projectId),
+    )
+      ? [...listedRows, departedRow]
+      : listedRows;
+  // It is there to be read on, and is no part of any number.
+  const counted = (rows: ReadonlyArray<CodeProjectPullRequestRow>) =>
+    departedRow === undefined || departedRow.state === "open"
+      ? rows
+      : rows.filter((row) => row !== departedRow);
   // The dock lists one Project's rows in the page's default order; sorting,
   // grouping and filtering are the page's. So the dock counts no filter either:
   // counting the page's saved ones, an empty dock said nothing matched "these
@@ -531,7 +605,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // choosing one cannot make it appear or go.
   const repositoriesSpanned = repositoryOptions(scopedRows).length;
   const repositoryChoices = repositoryOptions(
-    filterPullRequests(matchingSearch, filters, props.viewerLogin, props.projectLogins),
+    counted(filterPullRequests(matchingSearch, filters, props.viewerLogin, props.projectLogins)),
     repositories,
   );
   const watchRow =
@@ -566,6 +640,16 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   function selectRow(row: CodeProjectPullRequestRow): void {
     if (props.renderDetail === undefined) props.onSelectRow?.(row);
     else setPickedKey(projectPullRequestKey(row));
+  }
+  function noteOwnReading(read: CodeProjectPullRequestDetailView): void {
+    const readAt = read.freshness.lastSuccessfulRefreshAt;
+    if (read.detail.state !== "observed" || read.freshness.status !== "fresh") return;
+    if (readAt === undefined) return;
+    const { pullRequestState } = read.detail;
+    const state = pullRequestState === "draft" ? "open" : pullRequestState;
+    setOwnReading({ key: projectPullRequestKey(read.query), readAt, state });
+    // The host took its rows out of the list with that reading.
+    if (state !== "open") void reloadCached();
   }
   const freshnessStatus = scopedFreshness?.status ?? "loading";
   const hasProjects = scopedProjects.length > 0;
@@ -608,10 +692,17 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     gitlabConnectionRead.current = true;
     readGitlabConnection().then(setGitlabConnection, () => undefined);
   }, [needsGitlabLine, readGitlabConnection]);
-  // The page's first visit asks GitHub itself, as Refresh does (maintainer
-  // decision, 2026-11-29). A cached check of any listed Project, a failed one
-  // included, leaves the list to Refresh and the Project's own cadence.
-  // A GitLab-only list needs no GitHub login to ask GitLab.
+  // A window on this computer has the Projects whose last read is old read each
+  // time the page is opened, so a pull request merged elsewhere does not stand
+  // as open until Refresh. In any other window only the first visit asks, as
+  // Refresh does (maintainer decision, 2026-11-29): there a cached check of any
+  // listed Project, a failed one included, leaves the list to Refresh and the
+  // Project's own cadence.
+  const mayAsk =
+    view !== undefined &&
+    connectedProjects.length > 0 &&
+    mayReadListedProjects(view, props.viewerLogin !== undefined);
+  const asksWhenOpened = props.readsWhenOpened === true && !openingRefused && !dock && mayAsk;
   const unchecked =
     workspace.status === "ready" && !dock
       ? connectedProjects.filter((project) => {
@@ -619,10 +710,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           return freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined;
         })
       : [];
-  const firstVisitDue =
-    (props.viewerLogin !== undefined || (gitlabShown && githubConnected.length === 0)) &&
-    connectedProjects.length > 0 &&
-    unchecked.length === connectedProjects.length;
+  const firstVisitDue = mayAsk && unchecked.length === connectedProjects.length;
   // GitLab has no background cadence, so a GitLab Project never checked is
   // read on the first visit even when another Project's check is cached (a
   // GitHub snapshot survives a restart). Only those Projects are asked, so
@@ -633,6 +721,14 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       : [];
   const firstVisitFetch = props.firstVisitFetch ?? windowFirstVisitFetch;
   useEffect(() => {
+    if (asksWhenOpened) {
+      if (askedSinceOpened.current || workspace.status !== "ready" || !documentIsVisible()) return;
+      askedSinceOpened.current = true;
+      if (pullRequestListReadDue(workspace.view, Date.now())) {
+        void runRefresh({ kind: "refresh-all", occasion: "opened" });
+      }
+      return;
+    }
     if (firstVisitDue && firstVisitFetch.claim()) void runRefresh({ kind: "refresh-all" });
     else if (uncheckedGitlab.length > 0 && firstVisitFetch.claim()) {
       void (async () => {
@@ -719,8 +815,12 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
     view === undefined || !onGitHub || (recovering && visibleRows.length === 0)
       ? undefined
       : searching
-        ? searchCountCopy(listFreshness ?? view.freshness, unsearched.length, visibleRows.length)
-        : pullRequestCountCopy(listFreshness ?? view.freshness, visibleRows.length);
+        ? searchCountCopy(
+            listFreshness ?? view.freshness,
+            counted(unsearched).length,
+            counted(visibleRows).length,
+          )
+        : pullRequestCountCopy(listFreshness ?? view.freshness, counted(visibleRows).length);
 
   // The count is status, so a bar hosts it beside the tool's name; the search
   // field is content and keeps the one 32px row under it. Shown alone there is
@@ -1185,6 +1285,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               {groups.map((group) => (
                 <RepositoryGroup
                   busy={busy}
+                  count={counted(group.rows).length}
                   key={group.key}
                   onRefresh={() =>
                     void runRefresh({ kind: "refresh-project", projectId: group.projectId })
@@ -1213,6 +1314,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               {emptyConnected.map((project) => (
                 <RepositoryGroup
                   busy={busy}
+                  count={0}
                   {...(disconnected.has(project.host ?? "github.com")
                     ? {}
                     : {
@@ -1253,7 +1355,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               <div className="work-list__groups">
                 {categoryGroups.map((group) => (
                   <PageSection
-                    count={group.rows.length}
+                    count={counted(group.rows).length}
                     fold={{
                       open: !folded.has(group.id),
                       onOpenChange: (open) => foldGroup(group.id, open),
@@ -1471,7 +1573,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         <div className="pr-page__frame" ref={pageGround}>
           <div className="pr-page__list oct-under-bar">{body}</div>
           {withDetail && selectedRow !== undefined ? (
-            <div className="pr-page__detail">{props.renderDetail?.(selectedRow)}</div>
+            <div className="pr-page__detail">
+              {props.renderDetail?.(selectedRow, noteOwnReading)}
+            </div>
           ) : null}
         </div>
       </SurfaceToolsFrame>
@@ -1825,6 +1929,7 @@ type StackPlaces = ReadonlyMap<CodeProjectPullRequestRow, PullRequestStackPlace>
 
 function RepositoryGroup(props: {
   readonly title: string;
+  readonly count: number;
   readonly rows: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly project: Extract<CodeProjectPullRequestConnection, { kind: "connected" }> | undefined;
   readonly busy: boolean;
@@ -1847,7 +1952,7 @@ function RepositoryGroup(props: {
     props.project !== undefined && props.agentMerge?.enabledFor(props.project.projectId) === true;
   return (
     <PageSection
-      count={props.rows.length}
+      count={props.count}
       note={agentsMayMerge ? "Agents may merge" : undefined}
       actions={
         props.project === undefined ? undefined : (
@@ -2143,6 +2248,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   const sentence = parts.map((part) => part.text).join(" ");
   const branches = `${row.headBranch} → ${row.baseBranch}`;
   const linked = row.linkedThreads.map((thread) => thread.title).join(", ");
+  const progress = babysitProgress(row);
   return (
     <WorkListRow
       author={row.author}
@@ -2174,9 +2280,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
               <span className="sr-only">Pinned</span>
             </span>
           ) : null}
-          {row.babysit ? (
-            <span className="work-list__meta-text">{babysitProgress(row)}</span>
-          ) : null}
+          {progress === undefined ? null : <span className="work-list__meta-text">{progress}</span>}
         </>
       }
       id={props.rowKey}
@@ -2249,16 +2353,6 @@ function pullRequestMatches(row: CodeProjectPullRequestRow, query: string): bool
     pullRequestReference(row),
     ...row.linkedThreads.map((thread) => thread.title),
   ].some((value) => value.toLocaleLowerCase().includes(query));
-}
-
-export function projectFreshnessFor(
-  view: CodeProjectPullRequestView,
-  projectId: CodeProjectPullRequestConnection["projectId"],
-): CodeProjectPullRequestFreshness {
-  const entry = view.projectFreshness?.find(
-    (candidate) => String(candidate.projectId) === String(projectId),
-  );
-  return entry?.freshness ?? view.freshness;
 }
 
 function backgroundRefreshStateFor(

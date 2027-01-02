@@ -10227,6 +10227,135 @@ describe("CheckoutThreadService.listFiles", () => {
     });
   });
 
+  it("looks at a checkout nothing has looked at since a restart, once for reads that come together", async () => {
+    const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
+    const recorded = [waiting];
+    let seconds = 0;
+    const fixture = serviceFixture({
+      allCheckouts: recorded,
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+    });
+    fixture.persistence.journal.append.mockImplementation(
+      ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof waiting } }> }) => {
+        recorded.splice(0, 1, ...events.map(({ payload }) => payload.checkout));
+      },
+    );
+    (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+    const read = () =>
+      fixture.service.listFiles(ids.window, { threadId: ids.thread, checkoutId: checkout.id });
+
+    expect(await Promise.all([read(), read()])).toMatchObject([
+      { status: "listed" },
+      { status: "listed" },
+    ]);
+    expect(await read()).toMatchObject({ status: "listed" });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+
+    // A folder that could not be read is refused, and looked at again once it
+    // has had time to come back, without a thread list having to ask first.
+    recorded[0] = waiting;
+    fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
+    const refused = { failure: { category: "waiting" } };
+    await expect(read()).rejects.toMatchObject(refused);
+    seconds = 40;
+    await expect(read()).rejects.toMatchObject(refused);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    seconds = 45;
+    expect(await read()).toMatchObject({ status: "listed" });
+  });
+
+  it.each([
+    { way: "a window loads them all", loads: true },
+    { way: "the one on a checkout its Project left is opened first", loads: false },
+  ])("one look at a Project's folder serves every thread on it when $way", async ({ loads }) => {
+    const current = "00000000-0000-4000-8000-000000001014";
+    const left = thread();
+    const own = thread({ id: ids.unauthorizedThread, checkoutId: current as never });
+    const recorded = [ids.checkout, current].map((id) =>
+      decodeCodeCheckoutIdentity({ ...checkout, id, availability: "unavailable" }),
+    );
+    let seconds = 0;
+    const fixture = serviceFixture({
+      threads: [left, own],
+      allCheckouts: recorded,
+      clock: () => new Date(Date.parse(now) + seconds * 1_000).toISOString(),
+      observedCheckout: decodeCodeCheckoutIdentity({ ...checkout, id: current }),
+    });
+    fixture.persistence.journal.append.mockImplementation(
+      ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof checkout } }> }) => {
+        for (const { payload } of events) {
+          recorded[recorded.findIndex(({ id }) => id === payload.checkout.id)] = payload.checkout;
+        }
+      },
+    );
+    (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+    const read = ({ id, checkoutId }: ReturnType<typeof thread>) =>
+      fixture.service.listFiles(ids.window, { threadId: id, checkoutId });
+
+    if (loads) await fixture.service.bootstrap(ids.window);
+    await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(await read(own)).toMatchObject({ status: "listed" });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+
+    // Looked at again and found as it was, there is nothing more to record.
+    seconds = 60;
+    await expect(read(left)).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { on: "the same folder", first: ids.checkout },
+    { on: "a checkout its Project left", first: testUuid(41) },
+  ])(
+    "a thread's second repository is back too when a thread on $on is opened first",
+    async ({ first }) => {
+      const saw = (id: string, availability: "waiting" | "available" | "unavailable") =>
+        decodeCodeCheckoutIdentity({ ...checkout, id, availability });
+      const [second, third] = [testUuid(42), testUuid(43)];
+      const opened = thread({ checkoutId: first as never });
+      const all = thread({
+        id: ids.unauthorizedThread,
+        linkedCheckouts: [second, third].map((id, index) => ({
+          label: `lib ${index}`,
+          checkoutId: id as never,
+          repositoryId: checkout.repositoryId,
+        })),
+      });
+      const recorded = [
+        ...[...new Set([ids.checkout, first, second])].map((id) => saw(id, "waiting")),
+        saw(third, "available"),
+      ];
+      const fixture = serviceFixture({ threads: [opened, all], allCheckouts: recorded });
+      fixture.checkouts.observe.mockResolvedValue({
+        bindingRevisionId: ids.binding,
+        checkout,
+        linkedCheckouts: [
+          { label: "lib 0", checkout: saw(second, "available") },
+          { label: "lib 1", checkout: saw(third, "unavailable") },
+        ],
+      } as never);
+      fixture.persistence.journal.append.mockImplementation(
+        ({ events }: { events: ReadonlyArray<{ payload: { checkout: typeof checkout } }> }) => {
+          for (const { payload } of events) {
+            recorded[recorded.findIndex(({ id }) => id === payload.checkout.id)] = payload.checkout;
+          }
+        },
+      );
+      (fixture.files as { list?: unknown }).list = vi.fn(async () => ({ status: "listed" }));
+
+      await fixture.service
+        .listFiles(ids.window, { threadId: opened.id, checkoutId: opened.checkoutId })
+        .catch(() => undefined);
+      const { checkouts } = await fixture.service.bootstrap(ids.window);
+      expect(
+        checkouts.filter(({ availability }) => availability === "available").map(({ id }) => id),
+      ).toEqual([ids.checkout, second, third]);
+      expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("lists an extra folder from its own root when the authority places the request there", async () => {
     const fixture = serviceFixture();
     const list = vi.fn(async (_request: unknown) => ({

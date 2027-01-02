@@ -1132,13 +1132,30 @@ describe("CanvasWorkspaceTab", () => {
     expect(marker).toHaveFocus();
   });
 
-  it("names each block's comment marker as the drawer it opens does", async () => {
-    const text = (blockId: string) => ({
-      blockId,
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "rich-text",
-      text: "We ship on Friday.",
+  const text = (blockId: string) => ({
+    blockId,
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "rich-text",
+    text: "We ship on Friday.",
+  });
+
+  it("narrows the text for reading from a control with a glyph of its own", async () => {
+    const definition = decodeCanvasDefinition({ ...canvasFixture, blocks: [text("text-1")] });
+    const client = createCanvasClient({
+      ...readyVersion,
+      version: { ...readyVersion.version, definition },
     });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    const reading = await screen.findByRole("button", { name: "Reading view" });
+    // The open book is the Notebook's, and the letter is the Text tool's.
+    expect(reading.querySelector(".octant-icon-reading-view")).not.toBeNull();
+    expect(document.querySelector("[data-reading]")).toBeNull();
+    fireEvent.click(reading);
+    expect(reading).toHaveAttribute("aria-pressed", "true");
+    expect(document.querySelector('[data-reading="true"]')).not.toBeNull();
+  });
+
+  it("names each block's comment marker as the drawer it opens does", async () => {
     const client = createCanvasClient(
       {
         ...readyVersion,

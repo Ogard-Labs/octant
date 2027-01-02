@@ -606,6 +606,11 @@ waiting: its full usage (input, output, reasoning, cache read and write, the
 provider's own cost), its real start and end, how it stopped, and its timing.
 `TurnMetricsStore` folds the frames back after a restart, so session totals are
 identical to the live ones, and a thread purge erases them with the thread. The
+host's own person reads usage for every Project and for what is filed in none,
+at a window or on a device they paired at Full access, whichever Projects the
+window has open. Any other device and an agent's grant read only the Projects of
+their own workspace, or what is in no Project when it holds none; a request that
+names another Project is refused. The
 usage query (`POST /api/usage/query`) returns them as `turnMetrics`: totals
 over every matching turn plus the most recent fifty, within the same Project
 scope as the ledger rows. The usage page and Settings usage read that field for

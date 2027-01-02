@@ -50,7 +50,8 @@ function destinationIcon(id: string): IconComponent | undefined {
   // elsewhere, so no row in Go to stands without a glyph.
   if (id === "design-studio") return Palette;
   if (id === "archive") return Archive;
-  // Two views of the To-dos page.
+  // Notebook's three views.
+  if (id === "to-dos") return SquareCheck;
   if (id === "notes") return NotebookPen;
   if (id === "prompts") return MessageSquare;
   if (id === "decisions") return dockIcon(id);

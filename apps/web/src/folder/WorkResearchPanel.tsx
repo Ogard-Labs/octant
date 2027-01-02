@@ -2,7 +2,7 @@ import "../styles/folder-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useState } from "react";
 import type { WorkResearchBriefView } from "@octant/client-runtime/work-research-client";
-import { TriangleAlert, BookOpen, FileText, Quote } from "../ui/icons";
+import { TriangleAlert, FileText, Quote } from "../ui/icons";
 import type { WorkResearchMutationOutcome, WorkResearchStatus } from "./useWorkResearchController";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -226,7 +226,6 @@ function BriefCard(props: {
   return (
     <article className="work-research__brief" data-status={brief.status}>
       <header className="work-research__brief-header">
-        <BookOpen aria-hidden="true" size={16} />
         <span className="work-research__brief-status">{brief.status}</span>
         <span className="work-research__brief-meta">
           {sources.length} source{sources.length === 1 ? "" : "s"} · {evidence.length} evidence ·{" "}

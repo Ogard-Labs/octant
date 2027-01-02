@@ -32,11 +32,11 @@ function page(ownListEmpty: boolean, choose = vi.fn(async () => undefined)) {
   return choose;
 }
 
-describe("Settings › Data & storage › To-dos", () => {
+describe("Settings › Data & storage › Notebook", () => {
   it("keeps the list on a paired computer the person picks", async () => {
     const user = userEvent.setup();
     const choose = page(true);
-    await user.click(screen.getByRole("combobox", { name: "Keep the list on" }));
+    await user.click(screen.getByRole("combobox", { name: "Keep to-dos and notes on" }));
     await user.click(await screen.findByRole("option", { name: "Studio Mac" }));
     expect(choose).toHaveBeenCalledWith({ kind: "other-host", hostId: STUDIO, name: "Studio Mac" });
   });
@@ -62,7 +62,7 @@ describe("Settings › Data & storage › To-dos", () => {
         <TodoListHostSettings />
       </TodoListHostSettingsContext.Provider>,
     );
-    expect(screen.getByRole("combobox", { name: "Keep the list on" })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: "Keep to-dos and notes on" })).toHaveTextContent(
       "Studio Mac",
     );
     expect(screen.getByText(/Pair directly with Studio Mac/)).toBeVisible();
@@ -71,7 +71,7 @@ describe("Settings › Data & storage › To-dos", () => {
 
   it("holds the list here while this computer keeps to-dos", () => {
     page(false);
-    expect(screen.getByRole("combobox", { name: "Keep the list on" })).toBeDisabled();
+    expect(screen.getByRole("combobox", { name: "Keep to-dos and notes on" })).toBeDisabled();
     expect(
       screen.getByText(/keeps your to-dos, notes and prompts, and they cannot be moved yet/),
     ).toBeVisible();

@@ -166,10 +166,10 @@ export function pullRequestCardStatus(
 }
 
 /**
- * How much of the snapshot a refresh has reached. The snapshot moves only on
- * an explicit refresh or a Project's opt-in cadence, so on default settings a
- * new host has never looked; and a refresh of one Project leaves the others
- * unread. Only `checked` lets the card say nothing is waiting.
+ * How much of the snapshot a refresh has reached. On a new host nothing has
+ * looked yet, and a window on another computer may never have; a refresh of one
+ * Project leaves the others unread. Only `checked` lets the card say nothing is
+ * waiting.
  */
 export type PullRequestSnapshotReach = "unchecked" | "partly-checked" | "checked";
 

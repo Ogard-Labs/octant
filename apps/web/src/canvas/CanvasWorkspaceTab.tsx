@@ -83,7 +83,6 @@ import type {
 } from "@octant/contracts/canvas-share-snapshot";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import {
-  BookOpen,
   ChevronDown,
   Ellipsis,
   GitBranch,
@@ -92,6 +91,7 @@ import {
   ListTree,
   MessageSquare,
   Paperclip,
+  ReadingView,
   Share2,
   X,
 } from "../ui/icons";
@@ -4115,7 +4115,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             type="button"
             variant={readingView ? "secondary" : "ghost"}
           >
-            <BookOpen aria-hidden="true" size={16} />
+            <ReadingView aria-hidden="true" size={16} />
           </OctantButton>
         </OctantTooltip>
       ) : null}

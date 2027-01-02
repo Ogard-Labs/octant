@@ -14,7 +14,7 @@ import { continueListRow, continueState } from "../../useStartListRows";
 import { useActiveAgentRuns } from "../../useActiveAgentRuns";
 import { buildWorkingNowRows, type WorkingNowRow, type WorkingNowThread } from "../../workingNow";
 import { LOADING, readyReading, type HomeRow, type HomeWidgetReading } from "../reading";
-import { homeRowOf } from "./rows";
+import { homeRowOf, ofBoard } from "./rows";
 import type { HomeReadSources, PinnedThreadEntry, WorkingThreadsReadSource } from "./sources";
 
 /**
@@ -22,15 +22,18 @@ import type { HomeReadSources, PinnedThreadEntry, WorkingThreadsReadSource } fro
  * rows and runs the window already holds: full on Home's first frame.
  */
 export function useWorkingThreadsReading(sources: HomeReadSources): HomeWidgetReading {
-  const source = sources.workingNow;
+  const { board, workingNow: source } = sources;
   const now = useMinuteNow(sources.now);
   const rows = useWorkingNowRows(source);
   return useMemo(
     () =>
       readyReading(
-        rows.map((row) => homeRowOf(workingNowListRow(row, now, () => source.onOpenRow(row)))),
+        rows.map((row) => ({
+          ...homeRowOf(workingNowListRow(row, now, () => source.onOpenRow(row))),
+          ...(row.stepOfBoard === true ? ofBoard(board) : {}),
+        })),
       ),
-    [now, rows, source],
+    [board, now, rows, source],
   );
 }
 
@@ -105,8 +108,8 @@ export function useRecentThreadsReading(sources: HomeReadSources): HomeWidgetRea
     const busy = busyThreadIds(source.threads);
     const listedAt = listedThreadTimes(source.threads);
     const entries = new Map(board.entries.map((entry) => [boardEntryRowId(entry), entry]));
-    const boardRow = (entry: BoardEntry): HomeRow =>
-      homeRowOf(
+    const boardRow = (entry: BoardEntry): HomeRow => ({
+      ...homeRowOf(
         continueListRow({
           card: entry.card,
           state: continueState(entry.card),
@@ -115,7 +118,9 @@ export function useRecentThreadsReading(sources: HomeReadSources): HomeWidgetRea
           onOpen: () => board.onOpenEntry(entry),
           at: listedAt.get(boardEntryRowId(entry)),
         }),
-      );
+      ),
+      ...ofBoard(board),
+    });
     const rows = source.threads.flatMap((listed): ReadonlyArray<HomeRow> => {
       const { mode, thread } = listed;
       const id = threadListId(thread.threadId, mode);
@@ -215,6 +220,7 @@ export function usePinnedThreadsReading(sources: HomeReadSources): HomeWidgetRea
                 at: entry.updatedAt,
               }),
             ),
+            ...ofBoard(board),
             id: `pinned:${entry.mode ?? THREAD_ROUTE.checkout}:${entry.threadId}`,
             wholeAge: true,
           };

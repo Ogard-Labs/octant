@@ -5,9 +5,12 @@ export type Rgb = readonly [red: number, green: number, blue: number];
 /** A landscape's colours from its darkest cell to its lightest. */
 type Ramp = ReadonlyArray<readonly [at: number, color: string]>;
 
+/** The same for a picture whose ink changes across it: a ramp's colours at each place. */
+type Across = ReadonlyArray<readonly [at: number, colors: ReadonlyArray<string>]>;
+
 /** Dusk or night in a dark window, and day in a light one. */
 const COLORS: Readonly<
-  Record<AppBackgroundLandscape, { readonly dark: Ramp; readonly light: Ramp }>
+  Record<Exclude<AppBackgroundLandscape, "signal">, { readonly dark: Ramp; readonly light: Ramp }>
 > = {
   ridges: {
     dark: [
@@ -113,6 +116,40 @@ const COLORS: Readonly<
 };
 
 /**
+ * Signal changes its ink across the picture, as it does on Octant's website:
+ * lavender, a pale blue, cyan where the folds cross, and mint. In a light window
+ * the same wave is in the website's dark inks. Each is the ramp at one place,
+ * and the places between two are mixed from both.
+ */
+const SIGNAL_INKS: { readonly dark: Across; readonly light: Across } = {
+  dark: [
+    [0, ["#101118", "#3a3662", "#6460a4", "#a8a2ee", "#e0dbff"]],
+    [0.34, ["#0f1219", "#273a67", "#4d6bb2", "#93b3fb", "#d2e1ff"]],
+    [0.6, ["#0c1318", "#174354", "#2c7c94", "#74cfe2", "#c4f7fc"]],
+    [1, ["#0b1415", "#15433a", "#1f7d66", "#4fd0a8", "#96fad8"]],
+  ],
+  light: [
+    [0, ["#43379a", "#7165b8", "#aca3e4", "#d6cffd", "#fdfcff"]],
+    [0.34, ["#233c8c", "#4c69b4", "#98aee8", "#cad9fd", "#fcfdff"]],
+    [0.6, ["#12607f", "#3a8aa8", "#83c0d8", "#bbe6f2", "#fbfeff"]],
+    [1, ["#07786a", "#2c9f8a", "#7ccbb8", "#b5eadc", "#fafffd"]],
+  ],
+};
+const SIGNAL_STEPS = { dark: [0, 0.29, 0.48, 0.76, 1], light: [0, 0.2, 0.46, 0.71, 1] } as const;
+/** So many inks that no place shows where one ends. */
+const SIGNAL_PLACES = 33;
+
+function signalRamps(scheme: "dark" | "light"): ReadonlyArray<Ramp> {
+  const inks = SIGNAL_INKS[scheme];
+  return Array.from({ length: SIGNAL_PLACES }, (_, place) =>
+    SIGNAL_STEPS[scheme].map((step, index) => {
+      const across = inks.map(([at, ramp]) => [at, ramp[index] ?? "#000000"] as const);
+      return [step, hexOf(rampColor(across, place / (SIGNAL_PLACES - 1)))] as const;
+    }),
+  );
+}
+
+/**
  * The lamp's own colours, from its faintest reach to the lamp. They are the
  * warm colour of what waits for the person, and a picture at rest has none.
  */
@@ -137,6 +174,9 @@ export function channels(color: string): Rgb {
   const read = (at: number) => Number.parseInt(color.slice(at, at + 2), 16);
   return [read(1), read(3), read(5)];
 }
+
+const hexOf = (color: Rgb): string =>
+  `#${color.map((value) => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 
 /** The colour a ramp gives at `at`, in [0, 1]. */
 function rampColor(ramp: Ramp, at: number): Rgb {
@@ -184,7 +224,9 @@ function pointOf(color: Rgb, page: number, dark: boolean): number {
 
 /** The colours one print is made of, each as the four bytes of a pixel. */
 export interface Inks {
+  /** One row of shades for each place across the picture, from left to right. */
   readonly shades: Uint32Array;
+  readonly across: number;
   readonly embers: Uint32Array;
 }
 
@@ -209,12 +251,13 @@ export function inksOf(
       bytes.set([...color, 255 * pointOf(color, ground, dark)], index * 4);
     return new Uint32Array(bytes.buffer);
   };
-  const shades = shadesOf(COLORS[kind][scheme], Math.max(2, levels));
+  const ramps = kind === "signal" ? signalRamps(scheme) : [COLORS[kind][scheme]];
+  const inOrder = (colors: ReadonlyArray<Rgb>) =>
+    grey ? colors.map(greyOf).sort(([one], [other]) => one - other) : colors;
   const embers = shadesOf(EMBER[scheme], EMBER_SHADES);
-  return grey
-    ? {
-        shades: pixels(shades.map(greyOf).sort(([one], [other]) => one - other)),
-        embers: pixels(embers.map(greyOf)),
-      }
-    : { shades: pixels(shades), embers: pixels(embers) };
+  return {
+    shades: pixels(ramps.flatMap((ramp) => inOrder(shadesOf(ramp, Math.max(2, levels))))),
+    across: ramps.length,
+    embers: pixels(grey ? embers.map(greyOf) : embers),
+  };
 }

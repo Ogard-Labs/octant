@@ -9058,7 +9058,6 @@ function LaunchedShell(
     actions,
     activeMode,
     allProjectNames: projectNamesById,
-    allProjects,
     threadBoardAvailable,
     activePaneId,
     agentRunClient,
@@ -12970,9 +12969,19 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
-      { id: "todos", label: "To-dos", onOpen: () => openTodosView("todos") },
-      { id: "notes", label: "Notes", onOpen: () => openTodosView("note") },
-      { id: "prompts", label: "Prompts", onOpen: () => openTodosView("prompt") },
+      { id: "todos", label: "Notebook", onOpen: openTodos },
+      ...(
+        [
+          ["to-dos", "To-dos", "todos"],
+          ["notes", "Notes", "note"],
+          ["prompts", "Prompts", "prompt"],
+        ] as const
+      ).map(([id, label, view]) => ({
+        id,
+        label,
+        within: "Notebook",
+        onOpen: () => openTodosView(view),
+      })),
       ...pluginPlaces([
         ["thread-board", "Board", openThreadBoard],
         ["pull-requests", "Pull requests", openPullRequests],

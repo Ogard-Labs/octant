@@ -16,7 +16,7 @@ The maintainer's wishes about how the grounds look.
 
 ## What it is
 
-One of six landscapes, a person's photo, or none; and under More backgrounds a field drawn in the theme's ink, a flowing color field, or one of the first-party pictures. A fresh install and Reset give the landscape Ridges behind everything. A saved choice always wins. A ground saved without a place reads as Message box, a settings row from before the ground existed as the plain page it showed, and one with the retired dot pattern as the plain page too. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
+One of seven landscapes, a person's photo, or none; and under More backgrounds a field drawn in the theme's ink, a flowing color field, or one of the first-party pictures. A fresh install and Reset give the landscape Ridges behind everything. A saved choice always wins. A ground saved without a place reads as Message box, a settings row from before the ground existed as the plain page it showed, and one with the retired dot pattern as the plain page too. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
 
 **None** is the plain page. It has no other switch, since a second switch for one choice let a person lose their picture to a click meant for the look.
 
@@ -24,7 +24,7 @@ One of six landscapes, a person's photo, or none; and under More backgrounds a f
 
 ### Landscapes
 
-The six are Octant's own pictures, drawn in code from a fixed seed, so they look the same each time and ship no image:
+The seven are Octant's own pictures, drawn in code from a fixed seed, so they look the same each time and ship no image:
 
 - **Ridges** is hills and a lake with the sun going down behind them.
 - **Dunes** is sand under a small sun.
@@ -32,14 +32,17 @@ The six are Octant's own pictures, drawn in code from a fixed seed, so they look
 - **Fjord** is steep mountains by moonlight, mirrored in the water.
 - **Lighthouse** is a tower on its headland, the sea before it and the stars over it.
 - **Undersea** is light falling through the water on kelp, a few jellyfish and a small shoal.
+- **Signal** is the twisting ribbon from Octant's website: three folds of ribbed cloth, low on the left and high on the right.
 
 They carry colours of their own and not the theme's, one print for a dark window and one for a light one: dusk or night, and daylight. In Mono they are drawn in greys.
 
+**Signal changes its ink across the picture.** How light a dot is still says which of the eight shades it has. Its place along the ribbon says which ink that shade is mixed from: lavender, pale blue, cyan and mint, as on the website. In a light window it is the same wave in the website's dark inks. The ribbon is as wide as the window and runs off both its sides, whatever the window's shape, and a tall one shows less of it. Its first ink is the website's near-white leaned to lavender, since in dots that looked like no colour.
+
 **A landscape is points of light on the page.** Each dot is a small square with a pixel of page between it and the next, in one of eight shades by an ordered dither, and a dot as light as the page is not drawn at all. So the picture has no box and no edge, and stands on whatever page the theme paints. A thing that must be known at a glance, a tower or a leaf, is laid in whole shades and is not thinned out with the picture around it.
 
-**What the light says.** It comes up when something waits for the person, and goes down when that is answered. In Lighthouse the light is the lamp, with its beam over the sea, and in Undersea one jellyfish that glows as a lantern. Both take the colour of what waits, in shades of its own, and are dark at every other time, so nothing in a resting picture can be read as something that waits. They are lit by what the Inbox counts behind everything and on a start screen, and by the card that asks in a thread.
+**What the light says.** It comes up when something waits for the person, and goes down when that is answered. In Lighthouse the light is the lamp, with its beam over the sea, and in Undersea one jellyfish that glows as a lantern. Both take the colour of what waits, in shades of its own, and are dark at every other time. Signal has no such light and is the same whether something waits or not. So nothing in a resting picture can be read as something that waits. The lights are lit by what the Inbox counts behind everything and on a start screen, and by the card that asks in a thread.
 
-**What moves, and when.** Small things in the picture move on a start screen and a quiet Home, and nowhere else: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, drifting haze, a glint on the water, a star now and then. They move in steps, at most eight a second. The picture stands still in a thread, on every page, in Settings' samples and under reduced motion, and a still picture has no glint, which would lie there as a scratch.
+**What moves, and when.** Small things in the picture move on a start screen and a quiet Home, and nowhere else: the lamp's turn, kelp, jellyfish and the shoal, the fold of the northern lights, the light that runs along Signal's folds, drifting haze, a glint on the water, a star now and then. They move in steps, at most eight a second. Signal's cloth itself stands still, since ribs that moved flickered in the dither. The picture stands still in a thread, on every page, in Settings' samples and under reduced motion, and a still picture has no glint, which would lie there as a scratch.
 
 ### Your photo
 
@@ -65,7 +68,7 @@ Large, soft, edgeless colour that drifts like ink in water, and only when a pers
 
 ### Pictures
 
-The first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, eight photographs (Landscape, Forest and Wood), and Signal, the wave of dots from Octant's website (Abstract). Each carries a light and a dark print, so the ground follows the window's scheme. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative. Signal's two prints are the same wave, dot for dot, in light inks on near-black and in dark inks on near-white.
+The first-party Zen pictures: Soft glow, Graphite and Sunset, which are Gradients, eight photographs (Landscape, Forest and Wood), and Signal, the wave of dots from Octant's website (Abstract). Each carries a light and a dark print, so the ground follows the window's scheme. A photograph's light print is made from its own dark file at the same size and shows the same place in daylight, never a photo negative. Signal is the same wave as the landscape of that name, and its two prints match dot for dot, in light inks on near-black and in dark inks on near-white.
 
 A picture or a photo is shown as it is, pixelated or dithered, at a chosen pixel size and colour count. An animated picture is printed from its still frame. A picture saved with the retired print in characters is dithered.
 
@@ -144,7 +147,7 @@ A theme file carries the whole ground in use, and a plain page as a plain page: 
 
 ## On the phone
 
-The phone has the six landscapes, their three sizes of dots and the same default, printed by the same code (`packages/theme/src/landscape.ts`). It is chosen under Appearance › Background ([Mobile maturity](mobile-maturity.md)). A phone has no room beside its words, so the sheet and the picture are told apart there:
+The phone has the seven landscapes, their three sizes of dots and the same default, printed by the same code (`packages/theme/src/landscape.ts`). It is chosen under Appearance › Background ([Mobile maturity](mobile-maturity.md)). A phone has no room beside its words, so the sheet and the picture are told apart there:
 
 - **The page is the sheet.** From top to foot it has the tones the landscape gives the page's colour out of focus, as thin as the quietest ink allows (`landscapeSheet`, `apps/mobile/design-system/landscape.ts`). What lies on the page is a step past the tone nearest the ink, so a card or a button is never lighter than the page at one height and darker at the next.
 - **The picture stands where nothing is written** (`apps/mobile/src/navigation/pageScenery.tsx`): from the last line of a list to the foot of the screen, behind the tabs on a full page, and behind the message box in a thread, no higher than the box. Lines go out of sight before they reach it, and a note under the message box has glass of its own, so no text stands on its dots.

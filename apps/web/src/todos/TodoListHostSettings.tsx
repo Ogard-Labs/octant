@@ -9,16 +9,16 @@ const THIS_HOST = "this-host";
 const FACT =
   "One computer keeps your to-dos, notes and prompts. Pair each window or phone directly with it to use them.";
 
-/** Settings › Data & storage › To-dos: which computer keeps the person's list. */
+/** Settings › Data & storage › Notebook: which computer keeps the to-dos, notes and prompts. */
 export function TodoListHostSettings(props: { readonly focusedSetting?: string | undefined }) {
   const value = useContext(TodoListHostSettingsContext);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   if (value === undefined || value.read.status !== "ready") {
     return (
-      <SettingsSection description={FACT} title="To-dos">
+      <SettingsSection description={FACT} title="Notebook">
         <SettingsState kind={value?.read.status === "failed" ? "error" : "loading"}>
-          {value?.read.status === "failed" ? value.read.message : "Reading where the list is kept…"}
+          {value?.read.status === "failed" ? value.read.message : "Reading where Notebook is kept…"}
         </SettingsState>
       </SettingsSection>
     );
@@ -42,25 +42,25 @@ export function TodoListHostSettings(props: { readonly focusedSetting?: string |
   ];
   const locked = !view.ownListEmpty && view.choice.kind === "this-host";
   return (
-    <SettingsSection description={FACT} title="To-dos">
+    <SettingsSection description={FACT} title="Notebook">
       <div className="setgroup">
         <SettingRow
           description={
             locked
               ? "This computer keeps your to-dos, notes and prompts, and they cannot be moved yet."
               : unpaired !== undefined
-                ? `Pair directly with ${unpaired.name} in Computers & devices to use the saved list.`
+                ? `Pair directly with ${unpaired.name} in Computers & devices to use the one kept there.`
                 : computers.length === 0
-                  ? "To keep the list on another computer, pair it in Computers & devices."
-                  : "The list can move only while it holds no to-dos, notes or prompts."
+                  ? "To keep Notebook on another computer, pair it in Computers & devices."
+                  : "Notebook can move only while it holds no to-dos, notes or prompts."
           }
           focused={props.focusedSetting === "todo-list-host"}
-          label="Keep the list on"
+          label="Keep to-dos and notes on"
           scope="host"
           settingId="todo-list-host"
         >
           <OctantSelectField
-            aria-label="Keep the list on"
+            aria-label="Keep to-dos and notes on"
             disabled={busy || locked}
             onValueChange={async (id) => {
               const computer = value.computers.find((entry) => String(entry.hostId) === id);

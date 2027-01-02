@@ -1120,7 +1120,7 @@ export function useShellController(options: ShellControllerOptions) {
       const result = await sendWithNewField(
         client,
         settings,
-        [withoutVoiceLanguages, withoutHiddenDisplays],
+        [withoutHomeWidths, withoutVoiceLanguages, withoutHiddenDisplays],
         (sent) =>
           client.execute({
             kind: "replace-settings",
@@ -2194,6 +2194,20 @@ function fromBootstrap(bootstrap: ShellBootstrap): AuthoritativeShell {
     workspaceVersion: bootstrap.workspaceVersion,
     environmentPresentation: bootstrap.environmentPresentation,
     presentationVersion: bootstrap.presentationVersion,
+  };
+}
+
+/** The settings as a host from before a Home section had a width reads them. */
+function withoutHomeWidths(settings: ShellSettings): ShellSettings {
+  const sections = settings.homeCards?.sections;
+  if (settings.homeCards === undefined || !sections?.some(({ width }) => width !== undefined))
+    return settings;
+  return {
+    ...settings,
+    homeCards: {
+      ...settings.homeCards,
+      sections: sections.map(({ width: _width, ...section }) => section),
+    },
   };
 }
 
