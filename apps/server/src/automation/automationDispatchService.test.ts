@@ -3300,26 +3300,36 @@ describe("one-time follow-ups into their own thread", () => {
     session.connection.close();
   });
 
-  /** Its launch finds the thread paused and is kept. Then Octant Harness goes off. */
-  async function keepLaunch(waiting: ReturnType<typeof waitingFollowUp>) {
-    const { session, definition, run, launch, dispatcher } = waiting;
-    waiting.setThread(idleThread);
-    launch.mockResolvedValueOnce({
+  /** Its next launch finds the thread paused. */
+  function findPaused(waiting: ReturnType<typeof waitingFollowUp>) {
+    waiting.launch.mockResolvedValueOnce({
       kind: "waiting-capacity",
       message: "This thread is paused.",
     } as never);
+  }
+
+  /** Its launch finds the thread paused and is kept. Then Octant Harness goes off. */
+  async function keepLaunch(waiting: ReturnType<typeof waitingFollowUp>) {
+    const { session, definition, run, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    findPaused(waiting);
     await dispatcher.dispatchNow(definition.id, run.id);
     expect(session.projection.getRun(run.id)?.runtimeLaunchClaim).toBeDefined();
     waiting.setHarness(false);
   }
   const keptLaunchRunsOut = "2026-08-10T13:05:10.000Z";
 
-  it.each([waitedTooLong, waitedPastItsThread])(
-    "launches once more when Octant Harness went off behind a kept launch, and still ends with $reason",
-    async ({ thread, now, reason }) => {
+  it.each([
+    { finds: "the harness off", launchAgain: refuseLaunch, ...waitedTooLong },
+    { finds: "the harness off", launchAgain: refuseLaunch, ...waitedPastItsThread },
+    { finds: "the thread still paused", launchAgain: findPaused, ...waitedTooLong },
+    { finds: "the thread still paused", launchAgain: findPaused, ...waitedPastItsThread },
+  ])(
+    "launches once more when Octant Harness went off behind a kept launch, finds $finds, and still ends with $reason",
+    async ({ launchAgain, thread, now, reason }) => {
       const waiting = waitingFollowUp();
       await keepLaunch(waiting);
-      refuseLaunch(waiting);
+      launchAgain(waiting);
       const held = await offeredAt(waiting, keptLaunchRunsOut);
       expect(waiting.launch).toHaveBeenCalledTimes(2);
       expect(held?.failure).toBeUndefined();

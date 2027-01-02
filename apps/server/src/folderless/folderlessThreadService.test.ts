@@ -12100,13 +12100,15 @@ describe("FolderlessThreadService", () => {
 
     it("says once in the conversation that a turn the host keeps offering waits for a model", async () => {
       const octantHarness = { current: false };
+      // The conversation orders its receipts by their time.
+      let tick = Date.parse(now);
       const { service, thread } = await threadWithPool(
         async ({ pool: p }) =>
           p.candidates.map((candidate) =>
             poolFacts(candidate, { authorityAllowed: octantHarness.current }),
           ),
         {},
-        { octantHarness },
+        { octantHarness, clock: () => new Date((tick += 1000)).toISOString() },
       );
       const send = (context?: Parameters<typeof service.execute>[1]) =>
         service.execute(
@@ -12119,9 +12121,7 @@ describe("FolderlessThreadService", () => {
           context,
         );
       const receipts = () =>
-        (service.read(thread.id).routeDecisions ?? [])
-          .map(({ decision }) => decision.kind)
-          .toSorted();
+        (service.read(thread.id).routeDecisions ?? []).map(({ decision }) => decision.kind);
       const waits = {
         failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
       };
@@ -12135,7 +12135,13 @@ describe("FolderlessThreadService", () => {
 
       octantHarness.current = true;
       await expect(send({ hostRun: true })).resolves.toMatchObject({ kind: "turn-created" });
-      expect(receipts()).toEqual(["selected", "waiting", "waiting"]);
+      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
+
+      // The pool has answered since, so a later turn that waits says so once more.
+      octantHarness.current = false;
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      expect(receipts()).toEqual(["waiting", "waiting", "selected", "waiting"]);
     });
 
     it("leaves Octant Harness out of it where the pool waits for something else", async () => {
