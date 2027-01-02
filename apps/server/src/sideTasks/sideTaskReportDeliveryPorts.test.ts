@@ -80,7 +80,7 @@ describe("a parent that cannot take a side task's report", () => {
     });
   });
 
-  it("counts a Chat parent changed a moment ago as busy, but not one whose model pool has no model", async () => {
+  it("counts a text parent changed a moment ago as busy, but not one that is paused", async () => {
     const stale = folderlessThreadPort(
       "active",
       new FolderlessThreadServiceError({ category: "stale", message: "Chat thread changed." }),
@@ -89,14 +89,14 @@ describe("a parent that cannot take a side task's report", () => {
       kind: "deferred",
       parentRunning: true,
     });
-    const noModel = folderlessThreadPort(
+    const paused = folderlessThreadPort(
       "active",
       new FolderlessThreadServiceError({
         category: "waiting",
-        message: "No model in this thread's pool can take a turn now.",
+        message: "This thread is paused.",
       }),
     );
-    await expect(noModel.port.dispatch(parent, [report("chat")])).resolves.not.toHaveProperty(
+    await expect(paused.port.dispatch(parent, [report("chat")])).resolves.not.toHaveProperty(
       "parentRunning",
     );
   });

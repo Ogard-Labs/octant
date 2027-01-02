@@ -152,7 +152,6 @@ function flowProps(overrides: Overrides = {}): AddEndpointFlowProps {
     onChangeAnthropicCompatibleConfiguration: vi.fn(async () => true),
     onChangeAzureFoundryConfiguration: vi.fn(async () => true),
     onHiddenModelsChange: vi.fn(async () => true),
-    onAgentEligibleModelsChange: vi.fn(async () => true),
     onProbe: vi.fn(async () => true),
     onVerifyModelTools: vi.fn(async () => "supported" as const),
     onCheckModelTools: vi.fn(async (): Promise<ModelToolCheck> => ({ outcome: "supported" })),
@@ -872,14 +871,14 @@ describe("Add endpoint, step by step", () => {
     await waitFor(() =>
       expect(within(checks).getAllByText("The service didn't answer the check.")).toHaveLength(2),
     );
+    // No Model roles were given to choose from, so the last step is skipped.
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("heading", { name: "Added Team gateway" })).toBeVisible();
     expect(screen.getByText(/2 without tools/)).toBeVisible();
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it("offers agent work and roles to verified models only, saved with the roles' version", async () => {
+  it("offers roles to verified models only, saved with the roles' version", async () => {
     const user = userEvent.setup();
     const updateRouting = vi.fn(async () => ({
       kind: "routing-settings" as const,
@@ -903,27 +902,14 @@ describe("Add endpoint, step by step", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    const good = screen.getByRole("checkbox", { name: "Agents can use good-model" });
-    const chatty = screen.getByRole("checkbox", { name: "Agents can use chatty-model" });
-    expect(good).toBeEnabled();
-    expect(chatty).toBeDisabled();
-    expect(chatty).toHaveAccessibleDescription(
-      /Verify tools before assigning a model to an agent job/,
-    );
-
     const main = await screen.findByRole("combobox", { name: "Builder" });
     await user.click(main);
     const options = await screen.findAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual(["Keep older-model", "good-model"]);
     await user.click(screen.getByRole("option", { name: "good-model" }));
-    await user.click(good);
     await user.click(screen.getByRole("button", { name: "Finish" }));
 
-    await waitFor(() =>
-      expect(props.onAgentEligibleModelsChange).toHaveBeenCalledWith([
-        { providerInstanceId: id, modelId: "good-model" },
-      ]),
-    );
+    await waitFor(() => expect(updateRouting).toHaveBeenCalledOnce());
     expect(updateRouting).toHaveBeenCalledWith({
       expectedVersion: 3,
       configuration: {
@@ -994,14 +980,16 @@ describe("Add endpoint, step by step", () => {
         sentence: "Add its API key in the Octant desktop app on this Mac.",
       },
       // The host answers a keyless check with its generic failure.
-      onCheckModelTools: vi.fn(async (): Promise<ModelToolCheck> => ({
-        outcome: "failed",
-        failure: {
-          category: "unavailable",
-          message: "Octant Provider service is unavailable.",
-          failedAt: "2026-10-09T10:00:00.000Z",
-        },
-      })),
+      onCheckModelTools: vi.fn(
+        async (): Promise<ModelToolCheck> => ({
+          outcome: "failed",
+          failure: {
+            category: "unavailable",
+            message: "Octant Provider service is unavailable.",
+            failedAt: "2026-10-09T10:00:00.000Z",
+          },
+        }),
+      ),
     });
     const form = await connect(user, "Azure AI Foundry", {
       name: "Team Azure",

@@ -731,13 +731,13 @@ describe("SettingGroup", () => {
 describe("SettingsFold", () => {
   it("opens and takes the keyboard when a link names it, without being told by its page", () => {
     render(
-      <SettingsLinkedSetting.Provider value="agent-eligible-models">
-        <SettingsFold settingId="agent-eligible-models" title="Agent-eligible models">
-          <p>The models the composer offers.</p>
+      <SettingsLinkedSetting.Provider value="disk-clean-up-advanced">
+        <SettingsFold settingId="disk-clean-up-advanced" title="Advanced clean-up">
+          <p>What clean-up leaves alone.</p>
         </SettingsFold>
       </SettingsLinkedSetting.Provider>,
     );
-    const summary = screen.getByText("Agent-eligible models").closest("summary");
+    const summary = screen.getByText("Advanced clean-up").closest("summary");
     expect(summary).toHaveFocus();
     expect(summary?.closest("details")).toHaveAttribute("open");
   });

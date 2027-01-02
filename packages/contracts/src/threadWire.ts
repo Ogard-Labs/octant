@@ -124,7 +124,6 @@ export const WIRE_THREAD_COMMAND = {
     changeProvider: "change-chat-provider",
     changeResearch: "change-chat-research",
     changeInstructions: "change-chat-instructions",
-    selectMultiModelPool: "select-chat-multi-model-pool",
     deliverAgentResult: "deliver-chat-agent-result",
     deliverHelperQuestion: "deliver-chat-helper-question",
     deliverSideTaskReport: "deliver-chat-side-task-report",

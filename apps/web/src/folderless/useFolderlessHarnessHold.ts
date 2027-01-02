@@ -14,7 +14,6 @@ import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import {
   octantHarnessOffMessage,
-  octantHarnessOffPoolMessage,
   octantHarnessStandInMessage,
 } from "../providers/octantHarnessOffWords";
 import { useHarnessReadAgain } from "../providers/useThreadHarnessOff";
@@ -34,8 +33,8 @@ export interface FolderlessHarnessHold {
 
 /**
  * What Octant Harness being off means for this conversation. Its message is
- * held only where the host would refuse it for that. Where the thread's pool
- * or Chat's fallback has a model that answers, Send stays open.
+ * held only where the host would refuse it for that. Where the provider
+ * fallback has a model that answers, Send stays open.
  */
 export function useFolderlessHarnessHold(input: {
   readonly thread: ThreadWithoutFolder;
@@ -58,9 +57,7 @@ export function useFolderlessHarnessHold(input: {
     });
     if (standing.kind === "unaffected") return { notices: [] };
     if (standing.kind === "held") {
-      const message =
-        standing.by === "pool" ? octantHarnessOffPoolMessage : octantHarnessOffMessage;
-      return { reason: message(computer), notices: [] };
+      return { reason: octantHarnessOffMessage(computer), notices: [] };
     }
     const { providerInstanceId, modelId } = standing.standIn;
     const instance = snapshot?.instances.find(

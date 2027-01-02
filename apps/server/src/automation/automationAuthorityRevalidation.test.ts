@@ -190,15 +190,14 @@ describe("revalidateAutomationAuthority", () => {
   it("asks the conversation a run goes into why nothing answers there, and the account for any other run", () => {
     const definition = { ...automationDefinitionFixture(), originThreadId: "its own" as never };
     const { definitionSnapshot } = automationRunForDefinition(definition);
-    const refusal = (mode: string, targetPolicy: string, recorded?: string, asked = false) =>
+    const refusal = (mode: string, targetPolicy: string, recorded?: string) =>
       resolveAutomationAuthorityLiveFacts(
         {
           hostId: "local",
           readProject: () => undefined,
           readProviderInstance: () => facts().providerInstance,
           providerRefusal: () => "the account",
-          conversationRefusal: (threadId, accountsAsked) =>
-            accountsAsked ? `${threadId}, just asked` : threadId,
+          conversationRefusal: (threadId) => threadId,
           providerSupportsModel: () => true,
           readExecutionProfileVersion: () => undefined,
           readCodeCheckoutAvailable: () => true,
@@ -209,14 +208,12 @@ describe("revalidateAutomationAuthority", () => {
             definitionSnapshot: { ...definitionSnapshot, mode, targetPolicy } as never,
             ...(recorded === undefined ? {} : { dispatchIntent: { threadId: recorded } as never }),
           },
-          accountsAsked: asked,
         },
       ).providerRefusal;
 
     const recorded = "the one it recorded";
     expect(refusal("chat", "same-thread")).toBe("its own");
     expect(refusal("chat", "same-thread", recorded)).toBe(recorded);
-    expect(refusal("chat", "same-thread", recorded, true)).toBe(`${recorded}, just asked`);
     expect(refusal("chat", "new-thread")).toBe("the account");
     expect(refusal("work", "same-thread")).toBe("the account");
   });

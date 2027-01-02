@@ -2976,7 +2976,6 @@ function ProviderCatalogSection(props: {
                 discoverySnapshot={discoveryController?.snapshot}
                 heading="Its provider"
                 instances={[instance]}
-                showAgentEligibleModels={false}
                 showReorder={false}
               />
             )}

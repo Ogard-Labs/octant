@@ -48,11 +48,10 @@ export interface ResolveAutomationAuthorityLiveFactsDeps {
   /** Why an account that is on runs no threads now, in words for the person; absent, none is kept back. */
   readonly providerRefusal?: (instance: ProviderInstance) => string | undefined;
   /**
-   * The same for a run that goes into a conversation. One that uses several
-   * models goes by those and not by the account it shows, and by a launch that
-   * has just asked their accounts.
+   * The same for a run that goes into a conversation, which answers on the
+   * account that conversation has now and not on the one the run was saved with.
    */
-  readonly conversationRefusal?: (threadId: string, accountsAsked: boolean) => string | undefined;
+  readonly conversationRefusal?: (threadId: string) => string | undefined;
   readonly providerSupportsModel: (providerInstanceId: string, modelId: ProviderModelId) => boolean;
   readonly readExecutionProfileVersion: (
     profileId: string,
@@ -84,8 +83,6 @@ export function resolveAutomationAuthorityLiveFacts(
       Partial<Pick<AutomationThreadDefinition, "originThreadId">>;
     readonly run: Pick<AutomationThreadRun, "definitionSnapshot"> &
       Partial<Pick<AutomationThreadRun, "occurrence" | "dispatchIntent">>;
-    /** A launch of the run was just kept back because Octant Harness is off. */
-    readonly accountsAsked?: boolean;
   },
 ): AutomationAuthorityLiveFacts {
   const snapshot = input.run.definitionSnapshot;
@@ -99,7 +96,7 @@ export function resolveAutomationAuthorityLiveFacts(
       : undefined;
   const providerRefusal =
     conversation !== undefined && deps.conversationRefusal !== undefined
-      ? deps.conversationRefusal(String(conversation), input.accountsAsked === true)
+      ? deps.conversationRefusal(String(conversation))
       : providerInstance === undefined
         ? undefined
         : deps.providerRefusal?.(providerInstance);

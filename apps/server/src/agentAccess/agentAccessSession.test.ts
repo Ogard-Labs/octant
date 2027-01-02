@@ -1573,32 +1573,24 @@ describe("the sender of each turn", () => {
 });
 
 describe("the providers an outside agent's folderless turn could run on", () => {
-  it("takes the thread's own, the running turn's, every local pool candidate and the Chat fallback", () => {
+  it("takes the thread's own, the running turn's and the fallback", () => {
     expect(
       folderlessTurnProviders({
         selected: "p-thread",
         live: "p-live",
-        pool: [
-          { hostId: "local", providerInstanceId: "p-pool" },
-          { hostId: "other-host", providerInstanceId: "p-foreign" },
-        ],
         fallback: "p-fallback",
       }),
-    ).toEqual(["p-thread", "p-live", "p-pool", "p-fallback"]);
+    ).toEqual(["p-thread", "p-live", "p-fallback"]);
     expect(folderlessTurnProviders({ selected: "p-thread" })).toEqual(["p-thread"]);
   });
 
-  it("leaves out a pool candidate or fallback that is turned off, which routing never sends to", () => {
+  it("leaves out a fallback that is turned off, which routing never sends to", () => {
     expect(
       folderlessTurnProviders({
         selected: "p-thread",
-        pool: [
-          { hostId: "local", providerInstanceId: "p-pool-off" },
-          { hostId: "local", providerInstanceId: "p-pool" },
-        ],
         fallback: "p-fallback-off",
         isEnabled: (providerInstanceId) => !providerInstanceId.endsWith("-off"),
       }),
-    ).toEqual(["p-thread", "p-pool"]);
+    ).toEqual(["p-thread"]);
   });
 });

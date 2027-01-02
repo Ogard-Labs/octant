@@ -32,6 +32,9 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsDeepLink>
  * page needs no entry: the page that holds it is looked up.
  */
 const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
+  // One message no longer goes to several models. Model roles say which
+  // models agents use.
+  ["agent-eligible-models", "model-roles"],
   ["appearance.fonts", "appearance.typography.ui.family"],
   // Plain is the background's first choice, so the row that switched the
   // picture on and off is the background's own.

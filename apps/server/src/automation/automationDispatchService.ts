@@ -85,8 +85,6 @@ export interface AutomationDispatchServiceOptions {
   readonly resolveFacts: (input: {
     readonly definition: AutomationThreadDefinition;
     readonly run: AutomationThreadRun;
-    /** A launch of the run was just kept back because Octant Harness is off. */
-    readonly accountsAsked?: boolean;
   }) => AutomationAuthorityLiveFacts;
   /**
    * What the host knows now of a follow-up's own thread. Absent, every
@@ -150,9 +148,6 @@ export interface AutomationDispatchServiceOptions {
 
 export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
 
-/** How long a follow-up that waits goes by its launch before it asks the accounts again. */
-const ACCOUNTS_ASKED_MS = 15 * 60_000;
-
 /** A dispatch that threw after its launch returned, so the launch may have reached the provider. */
 class DispatchThrewAfterLaunch extends Error {
   constructor(cause: unknown) {
@@ -211,11 +206,6 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * did not throw, or a restart, starts the count again.
    */
   readonly #consecutiveThrows = new Map<string, number>();
-  /**
-   * In-memory only: when a launch of each follow-up was last kept back because
-   * Octant Harness is off. A restart asks the accounts again.
-   */
-  readonly #accountsAskedAt = new Map<string, number>();
 
   constructor(options: AutomationDispatchServiceOptions) {
     this.#store = options.store;
@@ -547,17 +537,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         : undefined;
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
       const followUp = automationIsFollowUp(run.definitionSnapshot);
-      // In these words Octant Harness being off kept the launch back, and it
-      // sent nothing. It has just tried the conversation, so the offers after
-      // it go by its word for a while.
-      const harnessOff = launch.kind !== "accepted" && isOctantHarnessOffRefusal(launch.message);
-      if (harnessOff && followUp) this.#accountsAskedAt.set(runKey, Date.parse(this.#now()));
       if (launch.kind === "waiting-capacity") {
-        // A conversation whose models all wait for Octant Harness says it
-        // waits, as it does when they are only busy. The harness may stay off
-        // for good, and a kept launch would be tried again without end.
+        // Octant Harness may have gone off behind a kept launch and may stay
+        // off for good, and that launch would be tried again without end.
         if (followUp) this.#takeBackLaunch(definition, run);
-        else if (harnessOff) this.#failRun(run, "provider-capability-mismatch", launch.message);
         return;
       }
       launchReturned = true;
@@ -574,7 +557,12 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         // Octant Harness went off while the launch was prepared. The turn is
         // still owed, so the run waits as it does when the harness was off
         // before its launch.
-        if (harnessOff && followUp && this.#takeBackLaunch(definition, run)) return;
+        if (
+          followUp &&
+          isOctantHarnessOffRefusal(launch.message) &&
+          this.#takeBackLaunch(definition, run)
+        )
+          return;
         this.#failRun(run, launch.reason, launch.message);
         return;
       }
@@ -712,13 +700,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     };
   }
 
-  /** The facts of a run that has recorded its thread, with what its launch lately found there. */
+  /** The facts of a run that has recorded its thread. */
   #launchFacts(definition: AutomationThreadDefinition, run: AutomationThreadRun) {
-    const askedAt = this.#accountsAskedAt.get(String(run.id));
     return this.#resolveFacts({
       definition,
       run: this.#asLaunched(run, run.dispatchIntent?.threadId),
-      accountsAsked: askedAt !== undefined && Date.parse(this.#now()) - askedAt < ACCOUNTS_ASKED_MS,
     });
   }
 
@@ -887,7 +873,6 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    */
   #cancelArchivedFollowUp(run: AutomationThreadRun): void {
     this.#confirmedScopes.delete(String(run.id));
-    this.#accountsAskedAt.delete(String(run.id));
     const current = this.#projection.getThreadRun(run.id);
     if (current === undefined || current.cancellationTombstone !== undefined) return;
     const now = this.#now();
@@ -1132,7 +1117,6 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     acceptedAt: UtcTimestamp,
   ): void {
     this.#confirmedScopes.delete(String(run.id));
-    this.#accountsAskedAt.delete(String(run.id));
     try {
       this.#store.appendFirstTurnAccepted({
         automationId: run.automationId,
@@ -1247,7 +1231,6 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   #failRun(run: AutomationRun, reason: AutomationRunFailureReason, message: string): void {
     this.#confirmedScopes.delete(String(run.id));
-    this.#accountsAskedAt.delete(String(run.id));
     const current = this.#projection.getRun(run.id);
     if (current === undefined) return;
     if (

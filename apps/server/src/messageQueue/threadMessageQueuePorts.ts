@@ -311,7 +311,6 @@ function readFacts(
         researchEnabled: thread.researchEnabled,
         researchRouting: thread.researchRouting,
         personalityInstructions: thread.personalityInstructions,
-        multiModelPool: thread.multiModelPool,
       },
       ...(attempt === undefined
         ? {}

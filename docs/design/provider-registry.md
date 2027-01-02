@@ -489,11 +489,10 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   [Stop reasons and handoffs](provider-sessions.md#stop-reasons)
   with the reason (`accountMoveTextCause`), and a move to another provider
   always does. The host accepts the move only from the
-  person, at a window or on a device they paired, and only while no turn runs
-  and no model pool is on (the pool names the current account); a move from a
-  routine, the host itself or an agent is refused. The person may also set,
+  person, at a window or on a device they paired, and only while no turn runs; a
+  move from a routine, the host itself or an agent is refused. The person may also set,
   per thread, **On usage limit → Hand off to** one named account of the same
-  provider (journaled, person-only, refused while a model pool is on). When a
+  provider (journaled, person-only). When a
   turn then stops on a usage limit the provider itself reported, the host
   moves the thread to that account by the same provider change, so the next
   turn carries the same disclosed handoff, and records on the thread which

@@ -3,7 +3,6 @@ import type { VideoProviderConfiguration } from "./configuration/configurationVa
 import {
   isAcpAgentKind,
   type AcpAgentConfiguration,
-  type AgentEligibleModelRef,
   type HiddenProviderModelRef,
   type AnthropicCompatibleProviderConfiguration,
   type AmazonBedrockProviderConfiguration,
@@ -333,9 +332,6 @@ export interface ProviderSettingsViewProps {
   readonly onProviderOrderChange: (
     providerOrder: ReadonlyArray<ProviderInstanceId>,
   ) => Promise<boolean>;
-  readonly onAgentEligibleModelsChange: (
-    agentEligibleModels: ReadonlyArray<AgentEligibleModelRef>,
-  ) => Promise<boolean>;
   readonly onHiddenModelsChange: (
     hiddenModels: ReadonlyArray<HiddenProviderModelRef>,
   ) => Promise<boolean>;
@@ -510,9 +506,6 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
             !isMediaProfileDriverKind(instance.driverKind) &&
             !isModelEndpointDriverKind(instance.driverKind),
         )}
-        agentEligibleInstances={props.instances.filter(
-          (instance) => !isMediaProfileDriverKind(instance.driverKind),
-        )}
         observedByInstance={props.observedByInstance}
         {...(props.presentationObservedByInstance === undefined
           ? {}
@@ -521,7 +514,6 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         {...(props.updatingIds === undefined ? {} : { updatingIds: props.updatingIds })}
         {...(props.latestVersions === undefined ? {} : { latestVersions: props.latestVersions })}
         status={props.status}
-        onAgentEligibleModelsChange={props.onAgentEligibleModelsChange}
         onHiddenModelsChange={props.onHiddenModelsChange}
         onBeginProviderAuthentication={props.onBeginProviderAuthentication}
         onCancelProviderAuthentication={props.onCancelProviderAuthentication}

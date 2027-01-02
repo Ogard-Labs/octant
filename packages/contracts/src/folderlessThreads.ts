@@ -611,9 +611,8 @@ export const ThreadConversationFields = {
   personalityInstructions: NonEmptyTrimmedString,
   handoffWarning: Schema.optional(FolderlessHandoffWarning),
   /**
-   * Server-authoritative opt-in multi-model pool for this thread's parent
-   * turns. Absent means single-model routing via
-   * providerInstanceId/modelId above, unchanged.
+   * The models a thread once spread its turns over. Only saved events and
+   * threads from then carry it. The host leaves it behind when it reads one.
    */
   multiModelPool: Schema.optional(MultiModelPool),
   /** Present only on threads created by branching another text thread. */
@@ -847,8 +846,7 @@ export const MoveFolderlessThreadAccountCommand = Schema.Struct({
 
 /**
  * The person's "when this account hits its usage limit, hand off to" choice
- * for the thread. Absent `providerInstanceId` turns it off. Refused while the
- * thread's model pool is on, since the pool names the current account.
+ * for the thread. Absent `providerInstanceId` turns it off.
  */
 export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: threadCommandKind(THREAD_COMMAND.text.setUsageLimitHandoff),
@@ -856,18 +854,6 @@ export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
   providerInstanceId: Schema.optional(ProviderInstanceId),
   /** "And continue there"; `false` clears it, absent keeps it for the same account. */
   continuesTurn: Schema.optional(Schema.Boolean),
-});
-
-/**
- * Server-authoritative selection/clearing of a thread's multi-model pool
- * This is a data-layer seam only: it adds no Composer/Settings UI.
- * Omitting `pool` clears pool mode and restores ordinary
- * single-model routing via the thread's providerInstanceId/modelId.
- */
-export const SelectFolderlessMultiModelPoolCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.selectMultiModelPool),
-  ...FolderlessThreadCommandFields,
-  pool: Schema.optional(MultiModelPool),
 });
 
 export const ChangeFolderlessResearchCommand = Schema.Struct({
@@ -1255,7 +1241,6 @@ export const FolderlessThreadCommand = Schema.Union([
   ChangeFolderlessProviderCommand,
   MoveFolderlessThreadAccountCommand,
   SetFolderlessThreadUsageLimitHandoffCommand,
-  SelectFolderlessMultiModelPoolCommand,
   ChangeFolderlessResearchCommand,
   ChangeFolderlessInstructionsCommand,
   SetFolderlessThreadRestartContinuationCommand,

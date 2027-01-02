@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE,
   OCTANT_HARNESS_OFF_MESSAGE,
-  OCTANT_HARNESS_OFF_POOL_MESSAGE,
   defaultOctantHarnessSettings,
   isOctantHarnessOffRefusal,
   octantHarnessPageListed,
@@ -41,18 +40,14 @@ describe("Octant Harness policy", () => {
     expect(octantHarnessWithholds(codex, off)).toBe(false);
   });
 
-  it("recognises both refusals of a message, and no other reason", () => {
+  it("recognises the refusal of a message, and no other reason", () => {
     expect(isOctantHarnessOffRefusal(OCTANT_HARNESS_OFF_MESSAGE)).toBe(true);
-    expect(isOctantHarnessOffRefusal(OCTANT_HARNESS_OFF_POOL_MESSAGE)).toBe(true);
     expect(isOctantHarnessOffRefusal("The selected provider is not ready.")).toBe(false);
   });
 
   it("names the page with the switch, and the other way on where a conversation has one", () => {
     expect(OCTANT_HARNESS_OFF_MESSAGE).toBe(
       "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.",
-    );
-    expect(OCTANT_HARNESS_OFF_POOL_MESSAGE).toBe(
-      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.",
     );
     expect(OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE).toBe(
       "Octant Harness is off. Turn it on in Settings › Octant Harness to continue here.",

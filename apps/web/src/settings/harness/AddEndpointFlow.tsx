@@ -1,5 +1,4 @@
 import type {
-  AgentEligibleModelRef,
   DirectoryClientId,
   DirectoryTenantId,
   HiddenProviderModelRef,
@@ -141,7 +140,6 @@ export type AddEndpointFlowProps = Pick<
   | "onChangeAnthropicCompatibleConfiguration"
   | "onChangeAzureFoundryConfiguration"
   | "onHiddenModelsChange"
-  | "onAgentEligibleModelsChange"
   | "onProbe"
   | "onVerifyModelTools"
 > & {
@@ -191,8 +189,8 @@ export type AddEndpointFlowProps = Pick<
 
 /**
  * Add endpoint, one step at a time: the kind, then its address and key, then
- * which of its models to use, a tool check for each, and optionally agent
- * work for the verified ones. The endpoint exists from the Connect step on,
+ * which of its models to use, a tool check for each, and optionally model
+ * roles for the verified ones. The endpoint exists from the Connect step on,
  * so closing the dialog at any later step keeps it; a failed check never
  * stops it being added.
  */
@@ -278,7 +276,7 @@ export function AddEndpointFlow(props: AddEndpointFlowProps) {
         chosen={chosen}
         headingRef={headingRef}
         onChecks={setChecks}
-        onContinue={() => setStep("agents")}
+        onContinue={() => setStep(props.roles === undefined ? "done" : "agents")}
       />
     );
   } else if (step === "agents") {
@@ -1877,17 +1875,10 @@ type RoutingState =
 
 function AgentsStep(props: AgentsStepProps) {
   const { instance, observed } = props.added;
-  const eligible = new Set(
-    (props.defaults.agentEligibleModels ?? [])
-      .filter((ref) => String(ref.providerInstanceId) === String(instance.id))
-      .map((ref) => String(ref.modelId)),
-  );
-  const [agentPicks, setAgentPicks] = useState<ReadonlySet<string>>(() => new Set());
   const [rolePicks, setRolePicks] = useState<Readonly<Record<string, string>>>({});
   const [routing, setRouting] = useState<RoutingState>({ kind: "loading" });
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const ids = useId();
   const rolesClient = props.roles?.client;
   const load = async () => {
     if (rolesClient === undefined) return;
@@ -1918,31 +1909,11 @@ function AgentsStep(props: AgentsStepProps) {
   const verified = props.chosen.filter((modelId) =>
     mayTakeAgentWork(props.checks[String(modelId)]),
   );
-  const withoutTools = props.chosen.filter(
-    (modelId) => !mayTakeAgentWork(props.checks[String(modelId)]),
-  );
 
   const finish = async () => {
     setSaving(true);
     setProblem(undefined);
     try {
-      const newlyEligible = verified.filter(
-        (modelId) => agentPicks.has(String(modelId)) && !eligible.has(String(modelId)),
-      );
-      if (newlyEligible.length > 0) {
-        const next: ReadonlyArray<AgentEligibleModelRef> = [
-          ...(props.defaults.agentEligibleModels ?? []),
-          ...newlyEligible.map((modelId) => ({ providerInstanceId: instance.id, modelId })),
-        ];
-        if (next.length > 16) {
-          setProblem("Agents can use at most 16 models. Remove some from Model roles first.");
-          return;
-        }
-        if (!(await props.onAgentEligibleModelsChange(next))) {
-          setProblem("Octant couldn't save which models agents use. Try again.");
-          return;
-        }
-      }
       const picks = Object.entries(rolePicks).filter(([, modelId]) => modelId !== "");
       if (picks.length > 0 && props.roles !== undefined && routing.kind === "ready") {
         const hostId = props.roles.hostId;
@@ -2011,45 +1982,6 @@ function AgentsStep(props: AgentsStepProps) {
           verify tools later from the endpoint's page.
         </p>
       ) : null}
-      <fieldset className="endpoint-flow__group">
-        <legend>Agents</legend>
-        <ul className="endpoint-pick">
-          {props.chosen.map((modelId) => {
-            const allowed = mayTakeAgentWork(props.checks[String(modelId)]);
-            const already = eligible.has(String(modelId));
-            return (
-              <li key={String(modelId)}>
-                <label className="endpoint-flow__check">
-                  <OctantCheckbox
-                    {...(allowed ? {} : { "aria-describedby": `${ids}-without-tools` })}
-                    aria-label={`Agents can use ${nameOf(modelId)}`}
-                    checked={already || agentPicks.has(String(modelId))}
-                    disabled={!allowed || already || saving}
-                    onChange={(event) => {
-                      const next = new Set(agentPicks);
-                      if (event.currentTarget.checked) next.add(String(modelId));
-                      else next.delete(String(modelId));
-                      setAgentPicks(next);
-                    }}
-                  />
-                  <span className="endpoint-pick__name">{nameOf(modelId)}</span>
-                  {allowed ? null : (
-                    <span className="endpoint-tag" data-kind="without-tools">
-                      No tools
-                    </span>
-                  )}
-                  {already ? <span className="endpoint-tag">Already used</span> : null}
-                </label>
-              </li>
-            );
-          })}
-        </ul>
-        {withoutTools.length === 0 ? null : (
-          <p className="endpoint-flow__hint" id={`${ids}-without-tools`}>
-            Verify tools before assigning a model to an agent job, even if that job uses no tools.
-          </p>
-        )}
-      </fieldset>
       {props.roles === undefined || verified.length === 0 ? null : (
         <fieldset className="endpoint-flow__group">
           <legend>Model roles</legend>

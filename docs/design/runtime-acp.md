@@ -1001,7 +1001,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
 - **What works on personal Google sign-in now:** Direct interactive threads,
   scheduled routines, Coordinator worker selection and execution, helper runs
   (`agentRun`) in both directions, background/single-shot host model calls,
-  text threads' multi-model pool and fallback routing, outside-agent grants, and manual
+  text threads' provider fallback, outside-agent grants, and manual
   cross-model handoffs all run on a personal Google sign-in without artificial
   blocks.
 - **What stays prohibited and unchanged:** Octant still never reads/replays
@@ -1025,7 +1025,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   | `refusesHelperRuns`                                         | Cross-model helper/subagent delegation (`agentRun`) in both directions                                              |
   | `refusesUnattendedRuns` (+ `routineConfirmation`)           | Coordinator workers, unattended scheduled routines, wakes, Auto-fix, goal rounds, and continuations                 |
   | `refusesBackgroundModelCalls`                               | Host background/single-shot calls (titles, Shield Judge, memory, PR reviewers, commit/PR drafts, image description) |
-  | `refusesAutomaticCrossModelRouting`                         | Text threads' multi-model pool selection and automatic provider fallback                                            |
+  | `refusesAutomaticCrossModelRouting`                         | Text threads' automatic provider fallback                                                                           |
   | `refusesOutsideAgents`                                      | Agent-grant sessions driving Antigravity threads                                                                    |
   | `refusesManualCrossModelHandoff`                            | Human-triggered cross-provider switches                                                                             |
 

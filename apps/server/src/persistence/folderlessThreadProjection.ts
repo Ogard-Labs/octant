@@ -5,6 +5,7 @@ import {
   listThreadSnapshots,
   projectThread,
   readThreadSnapshot,
+  storedThreadRecord,
   threadWithUsageResume,
   type ListedThreadRow,
   type ThreadRow,
@@ -1874,7 +1875,7 @@ export function searchFolderlessThreads(
   }>;
   return rows.map(({ schema_version, thread_json }) => {
     assertFolderlessThreadProjectionSchema(schema_version);
-    return decodeThreadWithoutFolder(JSON.parse(thread_json));
+    return decodeThreadWithoutFolder(storedThreadRecord(thread_json));
   });
 }
 
@@ -1941,7 +1942,7 @@ export function searchFolderlessTranscript(
   for (const row of rows.slice(0, limit)) {
     assertFolderlessThreadProjectionSchema(row.search_schema_version);
     assertFolderlessThreadProjectionSchema(row.thread_schema_version);
-    const thread = decodeThreadWithoutFolder(JSON.parse(row.thread_json));
+    const thread = decodeThreadWithoutFolder(storedThreadRecord(row.thread_json));
     if (thread.lifecycle !== "active" && thread.lifecycle !== "archived") continue;
     const clipped = clipTranscriptSearchSnippet(row.body_text, normalized);
     hits.push({

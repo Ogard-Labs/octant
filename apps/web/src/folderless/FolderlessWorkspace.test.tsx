@@ -1988,61 +1988,6 @@ describe("FolderlessWorkspace", () => {
     expect(text).not.toHaveTextContent("copied");
   });
 
-  it("draws no boundary ahead of a pooled thread's next message, whose provider the pool picks on send", () => {
-    const completed = viewWithAttempt("completed");
-    const view = decodeFolderlessThreadView({
-      ...completed,
-      thread: {
-        ...completed.thread,
-        multiModelPool: {
-          candidates: [
-            { hostId: "local", providerInstanceId: providerId, modelId: "model-a" },
-            {
-              hostId: "local",
-              providerInstanceId: "10000000-0000-4000-8000-000000000002",
-              modelId: "model-z",
-            },
-          ],
-          mixedVendorEnabled: true,
-          fallbackAllowed: true,
-          higherCostFallbackAllowed: false,
-        },
-      },
-      // The pool routed the last turn to its other candidate; the thread's
-      // own provider never changed.
-      turns: completed.turns.map((turn) => ({
-        ...turn,
-        attempts: turn.attempts.map((attempt) => ({
-          ...attempt,
-          providerInstanceId: "10000000-0000-4000-8000-000000000002",
-          modelId: "model-z",
-        })),
-      })),
-    });
-    render(
-      <FolderlessWorkspace
-        controller={controllerFixture({ activeView: view })}
-        providerGroups={[
-          {
-            driverLabel: "OpenCode",
-            endpointHost: "local",
-            executionHost: "local",
-            instance: { id: providerId, displayName: "Local OpenCode", driverKind: "opencode" },
-            readiness: "ready",
-            appManagedTools: "supported",
-            sections: [
-              { label: "Models", models: [{ model: { id: "model-a", displayName: "Model A" } }] },
-            ],
-          } as never,
-        ]}
-        providerSnapshot={providerSnapshot()}
-      />,
-    );
-
-    expect(document.querySelector(".composer-handoff")).toBeNull();
-    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
-  });
-
   it("promises only a text handoff when a branch that has run no turn of its own is moved to another account", async () => {
     // A branch's turns ran in its original, so the host has no session of the
     // branch's to copy to the new account, Claude or not.
@@ -3889,8 +3834,6 @@ describe("FolderlessWorkspace", () => {
     const answers = "Octant Harness is off. GPT-5.5 from Codex answers here.";
     const off =
       "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
-    const offForPool =
-      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.";
 
     /** The thread's own account waits for Octant Harness; Codex runs threads. */
     function accounts(): ProviderRegistrySnapshot {
@@ -3958,47 +3901,6 @@ describe("FolderlessWorkspace", () => {
         await call.target().submitUtterance("spoken-1", "Quick turn");
       });
       expect(controller.sendTurn).toHaveBeenCalledTimes(2);
-    });
-
-    it("goes by the thread's own pool where it has one, and holds what that pool would leave waiting", () => {
-      const multiModelPool = {
-        candidates: [
-          { hostId: "local", providerInstanceId: providerId, modelId: "model-a" },
-          { hostId: "local", ...codex },
-        ],
-        mixedVendorEnabled: true,
-        fallbackAllowed: true,
-        higherCostFallbackAllowed: true,
-      };
-      const { rerender } = render(conversation(controllerFixture({}, { multiModelPool })));
-      expect(noticePill()).toHaveTextContent(answers);
-      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
-
-      // Chat's fallback is never asked for a thread that has a pool.
-      const keepsToItsVendor = { ...multiModelPool, mixedVendorEnabled: false };
-      rerender(conversation(withFallback({}, { multiModelPool: keepsToItsVendor })));
-      expect(noticePill()).toHaveTextContent(offForPool);
-      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
-    });
-
-    it("holds what only waiting endpoints could answer, though the thread shows an account that runs", () => {
-      const readAgain = vi.fn(async () => true);
-      const multiModelPool = {
-        candidates: ["model-a", "model-b"].map((modelId) => ({
-          hostId: "local",
-          providerInstanceId: providerId,
-          modelId,
-        })),
-        mixedVendorEnabled: true,
-        fallbackAllowed: true,
-        higherCostFallbackAllowed: true,
-      };
-      const onCodex = controllerFixture({}, { ...codex, multiModelPool });
-      render(conversation(onCodex, accounts(), readAgain));
-      expect(noticePill()).toHaveTextContent(offForPool);
-      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
-      // It waits like any other, so it learns of the switch by itself.
-      expect(readAgain).toHaveBeenCalled();
     });
 
     it("takes a picture when the model that answers reads pictures", async () => {
@@ -5408,76 +5310,7 @@ describe("FolderlessWorkspace", () => {
     fetch.mockRestore();
   });
 
-  it("narrows the Settings-defined pool through the composer control and persists it server-side", async () => {
-    const user = userEvent.setup();
-    const execute = vi.fn(async () => ({ kind: "thread-updated" }) as never);
-    const controller = controllerFixture({ execute });
-    render(
-      <FolderlessWorkspace controller={controller} providerSnapshot={pooledProviderSnapshot()} />,
-    );
-
-    await chooseFromPlus(user, "Model options");
-    await user.click(screen.getByRole("button", { name: "Use multiple models" }));
-    await user.click(screen.getByRole("checkbox", { name: "OpenCode — Model B" }));
-    await user.click(screen.getByRole("button", { name: "Apply pool" }));
-
-    expect(execute).toHaveBeenCalledWith({
-      kind: THREAD_COMMAND.text.selectMultiModelPool,
-      threadId: threadId as never,
-      expectedVersion: 3 as never,
-      pool: {
-        candidates: [
-          { hostId: "local", providerInstanceId: providerId, modelId: "model-a" },
-          { hostId: "local", providerInstanceId: providerId, modelId: "model-b" },
-        ],
-        mixedVendorEnabled: true,
-        fallbackAllowed: true,
-        higherCostFallbackAllowed: false,
-      },
-    });
-  });
-
-  it("restores the unchanged single-model flow from an active pool", async () => {
-    const user = userEvent.setup();
-    const execute = vi.fn(async () => ({ kind: "thread-updated" }) as never);
-    const base = controllerFixture({ execute });
-    const pooledView = decodeFolderlessThreadView({
-      ...base.activeView,
-      thread: {
-        ...base.activeView!.thread,
-        multiModelPool: {
-          candidates: [
-            { hostId: "local", providerInstanceId: providerId, modelId: "model-a" },
-            { hostId: "local", providerInstanceId: providerId, modelId: "model-b" },
-          ],
-          mixedVendorEnabled: true,
-          fallbackAllowed: true,
-          higherCostFallbackAllowed: false,
-        },
-      },
-    });
-    render(
-      <FolderlessWorkspace
-        controller={{ ...base, activeView: pooledView }}
-        providerSnapshot={pooledProviderSnapshot()}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Model options, changed" }));
-    const trigger = screen.getByRole("button", { name: "Use multiple models" });
-    expect(trigger).toHaveAttribute("aria-pressed", "true");
-    await user.click(trigger);
-    await user.click(screen.getByRole("button", { name: "Use single model" }));
-
-    expect(execute).toHaveBeenCalledWith({
-      kind: THREAD_COMMAND.text.selectMultiModelPool,
-      threadId: threadId as never,
-      expectedVersion: 3 as never,
-      pool: undefined,
-    });
-  });
-
-  it("offers no multi-model pool when Settings define none", async () => {
+  it("offers no Model options when the model declares none", async () => {
     const user = userEvent.setup();
     render(
       <FolderlessWorkspace
@@ -5485,11 +5318,10 @@ describe("FolderlessWorkspace", () => {
         providerSnapshot={providerSnapshot()}
       />,
     );
-    // Nothing to choose: no Model options that open onto one disabled button.
+    // Nothing to choose, so nothing that opens onto an empty surface.
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
     expect(await screen.findByRole("menuitem", { name: "Web research" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Model options" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Use multiple models" })).toBeNull();
   });
 
   it("sends fork and rewind commands against the version the user is looking at and returns the message to the composer", async () => {
@@ -6196,30 +6028,6 @@ describe("FolderlessWorkspace", () => {
     expect(sendTurn.mock.calls[0]?.[9]).toBe(true);
   });
 });
-
-function pooledProviderSnapshot(): ProviderRegistrySnapshot {
-  const base = providerSnapshot();
-  const observed = base.observedStates[0]!;
-  return {
-    ...base,
-    defaults: {
-      ...base.defaults,
-      agentEligibleModels: [
-        { providerInstanceId: providerId as never, modelId: "model-a" as never },
-        { providerInstanceId: providerId as never, modelId: "model-b" as never },
-      ],
-    },
-    observedStates: [
-      {
-        ...observed,
-        models: [
-          ...observed.models,
-          { ...observed.models[0]!, id: "model-b" as never, displayName: "Model B" },
-        ],
-      },
-    ],
-  } as ProviderRegistrySnapshot;
-}
 
 async function chooseTurnAction(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(screen.getByRole("button", { name: "More actions" }));

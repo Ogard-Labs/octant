@@ -375,6 +375,7 @@ const PAGES_BEFORE_THE_SEVEN_GROUPS = {
 
 /** The settings whose row became part of another, by the row that does the job now. */
 const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
+  "agent-eligible-models": "model-roles",
   "appearance.fonts": "appearance.typography.ui.family",
   "appearance.scheme.backdrop": "app-background",
   "app-background-characters": "app-background",

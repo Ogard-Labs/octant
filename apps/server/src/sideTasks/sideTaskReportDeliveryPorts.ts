@@ -327,8 +327,7 @@ export function createFolderlessSideTaskReportDeliveryPort(input: {
       } catch (error) {
         // A thread changed under the delivery a moment ago clears by itself,
         // so the report still holds a settle meanwhile. `waiting` also covers a
-        // model pool with no model to take the turn, which only the person can
-        // change: whether a turn is running is asked of the thread itself.
+        // paused thread, which only the person can change: whether a turn is running is asked of the thread itself.
         if (error instanceof FolderlessThreadServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",

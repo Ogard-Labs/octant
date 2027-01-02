@@ -92,7 +92,6 @@ import {
   startedConversationPickerGroups,
   type PickerGroup,
 } from "@octant/domain";
-import { buildComposerPoolModel } from "@octant/domain/composer-pool-policy";
 import {
   useCallback,
   useContext,
@@ -107,7 +106,6 @@ import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
-import { ComposerPoolControl } from "../providers/ComposerPoolControl";
 import {
   accountMoveContinuesOn,
   accountMoveCopiesSession,
@@ -503,7 +501,6 @@ function OrdinaryFolderlessWorkspace(
               (standingAttemptOutcome(sessionAttempt) === "waiting" &&
                 !parkedStopReleased(view.thread, String(sessionAttempt.id)))),
           noSessionToCopy: continuableSession === undefined,
-          modelPool: view.thread.multiModelPool,
         });
   const hostAccounts = useHostProviderAccounts();
   // The dialog promises a copied session only where the host will try one.
@@ -1255,17 +1252,6 @@ function OrdinaryFolderlessWorkspace(
     (messageQueue.snapshot?.items.length ?? 0) > 0 ||
     messageQueue.snapshot?.paused === true ||
     messageQueue.snapshot?.holdReason !== undefined;
-  // Chat pool routing is server-owned and evaluated against LOCAL_HOST_ID, so
-  // composer pool candidates always carry the "local" host.
-  const composerPoolModel = buildComposerPoolModel({
-    snapshot: props.providerSnapshot,
-    hostId: "local" as HostId,
-    mode: THREAD_ROUTE.text,
-    current: {
-      providerInstanceId: view.thread.providerInstanceId,
-      modelId: view.thread.modelId,
-    },
-  });
   // Chat takes a file of any type: the model gets it natively where it takes
   // the type, and otherwise as text when it is text, which any model reads.
   const attachmentCapability: FolderlessComposerAttachmentCapability = { kind: "supported" };
@@ -2116,14 +2102,6 @@ function OrdinaryFolderlessWorkspace(
                   ? {}
                   : {
                       moveToAccount: {
-                        // The host refuses this move too; the reason is the
-                        // same sentence so the menu says why before a click.
-                        ...(view.thread.multiModelPool === undefined
-                          ? {}
-                          : {
-                              unavailableReason:
-                                "Turn off the model pool first. Its models stay on this account.",
-                            }),
                         accounts: accountMoveTargets.map((group) => ({
                           id: group.instance.id,
                           name: group.instance.displayName,
@@ -2863,12 +2841,6 @@ function OrdinaryFolderlessWorkspace(
                     providerInstanceId={view.thread.providerInstanceId}
                     modelId={view.thread.modelId}
                     usageLimitHandoff={view.thread.usageLimitHandoff}
-                    {...(view.thread.multiModelPool === undefined
-                      ? {}
-                      : {
-                          unavailableReason:
-                            "Turn off the model pool first. Its models stay on this account.",
-                        })}
                     onUsageLimitHandoffChange={async (providerInstanceId, continuesTurn) => {
                       const result = await props.controller.execute({
                         kind: THREAD_COMMAND.text.setUsageLimitHandoff,
@@ -3249,35 +3221,6 @@ function OrdinaryFolderlessWorkspace(
                         },
                       }
                     : {}),
-                })}
-            // With fewer than two models to route across and no pool on, the
-            // control had nothing to choose: Model options opened onto one
-            // disabled button, so it is not offered.
-            {...(composerPoolModel.kind === "unavailable" &&
-            view.thread.multiModelPool === undefined
-              ? {}
-              : {
-                  poolActive: view.thread.multiModelPool !== undefined,
-                  poolControl: (
-                    <ComposerPoolControl
-                      model={composerPoolModel}
-                      onApply={async (pool) =>
-                        await enqueueThreadCommand(async (previous) => {
-                          const result = await props.controller.execute({
-                            kind: THREAD_COMMAND.text.selectMultiModelPool,
-                            threadId: view.thread.id,
-                            expectedVersion: queuedVersion(previous),
-                            pool,
-                          });
-                          return {
-                            value: result?.kind === "thread-updated",
-                            base: baseFromResult(result),
-                          };
-                        }).catch(() => false)
-                      }
-                      pool={view.thread.multiModelPool}
-                    />
-                  ),
                 })}
             // A message already on its way is crossing the boundary: drawn
             // under it, the line still said "your next message".

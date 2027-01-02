@@ -1572,12 +1572,7 @@ export const ProviderInstance = Schema.Union([
 ]);
 export type ProviderInstance = typeof ProviderInstance.Type;
 
-/**
- * One Settings-defined agent-eligible model reference. Membership in
- * this default pool is a selection default only: it never configures
- * credentials, activates a provider, or widens authority, and routing still
- * fail-closes per candidate at execution time.
- */
+/** One model of one provider, as a saved list of models names it. */
 export const AgentEligibleModelRef = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   modelId: ProviderModelId,
@@ -1616,9 +1611,8 @@ export const ProviderDefaults = Schema.Struct({
     ),
   ),
   /**
-   * Settings-defined default agent-eligible pool. Absent means the
-   * default pool has not been configured; composers then offer no
-   * multi-model pool until Settings defines one.
+   * The models one message could once go to. No screen offers or reads it any
+   * more; it is kept because saved settings and older clients carry it.
    */
   agentEligibleModels: Schema.optional(UniqueAgentEligibleModels),
   hiddenModels: Schema.optional(UniqueHiddenProviderModels),

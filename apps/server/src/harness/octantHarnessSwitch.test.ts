@@ -1,14 +1,10 @@
 import {
   decodeProviderInstanceId,
   decodeProviderModelId,
-  type MultiModelRouteDecisionReceipt,
   type ProviderDriverKind,
-  type ProviderInstance,
-  type ThreadWithoutFolder,
 } from "@octant/contracts";
 import {
   OCTANT_HARNESS_OFF_MESSAGE,
-  OCTANT_HARNESS_OFF_POOL_MESSAGE,
   defaultOctantHarnessSettings,
 } from "@octant/domain/octant-harness-policy";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
@@ -16,9 +12,7 @@ import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
   accountRunsThreads,
-  harnessOffConversationRefusal,
   harnessOffRefusal,
-  harnessOffRouteRefusal,
   runsOnOctantHarness,
   withOctantHarnessSwitch,
   type OctantHarnessSwitchStore,
@@ -101,104 +95,6 @@ describe("Octant Harness's switch on the host", () => {
 
   it("names nothing for an account that is gone, whose own refusal says so", () => {
     expect(harnessOffRefusal(store(false), undefined)).toBeUndefined();
-  });
-
-  describe("a conversation that uses several models", () => {
-    const accounts: Record<string, Pick<ProviderInstance, "driverKind" | "enabled">> = {
-      endpoint,
-      "endpoint-off": { ...endpoint, enabled: false },
-      codex,
-      "codex-off": { ...codex, enabled: false },
-    };
-    const host = (harnessOn: boolean) => ({
-      ...store(harnessOn),
-      readProviderInstance: (id: unknown) => {
-        const account = accounts[String(id)];
-        return account === undefined ? undefined : ({ id, ...account } as ProviderInstance);
-      },
-    });
-    const thread = (own: string, pool?: ReadonlyArray<string>) =>
-      ({
-        providerInstanceId: own,
-        modelId: "model-a",
-        ...(pool === undefined
-          ? {}
-          : {
-              multiModelPool: {
-                candidates: pool.map((providerInstanceId, index) => ({
-                  hostId: "local",
-                  providerInstanceId,
-                  modelId: `model-${index}`,
-                })),
-                mixedVendorEnabled: true,
-                fallbackAllowed: true,
-                higherCostFallbackAllowed: true,
-              },
-            }),
-      }) as unknown as ThreadWithoutFolder;
-
-    it("waits for the harness where that would give its pool a model, whichever account it shows", () => {
-      for (const own of ["endpoint", "codex"]) {
-        const pooled = thread(own, ["endpoint", "endpoint-off"]);
-        expect(harnessOffConversationRefusal(host(false), pooled, false)).toBe(
-          OCTANT_HARNESS_OFF_POOL_MESSAGE,
-        );
-        expect(harnessOffConversationRefusal(host(true), pooled, false)).toBeUndefined();
-      }
-    });
-
-    it("counts on its pool's other accounts until a launch has asked them, while the harness is off", () => {
-      const pooled = thread("endpoint", ["endpoint", "codex"]);
-      expect(harnessOffConversationRefusal(host(false), pooled, false)).toBeUndefined();
-      expect(harnessOffConversationRefusal(host(false), pooled, true)).toBe(
-        OCTANT_HARNESS_OFF_POOL_MESSAGE,
-      );
-      expect(harnessOffConversationRefusal(host(true), pooled, true)).toBeUndefined();
-      // The endpoint has left the pool since the launch asked.
-      const without = thread("endpoint", ["codex"]);
-      expect(harnessOffConversationRefusal(host(false), without, true)).toBeUndefined();
-    });
-
-    it("waits for nothing where its pool has a model, or where the harness would give it none", () => {
-      for (const pool of [
-        ["endpoint", "codex"],
-        ["endpoint-off", "codex-off"],
-        ["codex-off", "gone"],
-      ])
-        expect(
-          harnessOffConversationRefusal(host(false), thread("endpoint", pool), false),
-        ).toBeUndefined();
-    });
-
-    it("goes by its own account where it has no pool", () => {
-      expect(harnessOffConversationRefusal(host(false), thread("endpoint"), false)).toBe(
-        OCTANT_HARNESS_OFF_MESSAGE,
-      );
-      expect(harnessOffConversationRefusal(host(false), thread("codex"), false)).toBeUndefined();
-    });
-
-    it("reads the same out of a route that found no model", () => {
-      const route = (providerInstanceId: string, reasons: ReadonlyArray<string>) =>
-        ({
-          kind: "waiting",
-          eligibility: [{ candidate: { providerInstanceId }, eligible: false, reasons }],
-        }) as unknown as MultiModelRouteDecisionReceipt;
-      const keptBack = ["provider-not-ready", "model-unavailable", "authority-incompatible"];
-
-      expect(harnessOffRouteRefusal(host(false), route("endpoint", keptBack))).toBe(
-        OCTANT_HARNESS_OFF_POOL_MESSAGE,
-      );
-      for (const unaffected of [
-        harnessOffRouteRefusal(host(true), route("endpoint", keptBack)),
-        harnessOffRouteRefusal(host(false), route("endpoint-off", keptBack)),
-        harnessOffRouteRefusal(host(false), route("codex", keptBack)),
-        harnessOffRouteRefusal(
-          host(false),
-          route("endpoint", [...keptBack, "cost-increase-not-permitted"]),
-        ),
-      ])
-        expect(unaffected).toBeUndefined();
-    });
   });
 
   it("refuses to start or resume a session on the driver itself while the harness is off", async () => {

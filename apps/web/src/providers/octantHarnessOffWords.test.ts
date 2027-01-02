@@ -1,27 +1,19 @@
-import {
-  OCTANT_HARNESS_OFF_MESSAGE,
-  OCTANT_HARNESS_OFF_POOL_MESSAGE,
-} from "@octant/domain/octant-harness-policy";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { describe, expect, it } from "vitest";
 import {
   octantHarnessOffMessage,
   octantHarnessOffNotices,
-  octantHarnessOffPoolMessage,
   octantHarnessStandInMessage,
 } from "./octantHarnessOffWords";
 
 describe("what a thread says while Octant Harness is off", () => {
   it("says what the host says", () => {
     expect(octantHarnessOffMessage()).toBe(OCTANT_HARNESS_OFF_MESSAGE);
-    expect(octantHarnessOffPoolMessage()).toBe(OCTANT_HARNESS_OFF_POOL_MESSAGE);
   });
 
   it("names the computer whose switch it is when that is another one", () => {
     expect(octantHarnessOffMessage("Studio")).toBe(
       "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
-    );
-    expect(octantHarnessOffPoolMessage("Studio")).toBe(
-      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or turn off Use multiple models.",
     );
   });
 

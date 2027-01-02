@@ -68,8 +68,8 @@ export function createFolderlessAgentResultDeliveryPort(input: {
           error instanceof FolderlessThreadServiceError &&
           (error.failure.category === "waiting" || error.failure.category === "stale")
         ) {
-          // `waiting` also covers a model pool with no model to take the turn,
-          // which only the person can change, so the thread itself is asked.
+          // `waiting` also covers a paused thread, which only the person can
+          // change, so whether a turn is running is asked of the thread itself.
           return error.failure.category === "stale" ||
             input[THREAD_ROUTE.text].isTurnActive(threadId)
             ? { kind: "deferred", detail: "The parent thread is mid-turn.", parentRunning: true }

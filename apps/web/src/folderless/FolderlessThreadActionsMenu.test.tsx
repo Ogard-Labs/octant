@@ -24,11 +24,11 @@ it.each(["browser", "desktop"])(
         configurable: true,
         value: { downloadThreadVideoArchive },
       });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicked.push(this.href);
-    });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clicked.push(this.href);
+      });
     try {
       render(
         <FolderlessThreadActionsMenu
@@ -337,28 +337,6 @@ describe("moving a text thread to another account from its actions menu", () => 
       "Your next message starts a new session on the account you pick",
     );
     expect(copy).not.toHaveTextContent("copied");
-  });
-
-  it("shows the move disabled with its reason while the thread's model pool is on", async () => {
-    const user = userEvent.setup();
-    const onMove = vi.fn(async () => undefined);
-    render(
-      <FolderlessThreadActionsMenu
-        moveToAccount={{
-          accounts,
-          copiesSession: true,
-          onMove,
-          unavailableReason: "Turn off the model pool first.",
-        }}
-        view={view}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    const item = await screen.findByRole("menuitem", { name: /Move to account…/ });
-    expect(item).toHaveAttribute("aria-disabled", "true");
-    expect(item).toHaveTextContent("Turn off the model pool first.");
-    await user.click(item);
-    expect(screen.queryByRole("dialog", { name: "Move to account" })).toBeNull();
   });
 
   it("keeps the dialog open with the host's refusal", async () => {

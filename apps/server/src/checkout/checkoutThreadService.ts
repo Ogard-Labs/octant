@@ -1914,18 +1914,16 @@ type CoordinatorEdit = CommandOf<
 
 /** The fields a coordinator edit may write; one named as undefined is dropped. */
 type CoordinatorRoleChanges = {
-  readonly [
-    Field in
-      | "coordinator"
-      | "coordinatorBounds"
-      | "coordinatorChoices"
-      | "coordinatorDirection"
-      | "coordinatorDoneWhen"
-      | "coordinatorScope"
-      | "coordinatorWorkerLevel"
-      | "messageWake"
-      | "coordinatorWakeOff"
-  ]?: ThreadWithCheckout[Field] | undefined;
+  readonly [Field in
+    | "coordinator"
+    | "coordinatorBounds"
+    | "coordinatorChoices"
+    | "coordinatorDirection"
+    | "coordinatorDoneWhen"
+    | "coordinatorScope"
+    | "coordinatorWorkerLevel"
+    | "messageWake"
+    | "coordinatorWakeOff"]?: ThreadWithCheckout[Field] | undefined;
 };
 
 /** The thread with only the named role fields changed, at its next version. */
@@ -6442,7 +6440,6 @@ export class CheckoutThreadService {
       turnRunning: boardRuntimeActivityFromWorks(
         this.#persistence.readCheckoutRuntimeWorks(current.id),
       ).executing,
-      modelPoolOn: false,
       from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
       to: this.#persistence.readProviderInstance?.(command.providerInstanceId),
     });
@@ -6477,7 +6474,6 @@ export class CheckoutThreadService {
     const target = command.providerInstanceId;
     const decision = decideUsageLimitHandoffSetting({
       actor: this.#personActor(authenticatedWindowId, actor),
-      modelPoolOn: false,
       from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
       to: target === undefined ? "off" : this.#persistence.readProviderInstance?.(target),
       namedByHandoff:
@@ -9967,7 +9963,6 @@ export class CheckoutThreadService {
       targetProviderInstanceId: String(handoff.providerInstanceId),
       lastStopId: handoff.last?.stopId,
       limitStopId,
-      modelPoolOn: false,
       from: this.#persistence.readProviderInstance?.(current.providerInstanceId),
       to: this.#persistence.readProviderInstance?.(handoff.providerInstanceId),
     });
