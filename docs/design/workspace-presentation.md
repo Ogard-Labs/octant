@@ -76,7 +76,8 @@ and inside its pane or absent, never clipped, and what is folded away keeps its
 name and a tooltip.
 
 The side panel and the bottom panel are shown and hidden from the toggles at the
-end of the header of the thread the person is in, and their tools open from the
+end of the header of the thread the person is in, or of a pinned Environment's
+beside it, and their tools open from the
 side panel's + and the bottom panel's Add tool. Environment's button stands there too, `aria-pressed`
 while its card is open, with its context menu's Close.
 
@@ -999,7 +1000,10 @@ Unpinned it is a card, 280px wide and only as tall as what it holds. It hangs un
 header, so the button that opened it and the ones beside it stay where they are. **Pinned** it is
 a column of the pane, 320px wide, from the window's top row to its foot, with one line between it
 and the thread. Both widths grow with the interface type. A landscape at the thread's foot runs on
-under the pinned column, and the rows end above it (maintainer decision, 2026-12-30).
+under the pinned column, and the rows end above it (maintainer decision, 2026-12-30). Over a picture
+behind the whole window the column is glass, as the side panel is. It has the window's corner then,
+so while the side panel is hidden both panel toggles end its head, after Pin and Close: they stand
+where the thread's header and the side panel's own bar have them (maintainer request, 2027-01-02).
 
 Where it stands:
 

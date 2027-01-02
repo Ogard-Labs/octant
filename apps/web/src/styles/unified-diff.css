@@ -37,7 +37,9 @@
   padding: 0 var(--oct-space-4);
   /* The bar a part of a page has, over a solid ground: the file's own lines
      pass right under it. */
-  background: linear-gradient(var(--oct-fill-4) 0 0), var(--octant-panel-opaque, var(--oct-bg));
+  background:
+    linear-gradient(var(--oct-fill-4) 0 0),
+    var(--octant-pane-cover, var(--octant-panel-opaque, var(--oct-bg)));
   font-size: var(--oct-text-xs);
 }
 

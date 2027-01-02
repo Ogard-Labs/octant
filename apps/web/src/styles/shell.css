@@ -58,10 +58,14 @@
      the theme's quietest ink allow (readingVeil.ts), and 82% until it has.
      Reduced transparency and increased contrast step back to 100%. */
   --octant-reading-surface-keep: var(--octant-ground-veil, 82%);
-  /* The sidebar lets through a little over half of what a page does, so narrow
-     navigation rows stay razor-sharp over busy backgrounds: 90% where a page
-     keeps 82%. */
-  --octant-sidebar-keep: calc(100% - (100% - var(--octant-reading-surface-keep)) * 10 / 18);
+  /* How much of the sidebar's tone lies over a ground. Behind the whole window
+     Glass says it, once the picture there has been read through its frost
+     (theme/sideGlass.ts). A ground with no frost is sharp, so narrow rows need
+     more over it than a page does: 90% where a page keeps 82%. */
+  --octant-sidebar-keep: var(
+    --octant-side-veil,
+    calc(100% - (100% - var(--octant-reading-surface-keep)) * 10 / 18)
+  );
   /* A pane's bar is the pane's own colour, and dense whatever the ground: what
      scrolls under it is the pane's text. */
   --octant-sidebar-fill: color-mix(
@@ -138,23 +142,6 @@
     color-mix(in srgb, var(--octant-workspace) 81.1%, transparent)
   );
   --octant-veil-surface: var(--octant-workspace-translucent-strong);
-}
-
-/* Over a ground in the desktop app a card is near opaque even under Glass: a
-   4% ink wash let the ground read through the text on it, and a card on a page has no blur of
-   its own to calm it. The card keeps
-   its one step of ink, mixed into the page colour at 94%. */
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .shell.shell--app-backdrop.shell--material-translucent {
-  --octant-card: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--octant-text-strong) 4%, var(--octant-workspace)) 94%,
-    transparent
-  );
-  --card: var(--octant-card);
 }
 
 /* Glass: over a bright desktop the quiet inks fall under 4.5:1, so under Glass
@@ -547,7 +534,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-rail--beside {
-  --sidebar-rail-ground: var(--octant-sidebar);
+  --sidebar-rail-ground: var(--octant-pane-tone, var(--octant-sidebar));
 }
 
 .sidebar-rail__column {
@@ -2827,8 +2814,8 @@ html[data-octant-density="compact"]
     --octant-terminal-well: transparent;
     --workspace-tool-surface: transparent;
     --workspace-tool-chrome: transparent;
-    --workspace-tool-raised: color-mix(in srgb, var(--octant-ground-opaque) 95%, var(--oct-fg));
-    --workspace-tool-selected: color-mix(in srgb, var(--octant-ground-opaque) 89%, var(--oct-fg));
+    --workspace-tool-raised: color-mix(in srgb, var(--oct-fg) 5%, transparent);
+    --workspace-tool-selected: color-mix(in srgb, var(--oct-fg) 11%, transparent);
   }
 
   .shell-frame .right-utility-dock__surface::before {

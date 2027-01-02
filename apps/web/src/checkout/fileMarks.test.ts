@@ -23,9 +23,11 @@ describe("the marks of files", () => {
 
   it("stands clear of the page in every bundled theme", () => {
     // The stylesheet writes out the lift that the phone reads from the table.
-    const lift = /oklch\(from var\(--hue\) calc\(l \+ ([\d.]+)\) calc\(c \* ([\d.]+)\) h\)/.exec(
-      web("src/styles/colour.css"),
-    );
+    // Only the side panels' glass takes it back (theme/translucencyContract.test.ts).
+    const lift =
+      /oklch\(from var\(--hue\) calc\(l \+ var\(--file-mark-lift, ([\d.]+)\)\) calc\(c \* ([\d.]+)\) h\)/.exec(
+        web("src/styles/colour.css"),
+      );
     expect(lift).not.toBeNull();
     const [lightness, chroma] = [Number(lift?.[1]), Number(lift?.[2])];
     expect([lightness, chroma]).toEqual([LIGHT_PAGE_LIFT.l, LIGHT_PAGE_LIFT.c]);

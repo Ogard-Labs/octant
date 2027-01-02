@@ -7,7 +7,11 @@ export const NEAR_LIMIT_PERCENT = 80;
 
 export interface ComposerLimitWindow {
   readonly window: string;
-  /** Short enough for a narrow bar: "5h", "Week". */
+  /**
+   * Short enough for a narrow bar: "5h", "Week". One that meters a group of the
+   * provider's models says which, as another group has a week of its own:
+   * "Week, Gemini".
+   */
   readonly short: string;
   /** The full name, with the provider's scope when it named one. */
   readonly name: string;
@@ -50,11 +54,12 @@ export function composerLimitWindows(input: {
     if (limit.utilization === undefined) continue;
     if (limit.resetsAt !== undefined && Date.parse(limit.resetsAt) <= input.now) continue;
     const used = Math.round(Math.max(0, Math.min(1, limit.utilization)) * 100);
-    const scoped = providerLimitWindowName(limit.window);
+    const { label, scope } = providerLimitWindowName(limit.window);
+    const scoped = (name: string) => (scope === undefined ? name : `${name}, ${scope}`);
     rows.push({
       window: limit.window,
-      short: providerLimitWindowShortLabel(limit.window),
-      name: scoped.scope === undefined ? scoped.label : `${scoped.label}, ${scoped.scope}`,
+      short: scoped(providerLimitWindowShortLabel(limit.window)),
+      name: scoped(label),
       percent: 100 - used,
       // Only take warning ink once headroom is actually low (<= 20% left).
       // Providers such as Claude emit an early soft "warning" status far above

@@ -6,7 +6,8 @@
   position: absolute;
   z-index: 2;
   inset-inline-end: var(--oct-space-4);
-  background: var(--oct-surface);
+  /* It lies over the code, so it is solid on a side panel's glass too. */
+  background: var(--octant-card-surface);
   border-radius: var(--oct-radius-sm);
 }
 

@@ -162,7 +162,9 @@ theme, the scenery, the glass and the accent, then density and depth, then
 - **Glass** is one slider, from none to the thinnest coat the text on it can
   stand, and its sentence says what shows through now or why nothing can.
   **Glass area** is the sidebar or the whole window, and is there while there
-  is glass.
+  is glass over the desktop. With scenery behind the whole window the slider
+  says how much of it the side panels let through, in a browser too, and there
+  is no area to choose ([Behind everything](application-ground.md#behind-everything)).
 - **Accent** keeps the selected colour in view, also one that is not among the
   first. **Theme accent** shows and restores the preset's own colour. The row's
   sentence says what the chosen accent does, follow the theme or replace its own

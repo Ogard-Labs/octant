@@ -87,7 +87,11 @@ export const CHANGED_LINE_FILL = 0.2;
 
 export function resolveEditorColorProjection(
   resolved: Pick<ResolvedTheme, "mode" | "tokens"> & Partial<Pick<ResolvedTheme, "painted">>,
-  options: { readonly increasedContrast?: boolean } = {},
+  options: {
+    readonly increasedContrast?: boolean;
+    /** What the tools stand on where that is not the sidebar's own tone (sidePanels.ts). */
+    readonly beside?: string;
+  } = {},
 ): EditorColorProjection {
   // The editor stands on the page, so it takes the colours the page is painted in.
   const colors = resolved.painted ?? resolved.tokens;
@@ -99,7 +103,8 @@ export function resolveEditorColorProjection(
   const page = role("workspace");
   // Code is read in a reply on the page and in a tool on the sidebar's tone,
   // and there on the caret's line and on a changed one too.
-  const grounds = [page, role("sidebar")].flatMap((ground) => [
+  const tools = options.beside === undefined ? [] : [options.beside];
+  const grounds = [page, role("sidebar"), ...tools].flatMap((ground) => [
     ground,
     mixHex(ground, role("control"), 0.5),
     mixHex(ground, role("addition-text"), CHANGED_LINE_FILL),

@@ -70,17 +70,14 @@ export function usageStandingWords(line: AccountUsageLine): string {
 
 /**
  * One account's windows a line each, as the start screen's pills say them:
- * "5h · 60% left · resets in 2h 52m". Two windows of one length (a week per
- * model) each take their full name, as the pills do.
+ * "5h · 60% left · resets in 2h 52m".
  */
 export function usageWindowLines(line: AccountUsageLine): ReadonlyArray<string> {
-  return line.windows.map((window) => {
-    const shared = line.windows.some((other) => other !== window && other.short === window.short);
-    const reset = window.reset === undefined ? undefined : inline(window.reset);
-    return [shared ? window.name : window.short, inline(window.standing), reset]
-      .filter((part): part is string => part !== undefined)
-      .join(" · ");
-  });
+  return line.windows.map((window) =>
+    [window.short, inline(window.standing), window.reset && inline(window.reset)]
+      .filter(Boolean)
+      .join(" · "),
+  );
 }
 
 /**

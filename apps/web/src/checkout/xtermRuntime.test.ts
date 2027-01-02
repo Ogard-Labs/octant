@@ -838,6 +838,30 @@ describe("Xterm runtime", () => {
     element.remove();
   });
 
+  it("measures its words where a picture behind the pane troubles them most, and else on the pane's own tone", () => {
+    const element = document.createElement("div");
+    element.style.setProperty("--octant-terminal-well", "transparent");
+    element.style.setProperty("--octant-panel-opaque", "#1b1c21");
+    document.body.append(element);
+    const session = mount(element, {
+      colors: darkColors,
+      interactive: false,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+    });
+    expect(mocks.terminal).toHaveBeenCalledWith(
+      expect.objectContaining({ theme: expect.objectContaining({ background: "#1b1c2100" }) }),
+    );
+    element.style.setProperty("--octant-pane-tone", "#102a3a");
+    session.setColors?.(darkColors);
+    expect(mocks.terminalOptions).toMatchObject({
+      theme: expect.objectContaining({ background: "#102a3a00" }),
+    });
+    session.dispose();
+    element.remove();
+  });
+
   it("keeps the page's colour with every Transparency setting", async () => {
     const shell = document.createElement("div");
     shell.className = "shell shell--material-translucent";
