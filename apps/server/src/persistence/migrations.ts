@@ -3780,6 +3780,14 @@ CREATE INDEX validation_evidence_authority_idx
     // before it.
     sql: "SELECT 1;",
   },
+  {
+    version: 167,
+    name: "accept_more_backgrounds",
+    // Changes no table. The theme's application background gains five scenes and
+    // five pictures, and a Zen space those and a ground that is drawn. An older
+    // build refuses them as it did the ones before them.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {
