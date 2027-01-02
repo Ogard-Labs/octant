@@ -268,7 +268,7 @@ export const decodeHostExportBundle = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeHostExportPage = Schema.decodeUnknownSync(HostExportPage, STRICT_DECODE_OPTIONS);
-/** A page as a window reads it: a field a newer host added is dropped, a page kind it added is not. */
+/** A page as a window reads it: a newer host's extra field is dropped, a new kind of page is not. */
 export const decodeHostExportPageAnswer = decodeHostAnswer(HostExportPage);
 export const decodeHostExportSettingsSummary = Schema.decodeUnknownSync(
   HostExportSettingsSummary,

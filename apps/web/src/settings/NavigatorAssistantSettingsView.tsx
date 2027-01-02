@@ -80,7 +80,10 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
             description="The model Navigator answers with; Navigator is off until you choose one."
             focused={props.focusedSetting === settingId("default-model")}
             label="Default model"
-            problem={waitingModelProblem(groups, props.settings.defaultProvider?.providerInstanceId)}
+            problem={waitingModelProblem(
+              groups,
+              props.settings.defaultProvider?.providerInstanceId,
+            )}
             scope="app"
             settingId="default-model"
           >

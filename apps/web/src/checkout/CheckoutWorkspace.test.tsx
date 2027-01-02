@@ -1690,7 +1690,11 @@ describe("CheckoutWorkspace", () => {
         workspace({
           activeView: {
             ...base.activeView!,
-            thread: { ...thread, providerInstanceId: alternateProviderId, modelId: alternateModelId },
+            thread: {
+              ...thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
           },
         }),
       );

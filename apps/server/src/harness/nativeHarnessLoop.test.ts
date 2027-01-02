@@ -1246,7 +1246,8 @@ describe("a lead whose model keeps failing", () => {
       },
     };
     const rules = "Run the checks. ".repeat(250).trim();
-    const carriesRules = (request: NativeHarnessRequest) => request.system?.includes(rules) === true;
+    const carriesRules = (request: NativeHarnessRequest) =>
+      request.system?.includes(rules) === true;
     const first = `first ${"f".repeat(6_000)}`;
     const context = await instructionFile(rules);
     const events = await Effect.runPromise(

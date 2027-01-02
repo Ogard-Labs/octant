@@ -345,7 +345,7 @@ interface ProviderSearchRecord {
 interface RepositoryText {
   /** The system prompt without the instruction files' text. It still names every file. */
   readonly systemWithout: string | undefined;
-  /** Whether the host cut the text to a share of this model's window, which it must know for that. */
+  /** Whether the host cut the text to a share of this model's window, which it then knows. */
   readonly sized: boolean;
 }
 
