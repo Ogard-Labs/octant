@@ -189,7 +189,7 @@ src/navigation/
 src/ui/
   BottomSheet.tsx / sheetsClosing.ts / MessageMenu.ios.tsx / SegmentedControl.ios.tsx
   MessageBubble.tsx / MessageActions.tsx / MessageBlocks.tsx
-  ReasoningPart.tsx / ToolActivity.tsx / ThreadWorkShelf.tsx
+  ReasoningPart.tsx / ToolActivity.tsx / ThreadFollowUpNotice.tsx
   FloatingComposer.tsx / ComposerSurface.ios.tsx / CountTile.tsx / NativeChrome.tsx
   StateDots.tsx / dotMarks.ts / DotMeter.tsx / GroupHeading.tsx / ToolButton.tsx
   FileMark.tsx / ProviderMark.tsx / FootCard.tsx

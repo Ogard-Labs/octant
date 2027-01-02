@@ -281,7 +281,7 @@ import { pollWhileActive } from "../runtime/pollWhileActive";
 import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResource";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
-import { ThreadWorkShelf } from "../ui/ThreadWorkShelf";
+import { ThreadFollowUpNotice } from "../ui/ThreadFollowUpNotice";
 import { spokenLocale, t, tShared } from "../language/translate";
 
 // One function for a page whose turns offer nothing, so a keystroke does not
@@ -4134,21 +4134,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     </Text>
                   )}
                   {/* A thread without a folder opens at the newest message.
-                      Show remaining tasks directly below it. */}
+                      Show a follow-up it asked for directly below it. */}
                   {mode !== THREAD_ROUTE.text ||
                   toolsOff ||
                   unavailable ||
                   shownFolderlessThread === undefined ? null : (
-                    <ThreadWorkShelf
-                      key={`work-list-${String(shownFolderlessThread.thread.id)}`}
+                    <ThreadFollowUpNotice
                       followUp={shownFolderlessThread.followUp}
-                      items={shownFolderlessThread.workItems}
                       {...(saved.shown === undefined && staleGate.allowProductMutations
-                        ? {
-                            onCompleteItem: textState.completeWorkItem,
-                            onCancelItem: textState.cancelWorkItem,
-                            onCompleteFollowUp: textState.completeFollowUp,
-                          }
+                        ? { onComplete: textState.completeFollowUp }
                         : {})}
                     />
                   )}

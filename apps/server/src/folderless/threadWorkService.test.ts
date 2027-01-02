@@ -5,10 +5,8 @@ import { join } from "node:path";
 import {
   decodeThreadId,
   type ThreadId,
-  decodeThreadWorkItemId,
   type AggregateVersion,
   type ThreadWithoutFolder,
-  type ThreadWorkItemId,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultShellSettings } from "@octant/domain";
@@ -33,8 +31,6 @@ const ids = {
   correlation: "82000000-0000-4000-8000-000000000002",
   provider: "82000000-0000-4000-8000-000000000003",
   thread: "82000000-0000-4000-8000-000000000010",
-  workItemA: "82000000-0000-4000-8000-000000000050",
-  workItemB: "82000000-0000-4000-8000-000000000051",
   triggerEvent: "82000000-0000-4000-8000-000000000060",
   replayTrigger: "82000000-0000-4000-8000-000000000061",
   newTrigger: "82000000-0000-4000-8000-000000000062",
@@ -57,7 +53,7 @@ function openConnection(): SqliteConnection {
 function thread(overrides: Partial<ThreadWithoutFolder> = {}): ThreadWithoutFolder {
   return {
     id: decodeThreadId(ids.thread),
-    title: "Work list thread",
+    title: "Follow-up thread",
     lifecycle: "active",
     providerInstanceId: ids.provider,
     modelId: "model-a",
@@ -148,12 +144,8 @@ function fixture(options?: {
   };
 }
 
-function itemId(value: keyof typeof ids): ThreadWorkItemId {
-  return decodeThreadWorkItemId(ids[value] as (typeof ids)["workItemA"]);
-}
-
 describe("ThreadWorkService", () => {
-  it("rejects work mutations while text conversations are disabled", async () => {
+  it("rejects follow-up mutations while text conversations are disabled", async () => {
     const { service, persistence } = fixture({ textThreadsEnabled: false });
     const before = persistence.connection
       .prepare("SELECT COUNT(*) AS count FROM event_journal")
@@ -161,14 +153,12 @@ describe("ThreadWorkService", () => {
 
     await expect(
       service.execute({
-        kind: THREAD_COMMAND.text.addWorkItem,
+        kind: THREAD_COMMAND.text.openFollowUp,
         threadId: decodeThreadId(ids.thread),
         expectedVersion: 0 as AggregateVersion,
-        itemId: itemId("workItemA"),
-        title: "Blocked",
-        status: "pending",
-        position: 0,
-        origin: "user",
+        triggerSequence: 1,
+        reason: "Blocked",
+        origin: "manual",
       }),
     ).rejects.toMatchObject({ failure: { category: "unavailable" } });
     expect(
@@ -177,7 +167,7 @@ describe("ThreadWorkService", () => {
   });
 
   it.each(["archived", "deleting"] as const)(
-    "rejects work and follow-up mutations on a %s thread",
+    "rejects follow-up mutations on a %s thread",
     async (lifecycle) => {
       const { service, persistence } = fixture({ lifecycle });
       const threadId = decodeThreadId(ids.thread);
@@ -185,18 +175,6 @@ describe("ThreadWorkService", () => {
         .prepare("SELECT COUNT(*) AS count FROM event_journal")
         .get() as { readonly count: number };
 
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.addWorkItem,
-          threadId,
-          expectedVersion: 0 as AggregateVersion,
-          itemId: itemId("workItemA"),
-          title: "Blocked",
-          status: "pending",
-          position: 0,
-          origin: "user",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "invalid" } });
       await expect(
         service.execute({
           kind: THREAD_COMMAND.text.openFollowUp,
@@ -212,48 +190,6 @@ describe("ThreadWorkService", () => {
       ).toEqual(before);
     },
   );
-
-  it("persists work items with stable ordering and rejects stale edits", async () => {
-    const { service } = fixture();
-    const threadId = decodeThreadId(ids.thread);
-
-    await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId,
-      expectedVersion: 0 as AggregateVersion,
-      itemId: itemId("workItemA"),
-      title: "Alpha",
-      status: "pending",
-      position: 0,
-      origin: "user",
-    });
-    await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId,
-      expectedVersion: 1 as AggregateVersion,
-      itemId: itemId("workItemB"),
-      title: "Beta",
-      status: "pending",
-      position: 1,
-      origin: "user",
-    });
-
-    const read = service.read(threadId);
-    expect(read.workList.items.map((item) => item.title)).toEqual(["Alpha", "Beta"]);
-    expect(read.workList.items[0]?.origin).toBe("user");
-
-    await expect(
-      service.execute({
-        kind: THREAD_COMMAND.text.editWorkItem,
-        threadId,
-        expectedVersion: 1 as AggregateVersion,
-        itemId: itemId("workItemA"),
-        title: "Stale edit",
-      }),
-    ).rejects.toMatchObject({
-      failure: { category: "stale" },
-    });
-  });
 
   it("keeps completed follow-up stable for replayed triggers and reopens on a newer edge", async () => {
     const { service } = fixture();
@@ -351,16 +287,6 @@ describe("ThreadWorkService", () => {
 
     await service.observeTrigger(trigger(4, "Blocked on approval", ids.triggerEvent));
     await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId,
-      expectedVersion: 0 as AggregateVersion,
-      itemId: itemId("workItemA"),
-      title: "Alpha",
-      status: "pending",
-      position: 0,
-      origin: "user",
-    });
-    await service.execute({
       kind: THREAD_COMMAND.text.openFollowUp,
       threadId,
       expectedVersion: 1 as AggregateVersion,
@@ -382,19 +308,6 @@ describe("ThreadWorkService", () => {
         )
         .get(ids.thread, ids.triggerEvent),
     ).toEqual({ actor_kind: "system" });
-    expect(
-      persistence.connection
-        .prepare(
-          `
-            SELECT actor_kind
-            FROM event_journal
-            WHERE stream = 'thread-work-list'
-              AND aggregate_id = ?
-          `,
-        )
-        .all(ids.thread)
-        .map((row) => (row as { readonly actor_kind: string }).actor_kind),
-    ).toEqual(["local-user"]);
     expect(
       persistence.connection
         .prepare(

@@ -122,6 +122,7 @@ import {
   MAX_FOLDERLESS_NAVIGATION_THREADS,
   MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   type FolderlessThreadCommandResult,
+  type ThreadFollowUpUpdated,
   type FolderlessContentBody,
   type FolderlessContentReference,
   type FolderlessThreadEventFrame,
@@ -339,7 +340,6 @@ import {
   readFolderlessThreadBootstrapThreads,
   readFolderlessThreadIdsWithRunningAttempts,
   readFolderlessTurnAttachmentIds,
-  readThreadWorkState,
   purgeThreadContent,
   writeFolderlessContent,
 } from "../persistence/folderlessThreadProjection";
@@ -382,11 +382,7 @@ import type { LiveTurnMcpServerAttachment, LiveTurnRegistry } from "../liveTurn/
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
 import type { ResearchRouteDecision, ResearchRouter } from "./research/researchRouter";
 import { SearxngEndpointRejected, validateSearxngEndpoint } from "./research/searxngEndpoint";
-import {
-  ThreadWorkService,
-  ThreadWorkServiceError,
-  type ThreadWorkCommandResult,
-} from "./threadWorkService";
+import { ThreadWorkService, ThreadWorkServiceError } from "./threadWorkService";
 import {
   decodeArchivedThreadsCursor,
   isArchivedThreadsLimit,
@@ -2247,7 +2243,7 @@ export class FolderlessThreadService {
   async execute(
     input: unknown,
     executionContext?: FolderlessThreadServiceExecutionContext,
-  ): Promise<FolderlessThreadCommandResult | ThreadWorkCommandResult> {
+  ): Promise<FolderlessThreadCommandResult | ThreadFollowUpUpdated> {
     try {
       this.#assertTextThreadsEnabled();
       const named = threadIdNamedBy(input);
@@ -2266,12 +2262,6 @@ export class FolderlessThreadService {
       )
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
-        case THREAD_COMMAND.text.addWorkItem:
-        case THREAD_COMMAND.text.editWorkItem:
-        case THREAD_COMMAND.text.cancelWorkItem:
-        case THREAD_COMMAND.text.completeWorkItem:
-        case THREAD_COMMAND.text.reopenWorkItem:
-        case THREAD_COMMAND.text.reorderWorkItems:
         case THREAD_COMMAND.text.openFollowUp:
         case THREAD_COMMAND.text.completeFollowUp:
           return await this.#threadWork.execute(command);
@@ -8307,7 +8297,6 @@ export class FolderlessThreadService {
       aggregateType: "thread.text",
       aggregateId: String(thread.id),
     });
-    const work = readThreadWorkState(this.#persistence.connection, thread.id);
     const view = this.#persistence.readFolderlessThreadView(thread.id);
     const contentById = new Map(
       (view?.contents ?? []).map((content) => [content.contentId, content]),
@@ -8714,17 +8703,6 @@ export class FolderlessThreadService {
       ...summaryEntries,
       ...transcriptEntries,
       ...handoffEntries,
-      ...work.workList.items
-        .filter((item) => item.status !== "completed" && item.status !== "cancelled")
-        .map((item) =>
-          contextEntry(
-            this.#contextEntry(thread, "workspace-context", item.title, 24, "compressible", {
-              kind: "artifact",
-              referenceId: `work:${item.id}`,
-            }),
-            { kind: "work-item", text: item.title },
-          ),
-        ),
       ...sideChatSourceEntries,
       ...threadMentionEntries,
       ...issueContextEntries,

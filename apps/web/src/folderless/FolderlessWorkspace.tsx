@@ -146,7 +146,7 @@ import {
 } from "../composer/composerQuoteMark";
 import { promptsToRecall, sentPromptsNewestFirst, type SentPrompt } from "../composer/sentPrompts";
 import { useThreadCheckpoints } from "../checkpoints/useThreadCheckpoints";
-import { ThreadWorkShelf } from "./ThreadWorkShelf";
+import { ThreadFollowUpNotice } from "./ThreadFollowUpNotice";
 import type { FolderlessThreadController } from "./useFolderlessThreadController";
 import { ToolsOffConversation } from "./ToolsOffConversation";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
@@ -270,7 +270,6 @@ export interface FolderlessWorkspaceProps {
   /** Answers a follow-up this thread's agent proposed; nothing exists until the person confirms. */
   readonly automationClient?: AutomationClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
-  readonly narrow?: boolean;
   readonly onAttachCanvasContext?: (selection: CanvasContextSelection) => void;
   readonly onClearCanvasSelections?: () => void;
   readonly onRemoveCanvasSelection?: FolderlessComposerProps["onRemoveCanvasSelection"];
@@ -2506,23 +2505,11 @@ function OrdinaryFolderlessWorkspace(
               view={view}
             />
           </div>
-          {view.workItems.length === 0 && view.followUp?.state !== "open" ? null : (
-            <ThreadWorkShelf
-              aggregateVersion={view.workListVersion}
-              followUpVersion={view.followUpVersion}
-              {...(view.followUp === undefined ? {} : { followUp: view.followUp })}
-              items={view.workItems}
-              {...(props.narrow === undefined ? {} : { narrow: props.narrow })}
-              onCancel={readOnly ? undefined : (command) => void props.controller.execute(command)}
-              onComplete={
-                readOnly ? undefined : (command) => void props.controller.execute(command)
-              }
-              onCompleteFollowUp={
-                readOnly ? undefined : (command) => void props.controller.execute(command)
-              }
-              onEdit={readOnly ? undefined : (command) => void props.controller.execute(command)}
-            />
-          )}
+          <ThreadFollowUpNotice
+            followUp={view.followUp}
+            onComplete={readOnly ? undefined : (command) => void props.controller.execute(command)}
+            version={view.followUpVersion}
+          />
           <ThreadFoot>
             <ThreadVideoClips
               scopeId={

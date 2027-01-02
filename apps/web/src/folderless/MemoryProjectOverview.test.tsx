@@ -32,7 +32,7 @@ const model: MemoryProjectOverviewModel = {
     status: "ready",
     items: [{ id: "thread", label: "Plan the launch", detail: "Active" }],
   },
-  unfinishedWork: {
+  followUps: {
     status: "ready",
     items: [{ id: "work", label: "Confirm launch date", detail: "Follow-up" }],
   },
@@ -56,7 +56,7 @@ describe("MemoryProjectOverview", () => {
     expect(screen.getByRole("region", { name: "Project overview" })).toBeVisible();
     expect(screen.getByText(/This Project has no working folder/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "Active threads" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Unfinished work and follow-up" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Follow-ups" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Approved memory" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Attachments and pinned context" })).toBeVisible();
     expect(screen.getByText("Plan the launch")).toBeVisible();
@@ -200,9 +200,7 @@ describe("MemoryProjectOverview", () => {
     expect(
       await screen.findByText("Some attachments and pinned context may be out of date."),
     ).toBeVisible();
-    expect(
-      screen.getByText("Some unfinished work and follow-up may be out of date."),
-    ).toBeVisible();
+    expect(screen.getByText("Some follow-ups may be out of date.")).toBeVisible();
     expect(
       screen.queryByRole("region", { name: "Outcomes and decisions" }),
     ).not.toBeInTheDocument();
@@ -248,10 +246,8 @@ describe("MemoryProjectOverview", () => {
       ),
     ).toHaveTextContent("Attachments and pinned context are unauthorized.");
     expect(
-      within(screen.getByRole("region", { name: "Unfinished work and follow-up" })).getByRole(
-        "alert",
-      ),
-    ).toHaveTextContent("Unfinished work and follow-up are unauthorized.");
+      within(screen.getByRole("region", { name: "Follow-ups" })).getByRole("alert"),
+    ).toHaveTextContent("Follow-ups are unauthorized.");
   });
 
   it("does not present research citations as outcomes or decisions", async () => {
@@ -640,11 +636,6 @@ describe("MemoryProjectOverview", () => {
                 displayName: `Attachment ${index + 1}`,
                 status: "finalized",
               })),
-              workItems: Array.from({ length: 10 }, (_, index) => ({
-                id: `work-${index}`,
-                status: "open",
-                title: `Follow-up ${index + 1}`,
-              })),
             })),
           } as never
         }
@@ -668,7 +659,6 @@ describe("MemoryProjectOverview", () => {
     expect(
       await screen.findByText("Showing 8 of 10 attachments and pinned context items."),
     ).toBeVisible();
-    expect(screen.getByText("Showing 8 of 10 unfinished work and follow-up items.")).toBeVisible();
     expect(screen.getByText("Showing 8 of 10 approved Project memory entries.")).toBeVisible();
     expect(screen.getByText("Showing 8 of 10 outcomes and decisions.")).toBeVisible();
 
@@ -686,11 +676,11 @@ describe("MemoryProjectOverview", () => {
       projectId,
       title: "Live thread",
     };
-    let workItemTitle = "Initial work item";
+    let reason = "Initial follow-up";
     const loadThread = vi.fn(async () => ({
       thread,
       attachments: [],
-      workItems: [{ id: "work", status: "open", title: workItemTitle }],
+      followUp: { state: "open", reason },
     }));
     const client = { thread: loadThread } as never;
     const projectClient = {
@@ -710,9 +700,9 @@ describe("MemoryProjectOverview", () => {
       />,
     );
 
-    expect(await screen.findByText("Initial work item")).toBeVisible();
+    expect(await screen.findByText("Initial follow-up")).toBeVisible();
     const initialCalls = loadThread.mock.calls.length;
-    workItemTitle = "Refreshed work item";
+    reason = "Refreshed follow-up";
     rerender(
       <MemoryProjectOverview
         client={client}
@@ -723,7 +713,7 @@ describe("MemoryProjectOverview", () => {
     );
 
     await waitFor(() => expect(loadThread.mock.calls.length).toBeGreaterThan(initialCalls));
-    expect(await screen.findByText("Refreshed work item")).toBeVisible();
+    expect(await screen.findByText("Refreshed follow-up")).toBeVisible();
   });
 
   it("refreshes memory-backed sections after a Project-memory revision", async () => {
@@ -911,9 +901,9 @@ describe("MemoryProjectOverview", () => {
             status: "empty",
             message: "No threads in this Project yet.",
           },
-          unfinishedWork: {
+          followUps: {
             status: "empty",
-            message: "No unfinished work or follow-up in this Project.",
+            message: "No follow-ups in this Project.",
           },
         }}
         onCreateThread={vi.fn(async () => true)}
@@ -925,9 +915,7 @@ describe("MemoryProjectOverview", () => {
     });
     expect(overview).toHaveClass("memory-project-overview--home");
     expect(screen.queryByRole("heading", { name: "Active threads" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Unfinished work and follow-up" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Follow-ups" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Approved memory" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Attachments and pinned context" }),
@@ -971,7 +959,7 @@ describe("MemoryProjectOverview", () => {
               },
             ],
           },
-          unfinishedWork: { status: "empty" },
+          followUps: { status: "empty" },
         }}
         onCreateThread={vi.fn(async () => true)}
         onOpenArchivedThread={onOpenArchivedThread}
@@ -1012,7 +1000,7 @@ describe("MemoryProjectOverview", () => {
               },
             ],
           },
-          unfinishedWork: { status: "empty" },
+          followUps: { status: "empty" },
         }}
         onCreateThread={vi.fn(async () => true)}
         onOpenArchivedThread={vi.fn()}

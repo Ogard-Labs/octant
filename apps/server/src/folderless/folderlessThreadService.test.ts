@@ -84,7 +84,6 @@ import {
 import { resolveSideChatSourceContext } from "./sideChatSource";
 import { decodeMentionableThreadId, WEB_SEARCH_TOOL_DEFINITION } from "@octant/contracts";
 import {
-  ThreadWorkItemId,
   EventActor,
   MAX_PROVIDER_TOOLS,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
@@ -3313,7 +3312,7 @@ describe("FolderlessThreadService", () => {
     ).not.toContain("could not be read");
   });
 
-  it("rejects Chat and work mutations while Chat mode is disabled", async () => {
+  it("rejects thread and follow-up mutations while text threads are off", async () => {
     const textThreadsEnabled = { current: true };
     const { service, persistence } = openFixture({ textThreadsEnabled });
     const created = await service.execute({
@@ -3333,14 +3332,12 @@ describe("FolderlessThreadService", () => {
         title: "Blocked rename",
       },
       {
-        kind: THREAD_COMMAND.text.addWorkItem,
+        kind: THREAD_COMMAND.text.openFollowUp,
         threadId: created.thread.id,
         expectedVersion: 0,
-        itemId: crypto.randomUUID(),
-        title: "Blocked work",
-        status: "pending",
-        position: 0,
-        origin: "user",
+        triggerSequence: 1,
+        reason: "Blocked follow-up",
+        origin: "manual",
       },
       {
         kind: THREAD_COMMAND.text.delete,
@@ -3502,22 +3499,21 @@ describe("FolderlessThreadService", () => {
     );
   });
 
-  it("preserves invalid thread-work failures through the Chat command boundary", async () => {
+  it("preserves invalid follow-up failures through the command boundary", async () => {
     const { service } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
       hostId: "local",
-      title: "Work errors",
+      title: "Follow-up errors",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     await expect(
       service.execute({
-        kind: THREAD_COMMAND.text.editWorkItem,
+        kind: THREAD_COMMAND.text.completeFollowUp,
         threadId: created.thread.id,
         expectedVersion: 0,
-        itemId: crypto.randomUUID(),
-        title: "Missing",
+        acknowledgedThroughSequence: 1,
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
@@ -8359,7 +8355,7 @@ describe("FolderlessThreadService", () => {
     expect(service.read(created.thread.id).turns).toEqual(beforeResume.turns);
   });
 
-  it("sends accepted prior transcript and unresolved work as provider context", async () => {
+  it("sends accepted prior transcript as provider context", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -8367,16 +8363,6 @@ describe("FolderlessThreadService", () => {
       title: "Context",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId: created.thread.id,
-      expectedVersion: 0,
-      itemId: crypto.randomUUID(),
-      title: "Verify context delivery",
-      status: "pending",
-      position: 0,
-      origin: "user",
-    });
     await service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
@@ -8395,7 +8381,6 @@ describe("FolderlessThreadService", () => {
       expect.arrayContaining([
         { kind: "instructions", text: "Be calm." },
         { kind: "user-message", text: "First question" },
-        { kind: "work-item", text: "Verify context delivery" },
       ]),
     );
     expect(
@@ -13770,8 +13755,8 @@ describe("FolderlessThreadService tool steps past the limit", () => {
 });
 
 describe("FolderlessThreadService event stream slices", () => {
-  it("streams the work and follow-up frames that journal on their own aggregates, in journal order", async () => {
-    const { service } = openFixture();
+  it("streams follow-ups and to-dos saved earlier, which journal on their own aggregates, in journal order", async () => {
+    const { service, persistence } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
       hostId: "local",
@@ -13779,15 +13764,34 @@ describe("FolderlessThreadService event stream slices", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const thread = created.thread;
-    await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId: thread.id,
-      expectedVersion: 0 as AggregateVersion,
-      itemId: "84000000-0000-4000-8000-0000000000e1" as ThreadWorkItemId,
-      title: "Review the handoff",
-      status: "pending",
-      position: 0,
-      origin: "user",
+    // No command makes one any more, but a thread's history may hold them.
+    persistence.journal.append({
+      aggregate: { aggregateType: "thread-work-list", aggregateId: thread.id },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: crypto.randomUUID(),
+          eventName: "thread.work-updated@1",
+          eventVersion: 1,
+          correlationId: crypto.randomUUID(),
+          actor: { kind: "system", actorId: ids.actor },
+          occurredAt: now,
+          payload: {
+            kind: "work-updated",
+            workItem: {
+              id: "84000000-0000-4000-8000-0000000000e1",
+              threadId: thread.id,
+              title: "Review the handoff",
+              status: "pending",
+              position: 0,
+              origin: "user",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        },
+      ],
     });
     await service.execute({
       kind: THREAD_COMMAND.text.openFollowUp,

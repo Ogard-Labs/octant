@@ -28,8 +28,6 @@ import {
   retryMobileFolderlessTurn,
   sendMobileFolderlessTurn,
   subscribeMobileFolderlessThreadEvents,
-  completeMobileThreadWorkItem,
-  cancelMobileThreadWorkItem,
   completeMobileFolderlessFollowUp,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
@@ -1076,45 +1074,20 @@ describe("mobileInboxClient", () => {
     );
   });
 
-  it("completes and cancels chat work items on the host", async () => {
-    const fetch = vi.fn(async () => Response.json({ kind: "work-updated", workItem: {} }));
+  it("completes a follow-up on the host", async () => {
+    const fetch = vi.fn(async () => Response.json({ kind: "follow-up-updated", followUp: {} }));
     const transport: MobileRemoteTransport = {
       hostId,
       authenticatedFetch: fetch as MobileRemoteTransport["authenticatedFetch"],
     };
-    await completeMobileThreadWorkItem({
-      transport,
-      threadId: folderlessThread.id,
-      expectedVersion: 2,
-      itemId: "00000000-0000-4000-8000-000000000041",
-    });
-    await cancelMobileThreadWorkItem({
-      transport,
-      threadId: folderlessThread.id,
-      expectedVersion: 3,
-      itemId: "00000000-0000-4000-8000-000000000041",
-    });
     await completeMobileFolderlessFollowUp({
       transport,
       threadId: folderlessThread.id,
       expectedVersion: 1,
       acknowledgedThroughSequence: 4,
     });
-    expect(fetch).toHaveBeenCalledTimes(3);
-    expect(fetch).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.completeWorkItem),
-      }),
-    );
-    expect(fetch).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        body: expect.stringContaining(WIRE_THREAD_COMMAND.text.cancelWorkItem),
-      }),
-    );
-    expect(fetch).toHaveBeenNthCalledWith(
-      3,
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         body: expect.stringContaining(WIRE_THREAD_COMMAND.text.completeFollowUp),
       }),

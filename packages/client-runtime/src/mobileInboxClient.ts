@@ -1938,42 +1938,6 @@ export async function* subscribeMobileFolderlessThreadEvents(input: {
   }
 }
 
-export async function completeMobileThreadWorkItem(input: {
-  readonly transport: MobileRemoteTransport;
-  readonly threadId: string;
-  readonly expectedVersion: number;
-  readonly itemId: string;
-}): Promise<void> {
-  await postFolderlessThreadCommand({
-    transport: input.transport,
-    body: {
-      kind: THREAD_COMMAND.text.completeWorkItem,
-      threadId: input.threadId,
-      expectedVersion: input.expectedVersion,
-      itemId: input.itemId,
-    },
-    rejectedMessage: "Could not complete the work item on the host.",
-  });
-}
-
-export async function cancelMobileThreadWorkItem(input: {
-  readonly transport: MobileRemoteTransport;
-  readonly threadId: string;
-  readonly expectedVersion: number;
-  readonly itemId: string;
-}): Promise<void> {
-  await postFolderlessThreadCommand({
-    transport: input.transport,
-    body: {
-      kind: THREAD_COMMAND.text.cancelWorkItem,
-      threadId: input.threadId,
-      expectedVersion: input.expectedVersion,
-      itemId: input.itemId,
-    },
-    rejectedMessage: "Could not cancel the work item on the host.",
-  });
-}
-
 export async function completeMobileFolderlessFollowUp(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;

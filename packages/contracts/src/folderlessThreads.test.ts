@@ -1000,19 +1000,6 @@ describe("chat contracts", () => {
 
     expect(
       decodeFolderlessThreadCommand({
-        kind: THREAD_COMMAND.text.addWorkItem,
-        threadId: ids.thread,
-        expectedVersion: 1,
-        itemId: ids.workItem,
-        title: "Follow up",
-        status: "pending",
-        position: 0,
-        origin: "user",
-      }).kind,
-    ).toBe(THREAD_COMMAND.text.addWorkItem);
-
-    expect(
-      decodeFolderlessThreadCommand({
         kind: THREAD_COMMAND.text.openFollowUp,
         threadId: ids.thread,
         expectedVersion: 1,

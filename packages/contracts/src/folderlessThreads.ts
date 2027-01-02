@@ -1142,58 +1142,6 @@ export const UpdateFolderlessSettingsCommand = Schema.Struct({
     ),
   );
 
-export const AddThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.addWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-  title: NonEmptyTrimmedString,
-  detail: Schema.optional(NonEmptyTrimmedString),
-  status: Schema.Literals(["pending", "in-progress", "blocked", "completed", "cancelled"]),
-  position: NonNegativeInt,
-  origin: Schema.Literals(["user", "agent", "provider"]),
-});
-
-export const EditThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.editWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-  title: Schema.optional(NonEmptyTrimmedString),
-  detail: Schema.optional(NonEmptyTrimmedString),
-  position: Schema.optional(NonNegativeInt),
-});
-
-export const CompleteThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.completeWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-});
-
-export const CancelThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.cancelWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-});
-
-export const ReopenThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.reopenWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-});
-
-export const ReorderThreadWorkItemsCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.reorderWorkItems),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemIds: Schema.Array(ThreadWorkItemId).check(
-    Schema.makeFilter((ids) => new Set(ids).size === ids.length),
-  ),
-});
-
 export const OpenFolderlessFollowUpCommand = Schema.Struct({
   kind: threadCommandKind(THREAD_COMMAND.text.openFollowUp),
   threadId: ThreadId,
@@ -1209,16 +1157,6 @@ export const CompleteFolderlessFollowUpCommand = Schema.Struct({
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
 });
-
-export const ThreadWorkCommand = Schema.Union([
-  AddThreadWorkItemCommand,
-  EditThreadWorkItemCommand,
-  CompleteThreadWorkItemCommand,
-  CancelThreadWorkItemCommand,
-  ReopenThreadWorkItemCommand,
-  ReorderThreadWorkItemsCommand,
-]);
-export type ThreadWorkCommand = typeof ThreadWorkCommand.Type;
 
 export const ThreadFollowUpCommand = Schema.Union([
   OpenFolderlessFollowUpCommand,
@@ -1260,7 +1198,6 @@ export const FolderlessThreadCommand = Schema.Union([
   DeliverFolderlessHelperQuestionCommand,
   DeleteFolderlessThreadCommand,
   UpdateFolderlessSettingsCommand,
-  ThreadWorkCommand,
   ThreadFollowUpCommand,
 ]);
 export type FolderlessThreadCommand = typeof FolderlessThreadCommand.Type;
@@ -1302,6 +1239,11 @@ export const FolderlessThreadFailure = Schema.Struct({
 });
 export type FolderlessThreadFailure = typeof FolderlessThreadFailure.Type;
 
+/**
+ * A to-do saved on a text thread. Nothing adds or changes one any more; the
+ * view still carries them, since older clients require the field and old
+ * history holds the events.
+ */
 export const ThreadWorkItemStatus = Schema.Literals([
   "pending",
   "in-progress",
@@ -1974,9 +1916,7 @@ export const decodeFolderlessSettings = Schema.decodeUnknownSync(
   FolderlessSettings,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeThreadWorkRequest = threadCommandDecoder(
-  Schema.Union([ThreadWorkCommand, ThreadFollowUpCommand]),
-);
+export const decodeThreadFollowUpRequest = threadCommandDecoder(ThreadFollowUpCommand);
 export const decodeFolderlessThreadCommand = threadCommandDecoder(FolderlessThreadCommand);
 export const decodeFolderlessThreadFailure = Schema.decodeUnknownSync(
   FolderlessThreadFailure,

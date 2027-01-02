@@ -769,7 +769,6 @@ function RemoteFolderlessThreadSurface(
           {...(props.actsAsHostPerson && props.readOnly !== true
             ? { memoryProposalClient: props.clients.project }
             : {})}
-          narrow
           readOnly={toolsOff || props.readOnly === true}
           onOpenCanvas={props.onOpenCanvas}
           providerGroups={props.providerGroups}

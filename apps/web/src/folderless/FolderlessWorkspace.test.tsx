@@ -3077,7 +3077,9 @@ describe("FolderlessWorkspace", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Calm planning" })).toBeVisible();
-    expect(screen.getByText("Work list · 1 remaining · 1 blocked")).toBeVisible();
+    expect(screen.getByText("Follow-up required: Review the direction.")).toBeVisible();
+    // A to-do saved by an earlier version is no longer drawn.
+    expect(document.body).not.toHaveTextContent("Confirm direction");
     expect(screen.queryByRole("button", { name: /^Web research/ })).toBeNull();
     expect(document.body).not.toHaveTextContent(/repository|worktree|git status/i);
     expect(screen.getByRole("list", { name: "Selected extensions" })).toHaveTextContent(
