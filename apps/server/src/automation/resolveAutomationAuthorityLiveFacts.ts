@@ -84,7 +84,7 @@ export function resolveAutomationAuthorityLiveFacts(
       Partial<Pick<AutomationThreadDefinition, "originThreadId">>;
     readonly run: Pick<AutomationThreadRun, "definitionSnapshot"> &
       Partial<Pick<AutomationThreadRun, "occurrence" | "dispatchIntent">>;
-    /** A launch of the run has just asked its conversation's accounts, and none can answer. */
+    /** A launch of the run was just kept back because Octant Harness is off. */
     readonly accountsAsked?: boolean;
   },
 ): AutomationAuthorityLiveFacts {

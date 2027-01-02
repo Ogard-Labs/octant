@@ -3249,6 +3249,14 @@ describe("one-time follow-ups into their own thread", () => {
     session.connection.close();
   });
 
+  /** A scheduler pass at a later time, and how it leaves the follow-up. */
+  async function offeredAt(waiting: ReturnType<typeof waitingFollowUp>, now: string) {
+    waiting.setNow(now);
+    for (const offer of waiting.pass())
+      await waiting.dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    return waiting.session.projection.getRun(waiting.run.id);
+  }
+
   it("has its conversation's other accounts asked again each quarter of an hour, until it is too late", async () => {
     const waiting = waitingFollowUp();
     const { session, definition, run, launch, dispatcher } = waiting;
@@ -3257,26 +3265,86 @@ describe("one-time follow-ups into their own thread", () => {
     waiting.addOtherAccount();
     launch.mockResolvedValue(waitsForHarness as never);
     await dispatcher.dispatchNow(definition.id, run.id);
-    const offeredAt = async (now: string) => {
-      waiting.setNow(now);
-      for (const offer of waiting.pass())
-        await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
-      return session.projection.getRun(run.id);
-    };
 
     // Until then nothing is launched or journaled, however often it is offered.
-    const held = await offeredAt("2026-08-10T13:00:25.000Z");
-    expect(await offeredAt("2026-08-10T13:15:09.000Z")).toEqual(held);
+    const held = await offeredAt(waiting, "2026-08-10T13:00:25.000Z");
+    expect(await offeredAt(waiting, "2026-08-10T13:15:09.000Z")).toEqual(held);
     expect(launch).toHaveBeenCalledTimes(1);
-    await offeredAt("2026-08-10T13:15:10.000Z");
+    await offeredAt(waiting, "2026-08-10T13:15:10.000Z");
     expect(launch).toHaveBeenCalledTimes(2);
 
-    expect(await offeredAt(waitedTooLong.now)).toMatchObject({
+    expect(await offeredAt(waiting, waitedTooLong.now)).toMatchObject({
       lifecycle: "failed",
       failure: { reason: waitedTooLong.reason },
     });
     expect(launch).toHaveBeenCalledTimes(2);
     session.connection.close();
+  });
+
+  it("waits too when Octant Harness goes off under the model its pool chose, then has the others asked", async () => {
+    const waiting = waitingFollowUp();
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    waiting.addOtherAccount();
+    refuseLaunch(waiting);
+    await dispatcher.dispatchNow(definition.id, run.id);
+
+    const held = await offeredAt(waiting, "2026-08-10T13:15:09.000Z");
+    expect(held).toMatchObject({ lifecycle: "dispatching" });
+    expect(held?.failure).toBeUndefined();
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(await offeredAt(waiting, "2026-08-10T13:15:10.000Z")).toMatchObject({
+      lifecycle: "running",
+    });
+    expect(launch).toHaveBeenCalledTimes(2);
+    session.connection.close();
+  });
+
+  /** Its launch finds the thread paused and is kept. Then Octant Harness goes off. */
+  async function keepLaunch(waiting: ReturnType<typeof waitingFollowUp>) {
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    launch.mockResolvedValueOnce({
+      kind: "waiting-capacity",
+      message: "This thread is paused.",
+    } as never);
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(session.projection.getRun(run.id)?.runtimeLaunchClaim).toBeDefined();
+    waiting.setHarness(false);
+  }
+  const keptLaunchRunsOut = "2026-08-10T13:05:10.000Z";
+
+  it.each([waitedTooLong, waitedPastItsThread])(
+    "launches once more when Octant Harness went off behind a kept launch, and still ends with $reason",
+    async ({ thread, now, reason }) => {
+      const waiting = waitingFollowUp();
+      await keepLaunch(waiting);
+      refuseLaunch(waiting);
+      const held = await offeredAt(waiting, keptLaunchRunsOut);
+      expect(waiting.launch).toHaveBeenCalledTimes(2);
+      expect(held?.failure).toBeUndefined();
+      expect(held?.runtimeLaunchClaim).toBeUndefined();
+
+      waiting.setThread(thread);
+      expect(await offeredAt(waiting, now)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason },
+      });
+      expect(waiting.launch).toHaveBeenCalledTimes(2);
+      waiting.session.connection.close();
+    },
+  );
+
+  it("ends at once while Octant Harness is off when its launch failed for another reason", async () => {
+    const waiting = waitingFollowUp();
+    await keepLaunch(waiting);
+    const failure = { reason: "recovery-failed", message: "Provider turn recovery failed." };
+    waiting.launch.mockResolvedValueOnce({ kind: "failed", ...failure } as never);
+    expect(await offeredAt(waiting, keptLaunchRunsOut)).toMatchObject({
+      lifecycle: "failed",
+      failure,
+    });
+    waiting.session.connection.close();
   });
 
   it("never runs a waiting follow-up whose thread was archived meanwhile", async () => {

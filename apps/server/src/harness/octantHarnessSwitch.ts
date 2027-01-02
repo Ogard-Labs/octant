@@ -101,7 +101,7 @@ export function harnessOffRouteRefusal(
  * is Octant Harness being off: its pool waits for it, or without a pool its
  * account does. It checks no account. It counts on each one that the harness
  * does not keep back, unless a launch has just asked them (`accountsAsked`) and
- * found that the pool waits.
+ * was kept back for the harness.
  */
 export function harnessOffConversationRefusal(
   store: OctantHarnessAccountStore,
