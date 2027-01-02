@@ -922,8 +922,9 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   host-only OpenAI Realtime playback path (`gpt-realtime-2.1-mini`, API-key
   authenticated across OpenAI's official `*.api.openai.com` hosts, never
   ChatGPT plan sign-in) served solely to the host's own local windows through
-  `POST /api/speech/expressive` (paired devices and agent-grant sessions are
-  refused with `403` and reported `unavailable`). Each call opens one fresh
+  `POST /api/speech/expressive` (explicitly refused as local-only at the remote
+  gateway, refused with `403` by the speech route for any paired-device or
+  agent-grant principal, and reported `unavailable` on `GET /api/speech/status`). Each call opens one fresh
   stateless WebSocket (`conversation: "none"`, `output_modalities: ["audio"]`,
   `tools: []`, `tool_choice: "none"`, `max_output_tokens: 4096`, 24 kHz mono
   PCM16, zero microphone/`audio.input` or VAD), bounds input text to 4,096

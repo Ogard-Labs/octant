@@ -901,16 +901,22 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       session: { audio: { output: { format: { type: "audio/pcm", rate: 24_000 } } } },
     });
     entry.socket.emitMessage({
+      type: "response.created",
+      response: { id: "resp_ok_1", status: "in_progress", output_modalities: ["audio"] },
+    });
+    entry.socket.emitMessage({
       type: "response.output_audio.delta",
+      response_id: "resp_ok_1",
       delta: Buffer.from(pcm1).toString("base64"),
     });
     entry.socket.emitMessage({
       type: "response.output_audio.delta",
+      response_id: "resp_ok_1",
       delta: Buffer.from(pcm2).toString("base64"),
     });
     entry.socket.emitMessage({
       type: "response.done",
-      response: { status: "completed", output: [] },
+      response: { id: "resp_ok_1", status: "completed", output: [] },
     });
 
     const result = await pending;
@@ -927,21 +933,31 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     expect(created).toHaveLength(1);
   });
 
-  it("refuses tool calls, non-audio text, wrong audio format, malformed PCM, and oversized output without retrying or leaking audio", async () => {
-    const toolEvents = [
+  it("refuses tool calls, MCP lifecycle events, non-audio text, malformed terminal responses, mismatched IDs, binary frames, malformed PCM, and oversized output without retrying or leaking audio", async () => {
+    const badEvents: ReadonlyArray<unknown> = [
       { type: "response.function_call_arguments.delta", delta: '{"cmd":"rm -rf /"}' },
-      { type: "response.output_item.added", item: { type: "function_call", name: "shell" } },
-      { type: "response.output_item.added", item: { type: "mcp_call", name: "browser" } },
+      { type: "response.output_item.added", response_id: "resp_bad_1", item: { type: "function_call", name: "shell" } },
+      { type: "response.output_item.added", response_id: "resp_bad_1", item: { type: "mcp_call", name: "browser" } },
+      { type: "response.mcp_call.in_progress", item_id: "item_1" },
+      { type: "response.mcp_call.completed", item_id: "item_1" },
+      { type: "mcp_list_tools.in_progress" },
       { type: "response.output_text.delta", delta: "I ran your tool" },
+      { type: "response.output_text.done", text: "I ran your tool" },
+      { type: "response.content_part.added", response_id: "resp_bad_1", part: { type: "output_text", text: "hi" } },
       {
         type: "session.updated",
         session: { audio: { output: { format: { type: "audio/pcmu", rate: 8_000 } } } },
       },
-      { type: "response.output_audio.delta", delta: "not!valid!base64" },
-      { type: "response.output_audio.delta", delta: Buffer.from([1, 2, 3]).toString("base64") },
+      { type: "response.output_audio.delta", response_id: "resp_other", delta: Buffer.from([1, 2, 3, 4]).toString("base64") },
+      { type: "response.output_audio.delta", response_id: "resp_bad_1", delta: "not!valid!base64" },
+      {
+        type: "response.output_audio.delta",
+        response_id: "resp_bad_1",
+        delta: Buffer.from([1, 2, 3]).toString("base64"),
+      },
     ];
 
-    for (const badEvent of toolEvents) {
+    for (const badEvent of badEvents) {
       const { factory, created } = makeFakeRealtimeSocketFactory();
       const pending = synthesizeExpressiveRealtime({
         instance: instance(),
@@ -954,9 +970,14 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       await vi.waitFor(() => expect(created).toHaveLength(1));
       const { socket } = created[0]!;
       socket.emitOpen();
+      socket.emitMessage({
+        type: "response.created",
+        response: { id: "resp_bad_1", status: "in_progress" },
+      });
       // Feed a valid PCM chunk first to verify partial audio does not survive refusal.
       socket.emitMessage({
         type: "response.output_audio.delta",
+        response_id: "resp_bad_1",
         delta: Buffer.from([1, 2, 3, 4]).toString("base64"),
       });
       socket.emitMessage(badEvent);
@@ -965,8 +986,93 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       expect("bytes" in result).toBe(false);
       expect(created).toHaveLength(1);
       expect(socket.closeCalls).toHaveLength(1);
-      expect(socket.sent.some((frame) => JSON.parse(frame).type === "response.cancel")).toBe(true);
+      expect(
+        socket.sent.some((frame) => {
+          const parsed = JSON.parse(frame) as { type?: string; response_id?: string };
+          return parsed.type === "response.cancel" && parsed.response_id === "resp_bad_1";
+        }),
+      ).toBe(true);
     }
+
+    // Binary JSON frames are rejected even if they contain valid UTF-8 JSON.
+    const binFactory = makeFakeRealtimeSocketFactory();
+    const binPending = synthesizeExpressiveRealtime({
+      instance: instance(),
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+      text: "Binary frame test",
+      credentialResolver,
+      createWebSocket: binFactory.factory,
+    });
+    await vi.waitFor(() => expect(binFactory.created).toHaveLength(1));
+    binFactory.created[0]!.socket.emitOpen();
+    binFactory.created[0]!.socket.emitRawMessage(
+      new TextEncoder().encode(
+        JSON.stringify({ type: "response.created", response: { id: "resp_bin", status: "in_progress" } }),
+      ),
+    );
+    expect(await binPending).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "protocol", message: expect.stringMatching(/binary frame/i) },
+    });
+    expect(
+      binFactory.created[0]!.socket.sent.some((frame) => JSON.parse(frame).type === "response.cancel"),
+    ).toBe(false);
+
+    // Missing response.status or mismatched response.id on response.done fails closed.
+    for (const badDone of [
+      { type: "response.done", response: { id: "resp_term_1", output: [] } },
+      { type: "response.done", response: { id: "resp_wrong", status: "completed", output: [] } },
+    ]) {
+      const doneFactory = makeFakeRealtimeSocketFactory();
+      const donePending = synthesizeExpressiveRealtime({
+        instance: instance(),
+        modelId: "gpt-realtime-2.1-mini" as never,
+        voice: "marin" as never,
+        text: "Malformed terminal response",
+        credentialResolver,
+        createWebSocket: doneFactory.factory,
+      });
+      await vi.waitFor(() => expect(doneFactory.created).toHaveLength(1));
+      const { socket } = doneFactory.created[0]!;
+      socket.emitOpen();
+      socket.emitMessage({
+        type: "response.created",
+        response: { id: "resp_term_1", status: "in_progress" },
+      });
+      socket.emitMessage({
+        type: "response.output_audio.delta",
+        response_id: "resp_term_1",
+        delta: Buffer.from([1, 2, 3, 4]).toString("base64"),
+      });
+      socket.emitMessage(badDone);
+      expect(await donePending).toMatchObject({
+        status: "failed",
+        providerFailure: { category: "protocol" },
+      });
+    }
+
+    // Audio delta arriving before response.created fails closed.
+    const noCreatedFactory = makeFakeRealtimeSocketFactory();
+    const noCreatedPending = synthesizeExpressiveRealtime({
+      instance: instance(),
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+      text: "Audio before created",
+      credentialResolver,
+      createWebSocket: noCreatedFactory.factory,
+    });
+    await vi.waitFor(() => expect(noCreatedFactory.created).toHaveLength(1));
+    noCreatedFactory.created[0]!.socket.emitOpen();
+    noCreatedFactory.created[0]!.socket.emitMessage({
+      type: "response.output_audio.delta",
+      response_id: "resp_unknown",
+      delta: Buffer.from([1, 2, 3, 4]).toString("base64"),
+    });
+    expect(await noCreatedPending).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "protocol" },
+    });
 
     // Oversized audio stream exceeds cap and fails closed with no second request.
     const { factory, created } = makeFakeRealtimeSocketFactory();
@@ -983,11 +1089,17 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     const { socket } = created[0]!;
     socket.emitOpen();
     socket.emitMessage({
+      type: "response.created",
+      response: { id: "resp_big_1", status: "in_progress" },
+    });
+    socket.emitMessage({
       type: "response.output_audio.delta",
+      response_id: "resp_big_1",
       delta: Buffer.from([1, 2, 3, 4]).toString("base64"),
     });
     socket.emitMessage({
       type: "response.output_audio.delta",
+      response_id: "resp_big_1",
       delta: Buffer.from([5, 6, 7, 8]).toString("base64"),
     });
     expect(await pending).toMatchObject({
@@ -997,7 +1109,7 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     expect(created).toHaveLength(1);
   });
 
-  it("cancels immediately on AbortSignal, handles connect/idle/total timeouts, and sanitizes upstream errors without leaking credentials", async () => {
+  it("cancels immediately on AbortSignal with response_id, bounds stalled credential resolution, handles connect/idle/total timeouts, and sanitizes upstream errors without leaking credentials", async () => {
     // Pre-aborted opens zero sockets.
     const preAborted = new AbortController();
     preAborted.abort();
@@ -1015,7 +1127,56 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     ).toMatchObject({ status: "failed", providerFailure: { category: "interrupted" } });
     expect(preFactory.created).toHaveLength(0);
 
-    // Mid-stream abort sends response.cancel and closes immediately.
+    // Stalled credential resolution aborts immediately on AbortSignal with zero sockets opened.
+    const stalledAbort = new AbortController();
+    let rejectStalledAbort: ((reason?: unknown) => void) | undefined;
+    const stalledAbortFactory = makeFakeRealtimeSocketFactory();
+    const stalledAbortPending = synthesizeExpressiveRealtime({
+      instance: instance(),
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+      text: "Stalled broker abort",
+      credentialResolver: {
+        has: async () => true,
+        resolve: () =>
+          new Promise<string>((_resolve, reject) => {
+            rejectStalledAbort = reject;
+          }),
+      },
+      createWebSocket: stalledAbortFactory.factory,
+      signal: stalledAbort.signal,
+      limits: { totalTimeoutMs: 5_000 },
+    });
+    stalledAbort.abort();
+    expect(await stalledAbortPending).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "interrupted" },
+    });
+    expect(stalledAbortFactory.created).toHaveLength(0);
+    // Late rejection after abort must not trigger an unhandled rejection.
+    rejectStalledAbort?.(new Error("late failure"));
+
+    // Stalled credential resolution fails within totalTimeoutMs with zero sockets opened.
+    const stalledTimeoutFactory = makeFakeRealtimeSocketFactory();
+    const stalledTimeoutResult = await synthesizeExpressiveRealtime({
+      instance: instance(),
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+      text: "Stalled broker timeout",
+      credentialResolver: {
+        has: async () => true,
+        resolve: () => new Promise<string>(() => undefined),
+      },
+      createWebSocket: stalledTimeoutFactory.factory,
+      limits: { totalTimeoutMs: 25 },
+    });
+    expect(stalledTimeoutResult).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unavailable", message: expect.stringMatching(/maximum duration/i) },
+    });
+    expect(stalledTimeoutFactory.created).toHaveLength(0);
+
+    // Mid-stream abort sends response.cancel carrying the out-of-band response_id and closes immediately.
     const midAbort = new AbortController();
     const midFactory = makeFakeRealtimeSocketFactory();
     const midPending = synthesizeExpressiveRealtime({
@@ -1030,7 +1191,12 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     await vi.waitFor(() => expect(midFactory.created).toHaveLength(1));
     midFactory.created[0]!.socket.emitOpen();
     midFactory.created[0]!.socket.emitMessage({
+      type: "response.created",
+      response: { id: "resp_cancel_42", status: "in_progress" },
+    });
+    midFactory.created[0]!.socket.emitMessage({
       type: "response.output_audio.delta",
+      response_id: "resp_cancel_42",
       delta: Buffer.from([1, 2, 3, 4]).toString("base64"),
     });
     midAbort.abort();
@@ -1040,10 +1206,36 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     });
     expect(midFactory.created[0]!.socket.closeCalls).toHaveLength(1);
     expect(
-      midFactory.created[0]!.socket.sent.some(
+      midFactory.created[0]!.socket.sent.some((frame) => {
+        const parsed = JSON.parse(frame) as { type?: string; response_id?: string };
+        return parsed.type === "response.cancel" && parsed.response_id === "resp_cancel_42";
+      }),
+    ).toBe(true);
+
+    // Abort before response.created closes cleanly without sending a bare default-conversation cancel.
+    const earlyAbort = new AbortController();
+    const earlyFactory = makeFakeRealtimeSocketFactory();
+    const earlyPending = synthesizeExpressiveRealtime({
+      instance: instance(),
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+      text: "Abort before created",
+      credentialResolver,
+      createWebSocket: earlyFactory.factory,
+      signal: earlyAbort.signal,
+    });
+    await vi.waitFor(() => expect(earlyFactory.created).toHaveLength(1));
+    earlyFactory.created[0]!.socket.emitOpen();
+    earlyAbort.abort();
+    expect(await earlyPending).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "interrupted" },
+    });
+    expect(
+      earlyFactory.created[0]!.socket.sent.some(
         (frame) => JSON.parse(frame).type === "response.cancel",
       ),
-    ).toBe(true);
+    ).toBe(false);
 
     // Connect, idle, and total timeouts each close the socket and never retry.
     const connectFactory = makeFakeRealtimeSocketFactory();

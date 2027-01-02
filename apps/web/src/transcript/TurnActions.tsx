@@ -6,7 +6,8 @@ import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { resolvedModelName } from "../providers/providerModelLabel";
-import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { useReadAloudOrigin } from "../voice/ReadAloudContext";
 import { useReadAloud } from "../voice/useReadAloud";
 import {
@@ -95,6 +96,7 @@ export function TurnActions(props: TurnActionsProps) {
       className="turn-actions"
       data-latest={props.latest ? "true" : "false"}
       {...(readAloud.active ? { "data-reading": "true" } : {})}
+      {...(readAloud.error === undefined ? {} : { "data-error": "true" })}
     >
       <span className="oct-activity-line turn-actions__facts">
         {props.answeredBy === undefined ? null : (
@@ -213,7 +215,8 @@ export function TurnActions(props: TurnActionsProps) {
         )}
         {text.length === 0 ||
         readAloud.active ||
-        readAloud.expressiveVoice === "unconfigured" ? null : readAloud.expressiveVoice ===
+        readAloud.expressiveVoice === "unconfigured" ||
+        (readAloud.expressiveVoice === "unavailable" && !readAloud.expressiveRepairable) ? null : readAloud.expressiveVoice ===
           "unavailable" ? (
           <OctantIconButton
             disabled={readAloud.openExpressiveSettings === undefined}
@@ -255,6 +258,25 @@ export function TurnActions(props: TurnActionsProps) {
           </OctantIconButton>
         )}
       </span>
+      {readAloud.error === undefined ? null : (
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={readAloud.clearError}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Dismiss
+            </OctantButton>
+          }
+          className="turn-actions__error"
+          layout="row"
+          tone="danger"
+        >
+          {readAloud.error}
+        </OctantAlert>
+      )}
     </div>
   );
 }

@@ -182,11 +182,35 @@ export async function synthesizeExpressiveRealtime(
     };
   }
 
-  let secret: string;
-  try {
-    secret = (await options.credentialResolver.resolve(String(options.instance.id))).trim();
-    if (secret.length === 0) throw new Error("empty");
-  } catch {
+  const connectTimeoutMs = options.limits?.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+  const idleTimeoutMs = options.limits?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+  const totalTimeoutMs = options.limits?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS;
+  const maxAudioBytes = options.limits?.maxAudioBytes ?? SPEECH_EXPRESSIVE_MAX_AUDIO_BYTES;
+  const createWebSocket = options.createWebSocket ?? defaultExpressiveWebSocketFactory;
+  const deadlineAtMs = Date.now() + totalTimeoutMs;
+
+  const resolvedCredential = await resolveCredentialWithLimits(
+    options.credentialResolver,
+    String(options.instance.id),
+    options.signal,
+    totalTimeoutMs,
+  );
+  if (resolvedCredential.kind === "aborted") {
+    return {
+      status: "failed",
+      providerFailure: { category: "interrupted", message: "Expressive playback was cancelled." },
+    };
+  }
+  if (resolvedCredential.kind === "timeout") {
+    return {
+      status: "failed",
+      providerFailure: {
+        category: "unavailable",
+        message: "Expressive playback exceeded its maximum duration.",
+      },
+    };
+  }
+  if (resolvedCredential.kind === "error") {
     return {
       status: "failed",
       providerFailure: {
@@ -195,6 +219,7 @@ export async function synthesizeExpressiveRealtime(
       },
     };
   }
+  const secret = resolvedCredential.secret;
 
   if (isSignalAborted(options.signal)) {
     return {
@@ -203,11 +228,16 @@ export async function synthesizeExpressiveRealtime(
     };
   }
 
-  const connectTimeoutMs = options.limits?.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
-  const idleTimeoutMs = options.limits?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
-  const totalTimeoutMs = options.limits?.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS;
-  const maxAudioBytes = options.limits?.maxAudioBytes ?? SPEECH_EXPRESSIVE_MAX_AUDIO_BYTES;
-  const createWebSocket = options.createWebSocket ?? defaultExpressiveWebSocketFactory;
+  const remainingTotalMs = deadlineAtMs - Date.now();
+  if (remainingTotalMs <= 0) {
+    return {
+      status: "failed",
+      providerFailure: {
+        category: "unavailable",
+        message: "Expressive playback exceeded its maximum duration.",
+      },
+    };
+  }
 
   let socket: SpeechWebSocket;
   try {
@@ -227,6 +257,7 @@ export async function synthesizeExpressiveRealtime(
     let totalPcmBytes = 0;
     let settled = false;
     let opened = false;
+    let activeResponseId: string | undefined;
     let connectTimer: ReturnType<typeof setTimeout> | undefined;
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     let totalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -254,8 +285,13 @@ export async function synthesizeExpressiveRealtime(
 
     const closeSocketSafely = (reason: string, sendCancel = false) => {
       try {
-        if (sendCancel && socket.readyState === WS_OPEN) {
-          socket.send(JSON.stringify({ type: "response.cancel" }));
+        if (sendCancel && socket.readyState === WS_OPEN && activeResponseId !== undefined) {
+          socket.send(
+            JSON.stringify({
+              type: "response.cancel",
+              response_id: activeResponseId,
+            }),
+          );
         }
       } catch {
         // Best-effort cancel before closing.
@@ -306,6 +342,21 @@ export async function synthesizeExpressiveRealtime(
     };
 
     options.signal?.addEventListener("abort", onAbort, { once: true });
+    if (isSignalAborted(options.signal)) {
+      onAbort();
+      return;
+    }
+
+    totalTimer = setTimeout(() => {
+      fail(
+        {
+          category: "unavailable",
+          message: "Expressive playback exceeded its maximum duration.",
+        },
+        "total-timeout",
+        true,
+      );
+    }, remainingTotalMs);
 
     connectTimer = setTimeout(() => {
       if (!opened) {
@@ -334,16 +385,6 @@ export async function synthesizeExpressiveRealtime(
         connectTimer = undefined;
       }
       bumpIdleTimer();
-      totalTimer = setTimeout(() => {
-        fail(
-          {
-            category: "unavailable",
-            message: "Expressive playback exceeded its maximum duration.",
-          },
-          "total-timeout",
-          true,
-        );
-      }, totalTimeoutMs);
 
       try {
         socket.send(
@@ -401,21 +442,20 @@ export async function synthesizeExpressiveRealtime(
     socket.addEventListener("message", (event) => {
       if (settled) return;
       bumpIdleTimer();
-      const raw = decodeFrameText(event.data);
-      if (raw === undefined) {
+      if (typeof event.data !== "string") {
         fail(
           {
             category: "protocol",
-            message: "OpenAI returned an unreadable expressive playback frame.",
+            message: "OpenAI returned an unexpected binary frame during expressive playback.",
           },
-          "invalid-frame",
+          "binary-frame",
           true,
         );
         return;
       }
       let parsed: unknown;
       try {
-        parsed = JSON.parse(raw);
+        parsed = JSON.parse(event.data);
       } catch {
         fail(
           {
@@ -441,12 +481,11 @@ export async function synthesizeExpressiveRealtime(
 
       const type = parsed.type;
 
-      // Immediately refuse any tool or function call emitted by the model.
+      // Immediately refuse any tool, function call, or MCP lifecycle event emitted by the model.
       if (
-        type === "response.function_call_arguments.delta" ||
-        type === "response.function_call_arguments.done" ||
-        type === "response.mcp_call_arguments.delta" ||
-        type === "response.mcp_call_arguments.done"
+        type.startsWith("response.function_call") ||
+        type.startsWith("response.mcp_call") ||
+        type.startsWith("mcp_list_tools.")
       ) {
         fail(
           {
@@ -459,39 +498,8 @@ export async function synthesizeExpressiveRealtime(
         return;
       }
 
-      if (type === "response.output_item.added" || type === "response.output_item.done") {
-        const item = isRecord(parsed.item) ? parsed.item : undefined;
-        const itemType = typeof item?.type === "string" ? item.type : undefined;
-        if (itemType === "function_call" || itemType === "mcp_call") {
-          fail(
-            {
-              category: "protocol",
-              message: "Expressive playback refused an unexpected tool request from the model.",
-            },
-            "tool-call-refused",
-            true,
-          );
-          return;
-        }
-        if (Array.isArray(item?.content)) {
-          for (const part of item.content) {
-            if (isRecord(part) && (part.type === "output_text" || part.type === "text")) {
-              fail(
-                {
-                  category: "protocol",
-                  message: "OpenAI returned non-audio text instead of expressive audio.",
-                },
-                "unexpected-modality",
-                true,
-              );
-              return;
-            }
-          }
-        }
-        return;
-      }
-
-      if (type === "response.output_text.delta" || type === "response.text.delta") {
+      // Immediately refuse any non-audio text modality event.
+      if (type.startsWith("response.output_text.") || type.startsWith("response.text.")) {
         fail(
           {
             category: "protocol",
@@ -500,6 +508,100 @@ export async function synthesizeExpressiveRealtime(
           "unexpected-modality",
           true,
         );
+        return;
+      }
+
+      if (type === "response.created") {
+        const response = isRecord(parsed.response) ? parsed.response : undefined;
+        const responseId =
+          typeof response?.id === "string" && response.id.trim().length > 0
+            ? response.id.trim()
+            : undefined;
+        if (responseId === undefined || activeResponseId !== undefined) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned an unexpected expressive playback response.",
+            },
+            "invalid-response-created",
+            true,
+          );
+          return;
+        }
+        if (
+          Array.isArray(response?.output_modalities) &&
+          response.output_modalities.some((modality) => modality !== "audio")
+        ) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI selected a non-audio modality for expressive playback.",
+            },
+            "unexpected-modality",
+            true,
+          );
+          return;
+        }
+        activeResponseId = responseId;
+        return;
+      }
+
+      if (type === "response.content_part.added" || type === "response.content_part.done") {
+        if (
+          typeof parsed.response_id === "string" &&
+          (activeResponseId === undefined || parsed.response_id !== activeResponseId)
+        ) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned content for an unexpected expressive playback response.",
+            },
+            "mismatched-response-id",
+            true,
+          );
+          return;
+        }
+        const part = isRecord(parsed.part) ? parsed.part : undefined;
+        if (part?.type === "output_text" || part?.type === "text") {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned non-audio text instead of expressive audio.",
+            },
+            "unexpected-modality",
+            true,
+          );
+        }
+        return;
+      }
+
+      if (
+        type === "response.output_item.added" ||
+        type === "response.output_item.done" ||
+        type === "conversation.item.added" ||
+        type === "conversation.item.created" ||
+        type === "conversation.item.done"
+      ) {
+        if (
+          (type === "response.output_item.added" || type === "response.output_item.done") &&
+          typeof parsed.response_id === "string" &&
+          (activeResponseId === undefined || parsed.response_id !== activeResponseId)
+        ) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned an item for an unexpected expressive playback response.",
+            },
+            "mismatched-response-id",
+            true,
+          );
+          return;
+        }
+        const item = isRecord(parsed.item) ? parsed.item : undefined;
+        const prohibitedFailure = checkRealtimeOutputItem(item);
+        if (prohibitedFailure !== undefined) {
+          fail(prohibitedFailure.failure, prohibitedFailure.closeReason, true);
+        }
         return;
       }
 
@@ -527,6 +629,21 @@ export async function synthesizeExpressiveRealtime(
       }
 
       if (type === "response.output_audio.delta" || type === "response.audio.delta") {
+        if (
+          activeResponseId === undefined ||
+          typeof parsed.response_id !== "string" ||
+          parsed.response_id !== activeResponseId
+        ) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned audio for an unexpected expressive playback response.",
+            },
+            "mismatched-response-id",
+            true,
+          );
+          return;
+        }
         const delta = typeof parsed.delta === "string" ? parsed.delta : undefined;
         const pcm = delta === undefined ? undefined : decodeStrictPcm16Base64(delta);
         if (pcm === undefined) {
@@ -564,45 +681,69 @@ export async function synthesizeExpressiveRealtime(
 
       if (type === "response.done") {
         const response = isRecord(parsed.response) ? parsed.response : undefined;
-        const status = typeof response?.status === "string" ? response.status : "completed";
-        if (Array.isArray(response?.output)) {
+        const responseId =
+          typeof response?.id === "string" && response.id.trim().length > 0
+            ? response.id.trim()
+            : undefined;
+        if (
+          response === undefined ||
+          activeResponseId === undefined ||
+          responseId !== activeResponseId
+        ) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned completion for an unexpected expressive playback response.",
+            },
+            "mismatched-response-id",
+          );
+          return;
+        }
+        if (response.output !== undefined && !Array.isArray(response.output)) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned a malformed expressive playback response.",
+            },
+            "malformed-response-done",
+          );
+          return;
+        }
+        if (Array.isArray(response.output)) {
           for (const item of response.output) {
             if (!isRecord(item)) continue;
-            if (item.type === "function_call" || item.type === "mcp_call") {
-              fail(
-                {
-                  category: "protocol",
-                  message: "Expressive playback refused an unexpected tool request from the model.",
-                },
-                "tool-call-refused",
-              );
+            const prohibitedFailure = checkRealtimeOutputItem(item);
+            if (prohibitedFailure !== undefined) {
+              fail(prohibitedFailure.failure, prohibitedFailure.closeReason);
               return;
-            }
-            if (Array.isArray(item.content)) {
-              for (const part of item.content) {
-                if (isRecord(part) && (part.type === "output_text" || part.type === "text")) {
-                  fail(
-                    {
-                      category: "protocol",
-                      message: "OpenAI returned non-audio text instead of expressive audio.",
-                    },
-                    "unexpected-modality",
-                  );
-                  return;
-                }
-              }
             }
           }
         }
+        if (typeof response.status !== "string" || response.status.trim().length === 0) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI returned an incomplete expressive playback status.",
+            },
+            "missing-response-status",
+          );
+          return;
+        }
+        const status = response.status;
         if (status !== "completed") {
-          const details = isRecord(response?.status_details) ? response.status_details : undefined;
+          const details = isRecord(response.status_details) ? response.status_details : undefined;
           const failure =
             details !== undefined && isRecord(details.error)
               ? classifyRealtimeErrorPayload(details.error)
-              : {
-                  category: "provider-failed" as const,
-                  message: "OpenAI could not complete expressive playback.",
-                };
+              : status === "cancelled"
+                ? {
+                    category: "interrupted" as const,
+                    message: "Expressive playback was cancelled.",
+                  }
+                : {
+                    category: "provider-failed" as const,
+                    message: "OpenAI could not complete expressive playback.",
+                  };
           fail(failure, "response-not-completed");
           return;
         }
@@ -655,23 +796,98 @@ export async function synthesizeExpressiveRealtime(
   });
 }
 
-function decodeFrameText(data: unknown): string | undefined {
-  if (typeof data === "string") return data;
-  if (data instanceof Uint8Array) {
-    try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(data);
-    } catch {
-      return undefined;
-    }
+const PROHIBITED_REALTIME_ITEM_TYPES: ReadonlySet<string> = new Set([
+  "function_call",
+  "function_call_output",
+  "mcp_call",
+  "mcp_list_tools",
+  "mcp_approval_request",
+  "mcp_approval_response",
+]);
+
+function checkRealtimeOutputItem(
+  item: Record<string, unknown> | undefined,
+): { readonly failure: ProviderFailure; readonly closeReason: string } | undefined {
+  if (item === undefined) return undefined;
+  const itemType = typeof item.type === "string" ? item.type : undefined;
+  if (itemType !== undefined && PROHIBITED_REALTIME_ITEM_TYPES.has(itemType)) {
+    return {
+      failure: {
+        category: "protocol",
+        message: "Expressive playback refused an unexpected tool request from the model.",
+      },
+      closeReason: "tool-call-refused",
+    };
   }
-  if (data instanceof ArrayBuffer) {
-    try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(data));
-    } catch {
-      return undefined;
+  if (Array.isArray(item.content)) {
+    for (const part of item.content) {
+      if (isRecord(part) && (part.type === "output_text" || part.type === "text")) {
+        return {
+          failure: {
+            category: "protocol",
+            message: "OpenAI returned non-audio text instead of expressive audio.",
+          },
+          closeReason: "unexpected-modality",
+        };
+      }
     }
   }
   return undefined;
+}
+
+type CredentialResolutionResult =
+  | { readonly kind: "ok"; readonly secret: string }
+  | { readonly kind: "aborted" }
+  | { readonly kind: "timeout" }
+  | { readonly kind: "error" };
+
+async function resolveCredentialWithLimits(
+  resolver: ProviderCredentialResolver,
+  instanceId: string,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): Promise<CredentialResolutionResult> {
+  if (isSignalAborted(signal)) return { kind: "aborted" };
+  if (timeoutMs <= 0) return { kind: "timeout" };
+
+  return await new Promise<CredentialResolutionResult>((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const done = (result: CredentialResolutionResult) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+      signal?.removeEventListener("abort", onAbort);
+      resolve(result);
+    };
+
+    const onAbort = () => done({ kind: "aborted" });
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    timer = setTimeout(() => done({ kind: "timeout" }), timeoutMs);
+
+    let pending: Promise<string>;
+    try {
+      pending = Promise.resolve(resolver.resolve(instanceId));
+    } catch {
+      done({ kind: "error" });
+      return;
+    }
+
+    pending.then(
+      (raw) => {
+        const trimmed = typeof raw === "string" ? raw.trim() : "";
+        done(trimmed.length > 0 ? { kind: "ok", secret: trimmed } : { kind: "error" });
+      },
+      () => {
+        done({ kind: "error" });
+      },
+    );
+  });
 }
 
 /**

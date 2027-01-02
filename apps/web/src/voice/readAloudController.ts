@@ -228,6 +228,17 @@ export class ReadAloudController {
     this.#session?.onReturn?.();
   }
 
+  /** Clears a visible playback failure for the given reply source (or any source). */
+  clearError(sourceId?: string): void {
+    if (this.#snapshot.error === undefined) return;
+    if (sourceId !== undefined && this.#snapshot.errorSourceId !== sourceId) return;
+    this.#setSnapshot({
+      ...this.#snapshot,
+      error: undefined,
+      errorSourceId: undefined,
+    });
+  }
+
   /** Stops playback, cancels in-flight synthesis/prefetch, and revokes every blob URL. */
   stop(): void {
     const hadSession = this.#session !== undefined;

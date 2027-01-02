@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import type { PickerGroup } from "@octant/domain";
+import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
+import type { SpeechStatusResponse } from "@octant/contracts";
+import { EXPRESSIVE_PLAYBACK_PAIRED_REASON, type PickerGroup } from "@octant/domain";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import {
   fakeSpeechClient,
+  SPEECH_TEST_INSTANCE_ID,
   speechTestInstances,
   speechTestSettings,
 } from "../voice/speechTestSupport";
@@ -263,7 +266,13 @@ describe("TurnActions", () => {
           baseUrl: "https://api.openai.com/v1",
         },
       };
-      const { client, synthesize, synthesizeExpressive } = fakeSpeechClient();
+      const { client, synthesize, synthesizeExpressive } = fakeSpeechClient({
+        expressiveStatus: {
+          status: "ready",
+          providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
+          modelId: "gpt-realtime-2.1-mini" as never,
+        },
+      });
       const onOpenSettings = vi.fn();
 
       // Unconfigured: no expressive button is shown.
@@ -279,7 +288,7 @@ describe("TurnActions", () => {
       );
       expect(screen.queryByRole("button", { name: /Expressive playback/i })).toBeNull();
 
-      // Configured: separate opt-in button calls synthesizeExpressive, never verbatim synthesize.
+      // Configured: separate opt-in button appears once host confirms readiness and calls synthesizeExpressive, never verbatim synthesize.
       view.rerender(
         <SpeechCapabilityProvider
           client={client}
@@ -290,7 +299,10 @@ describe("TurnActions", () => {
           <TurnActions copyValue="Hello expressive." latest outcome="completed" />
         </SpeechCapabilityProvider>,
       );
-      fireEvent.click(screen.getByRole("button", { name: "Expressive playback (may paraphrase)" }));
+      const expressiveButton = await screen.findByRole("button", {
+        name: "Expressive playback (may paraphrase)",
+      });
+      fireEvent.click(expressiveButton);
       await waitFor(() => expect(synthesizeExpressive).toHaveBeenCalledTimes(1));
       expect(synthesize).not.toHaveBeenCalled();
 
@@ -298,10 +310,17 @@ describe("TurnActions", () => {
       fireEvent.click(screen.getByRole("button", { name: "Stop reading" }));
       expect(FakeAudio.instances[0]?.paused).toBe(true);
 
-      // Unavailable expressive route opens Settings at expressive-playback.
+      // Unavailable local expressive route opens Settings at expressive-playback.
+      const disabledClient = fakeSpeechClient({
+        expressiveStatus: {
+          status: "unavailable",
+          reason: "The chosen provider is disabled.",
+          settingsTarget: { section: "voice", setting: "expressive-playback" as never },
+        },
+      }).client;
       view.rerender(
         <SpeechCapabilityProvider
-          client={client}
+          client={disabledClient}
           instances={[{ ...openAiInstance, enabled: false } as never]}
           onOpenSettings={onOpenSettings}
           settings={speechTestSettings({ expressivePlayback: true })}
@@ -309,7 +328,7 @@ describe("TurnActions", () => {
           <TurnActions copyValue="Hello expressive." latest outcome="completed" />
         </SpeechCapabilityProvider>,
       );
-      const repair = screen.getByRole("button", { name: /Change expressive playback/i });
+      const repair = await screen.findByRole("button", { name: /Change expressive playback/i });
       expect(repair).toBeEnabled();
       fireEvent.click(repair);
       expect(onOpenSettings).toHaveBeenCalledWith({
@@ -319,6 +338,114 @@ describe("TurnActions", () => {
     } finally {
       URL.createObjectURL = prevCreate;
       URL.revokeObjectURL = prevRevoke;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hides expressive playback and repair controls on paired browsers before and after host denial", async () => {
+    const openAiInstance = {
+      ...speechTestInstances()[0]!,
+      displayName: "OpenAI",
+      configuration: {
+        ...speechTestInstances()[0]!.configuration,
+        baseUrl: "https://api.openai.com/v1",
+      },
+    };
+    let resolveStatus!: (value: SpeechStatusResponse) => void;
+    const status = vi.fn(
+      () =>
+        new Promise<SpeechStatusResponse>((resolve) => {
+          resolveStatus = resolve;
+        }),
+    );
+    const client = { ...fakeSpeechClient().client, status };
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={[openAiInstance as never]}
+        onOpenSettings={vi.fn()}
+        settings={speechTestSettings({ expressivePlayback: true })}
+      >
+        <TurnActions copyValue="Paired reply." latest outcome="completed" />
+      </SpeechCapabilityProvider>,
+    );
+
+    // Before host replies: neither playback nor repair button is shown.
+    expect(screen.queryByRole("button", { name: /Expressive playback/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Change expressive playback/i })).toBeNull();
+
+    // After host replies paired-unavailable: both stay hidden.
+    await act(async () => {
+      resolveStatus({
+        transcription: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "transcription" as never },
+        },
+        synthesis: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "synthesis" as never },
+        },
+        expressivePlayback: {
+          status: "unavailable",
+          reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+          settingsTarget: { section: "voice", setting: "expressive-playback" as never },
+        },
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("button", { name: /Expressive playback/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Change expressive playback/i })).toBeNull();
+  });
+
+  it("surfaces expressive playback failures visibly in TurnActions with zero silent fallback and lets the person dismiss them", async () => {
+    const systemSpeak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak: systemSpeak, cancel: vi.fn() });
+    try {
+      const openAiInstance = {
+        ...speechTestInstances()[0]!,
+        displayName: "OpenAI",
+        configuration: {
+          ...speechTestInstances()[0]!.configuration,
+          baseUrl: "https://api.openai.com/v1",
+        },
+      };
+      const { client, synthesize, synthesizeExpressive } = fakeSpeechClient({
+        expressiveStatus: {
+          status: "ready",
+          providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
+          modelId: "gpt-realtime-2.1-mini" as never,
+        },
+        expressiveFailure: new SpeechClientFailure({
+          message: "OpenAI rejected the API key for expressive playback.",
+          status: 401,
+          category: "unauthenticated",
+        }),
+      });
+      render(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={[openAiInstance as never]}
+          onOpenSettings={vi.fn()}
+          settings={speechTestSettings({ synthesis: true, expressivePlayback: true })}
+        >
+          <TurnActions copyValue="Auth failure test." latest outcome="completed" />
+        </SpeechCapabilityProvider>,
+      );
+
+      const expressiveButton = await screen.findByRole("button", {
+        name: "Expressive playback (may paraphrase)",
+      });
+      fireEvent.click(expressiveButton);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("OpenAI rejected the API key for expressive playback.");
+      expect(synthesizeExpressive).toHaveBeenCalledTimes(1);
+      expect(synthesize).not.toHaveBeenCalled();
+      expect(systemSpeak).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
       vi.unstubAllGlobals();
     }
   });

@@ -7,6 +7,7 @@ import type {
   VoiceSettings,
 } from "@octant/contracts";
 import {
+  EXPRESSIVE_PLAYBACK_PAIRED_REASON,
   expressivePlaybackStatusOf,
   LOCAL_SPEECH_DOWNLOADING_REASON,
   OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
@@ -154,12 +155,52 @@ function sameSpeechCapabilityStatus(
   return left.status === "unconfigured" && right.status === "unconfigured";
 }
 
+/** Shown while the host has not yet confirmed whether expressive playback is available here. */
+export const EXPRESSIVE_PLAYBACK_PENDING_REASON =
+  "Checking whether expressive playback is available on this computer.";
+
+interface ConfirmedHostExpressive {
+  readonly client: SpeechClient;
+  readonly key: string;
+  readonly status: SpeechCapabilityStatus;
+}
+
+function expressiveEndpointKeyOf(
+  settings: VoiceSettings,
+  instances: ReadonlyArray<ProviderInstance>,
+): string {
+  const ref = settings.expressivePlayback;
+  if (ref === undefined) return "";
+  const instance = instances.find(
+    (candidate) => String(candidate.id) === String(ref.providerInstanceId),
+  );
+  if (instance === undefined) {
+    return `${String(ref.providerInstanceId)}|${String(ref.modelId)}|${String(ref.voice)}|missing`;
+  }
+  const configKey =
+    instance.driverKind === "openai-compatible"
+      ? `${instance.configuration.baseUrl.trim()}|${instance.configuration.authentication}|${instance.configuration.oauth?.descriptorId ?? ""}`
+      : "";
+  return [
+    String(ref.providerInstanceId),
+    String(ref.modelId),
+    String(ref.voice),
+    instance.driverKind,
+    instance.enabled ? "enabled" : "disabled",
+    configKey,
+  ].join("|");
+}
+
 export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   const local = props.settings.transcriptionEngine !== undefined;
   const expressiveConfigured = props.settings.expressivePlayback !== undefined;
+  const localExpressive = expressivePlaybackStatusOf(props.settings, props.instances);
+  const localExpressiveRef = useRef(localExpressive);
+  localExpressiveRef.current = localExpressive;
+  const expressiveKey = expressiveEndpointKeyOf(props.settings, props.instances);
   const client = props.client;
   const [hostTranscription, setHostTranscription] = useState<SpeechCapabilityStatus>();
-  const [hostExpressive, setHostExpressive] = useState<SpeechCapabilityStatus>();
+  const [hostExpressive, setHostExpressive] = useState<ConfirmedHostExpressive>();
   const [asked, setAsked] = useState(0);
   const refresh = useCallback(() => setAsked((count) => count + 1), []);
   const hasOpenSettings = props.onOpenSettings !== undefined;
@@ -171,33 +212,66 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   );
 
   useEffect(() => {
-    if ((!local && !expressiveConfigured) || client === undefined) {
+    if (!local || client === undefined) {
       setHostTranscription(undefined);
+    }
+    if (!expressiveConfigured || client === undefined) {
       setHostExpressive(undefined);
+    } else {
+      setHostExpressive((prev) =>
+        prev !== undefined && prev.client === client && prev.key === expressiveKey
+          ? prev
+          : undefined,
+      );
+    }
+    if ((!local && !expressiveConfigured) || client === undefined) {
       return undefined;
     }
     let live = true;
+    let latestRequest = 0;
     const read = (upgradeOnly: boolean) => {
+      const requestSeq = ++latestRequest;
       // A read on focus only ever turns the microphone on. A slow or busy
       // helper must not take it away mid-dictation; a model that is gone is
-      // said by the host when the clip is sent. Expressive playback also reads
-      // authoritative host status so paired browsers see it as unavailable.
+      // said by the host when the clip is sent. Expressive playback requires
+      // authoritative host status so paired browsers never see it ready or
+      // show repair controls they cannot use.
       client.status().then(
         (status) => {
-          if (!live) return;
+          if (!live || requestSeq !== latestRequest) return;
           if (local && (!upgradeOnly || status.transcription.status === "ready")) {
             setHostTranscription((prev) =>
               sameSpeechCapabilityStatus(prev, status.transcription) ? prev : status.transcription,
             );
           }
-          if (expressiveConfigured && status.expressivePlayback !== undefined) {
-            const nextExpressive = status.expressivePlayback;
+          if (expressiveConfigured) {
+            const nextStatus: SpeechCapabilityStatus =
+              status.expressivePlayback ?? {
+                status: "unavailable",
+                reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+                settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+              };
             setHostExpressive((prev) =>
-              sameSpeechCapabilityStatus(prev, nextExpressive) ? prev : nextExpressive,
+              prev !== undefined &&
+              prev.client === client &&
+              prev.key === expressiveKey &&
+              sameSpeechCapabilityStatus(prev.status, nextStatus)
+                ? prev
+                : { client, key: expressiveKey, status: nextStatus },
             );
           }
         },
-        () => undefined,
+        () => {
+          if (!live || requestSeq !== latestRequest) return;
+          if (expressiveConfigured && !upgradeOnly) {
+            const fallback = localExpressiveRef.current;
+            setHostExpressive(
+              fallback.status === "unavailable"
+                ? { client, key: expressiveKey, status: fallback }
+                : undefined,
+            );
+          }
+        },
       );
     };
     const onFocus = () => read(true);
@@ -207,7 +281,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
       live = false;
       window.removeEventListener("focus", onFocus);
     };
-  }, [client, local, expressiveConfigured, props.settings.language, asked]);
+  }, [client, local, expressiveConfigured, expressiveKey, props.settings.language, asked]);
 
   // A download outlives the Settings page that started it. While the host says
   // one is under way, ask again now and then, so the microphone appears when
@@ -242,18 +316,45 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   }, [ttsRetirement?.retiresAtMs, transcriptionRetirement?.retiresAtMs]);
   const policyNow = useSpeechPolicyNow(watchCutoffs);
 
+  const matchedHostExpressive =
+    hostExpressive !== undefined &&
+    hostExpressive.client === client &&
+    hostExpressive.key === expressiveKey
+      ? hostExpressive.status
+      : undefined;
+
   const value = useMemo<SpeechCapability>(() => {
     const status = speechStatusOf(props.settings, props.instances, undefined, {
       now: policyNow,
     });
-    const effectiveStatus =
-      local && hostTranscription !== undefined
-        ? { ...status, transcription: hostTranscription }
-        : status;
-    const expressivePlayback =
-      expressiveConfigured && hostExpressive !== undefined
-        ? hostExpressive
-        : expressivePlaybackStatusOf(props.settings, props.instances);
+    const currentLocalExpressive = expressivePlaybackStatusOf(props.settings, props.instances);
+    let expressivePlayback: SpeechCapabilityStatus;
+    if (!expressiveConfigured) {
+      expressivePlayback = currentLocalExpressive;
+    } else if (client === undefined) {
+      expressivePlayback = {
+        status: "unavailable",
+        reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+        settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+      };
+    } else if (matchedHostExpressive === undefined) {
+      expressivePlayback = {
+        status: "unavailable",
+        reason: EXPRESSIVE_PLAYBACK_PENDING_REASON,
+        settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+      };
+    } else if (matchedHostExpressive.status === "unavailable") {
+      expressivePlayback = matchedHostExpressive;
+    } else if (currentLocalExpressive.status !== "ready") {
+      expressivePlayback = currentLocalExpressive;
+    } else {
+      expressivePlayback = matchedHostExpressive;
+    }
+    const effectiveStatus: SpeechStatusResponse = {
+      ...status,
+      ...(local && hostTranscription !== undefined ? { transcription: hostTranscription } : {}),
+      ...(expressiveConfigured ? { expressivePlayback } : {}),
+    };
     const streamingSupported =
       effectiveStatus.transcription.status === "ready" &&
       ("engine" in effectiveStatus.transcription
@@ -284,7 +385,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     local,
     expressiveConfigured,
     hostTranscription,
-    hostExpressive,
+    matchedHostExpressive,
     policyNow,
     props.settings,
     props.instances,

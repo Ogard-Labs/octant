@@ -5,7 +5,10 @@ import type {
   SpeechStatusResponse,
   SpeechSynthesisVoice,
 } from "@octant/contracts";
-import { LOCAL_SPEECH_DOWNLOADING_REASON } from "@octant/domain";
+import {
+  EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+  LOCAL_SPEECH_DOWNLOADING_REASON,
+} from "@octant/domain";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { memo } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -317,8 +320,7 @@ describe("speech capability", () => {
     }
   });
 
-  it("adopts authoritative host unavailable status for expressivePlayback on paired browsers", async () => {
-    const fake = fakeSpeechClient();
+  it("requires authoritative host confirmation for expressivePlayback, exposes one consistent status, invalidates on account/client changes, and discards superseded replies", async () => {
     const baseInstance = speechTestInstances()[0];
     if (baseInstance === undefined || baseInstance.driverKind !== "openai-compatible") {
       throw new Error("expected an openai-compatible test instance");
@@ -331,7 +333,16 @@ describe("speech capability", () => {
         baseUrl: "https://api.openai.com/v1",
       },
     };
-    const status = vi.fn(async (): Promise<SpeechStatusResponse> => ({
+    const settings = speechTestSettings({ expressivePlayback: true });
+
+    let resolveFirst!: (value: SpeechStatusResponse) => void;
+    const firstStatus = vi.fn(
+      () =>
+        new Promise<SpeechStatusResponse>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    const secondStatus = vi.fn(async (): Promise<SpeechStatusResponse> => ({
       transcription: {
         status: "unconfigured",
         settingsTarget: { section: "voice", setting: "transcription" as never },
@@ -342,27 +353,101 @@ describe("speech capability", () => {
       },
       expressivePlayback: {
         status: "unavailable",
-        reason: "Expressive playback works only in Octant's windows on this computer.",
+        reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
         settingsTarget: { section: "voice", setting: "expressive-playback" as never },
       },
     }));
 
+    const firstClient = { ...fakeSpeechClient().client, status: firstStatus };
+    const secondClient = { ...fakeSpeechClient().client, status: secondStatus };
+
     function ExpressiveProbe() {
       const speech = useSpeechCapability();
-      return <output>{speech.expressivePlayback.status}</output>;
+      return (
+        <>
+          <output data-testid="expr-top">{speech.expressivePlayback.status}</output>
+          <output data-testid="expr-status">{speech.status.expressivePlayback?.status ?? "none"}</output>
+        </>
+      );
     }
 
-    render(
-      <SpeechCapabilityProvider
-        client={{ ...fake.client, status }}
-        instances={[openAiInstance]}
-        settings={speechTestSettings({ expressivePlayback: true })}
-      >
+    const view = render(
+      <SpeechCapabilityProvider client={firstClient} instances={[openAiInstance]} settings={settings}>
         <ExpressiveProbe />
       </SpeechCapabilityProvider>,
     );
 
-    await waitFor(() => expect(status).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("unavailable"));
+    // Before host confirms, expressivePlayback must NOT optimistically report ready.
+    expect(screen.getByTestId("expr-top")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("expr-status")).toHaveTextContent("unavailable");
+
+    // Switching to a paired client invalidates the pending first request and adopts paired denial cleanly.
+    view.rerender(
+      <SpeechCapabilityProvider client={secondClient} instances={[openAiInstance]} settings={settings}>
+        <ExpressiveProbe />
+      </SpeechCapabilityProvider>,
+    );
+    await waitFor(() => expect(secondStatus).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("expr-top")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("expr-status")).toHaveTextContent("unavailable");
+
+    // A superseded slow "ready" answer from the first client must be discarded.
+    await act(async () => {
+      resolveFirst({
+        transcription: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "transcription" as never },
+        },
+        synthesis: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "synthesis" as never },
+        },
+        expressivePlayback: {
+          status: "ready",
+          providerInstanceId: openAiInstance.id,
+          modelId: "gpt-realtime-2.1-mini" as ProviderModelId,
+        },
+      });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId("expr-top")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("expr-status")).toHaveTextContent("unavailable");
+
+    // On a confirmed local host client, disabling the account immediately clears readiness on both fields.
+    const localReadyStatus = vi.fn(async (): Promise<SpeechStatusResponse> => ({
+      transcription: {
+        status: "unconfigured",
+        settingsTarget: { section: "voice", setting: "transcription" as never },
+      },
+      synthesis: {
+        status: "unconfigured",
+        settingsTarget: { section: "voice", setting: "synthesis" as never },
+      },
+      expressivePlayback: {
+        status: "ready",
+        providerInstanceId: openAiInstance.id,
+        modelId: "gpt-realtime-2.1-mini" as ProviderModelId,
+      },
+    }));
+    const localClient = { ...fakeSpeechClient().client, status: localReadyStatus };
+    view.rerender(
+      <SpeechCapabilityProvider client={localClient} instances={[openAiInstance]} settings={settings}>
+        <ExpressiveProbe />
+      </SpeechCapabilityProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("expr-top")).toHaveTextContent("ready"));
+    expect(screen.getByTestId("expr-status")).toHaveTextContent("ready");
+
+    view.rerender(
+      <SpeechCapabilityProvider
+        client={localClient}
+        instances={[{ ...openAiInstance, enabled: false }]}
+        settings={settings}
+      >
+        <ExpressiveProbe />
+      </SpeechCapabilityProvider>,
+    );
+    expect(screen.getByTestId("expr-top")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("expr-status")).toHaveTextContent("unavailable");
   });
 });

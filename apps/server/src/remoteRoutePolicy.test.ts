@@ -2097,6 +2097,58 @@ describe("remote route policy", () => {
     expect(status(inspect("application/json", new Uint8Array(65_537)))).toBe(413);
   });
 
+  it("refuses host-only expressive playback explicitly as local-only at the gateway and forbids forwarding it", async () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    for (const method of ["POST", "GET"] as const) {
+      const decision = routePolicy.inspect(
+        request("/api/speech/expressive", {
+          method,
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST" ? { body: JSON.stringify({ text: "Hello" }) } : {}),
+        }),
+      );
+      expect(decision).toMatchObject({
+        kind: "reject",
+        facts: { surface: "local-only" },
+      });
+      if (decision.kind === "reject") {
+        expect(decision.response.status).toBe(404);
+      }
+    }
+    expect(() =>
+      createRemoteRoutePolicy({
+        origin,
+        authenticatedRoutes: [
+          {
+            id: "speech-expressive",
+            match: { kind: "exact", path: "/api/speech/expressive" },
+            surface: "authenticated-product",
+            methods: ["POST"],
+          },
+        ],
+      }),
+    ).toThrow("local-only");
+
+    const { route, authenticatedProduct } = handler();
+    const response = await route(
+      request("/api/speech/expressive", {
+        method: "POST",
+        headers: {
+          origin,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ text: "Hello" }),
+      }),
+    );
+    expect(response.status).toBe(404);
+    expect(authenticatedProduct).not.toHaveBeenCalled();
+  });
+
   it("dispatches the grant route only to the proxy surface, never as a product route", async () => {
     const serverProxy = vi.fn(async () => Response.json({ proxy: true }));
     const { route, authenticatedProduct } = handler({ serverProxy });

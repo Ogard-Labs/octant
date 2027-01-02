@@ -2394,6 +2394,19 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
   container: turn-foot / inline-size;
 }
 
+.turn-actions[data-error="true"] {
+  flex-wrap: wrap;
+  row-gap: var(--oct-space-1);
+}
+
+.turn-actions[data-error="true"] .turn-actions__facts {
+  flex-basis: 0;
+}
+
+.turn-actions__error {
+  flex: 1 0 100%;
+}
+
 /* More actions stands on this line, at its end. */
 .turn-action-menu .turn-actions {
   padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-1));

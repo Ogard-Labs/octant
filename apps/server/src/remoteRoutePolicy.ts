@@ -171,6 +171,9 @@ const LOCAL_ONLY_PREFIXES = [
   // machine that owns the source checkout Project.
   "/api/projects/repository-bootstrap/inspect",
   "/api/projects/repository-bootstrap/read-ignored-file",
+  // Opt-in OpenAI Realtime expressive playback runs only in the host's own
+  // local windows; paired browsers and devices must never reach it.
+  "/api/speech/expressive",
 ] as const;
 
 /**

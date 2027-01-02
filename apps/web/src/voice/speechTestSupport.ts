@@ -1,5 +1,10 @@
 import { SpeechClientFailure, type SpeechClient } from "@octant/client-runtime/speech-client";
-import type { ProviderInstance, VoiceSettings } from "@octant/contracts";
+import type {
+  ProviderInstance,
+  SpeechCapabilityStatus,
+  SpeechStatusResponse,
+  VoiceSettings,
+} from "@octant/contracts";
 import { vi } from "vitest";
 
 export const SPEECH_TEST_INSTANCE_ID = "00000000-0000-4000-8000-00000000c001";
@@ -72,6 +77,8 @@ export function fakeSpeechClient(
     readonly transcript?: string;
     readonly transcribeFailure?: SpeechClientFailure;
     readonly expressiveFailure?: SpeechClientFailure;
+    readonly expressiveStatus?: SpeechCapabilityStatus;
+    readonly status?: SpeechClient["status"];
   } = {},
 ) {
   const transcribe = vi.fn(async () => {
@@ -91,10 +98,25 @@ export function fakeSpeechClient(
       mediaType: "audio/wav",
     };
   });
+  const status: SpeechClient["status"] =
+    behaviour.status ??
+    (behaviour.expressiveStatus !== undefined
+      ? async (): Promise<SpeechStatusResponse> => ({
+          transcription: {
+            status: "unconfigured",
+            settingsTarget: { section: "voice", setting: "transcription" as never },
+          },
+          synthesis: {
+            status: "unconfigured",
+            settingsTarget: { section: "voice", setting: "synthesis" as never },
+          },
+          expressivePlayback: behaviour.expressiveStatus,
+        })
+      : async () => {
+          throw new Error("status is decided locally in these tests");
+        });
   const client: SpeechClient = {
-    status: async () => {
-      throw new Error("status is decided locally in these tests");
-    },
+    status,
     transcribe: transcribe as unknown as SpeechClient["transcribe"],
     synthesize: synthesize as unknown as SpeechClient["synthesize"],
     synthesizeExpressive: synthesizeExpressive as unknown as NonNullable<

@@ -21,6 +21,7 @@ export interface ReadAloudControllerHandle {
   readonly pause: () => void;
   readonly resume: () => void;
   readonly stop: () => void;
+  readonly clearError: (sourceId?: string) => void;
   readonly silenceForTakeover: () => void;
   readonly setSpeed: (speed: number) => void;
   readonly setMode: (mode: ReadAloudMode) => void;
@@ -65,6 +66,7 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
         readonly pause: () => void;
         readonly resume: () => void;
         readonly stop: () => void;
+        readonly clearError: (sourceId?: string) => void;
         readonly silenceForTakeover: () => void;
         readonly setSpeed: (speed: number) => void;
         readonly setMode: (mode: ReadAloudMode) => void;
@@ -81,6 +83,7 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
         readonly pause: () => void;
         readonly resume: () => void;
         readonly stop: () => void;
+        readonly clearError: (sourceId?: string) => void;
         readonly silenceForTakeover: () => void;
         readonly setSpeed: (speed: number) => void;
         readonly setMode: (mode: ReadAloudMode) => void;
@@ -151,6 +154,10 @@ class LazyReadAloudController implements ReadAloudControllerHandle {
   stop(): void {
     this.#generation += 1;
     this.#inner?.stop();
+  }
+
+  clearError(sourceId?: string): void {
+    this.#inner?.clearError(sourceId);
   }
 
   silenceForTakeover(): void {

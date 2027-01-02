@@ -8,7 +8,12 @@ import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { writeReadAloudPreferences } from "./readAloudPreferences";
 import { SpeechCapabilityProvider } from "./SpeechCapabilityContext";
-import { fakeSpeechClient, speechTestInstances, speechTestSettings } from "./speechTestSupport";
+import {
+  fakeSpeechClient,
+  SPEECH_TEST_INSTANCE_ID,
+  speechTestInstances,
+  speechTestSettings,
+} from "./speechTestSupport";
 import { useReadAloud } from "./useReadAloud";
 
 /** An audio element that plays until the test says it ended. */
@@ -115,7 +120,12 @@ function Reader(props: {
   return (
     <div data-testid={props.id ?? "reader"}>
       <button onClick={() => void readAloud.speak(props.text)}>read</button>
-      <button onClick={() => void readAloud.speakExpressive(props.text)}>expressive</button>
+      <button
+        data-expressive-voice={readAloud.expressiveVoice}
+        onClick={() => void readAloud.speakExpressive(props.text)}
+      >
+        expressive
+      </button>
       <button onClick={readAloud.pause}>pause</button>
       <button onClick={readAloud.resume}>resume</button>
       <button onClick={readAloud.stop}>stop</button>
@@ -590,7 +600,13 @@ describe("reading a reply aloud on the computer", () => {
   it("plays opt-in expressive playback with paraphrase label, zero prefetch, Stop cancellation, and zero fallback on failure", async () => {
     const systemSpeak = vi.fn();
     vi.stubGlobal("speechSynthesis", { speak: systemSpeak, cancel: vi.fn() });
-    const fake = fakeSpeechClient();
+    const fake = fakeSpeechClient({
+      expressiveStatus: {
+        status: "ready",
+        providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
+        modelId: "gpt-realtime-2.1-mini" as never,
+      },
+    });
     const openAiInstance = {
       ...speechTestInstances()[0]!,
       displayName: "OpenAI",
@@ -612,6 +628,10 @@ describe("reading a reply aloud on the computer", () => {
       </SpeechCapabilityProvider>,
     );
 
+    // Wait for authoritative host status confirmation before triggering expressive playback.
+    await waitFor(() =>
+      expect(screen.getByText("expressive")).toHaveAttribute("data-expressive-voice", "ready"),
+    );
     await user.click(screen.getByText("expressive"));
     await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
     // Expressive playback must NOT prefetch the next piece while piece 1 plays.
