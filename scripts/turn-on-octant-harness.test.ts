@@ -10,7 +10,7 @@ function host(refusals: number) {
   return vi.fn(async (path: string, body?: unknown): Promise<unknown> => {
     if (path === "/api/shell/bootstrap")
       return {
-        settings: { textThreadsEnabled: true },
+        settings: { textThreadsEnabled: true, defaultFolder: "/smoke/folder" },
         settingsVersion: version,
         workspace: { windowId },
       };
@@ -49,7 +49,22 @@ describe("turning Octant Harness on for a smoke", () => {
     );
   });
 
+  it("sends back no default folder, which the host refuses outside the home folder", async () => {
+    const send = host(0);
+    await turnOnOctantHarness(send);
+
+    expect(JSON.stringify(send.mock.lastCall)).not.toContain("defaultFolder");
+  });
+
   it("gives up with the host's own refusal", async () => {
     await expect(turnOnOctantHarness(host(9))).rejects.toThrow("409 stale");
+
+    const message = "The default folder must be inside your home folder.";
+    const send = vi.fn(async (path: string) =>
+      path === "/api/shell/bootstrap"
+        ? { settings: {}, settingsVersion: 0, workspace: { windowId } }
+        : { category: "invalid", message },
+    );
+    await expect(turnOnOctantHarness(send)).rejects.toThrow(message);
   });
 });

@@ -10,7 +10,9 @@ function record(value: unknown): Record<string, unknown> {
  * Turns Octant Harness on with the settings command the app sends when a
  * person saves its first endpoint. A fresh host keeps it off, so a smoke that
  * runs a thread on an endpoint asks for it first. The app's own start may
- * write settings at the same moment, so a refused write is read again.
+ * write settings at the same moment, so a refused write is read again. The
+ * host names the folder it uses by itself and takes back none outside the home
+ * folder, where a smoke may keep its own, so that one is left out.
  */
 export async function turnOnOctantHarness(
   send: (path: string, body?: unknown) => Promise<unknown>,
@@ -25,12 +27,13 @@ export async function turnOnOctantHarness(
           expectedVersion: shell.settingsVersion,
           settings: {
             ...record(shell.settings),
+            defaultFolder: undefined,
             octantHarness: defaultOctantHarnessSettings(true),
           },
         }),
       );
       if (answer.kind === "settings-replaced") return;
-      throw new Error("The host did not turn Octant Harness on.");
+      throw new Error(`The host did not turn Octant Harness on: ${JSON.stringify(answer)}`);
     } catch (error) {
       if (attempt === 3) throw error;
     }

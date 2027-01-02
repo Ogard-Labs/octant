@@ -52,8 +52,13 @@ const singleReadyButton = (snapshot: string, button: string): boolean => {
 };
 export const endpointContinueReady = (snapshot: string): boolean =>
   singleReadyButton(snapshot, "Continue");
-// Add endpoint opens Add provider on its endpoint choices, where Next stays
-// off until a card is chosen. A press on it while off is refused, not retried.
+// Add provider's card for Octant Harness. Its name is its whole text: the
+// name, its badge and what it is. The helper reveals it only by this name.
+export const HARNESS_CARD_NAME =
+  "Octant Harness Experimental Octant's own agent, on models you connect: OpenAI, OpenRouter, Azure, Bedrock, Ollama or any compatible address.";
+// Add provider's first step offers the providers, and its second where Octant
+// Harness's models come from. Next stays off on both until a card is chosen.
+// A press on it while off is refused, not retried.
 export const endpointNextReady = (snapshot: string): boolean => singleReadyButton(snapshot, "Next");
 // While Settings is open the sidebar is its own list of pages. Back closes it
 // and brings back the thread list, with New thread.
@@ -1080,26 +1085,25 @@ end run`;
           await openSettings();
           // Octant Harness is off on a new computer. Add provider on Models
           // offers it beside the other providers, adds its first endpoint and
-          // turns it on.
+          // turns it on. The button opens a dialog, so it reads as a pop-up button.
           await wait("settings-providers", (s) => hasNamedControl(s, "AXButton", "Models"));
           await native("reveal", "Models");
           await native("click", "Models");
           await wait(
             "add-provider",
-            (s) => hasNamedControl(s, "AXButton", "Add provider"),
+            (s) => hasNamedControl(s, "AXPopUpButton", "Add provider"),
             12_000,
             500,
           );
           await native("reveal", "Add provider");
           await native("click", "Add provider");
           const providers = await wait("provider-choices", (s) => s.includes("Octant Harness"));
-          // The card's name is its whole text: the name, its badge and what it is.
           const harness = providers
             .split("\n")
             .flatMap((row) => row.split(" | ").slice(1, 3))
-            .find((label) => label.startsWith("Octant Harness"));
+            .find((label) => label === HARNESS_CARD_NAME || label === "Octant Harness");
           if (harness === undefined)
-            throw Error("Observed provider choices have no Octant Harness label.");
+            throw Error("Observed provider choices have no exact Octant Harness label.");
           await native("reveal", harness);
           await native("click", harness);
           await wait("provider-chosen", endpointNextReady);
