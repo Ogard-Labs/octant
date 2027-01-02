@@ -204,7 +204,7 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "off",
     column: "start",
   },
-  // The two with a lamp in them: resting, and lit while something waits.
+  // Two of those with a lamp in them: resting, and lit while something waits.
   {
     id: "ground-pixels-lighthouse",
     background: { kind: "pixels", scene: "lighthouse", ...welcome },
@@ -230,6 +230,36 @@ const GROUNDS: ReadonlyArray<Ground> = [
     glass: "off",
     column: "start",
     waits: true,
+  },
+  {
+    id: "ground-pixels-pines",
+    background: { kind: "pixels", scene: "pines", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-snowfall",
+    background: { kind: "pixels", scene: "snowfall", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-skyline",
+    background: { kind: "pixels", scene: "skyline", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-clouds",
+    background: { kind: "pixels", scene: "clouds", ...welcome },
+    glass: "off",
+    column: "start",
+  },
+  {
+    id: "ground-pixels-orbit",
+    background: { kind: "pixels", scene: "orbit", ...welcome },
+    glass: "off",
+    column: "start",
   },
   // The one whose ink changes across the picture.
   {

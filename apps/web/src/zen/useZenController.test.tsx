@@ -23,7 +23,7 @@ import {
 } from "@octant/contracts/zen";
 import type { AggregateVersion } from "@octant/contracts/events";
 import { decodeWindowId } from "@octant/contracts/shell";
-import type { ZenClient } from "@octant/client-runtime/zen-client";
+import { ZenClientFailure, type ZenClient } from "@octant/client-runtime/zen-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -899,7 +899,7 @@ describe("useZenController", () => {
     expect(result.current.message).toBe("This computer is not answering.");
   });
 
-  it("rejects oversized background selections before allocating bytes or calling the client", async () => {
+  it("says why it will not take a file, before allocating bytes or calling the client", async () => {
     const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
     const uploadBackground = vi.fn(async (): Promise<ZenSpace> => makeSpace());
     const file = {
@@ -923,7 +923,17 @@ describe("useZenController", () => {
       await result.current.enterZen();
     });
 
-    await expect(result.current.uploadBackground(file)).rejects.toThrow("too large");
+    await act(async () => {
+      await expect(result.current.uploadBackground(file)).rejects.toThrow("too large");
+    });
+    expect(result.current.message).toBe("That picture is too large. It can be up to 8 MB.");
+
+    await act(async () => {
+      await expect(
+        result.current.uploadBackground({ ...file, name: "notes.pdf", size: 1, type: "" } as File),
+      ).rejects.toThrow("not a PNG, JPEG, WebP or GIF");
+    });
+    expect(result.current.message).toBe("That file is not a PNG, JPEG, WebP or GIF picture.");
     expect(arrayBuffer).not.toHaveBeenCalled();
     expect(uploadBackground).not.toHaveBeenCalled();
   });
@@ -1012,6 +1022,51 @@ describe("useZenController", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:zen-first");
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:zen-second");
+  });
+
+  it("holds on to the picture a space was given while another background is in use", async () => {
+    const picture = {
+      kind: "image",
+      assetId: "00000000-0000-4000-8000-000000000905" as never,
+      overlay: 40,
+      fill: "contain",
+    } as const;
+    const space = makeSpace({
+      active: true,
+      appearance: { ...DEFAULT_ZEN_APPEARANCE, background: picture },
+    });
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:zen-own", revokeObjectURL });
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space, focusZone: makeZone(space), windowId })),
+      command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => ({
+        result: "mutation",
+        space:
+          cmd.command === "update-appearance" ? { ...space, appearance: cmd.appearance } : space,
+      })),
+      readBackground: vi.fn(async () => new Blob([new Uint8Array([1])], { type: "image/png" })),
+    });
+    const { result, unmount } = renderHook(() => useZenController({ client, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+    await waitFor(() => expect(result.current.backgroundObjectUrl).toBe("blob:zen-own"));
+
+    const dials = { dimming: 20, elementOpacity: 1 };
+    const scenery = { kind: "scene", scene: "pines", dots: "medium", still: false } as const;
+    for (const background of [scenery, { ...picture, overlay: 20 }]) {
+      await act(async () => result.current.updateAppearance({ ...dials, background }));
+      expect(result.current.space?.appearance.background).toEqual(background);
+      expect(result.current.ownPicture).toMatchObject({ assetId: picture.assetId });
+      expect(result.current.backgroundObjectUrl).toBe("blob:zen-own");
+      expect(result.current.backgroundStatus).toBe("ready");
+    }
+    // It is drawn from what was read at first. Going back to it reads the file once more,
+    // to know that it is still there.
+    expect(client.readBackground).toHaveBeenCalledTimes(2);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    unmount();
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:zen-own");
   });
 
   it("exits Zen without clearing the durable space", async () => {
@@ -1146,6 +1201,91 @@ describe("useZenController", () => {
 
     expect(result.current.space?.elements[0]?.geometry.x).toBe(10);
     expect(result.current.message).toMatch(/stale|failed|rejected/i);
+  });
+
+  it.each([
+    ["a scenery", { kind: "scene", scene: "pines", dots: "medium", still: false }],
+    ["a picture", { kind: "builtin", presetId: "tide", overlay: 20, fill: "cover" }],
+  ] as const)(
+    "says where to update when the host is too old for %s, and keeps the one in use",
+    async (_, background) => {
+      const space = makeSpace();
+      let status: number | undefined = 400;
+      const client = createClient({
+        bootstrap: vi.fn(async () => ({ space, focusZone: makeZone(space), windowId })),
+        command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => {
+          if (cmd.command === "update-appearance" && status !== undefined)
+            throw new ZenClientFailure("Zen command is invalid.", status);
+          return { result: "mutation", space: makeSpace({ active: true }) };
+        }),
+      });
+      const { result } = renderHook(() => useZenController({ client, windowId }));
+      await act(async () => {
+        await result.current.enterZen();
+      });
+
+      const dials = { dimming: 20, elementOpacity: 1 };
+      await act(async () => result.current.updateAppearance({ ...dials, background }));
+      expect(result.current.message).toMatch(/is older and does not have this background/);
+      expect(result.current.space?.appearance).toEqual(DEFAULT_ZEN_APPEARANCE);
+
+      // Any other refusal, and a dial alone, say what went wrong themselves.
+      await act(async () => result.current.updateAppearance(dials));
+      expect(result.current.message).toBe("Zen command is invalid.");
+      status = 500;
+      await act(async () => result.current.updateAppearance({ ...dials, background }));
+      expect(result.current.message).toBe("Zen command is invalid.");
+
+      // The next press takes the message away.
+      status = undefined;
+      await act(async () => result.current.updateAppearance(dials));
+      expect(result.current.message).toBeUndefined();
+    },
+  );
+
+  it("shows a look as soon as it is chosen, and the saved one again if the host refuses it", async () => {
+    const space = makeSpace({ active: true });
+    const answers: Array<{
+      readonly save: (saved: ZenSpace) => void;
+      readonly refuse: () => void;
+    }> = [];
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space, focusZone: makeZone(space), windowId })),
+      command: vi.fn((cmd: ZenCommand): Promise<ZenResult> => {
+        if (cmd.command !== "update-appearance")
+          return Promise.resolve({ result: "mutation", space });
+        return new Promise((resolve, reject) => {
+          answers.push({
+            save: (saved) => resolve({ result: "mutation", space: saved }),
+            refuse: () => reject(new ZenClientFailure("Zen command is invalid.", 400)),
+          });
+        });
+      }),
+    });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+
+    const background = { kind: "scene", scene: "pines", dots: "medium", still: false } as const;
+    const chosen = { ...DEFAULT_ZEN_APPEARANCE, dimming: 20, elementOpacity: 1, background };
+    await act(async () => {
+      void result.current.updateAppearance({ dimming: 20, elementOpacity: 1, background });
+    });
+    expect(result.current.space?.appearance).toEqual(chosen);
+
+    // The next one is a change to what is seen, though nothing has been saved yet.
+    await act(async () => {
+      void result.current.updateAppearance({ dimming: 45, elementOpacity: 1 });
+    });
+    expect(result.current.space?.appearance).toEqual({ ...chosen, dimming: 45 });
+
+    const saved = makeSpace({ active: true, version: 2 as AggregateVersion, appearance: chosen });
+    await act(async () => answers[0]?.save(saved));
+    expect(result.current.space?.appearance).toEqual({ ...chosen, dimming: 45 });
+    await act(async () => answers[1]?.refuse());
+    expect(result.current.space).toEqual(saved);
+    expect(result.current.message).toBe("Zen command is invalid.");
   });
 
   it("reverts optimistic geometry and surfaces a typed refusal reason for a removed element", async () => {
@@ -1873,6 +2013,50 @@ describe("useZenController focus zone", () => {
     });
     expect(result.current.space?.spaceId).toBe(second);
     expect(result.current.focusZone?.activeSpaceId).toBe(second);
+  });
+
+  it("puts nothing on a space that was chosen in another one before it", async () => {
+    const refusals: Array<() => void> = [];
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({
+        space: makeSpace({ active: true }),
+        focusZone: twoSpaceZone(spaceId),
+        windowId,
+      })),
+      command: vi.fn((cmd: ZenCommand): Promise<ZenResult> => {
+        if (cmd.command !== "update-appearance")
+          return Promise.resolve({ result: "mutation", space: makeSpace({ active: true }) });
+        return new Promise((_, reject) => {
+          refusals.push(() => reject(new ZenClientFailure("Zen command is invalid.", 400)));
+        });
+      }),
+      space: vi.fn(async () => ({
+        result: "focus-zone-updated" as const,
+        zone: twoSpaceZone(second),
+        space: makeSpace({ spaceId: second, active: true }),
+      })),
+    });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+
+    // The second choice waits for the first one's answer, and meanwhile the other space opens.
+    await act(async () => {
+      void result.current.updateAppearance({ dimming: 20, elementOpacity: 1 });
+      void result.current.updateAppearance({ dimming: 45, elementOpacity: 1 });
+      await result.current.showSpace(second);
+    });
+    await act(async () => refusals[0]?.());
+
+    expect(result.current.space?.spaceId).toBe(second);
+    expect(result.current.space?.appearance).toEqual(DEFAULT_ZEN_APPEARANCE);
+    expect(client.command).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "update-appearance", spaceId }),
+    );
+    expect(client.command).not.toHaveBeenCalledWith(
+      expect.objectContaining({ command: "update-appearance", spaceId: second }),
+    );
   });
 
   it("wraps to the first space when cycling past the last one", async () => {

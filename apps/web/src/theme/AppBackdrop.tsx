@@ -58,21 +58,20 @@ export function AppBackdrop(props: AppBackdropProps) {
   // ground does, and prints it in two tones on its own canvas.
   const photoId =
     resolved.kind === "photo" || resolved.kind === "pixels" ? resolved.backgroundId : null;
-  // A built-in printed through an effect is drawn on the canvas from its
-  // still frame, like a photo, or from its light print in a light window; left
-  // plain it stays a CSS image, which keeps an animated preset moving.
+  // A built-in printed through an effect is drawn on the canvas like a photo,
+  // from its light print in a light window. Left plain it stays a CSS image.
   const windowIsLight = useLightScheme();
   const lightScheme = scheme === undefined ? windowIsLight : scheme === "light";
   const printedBuiltinUrl =
     resolved.kind === "builtin" && resolved.effect.kind !== "none"
-      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
+      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundUrl)
       : null;
   // Behind everything a picture is read through its frost (frost.ts), so one the
   // stylesheet draws is decoded for that alone, and small.
   const veiled = placement === "shell" && active;
   const frostedUrl =
     veiled && resolved.kind === "builtin" && printedBuiltinUrl === null
-      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
+      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundUrl)
       : null;
   const drawnSource = photoId ?? printedBuiltinUrl;
   const pictureSource = drawnSource ?? frostedUrl;

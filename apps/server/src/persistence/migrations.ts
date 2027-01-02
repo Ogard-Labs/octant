@@ -3782,6 +3782,14 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 167,
+    name: "accept_more_backgrounds",
+    // Changes no table. The theme's application background gains five scenes and
+    // five pictures, and a Zen space those and a ground that is drawn. An older
+    // build refuses them as it did the ones before them.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 168,
     name: "accept_octant_harness_settings",
     // Changes no table. The host's settings gain Octant Harness's switch and
     // limits, a model a price the person typed, blocked tools the harness's

@@ -8,6 +8,7 @@ import {
 import { currentAppBackground as groundNow } from "@octant/domain/theme-policy";
 import { isLoopbackHostname, isAllowedRendererOrigin } from "../shellRoutes";
 import {
+  NOT_A_PHOTO,
   SidebarBackgroundInvalidFormat,
   SidebarBackgroundNotFound,
   SidebarBackgroundTooLarge,
@@ -20,6 +21,7 @@ const METHODS = "GET, POST, DELETE, OPTIONS";
 const HEADERS =
   "content-type, x-octant-window-capability, x-octant-sidebar-background-display-name";
 const SUPPORTED_MEDIA_TYPES = new Set<string>(SIDEBAR_BACKGROUND_MEDIA_TYPES);
+const TOO_LARGE = `That photo is too large. It can be up to ${MAX_SIDEBAR_BACKGROUND_BYTES / 1_048_576} MB.`;
 
 export interface SidebarBackgroundRouteDependencies {
   readonly store: SidebarBackgroundStore;
@@ -111,15 +113,20 @@ export function createSidebarBackgroundRouteHandler(
       return failure("unsupported", "HTTP method is not supported for this route.", 400, origin);
     } catch (error) {
       if (error instanceof SidebarBackgroundTooLarge) {
-        return failure("too-large", "Sidebar background is too large.", 413, origin);
+        return failure("too-large", TOO_LARGE, 413, origin);
       }
       if (error instanceof SidebarBackgroundNotFound) {
-        return failure("unavailable", "Sidebar background not found.", 404, origin);
+        return failure("unavailable", "That photo is no longer on this computer.", 404, origin);
       }
       if (error instanceof SidebarBackgroundInvalidFormat) {
         return failure("invalid", error.message, 400, origin);
       }
-      return failure("unavailable", "Sidebar background operation failed.", 503, origin);
+      return failure(
+        "unavailable",
+        "Octant could not read or save photos on this computer.",
+        503,
+        origin,
+      );
     }
   };
 }
@@ -132,26 +139,26 @@ async function handleUpload(
 ): Promise<Response> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBodySize) {
-    return failure("too-large", "Sidebar background is too large.", 413, origin);
+    return failure("too-large", TOO_LARGE, 413, origin);
   }
   const mediaType =
     request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (!SUPPORTED_MEDIA_TYPES.has(mediaType)) {
-    return failure("invalid", "Sidebar background media type is unsupported.", 400, origin);
+    return failure("invalid", NOT_A_PHOTO, 400, origin);
   }
   const encodedDisplayName = request.headers.get("x-octant-sidebar-background-display-name");
   if (encodedDisplayName === null || encodedDisplayName === "") {
-    return failure("invalid", "Sidebar background display name is required.", 400, origin);
+    return failure("invalid", "That photo came without a name.", 400, origin);
   }
   let displayName: string;
   try {
     displayName = decodeURIComponent(encodedDisplayName);
   } catch {
-    return failure("invalid", "Sidebar background display name is invalid.", 400, origin);
+    return failure("invalid", "That photo's name could not be read.", 400, origin);
   }
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.byteLength > maxBodySize) {
-    return failure("too-large", "Sidebar background is too large.", 413, origin);
+    return failure("too-large", TOO_LARGE, 413, origin);
   }
   const staged = await store.stage({ bytes, mediaType, displayName });
   const metadata = await store.finalize(staged.id);
@@ -200,7 +207,7 @@ async function handleDelete(
   if (active !== null && active.kind === "custom" && active.backgroundId === id) {
     return failure(
       "conflict",
-      "Sidebar background is currently in use and cannot be deleted.",
+      "The sidebar is showing this photo, so it cannot be deleted.",
       409,
       origin,
     );

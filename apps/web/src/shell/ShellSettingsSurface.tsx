@@ -58,7 +58,7 @@ import type { ThemeController } from "../theme/useThemeController";
 import { SettingsSurfaceErrorBoundary } from "./SettingsSurfaceErrorBoundary";
 import { SettingsLoading } from "./SettingsLoading";
 import type { OctantHostBridge } from "./hostBridge";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import type { BackgroundImageLibrary } from "../settings/PhotoTiles";
 
 const LazySettingsView = lazy(async () => {
   const module = await import("./SettingsView");

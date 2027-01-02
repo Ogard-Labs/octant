@@ -2,7 +2,7 @@ import type { AppReleaseRing } from "@octant/contracts/app-updates";
 import { SidebarBackgroundListResult, SidebarBackgroundMetadata } from "@octant/contracts/theme";
 import { decodeHostAnswer } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import type { BackgroundImageLibrary } from "../settings/PhotoTiles";
 import { isApplePlatform, type PlatformNavigator } from "../platform";
 import type { GlassRefusalReason, OctantHostBridge, ResolvedSidebarMaterial } from "./hostBridge";
 

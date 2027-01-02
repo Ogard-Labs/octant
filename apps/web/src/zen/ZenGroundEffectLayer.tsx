@@ -4,7 +4,7 @@ import { watchDisplayPixelRatio, type PhotoSize } from "../theme/appBackdropPhot
 import { drawZenGround } from "./zenGroundEffect";
 
 export interface ZenGroundEffectLayerProps {
-  /** The picture to print; an animated picture passes its still frame. */
+  /** The picture to print. A moving one a person gave the space is printed as its first frame. */
   readonly src: string;
   readonly fill: ZenBackgroundFill;
   readonly effect: ZenGroundEffect;

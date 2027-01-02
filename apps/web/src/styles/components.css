@@ -469,6 +469,22 @@ html[data-octant-theme-mode="light"] {
 .oct-field:focus-visible {
   border-color: var(--input);
 }
+/* A colour field is its colour, framed by the fill so that one as dark as the
+   page has an edge. The browser's own frame left a thin bar of it. */
+.oct-field[type="color"] {
+  padding: var(--oct-space-1);
+}
+.oct-field[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.oct-field[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+}
+.oct-field[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+}
 html[data-octant-increased-contrast="true"]
   :is(
     .oct-field,

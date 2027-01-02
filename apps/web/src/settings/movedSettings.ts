@@ -41,6 +41,9 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["app-background-character-pattern", "app-background"],
   ["app-background-character-density", "app-background"],
   ["app-background-character-speed", "app-background"],
+  // Every kind of background, a person's own photo too, is chosen in one row.
+  ["app-background-scene", "app-background"],
+  ["app-background-photo", "app-background"],
   // One Strength covers a landscape and a photo.
   ["app-background-photo-opacity", "app-background-strength"],
   // The permission step is part of the guided set-up's own row.

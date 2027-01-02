@@ -414,7 +414,7 @@ These rules hold for every phase and are not reopened by any slice:
   turning light or dark, being turned on its side, folded or unfolded. It asks
   before dropping changes and before deleting a theme.
   A phone keeps 24 themes; when it is full it says so and drops none.
-- **Background.** It is chosen from pictures of it. The desktop's seven
+- **Background.** It is chosen from pictures of it. The desktop's twelve
   landscapes come first, with Ridges behind a fresh phone, then Plain and the
   person's photo. **More backgrounds** has the patterns in the theme's colours
   and the bundled pictures. A landscape is set by the size of its **Dots**

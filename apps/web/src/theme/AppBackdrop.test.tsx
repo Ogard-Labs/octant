@@ -12,7 +12,6 @@ const dials = {
   scope: "welcome",
   coversSidebar: false,
   backgroundUrl: null,
-  backgroundStillUrl: null,
   backgroundLightUrl: null,
   backgroundAnimated: false,
 } as const;
@@ -125,12 +124,8 @@ describe("AppBackdrop", () => {
         resolved={{
           ...dials,
           kind: "builtin",
-          backgroundId: "perspective-dot-plane-animated",
-          backgroundUrl: "zen-backgrounds/perspective-dot-plane-dark.webp",
-          backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-          backgroundLightUrl: null,
-          backgroundAnimated: true,
-          // Plain, so the animated preset stays a moving CSS image.
+          backgroundId: "relief",
+          backgroundUrl: "zen-backgrounds/relief.jpg",
           effect: { kind: "none", cell: 3, levels: 8 },
         }}
       />,
@@ -139,7 +134,7 @@ describe("AppBackdrop", () => {
     expect(ground).toHaveAttribute("data-octant-app-backdrop", "builtin");
     const builtin = container.querySelector<HTMLElement>(".app-backdrop__builtin");
     expect(builtin?.style.getPropertyValue("--app-backdrop-image")).toBe(
-      `url("${new URL("zen-backgrounds/perspective-dot-plane-dark.webp", document.baseURI).href}")`,
+      `url("${new URL("zen-backgrounds/relief.jpg", document.baseURI).href}")`,
     );
     expect(builtin?.style.getPropertyValue("--app-backdrop-image-light")).toBe("");
     expect(fetcher).not.toHaveBeenCalled();
@@ -167,7 +162,6 @@ describe("AppBackdrop", () => {
           kind: "builtin",
           backgroundId: "soft-glow",
           backgroundUrl: "zen-backgrounds/soft-glow.jpg",
-          backgroundStillUrl: "zen-backgrounds/soft-glow.jpg",
           backgroundLightUrl: "zen-backgrounds/soft-glow-light.jpg",
           backgroundAnimated: false,
           effect: { kind: "none", cell: 3, levels: 8 },
@@ -197,7 +191,6 @@ describe("AppBackdrop", () => {
             kind: "builtin",
             backgroundId: "lofoten-night",
             backgroundUrl: "zen-backgrounds/lofoten-night.jpg",
-            backgroundStillUrl: "zen-backgrounds/lofoten-night.jpg",
             backgroundLightUrl: "zen-backgrounds/lofoten-night-light.jpg",
             backgroundAnimated: false,
             effect: { kind: "dither", cell: 3, levels: 8 },
@@ -218,7 +211,7 @@ describe("AppBackdrop", () => {
     }
   });
 
-  it("prints a built-in through its effect from the still frame, with no pattern over it", async () => {
+  it("prints a built-in through its effect on a canvas, with no pattern over it", async () => {
     const fetched = vi.fn(async () => new Response(new Blob([new Uint8Array([1])])));
     vi.stubGlobal("fetch", fetched);
     try {
@@ -229,11 +222,8 @@ describe("AppBackdrop", () => {
           resolved={{
             ...dials,
             kind: "builtin",
-            backgroundId: "perspective-dot-plane-animated",
-            backgroundUrl: "zen-backgrounds/perspective-dot-plane-dark.webp",
-            backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-            backgroundLightUrl: null,
-            backgroundAnimated: true,
+            backgroundId: "relief",
+            backgroundUrl: "zen-backgrounds/relief.jpg",
             effect: { kind: "pixelate", cell: 6, levels: 8 },
           }}
         />,
@@ -244,9 +234,7 @@ describe("AppBackdrop", () => {
         "pixelate",
       );
       expect(container.querySelector(".app-backdrop__pattern")).toBeNull();
-      await waitFor(() =>
-        expect(fetched).toHaveBeenCalledWith("zen-backgrounds/perspective-dot-plane.jpg"),
-      );
+      await waitFor(() => expect(fetched).toHaveBeenCalledWith("zen-backgrounds/relief.jpg"));
     } finally {
       vi.unstubAllGlobals();
     }
@@ -280,7 +268,6 @@ describe("the veil a ground is read under", () => {
     kind: "builtin",
     backgroundId: "spruce-wall-dusk",
     backgroundUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
-    backgroundStillUrl: "zen-backgrounds/spruce-wall-dusk.jpg",
     effect: { kind: "none", cell: 3, levels: 8 },
   } as const;
   const drawn = { ...dials, kind: "pixels", scene: "burst", backgroundId: null } as const;

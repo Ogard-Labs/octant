@@ -17,8 +17,7 @@ import {
   ZenTimerActionCommand,
   DEFAULT_ZEN_APPEARANCE,
   DEFAULT_ZEN_VIEWPORT,
-  getZenBuiltinBackground,
-  ZEN_BUILTIN_BACKGROUNDS,
+  ZenBuiltinBackgroundId,
   MIN_ZEN_ELEMENT_WIDTH,
   MAX_ZEN_ELEMENT_WIDTH,
   MIN_ZEN_ELEMENT_HEIGHT,
@@ -1053,33 +1052,24 @@ function validateAppearance(appearance: ZenAppearance): void {
   if (background.kind === "image" && background.assetId.length === 0) {
     reject("invalid-background", "Background asset ID is empty");
   }
-  if (background.kind === "builtin") {
-    try {
-      getZenBuiltinBackground(background.presetId);
-    } catch {
-      reject("invalid-background", "Unknown Zen built-in background");
-    }
+  if (
+    background.kind === "builtin" &&
+    !ZenBuiltinBackgroundId.literals.includes(background.presetId)
+  ) {
+    reject("invalid-background", "Unknown Zen built-in background");
   }
 }
 
+/** A moving upload gives way to its still frame, and a drawn scene holds one. */
 function stillBackground(background: ZenAppearance["background"]): ZenAppearance["background"] {
-  if (background.kind === "image") {
-    if (background.stillAssetId === undefined) return background;
-    return {
-      kind: "image",
-      assetId: background.stillAssetId,
-      overlay: background.overlay,
-      fill: background.fill,
-    };
-  }
-  if (background.kind !== "builtin") return background;
-  const preset = getZenBuiltinBackground(background.presetId);
-  if (preset.motion !== "animated" || preset.stillSrc === undefined) return background;
-  const still = ZEN_BUILTIN_BACKGROUNDS.find(
-    (candidate) => candidate.motion === "still" && candidate.src === preset.stillSrc,
-  );
-  if (still === undefined) return background;
-  return { ...background, presetId: still.id };
+  if (background.kind === "scene") return { ...background, still: true };
+  if (background.kind !== "image" || background.stillAssetId === undefined) return background;
+  return {
+    kind: "image",
+    assetId: background.stillAssetId,
+    overlay: background.overlay,
+    fill: background.fill,
+  };
 }
 
 /** Why a pinned thread card is not streaming. */

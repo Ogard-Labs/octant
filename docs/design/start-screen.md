@@ -55,7 +55,7 @@ A Project added from the step becomes the chosen one.
 Setup is one panel. The person's own [landscape](application-ground.md#landscapes) stands at its
 left, or across its top in a narrow window, with the steps on it, in the same
 points of light the window has, and thins out into the page. The steps' names stay readable over every landscape, theme and
-scheme.
+scheme: a tree or a moon behind them steps back into a mist.
 
 First thread says what a thread needs, one row each: the Project, the model, which names
 its provider, and the access new threads start with, each with **Change**, or

@@ -126,7 +126,7 @@ describe("GlassSettings", () => {
   it("says how much of the scenery the side panels let through where it lies behind them, with no area to choose", () => {
     const { applyPatch } = open({ over: "scenery", materials: GLASS_WINDOW });
     expect(
-      screen.getByText("How much of the scenery shows through the side panels."),
+      screen.getByText("How much of the background shows through the side panels."),
     ).toBeVisible();
     expect(screen.queryByRole("group", { name: "Glass area" })).toBeNull();
     // The page draws this glass itself, so no window is drawn solid instead.

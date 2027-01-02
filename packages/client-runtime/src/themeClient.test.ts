@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { DEFAULT_THEME_SETTINGS, LATER_BACKGROUNDS_MEDIA_TYPE } from "@octant/contracts/theme";
 import { createThemeClient, ThemeClientFailure } from "./themeClient";
 
 const capability = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop0";
@@ -35,6 +35,9 @@ describe("ThemeClient", () => {
         headers: expect.objectContaining({ "x-octant-window-capability": capability }),
       }),
     );
+    // A host gives a reader that does not say so only the backgrounds an older one knows.
+    for (const [, init] of fetch.mock.calls)
+      expect(new Headers(init?.headers).get("accept")).toBe(LATER_BACKGROUNDS_MEDIA_TYPE);
   });
 
   it("preserves typed stale conflict details", async () => {

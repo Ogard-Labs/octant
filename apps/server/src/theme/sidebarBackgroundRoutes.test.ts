@@ -233,6 +233,7 @@ describe("sidebar background routes", () => {
       authedRequest("DELETE", `/api/theme/sidebar-backgrounds/${uploaded.id}`),
     );
     expect(delRes?.status).toBe(409);
+    expect((await delRes!.json()).message).toContain("showing this photo");
     const listRes = await handler(authedRequest("GET", "/api/theme/sidebar-backgrounds"));
     const list = await listRes!.json();
     expect(list.backgrounds).toHaveLength(1);
@@ -303,6 +304,9 @@ describe("sidebar background routes", () => {
       }),
     );
     expect(res?.status).toBe(413);
+    expect(await res!.json()).toMatchObject({
+      message: "That photo is too large. It can be up to 8 MB.",
+    });
   });
 
   it("rejects invalid media type with 400", async () => {
@@ -316,5 +320,8 @@ describe("sidebar background routes", () => {
       }),
     );
     expect(res?.status).toBe(400);
+    expect(await res!.json()).toMatchObject({
+      message: "That file is not a PNG, JPEG or WebP photo.",
+    });
   });
 });

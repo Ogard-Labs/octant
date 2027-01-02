@@ -101,6 +101,18 @@ func describedControls(_ pid: pid_t, _ bounds: CGRect, _ description: String) ->
     return found
 }
 
+// The application starts to build its accessibility tree when it is first asked
+// for it, so the first look can come before the page is in the tree.
+func awaitDescribedControls(_ pid: pid_t, _ bounds: CGRect, _ description: String) -> [TextTarget] {
+    let deadline = Date(timeIntervalSinceNow: 3)
+    var found = describedControls(pid, bounds, description)
+    while found.isEmpty && Date() < deadline {
+        usleep(150_000)
+        found = describedControls(pid, bounds, description)
+    }
+    return found
+}
+
 guard CommandLine.arguments.count >= 2 else { refuse("Supply preflight, observe, click or settings.") }
 let mode = CommandLine.arguments[1]
 if mode == "preflight" {
@@ -183,7 +195,7 @@ if mode == "read-text" || mode == "click" || mode == "hover" || mode == "click-d
         refuse("Native accessibility is not already trusted; no permission was requested.")
     }
     let matches = mode == "click-described"
-        ? describedControls(pid, owned.bounds, expected)
+        ? awaitDescribedControls(pid, owned.bounds, expected)
         : (exactMatches.isEmpty ? partialMatches : exactMatches)
     guard matches.count == 1, let match = matches.first else { refuse("The current owned image has no unique exact text target: " + expected) }
     let current = window(pid)
