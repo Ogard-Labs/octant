@@ -936,10 +936,10 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
     measureAt: [NARROW],
   },
   // The form that puts a Project on a server, offering the harness its threads run on.
+  // The link this scene follows opens it, and a folded form would measure nothing.
   {
     id: "settings-harness-server-project",
-    open: ".server-projects__bind > summary",
-    waitFor: ".harness-offer",
+    waitFor: ".server-projects__bind[open] .harness-offer",
     scrollTo: ".server-projects__bind",
     measureAt: [NARROW],
   },
