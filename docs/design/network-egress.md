@@ -649,7 +649,7 @@ registry or the Project's Git remote over HTTPS needs a Project egress rule
 or a safe network. Which hosts an ordinary checkout turn reaches has not been
 measured on a live turn yet; that measurement is a maintainer check.
 
-**Where it applies.** Every wrapped runtime below Full access, Plan and text
+**Where it applies.** Every wrapped runtime below Full access, Plan and text threads
 included: OpenCode, ACP agents, Pi, and the Codex app-server, each launch
 (and each probe) on a listener of its own. Claude's own process gets a
 listener of its own too (runtime `claude`), started with the session before

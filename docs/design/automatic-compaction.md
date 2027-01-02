@@ -84,7 +84,7 @@ it runs; a turn that reports no cache use forgets it.
 The two background rules require at least 20,000 tokens, the same account and
 a session kept by the runtime. They share the quiet spell's compaction id, go
 through the same authority and spend checks as a requested compaction,
-preserve the originating checkout window, and record the reason in the journal and
+preserve a checkout thread's originating window, and record the reason in the journal and
 timeline. An intervening compaction supersedes the cache attempt. The host
 never restarts missed cache timers, and a rule never holds a message back
 before its compaction starts. A message the person sends while one runs
@@ -506,7 +506,7 @@ since its handoff carries the source's turns, which the summary never read.
   else the plan's estimate, and never a report older than a later compaction; `keeper` is `octant` where the
   instance's driver keeps no conversation of its own.
 - **Rule** (`windowFillCompaction.ts`, now `turnEndCompaction.ts`): hears every settled turn through
-  `observeTurnEnded` in the harness wiring (text, folder and checkout all end there),
+  `observeTurnEnded` in the harness wiring (text, folder and checkout turns all end there),
   picks the share by keeper, and starts the compaction under an id derived from
   the thread and the turn's end, so the same end seen twice is one compaction.
   It asks again up to three times, 500 ms apart, while the ending turn still

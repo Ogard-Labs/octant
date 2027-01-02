@@ -248,13 +248,13 @@ hold for every action in it:
   `unauthorized` when the switch is off or the thread is marked, and it accepts a
   `full-access` claim only from a thread that is at Full access. Plan refuses
   every post.
-- **Continuing work after a merge.** On the person's request, the checkout tool
-  accepts `watch` with `until: "merged"`, a continuation in `prompt`, and
+- **Continuing work after a merge.** On the person's request, a checkout thread's
+  tool accepts `watch` with `until: "merged"`, a continuation in `prompt`, and
   optionally a PR number and target `base`. The PR can belong to another
   thread in the connected Project repository. The host-owned
   [one-shot follow-up](routines.md#wake-ups-a-threads-agent-schedules)
-  starts the requesting thread once on the confirmed merge. The folder tool
-  offers the same condition through `octant_routines` with `watch-merge`
+  starts the requesting thread once on the confirmed merge. A folder thread's
+  tool offers the same condition through `octant_routines` with `watch-merge`
   and an explicit repository and PR number. Reading a PR alone remains
   passive. Neither a watch nor its continuation grants authority to merge.
 - **Watching its own pull request.** The tool's `watch` lets the host wake the
@@ -1857,8 +1857,8 @@ CI or reviewers should be woken, not left polling; maintainer request,
   to merge, or, from a thread's own `/babysit`, that this thread repairs them
   all. It says why the start waits: a ticked pull request has no thread, or none
   is ticked. A request with one linked thread names it, and each request says
-  how its start went. A request no thread is linked to offers **Start a checkout
-  thread for #N**: a checkout draft in the request's Project that asks to babysit
+  how its start went. A request no thread is linked to offers **Start a thread
+  for #N**: a checkout draft in the request's Project that asks to babysit
   it. Each PR keeps its
   own rules and stop state, including when several belong to the same thread.
   Either surface can start a selection with shared conditions. The host applies

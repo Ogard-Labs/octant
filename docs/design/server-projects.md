@@ -141,8 +141,8 @@ checks never change registry/configuration or journal state.
   well over a hundred places; a separate catalog keeps every one of them
   unable to reach a server Project, instead of auditing each for a path that
   is not local.
-- A binding names its mode: Checkout threads (the default, and the only mode a binding
-  journaled before folder Projects names) or folder threads (`mode: "work"` on the bound
+- A binding names its kind: checkout (the default, and the only kind a binding
+  journaled before folder Projects names) or folder (`mode: "work"` on the bound
   Project). A checkout Project's record carries no mode at all, so it is exactly
   what an older build journaled and reads. A folder Project's record names its
   mode, so an older build cannot decode it and binds nothing for it rather
@@ -552,14 +552,14 @@ checks never change registry/configuration or journal state.
   **Open terminal** in its Settings → Computers & devices → Your servers row, only while this
   live local window holds that folder Project. Outside Strict it is offered
   whatever the default-off **Developer tools** choice says; under Strict
-  (a folder thread's default in Settings, since a server Project has no Strict choice of
+  (the default for folder threads in Settings, since a server Project has no Strict choice of
   its own) it waits for that choice to be on (maintainer decision,
   2026-12-08). Another folder Project offers its existing explicit
   **Open Project** transition first. The login user, alias, canonical folder
   and Full remote access are shown before launch. No folder override or folder
   task context is accepted: this person's shell starts at the Project root,
   and grants no task, provider, credential or Browser authority.
-  The host checks the window, folder enablement, Project binding, registry
+  The host checks the window, that folder threads are on, Project binding, registry
   login/profile, and under Strict Developer tools, before dispatch and after
   acquisition. Switching/closing the window, hiding tools under Strict,
   turning Strict on while tools are hidden, disabling folder threads or removing or
@@ -617,7 +617,7 @@ checks never change registry/configuration or journal state.
   SSH command; it grants no additional agent, terminal or credential authority.
   Settings uses this window's folder binding for its suggestions and Run controls;
   a different or unbound folder Project offers the same explicit Open Project
-  transition as checkout threads, while manual action edits remain available.
+  transition as a checkout Project, while manual action edits remain available.
 
   The folder server Project's **Show developer tools** switch is off by default
   in its existing Settings → Computers & devices → Your servers row. A
@@ -626,7 +626,7 @@ checks never change registry/configuration or journal state.
   `server-projects.work-developer-tools-changed@1`. It reveals the action editor,
   saved-action buttons, under Strict the person's Project terminal in this
   Settings row, and active folder header/palette entries. It changes no task authority and
-  enables no general Developer tools pane or other absent server a folder thread surfaces.
+  enables no general Developer tools pane or other absent surfaces of a server folder Project.
   Hiding it under Strict closes the person's SSH session; a person may turn it off while an
   already admitted command keeps its separate execution authority. Folder actions
   have closed standard input, refuse interactive terminal writes, and keep their
@@ -1401,7 +1401,7 @@ shared SSH connection per server; and a thread's own worktree, made with Git on 
 pull request, opened by repository and branch name. A folder Project may be
 bound there too, in the same catalog: its folder threads run on the Octant
 Harness with file tools and commands on the server under the same rules, opened from the
-folder sidebar and composer. A local window's folder threads Files panel lists names and
+folder sidebar and composer. A local window's folder-thread Files panel lists names and
 sizes on the server with explicit Refresh and inert rows, without previews,
 editing, watching, or output attribution. Not built: Folder file previews and
 editing, research sources, the status

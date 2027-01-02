@@ -281,7 +281,7 @@ The Projects directory and the selected Project overview
 occupy the main workspace in turn, following the
 [workspace navigation rule](workspace.md#navigation-and-projects). A card counts threads by the
 same facts as the Project's page. The directory provides search and All,
-text, folder and checkout filters. A folder's whole path is in a tooltip and for a screen reader.
+memory, folder and checkout filters. A folder's whole path is in a tooltip and for a screen reader.
 Relink required, Unverified or Archived is said on the card. Artifacts are not threads and are not
 counted. A view or a search that matches no Project keeps the header, the search and the modes and
 says "No Projects match.", with **Clear
@@ -569,7 +569,7 @@ its Project's own row, Projects stand a little apart, and folded ones that stand
 together make one short list. Threads on other computers and Projects on a server are drawn by the same rows.
 
 **Checkouts and folds in the tree.** Each group of threads belongs visibly to its heading, and an
-owner's listed workers to their owner. In checkout threads, a Project whose threads run
+owner's listed workers to their owner. A checkout Project whose threads run
 in two or more checkouts parts them with one heading per checkout, primary
 checkouts first, with the branch and "Primary checkout" or "Worktree". The heading is inert
 text without a fill, not a button, so keyboard focus skips it. A Project with a single checkout shows no
@@ -795,7 +795,7 @@ once. Host hits follow, marked `Tool output` when a tool's text matched and
 with a turn scrolls to the visual and outlines it. Other artifact hits open
 the artifact itself in its thread's binding and Project. A
 message or tool hit names the turn that holds it and opens the thread
-scrolled to that turn in every thread: A text thread reads the page that ends with the
+scrolled to that turn in every thread: a text thread reads the page that ends with the
 turn, and folder and checkout threads read earlier pages, one at a time, until it arrives.
 The jump happens once; a turn the thread no longer holds (an edit or rewind
 removed it) leaves the thread at its newest turns
@@ -849,7 +849,7 @@ but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). A hidden destination stays
 hidden on the rail in both states. Home, the account face and the Inbox remain
 visible, because the Inbox count is the one sign
-on the rail that an agent waits on the person, in every thread (maintainer
+on the rail that an agent waits on the person, whichever thread is open (maintainer
 decision, 2026-12-09).
 The places are the same on Home, on a page and on an
 open thread of any kind, and each opens its page from all of them: Automations acts for folder and checkout threads and is offered
@@ -1179,7 +1179,7 @@ dock chrome is shown.
 
 A welcome, Project, or other pane with neither a bound thread nor a valid
 launchable tool keeps the dock closed and draws no panel toggles. So does a new task's
-pane before its thread exists, in every thread, with a Project chosen as well: no
+pane before its thread exists, whatever its binding will be, with a Project chosen as well: no
 dock, no bottom panel and no controls for them, and nothing opens them, so the window's
 saved choice is neither shown nor changed there; once the task has a thread the
 window's own choice applies again (maintainer request, 2026-11-18). Restored presentation for
@@ -1952,7 +1952,7 @@ heading bar every list has (mark, name, count and why its threads are there) and
 itself; a wide lane sets its cards side by side. **Focus**, the default, names the empty lanes in
 one line at the page's foot. **All columns** shows all five.
 The choice is **Columns** in the View menu, beside grouping
-and a checkout thread's layout. It applies only to the open status board, including
+and the checkout board's layout. It applies only to the open status board, including
 its narrow layout. Project grouping and the List layout keep their own
 presentation. On a wide board the List's Project, branch or folder, agent and age stand in
 columns that start at the same place in every part, and what only some threads have follows
@@ -1992,7 +1992,7 @@ where independent.
 
 ## Zen
 
-Zen is a desk: the place to follow several threads at once, from any thread,
+Zen is a desk: the place to follow several threads at once, of any kind,
 beside their terminals, a browser, an artifact and notes. No other surface mixes
 modes; a split tree holds one. The account menu, the command palette and
 Settings › Keybindings name it the Zen desk. Zen is dark in both themes: it wears the person's
@@ -2191,7 +2191,7 @@ save that failed says so in words. What a language server reports stands in one
 line under the code, and its problems open upwards from there.
 
 The lines the last commit does not have carry a dotted green mark between their
-number and the code. A checkout thread has [one set of colours](../../DESIGN.md#colour-roles-and-surfaces)
+number and the code. Code has [one set of colours](../../DESIGN.md#colour-roles-and-surfaces)
 in an editor, in Review, in a reply and in an artifact. Source/preview switching retains selection
 and undo. Conflicts show a bounded disk-versus-draft comparison
 with explicit keep-draft or discard actions. A selection proposal or replacement
@@ -2426,7 +2426,7 @@ within that thread/checkout presentation, not the URL or journal. Search results
 show individual nodes rather than inventing graph edges across omitted commits.
 Loading, unavailable, no-result, shallow, and truncated states remain explicit.
 Historical file inspection is read-only. File disclosures mount only their open preview. Unified and
-Side by side are a compact Settings row on checkout threads, used only until this window
+Side by side are a compact Settings row for checkout threads, used only until this window
 stores a layout for that thread.
 
 ## Review layout
@@ -2595,7 +2595,7 @@ dock tab only when the person opens a file a reply cited; the `+` launcher never
 offers an empty Files tab in text threads. Navigator and a pull request the person opened
 are dock tools there too. A text thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
-panel's + is the only way to its tools. A text thread has no bottom panel. A text artifact opens
+panel's + is the only way to its tools. A text thread has no bottom panel. A text thread's artifact opens
 as a content tab beside the thread (**Open artifact**). Folder and checkout threads both keep Browser in the dock. Use
 [Settle](workspace.md#thread-visibility-and-completion) to put a thread aside.
 Folder threads with a legacy Done mark offer **Reopen**.

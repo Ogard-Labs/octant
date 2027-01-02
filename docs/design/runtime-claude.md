@@ -339,7 +339,7 @@ The account reports `nativeArtifacts` per binding from the setting and the
 probe's launch: supported in folder and checkout threads once enabled on a claude.ai
 sign-in, otherwise unsupported with `unsupportedReason` (`turned-off`,
 `no-publishing-account` for an API key, `host-traffic-disabled` for the
-host's own umbrella or telemetry opt-out), and unsupported in text everywhere; the provider service reports a
+host's own umbrella or telemetry opt-out), and unsupported in text threads everywhere; the provider service reports a
 change of the setting at once, without a probe. No probe can read claude.ai's
 own plan checks without a turn, so a session whose runtime still leaves the
 tool out delivers as a Canvas. The tool publishes a local `.html` or `.md`
@@ -1585,7 +1585,7 @@ commands announced on trusted folder or checkout session startup (`system/init`,
 including an explicitly empty list to clear stale entries) or
 `commands_changed` are recorded scoped per `(instanceId, projectRoot)` rather
 than overwriting account-wide observed commands, preventing cross-Project or
-text leakage and hiding cached Project commands whenever Project trust, native
+text-thread leakage and hiding cached Project commands whenever Project trust, native
 setup, or Plan disables them.
 
 ## Claude in Chrome

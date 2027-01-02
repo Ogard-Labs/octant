@@ -539,7 +539,7 @@
     worktree setup; linking a secret store, pointing a key at it
     (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving
     or removing command credential bindings; choosing a new executable or a local
-    skill or checkout package folder through native pickers;
+    skill or Code package folder through native pickers;
     a server Project's host-loopback port forward and listener discovery
     (`/api/server-project-listeners`); and whole-host export (unbounded bulk
     host data). Granting a site login permission in the Browser

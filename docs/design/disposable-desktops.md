@@ -184,7 +184,7 @@ lease anyway.
 
 - The server checks every lease command except teardown against the thread's
   current authority before any provider call: the thread is active, the caller
-  may open it, the mode is folder or checkout threads, the Project has a recipe, and the
+  may open it, the thread is a folder or checkout thread, the Project has a recipe, and the
   provider's plugin is installed, trusted, enabled, and effective. Each failure
   is a named refusal (`no-provider-configured`, `provider-disabled`,
   `not-leasable-mode`, `lease-limit`, `leased-by-another-thread`,
@@ -640,8 +640,8 @@ in Settings › Computer use › Disposable desktops.
 ## Recipe storage, keys, and offered providers
 
 - **Project recipe.** A folder or checkout Project stores an optional `desktopRecipe`
-  (checkout threads: `change-code-project-desktop-recipe`,
-  `project.code-desktop-recipe-changed@1`; folder threads:
+  (checkout Projects: `change-code-project-desktop-recipe`,
+  `project.code-desktop-recipe-changed@1`; folder Projects:
   `change-work-project-desktop-recipe`, `project.work-desktop-recipe-changed@1`),
   edited under Project settings › **Disposable desktop** (local windows and
   Full host-person paired devices; restricted, unproved, and agent

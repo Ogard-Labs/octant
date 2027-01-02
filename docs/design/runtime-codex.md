@@ -90,7 +90,7 @@ run every command unasked (below).
   keeps the fixed list plus the names the person let through for Codex, and
   its key carries that list, so a changed list starts a new Strict process
   ([Architecture: Security and authority](../architecture.md#security-and-authority),
-  the Environment rule). A Plan or text
+  the Environment rule). A Plan or text-thread
   lease outside Strict keeps Octant's read-only profile, with only other
   providers' sign-ins refused among the protected files.
 - Octant's protected paths become Codex deny rules. Codex's built-in
@@ -270,7 +270,7 @@ built). Codex's built-in `/review` works in Octant as it does in Codex on its
 own: in every folder and checkout thread, Plan and Strict included, Octant starts
 Codex's review run (`review/start` on the app-server) on the thread's
 checkout and never refuses it there. Its findings show in the thread as a
-review result, not as edits or a plan. Text threads, which has no Project, does not
+review result, not as edits or a plan. Text threads, which have no Project, do not
 start one, and only a release without `review/start` reports it unsupported.
 The probe lists `/review` among Codex's commands, and a turn whose prompt
 opens with it starts the review instead of a turn; text after the name
@@ -308,7 +308,7 @@ Its `exitedReviewMode` item becomes the reply's own paragraph under a
 **Codex review** heading, and the completed turn names the session's own
 thread in its resume cursor, with no native anchor. The review takes only a
 target, so what the turn carries reaches the session's own thread instead:
-Octant's context, pending folder agent messages, a provider-switch handoff and
+Octant's context, a folder thread's pending agent messages, a provider-switch handoff and
 the images the person attached are appended there with `thread/inject_items`
 (raw Responses messages that start no turn, codex-rs
 `ThreadInjectItemsParams`, rust-v0.169.0) before the review starts, Octant's
@@ -446,7 +446,7 @@ again. An older release is not asked, and resumes as before.
 
 **Installed plugin discovery.** Codex returns the entire installed plugin
 catalog in one response. With codex-cli 0.179.0 a 1.56 MiB catalog closed the
-connection during discovery, leaving text unable to offer linked helpers.
+connection during discovery, leaving text threads unable to offer linked helpers.
 While a `plugin/installed` request is pending, Octant can buffer up to 4 MiB
 for its reply. Only a successful response matching that request ID gets the
 extra room. Other replies, errors and notifications retain the normal limit.

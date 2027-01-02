@@ -7,7 +7,7 @@ owns split panes and navigation; [Architecture](../architecture.md#security-and-
 owns server-enforced Project and binding boundaries.
 
 A person may drag a thread from one Project into a window showing a thread from
-another (or choose **Show side by side**), in every thread, including
+another (or choose **Show side by side**), for every kind of thread, including
 server (SSH) Projects beside local ones. Each pane keeps its own Project's
 authority; mixing modes or hosts stays refused.
 
@@ -15,18 +15,18 @@ authority; mixing modes or hosts stays refused.
 
 ### Sources
 
-| ID  | Location                                                                                                                                     | What it contributes                                                                                                         |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| S1  | Maintainer request, 2026-11-14                                                                                                               | Threads from several Projects side by side in one window's panes; plan before building; authority stays server-enforced     |
-| S2  | [Workspace: Panes and content navigation](workspace.md#panes-and-content-navigation)                                                         | "One visible tree belongs to one authority context (host, mode, Project, and bound root)"; drop and Show side by side rules |
-| S3  | [Workspace: Panes and content navigation](workspace.md#panes-and-content-navigation)                                                         | Layout persists per window, mode, and Project context under the workspace pane lifecycle                                    |
-| S4  | [Architecture: Security and authority](../architecture.md#security-and-authority)                                                            | A turn keeps its checkout; app-managed tools follow the window's standing authority when each call runs                     |
-| S5  | [Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings) and [principles](../architecture.md#overview-and-principles) | Modes and Project binding are server-enforced; a thread keeps its kind; a text thread has no filesystem or shell authority  |
-| S6  | [Architecture: Extensions and skills](../architecture.md#extensions-and-skills)                                                              | Installation, trust and enablement stay separate; discovery grants nothing                                                  |
-| S7  | Checkout threads, read on 2026-11-14 at `188c6977f` (section 3, "Today")                                                                     | Where the one-Project rule lives and every server check that reads it                                                       |
-| S8  | AGENTS.md, [Building Within The Product Rules](../../AGENTS.md#building-within-the-product-rules)                                            | Never move an authority decision into the renderer; never widen a thread's authority                                        |
-| S9  | Maintainer answers, 2026-11-14                                                                                                               | Q-1 every thread at once; Q-2 no; Q-3 yes, and clicking back on a mixed view's thread restores it; Q-4 no limit; Q-5 yes    |
-| S10 | [Server Projects](server-projects.md)                                                                                                        | A server Project binds no folder of this host; its terminal is checked against window, binding and registry                 |
+| ID  | Location                                                                                                                                     | What it contributes                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Maintainer request, 2026-11-14                                                                                                               | Threads from several Projects side by side in one window's panes; plan before building; authority stays server-enforced          |
+| S2  | [Workspace: Panes and content navigation](workspace.md#panes-and-content-navigation)                                                         | "One visible tree belongs to one authority context (host, mode, Project, and bound root)"; drop and Show side by side rules      |
+| S3  | [Workspace: Panes and content navigation](workspace.md#panes-and-content-navigation)                                                         | Layout persists per window, mode, and Project context under the workspace pane lifecycle                                         |
+| S4  | [Architecture: Security and authority](../architecture.md#security-and-authority)                                                            | A turn keeps its checkout; app-managed tools follow the window's standing authority when each call runs                          |
+| S5  | [Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings) and [principles](../architecture.md#overview-and-principles) | Modes and Project binding are server-enforced; a thread keeps its kind; a text thread has no filesystem or shell authority       |
+| S6  | [Architecture: Extensions and skills](../architecture.md#extensions-and-skills)                                                              | Installation, trust and enablement stay separate; discovery grants nothing                                                       |
+| S7  | Code, read on 2026-11-14 at `188c6977f` (section 3, "Today")                                                                                 | Where the one-Project rule lives and every server check that reads it                                                            |
+| S8  | AGENTS.md, [Building Within The Product Rules](../../AGENTS.md#building-within-the-product-rules)                                            | Never move an authority decision into the renderer; never widen a thread's authority                                             |
+| S9  | Maintainer answers, 2026-11-14                                                                                                               | Q-1 every kind of thread at once; Q-2 no; Q-3 yes, and clicking back on a mixed view's thread restores it; Q-4 no limit; Q-5 yes |
+| S10 | [Server Projects](server-projects.md)                                                                                                        | A server Project binds no folder of this host; its terminal is checked against window, binding and registry                      |
 
 ### Requirements
 
@@ -56,21 +56,21 @@ authority; mixing modes or hosts stays refused.
 
 ### Traceability
 
-| Source statement                                                                      | Disposition                      |
-| ------------------------------------------------------------------------------------- | -------------------------------- |
-| "threads from several Projects in one window's panes" (S1)                            | FR-1                             |
-| "per-pane capability, per-thread checks on the server" (S1)                           | FR-2, FR-3, D-1, D-2             |
-| "terminal/browser/approvals/file access" (S1)                                         | FR-2, FR-6, FR-7, section 4      |
-| The dock and each pane's header showing which Project a pane belongs to (S1)          | FR-5, FR-6                       |
-| "what breaks or must be refused (mode and host mixing, text/folder/checkout threads)" | FR-4, section 4 refusals         |
-| "keep installation, trust and enablement rules intact" (S1, S6)                       | FR-11, CON-2                     |
-| "authority server-enforced, never in React only" (S1, S8)                             | FR-3, CON-1                      |
-| "One visible tree belongs to one authority context" (S2, S3)                          | Replaced by D-1 on approval      |
-| Q-1 every thread at once (S9)                                                         | FR-1 for every thread; one build |
-| Q-2 "no" (S9)                                                                         | FR-12                            |
-| Q-3 "yes, but clicking back on the thread with the mixed view restores it" (S9)       | FR-13, FR-14, D-3                |
-| Q-4 "don't limit, let the resolution/user decide" (S9)                                | NFR-1                            |
-| Q-5 "yes" (S9)                                                                        | FR-15, CON-3                     |
+| Source statement                                                                      | Disposition                              |
+| ------------------------------------------------------------------------------------- | ---------------------------------------- |
+| "threads from several Projects in one window's panes" (S1)                            | FR-1                                     |
+| "per-pane capability, per-thread checks on the server" (S1)                           | FR-2, FR-3, D-1, D-2                     |
+| "terminal/browser/approvals/file access" (S1)                                         | FR-2, FR-6, FR-7, section 4              |
+| The dock and each pane's header showing which Project a pane belongs to (S1)          | FR-5, FR-6                               |
+| "what breaks or must be refused (mode and host mixing, text/folder/checkout threads)" | FR-4, section 4 refusals                 |
+| "keep installation, trust and enablement rules intact" (S1, S6)                       | FR-11, CON-2                             |
+| "authority server-enforced, never in React only" (S1, S8)                             | FR-3, CON-1                              |
+| "One visible tree belongs to one authority context" (S2, S3)                          | Replaced by D-1 on approval              |
+| Q-1 every kind of thread at once (S9)                                                 | FR-1 for every kind of thread; one build |
+| Q-2 "no" (S9)                                                                         | FR-12                                    |
+| Q-3 "yes, but clicking back on the thread with the mixed view restores it" (S9)       | FR-13, FR-14, D-3                        |
+| Q-4 "don't limit, let the resolution/user decide" (S9)                                | NFR-1                                    |
+| Q-5 "yes" (S9)                                                                        | FR-15, CON-3                             |
 
 ## 2. Scope
 
@@ -129,7 +129,7 @@ window capability and renderer identity, never Projects.
 Threats at the window boundary: **elevation** (a turn in A reaching B's
 services through the shared window), **spoofing** (a renderer naming B for a
 pane that holds C, or adding B without a person's gesture), **disclosure** (B's
-transcript, terminal output, text memory or Browser page shown in A's dock or
+transcript, terminal output, Project memory or Browser page shown in A's dock or
 pulled into A's turn), and **tampering by confusion** (a person approving or
 typing for the wrong Project because the panes look alike).
 
@@ -219,7 +219,7 @@ typing for the wrong Project because the panes look alike).
   Project (or the mode's lead Project for a composer without one; Side Chat uses
   its source thread's reach). Both composers pass `readerThreadId` on search,
   drop, and `resolve-mentions` preflight so the `#` picker lists only what the
-  composer may attach. Folder thread `#thread` reads and mentions keep a folder thread's existing
+  composer may attach. Folder threads' `#thread` reads and mentions keep their existing
   design where every window may Open any active folder Project's thread
   (`windowCanOpenProject`), while a folder turn's tools still reach only its own
   Project.
@@ -353,19 +353,19 @@ redraws pane marks from them.
 
 ### Security risks and how each is closed
 
-| Risk                                                                                                                     | Closed by                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1 A turn in A reaches B's terminal, board, sibling transcript, text memory or device approval through the shared window | D-2: turn checks require the turn's own Project. Slice 1 ships this before any window can mix                                                                         |
-| R2 A renderer names B for a pane whose surface belongs to C, or adds a Project without a gesture                         | FR-3: the server resolves every pane's context from the journal; operation fields naming a Project are hints only. Layout operations still need the window capability |
-| R3 B's content shows in A's dock or bottom panel                                                                         | FR-6: tools already resolve against the active pane and never show another pane's content; the tests add a mixed-window case                                          |
-| R4 The person approves or types for the wrong Project                                                                    | FR-5 and FR-7: Project in every pane title at every width, Project name on approval cards and Needs you rows, terminal tabs named by Project                          |
-| R5 Reach lingers after B's pane is gone, or survives in a stowed layout                                                  | FR-8 and D-1: the admission set is derived from the visible layout on every check; stowed layouts admit nothing; nothing is cached                                    |
-| R6 A plugin enabled for A acts in B                                                                                      | FR-11, CON-2: dock contributions and tool selection resolve on the pane's Project; mixing never enables anything                                                      |
-| R7 Admission grows large                                                                                                 | NFR-1: no count limit by maintainer decision; the existing 64-pane and 512 KiB layout limits bound it, and D-2 keeps a large set from widening any turn               |
-| R8 A restored layout revives reach to an archived or relinked Project                                                    | FR-9: per-pane reconciliation on restart and on every stowed restore                                                                                                  |
-| R9 A missed equality site keeps the old rule and refuses, or a new site trusts the lead only                             | One helper (`windowAdmitsProject`) and a check in slice 2 that refuses `contextByMode[...].projectId` comparisons outside the domain helper                           |
-| R10 Another Project's content enters a turn through the composer                                                         | FR-12: context attach is judged on the lead context, never the admission set                                                                                          |
-| R11 A server Project's SSH session outlives its pane                                                                     | CON-3: its terminal checks read `windowAdmitsProject`, so closing the pane retires the session as a window switch does today                                          |
+| Risk                                                                                                                        | Closed by                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1 A turn in A reaches B's terminal, board, sibling transcript, Project memory or device approval through the shared window | D-2: turn checks require the turn's own Project. Slice 1 ships this before any window can mix                                                                         |
+| R2 A renderer names B for a pane whose surface belongs to C, or adds a Project without a gesture                            | FR-3: the server resolves every pane's context from the journal; operation fields naming a Project are hints only. Layout operations still need the window capability |
+| R3 B's content shows in A's dock or bottom panel                                                                            | FR-6: tools already resolve against the active pane and never show another pane's content; the tests add a mixed-window case                                          |
+| R4 The person approves or types for the wrong Project                                                                       | FR-5 and FR-7: Project in every pane title at every width, Project name on approval cards and Needs you rows, terminal tabs named by Project                          |
+| R5 Reach lingers after B's pane is gone, or survives in a stowed layout                                                     | FR-8 and D-1: the admission set is derived from the visible layout on every check; stowed layouts admit nothing; nothing is cached                                    |
+| R6 A plugin enabled for A acts in B                                                                                         | FR-11, CON-2: dock contributions and tool selection resolve on the pane's Project; mixing never enables anything                                                      |
+| R7 Admission grows large                                                                                                    | NFR-1: no count limit by maintainer decision; the existing 64-pane and 512 KiB layout limits bound it, and D-2 keeps a large set from widening any turn               |
+| R8 A restored layout revives reach to an archived or relinked Project                                                       | FR-9: per-pane reconciliation on restart and on every stowed restore                                                                                                  |
+| R9 A missed equality site keeps the old rule and refuses, or a new site trusts the lead only                                | One helper (`windowAdmitsProject`) and a check in slice 2 that refuses `contextByMode[...].projectId` comparisons outside the domain helper                           |
+| R10 Another Project's content enters a turn through the composer                                                            | FR-12: context attach is judged on the lead context, never the admission set                                                                                          |
+| R11 A server Project's SSH session outlives its pane                                                                        | CON-3: its terminal checks read `windowAdmitsProject`, so closing the pane retires the session as a window switch does today                                          |
 
 ### NFR mechanisms
 

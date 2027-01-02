@@ -142,7 +142,7 @@ Trust the test certificate only in that Simulator; never disable TLS verificatio
 
 1. Cold-launch the app and unlock the vault. A build alone does not prove launch.
 2. Pair through a fresh ticket and host approval, then read the real inbox.
-3. Create text threads, send a prompt, and verify the response in both mobile and the
+3. Create a text thread, send a prompt, and verify the response in both mobile and the
    host's thread API. A deterministic local provider is sufficient to isolate
    transport and journal behavior; real-provider behavior remains a separate check.
 4. Verify NDJSON event replay, terminate/relaunch, and resume with the saved

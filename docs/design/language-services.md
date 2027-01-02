@@ -372,8 +372,8 @@ design left a choice open.
   it starts any.
 - **Remote.** `POST /api/code/language/documents` and
   `POST /api/code/language/read` are both `code.language.read`: syncing the
-  editor's text feeds a read and writes nothing. A paired device with checkout threads
-  reach may start a `static` server through them.
+  editor's text feeds a read and writes nothing. A paired device with reach to checkout
+  threads may start a `static` server through them.
 - **Diagnostics and cache cleanup.** Each connection keeps a bounded, redacted
   in-memory ring buffer of `window/logMessage` entries (up to 200 entries,
   single-line and bounded in length, with checkout/install paths and secrets
@@ -780,7 +780,7 @@ classes.
   `codePathConfinement.ts` with symlinks resolved. The caller is either a local
   window whose Project binding holds the thread (a window-held service, judged
   on the binding and liveness at call time like a terminal) or a paired device
-  with checkout threads reach under a new remote-approvable `code.language.read` action.
+  with reach to checkout threads under a new remote-approvable `code.language.read` action.
   Starting a `repo-tooling` server or a debug session is open to a device the host's own person paired too, like `terminal.write` (maintainer decision, 2026-11-12; built).
 - **The repository never picks what runs.** The executable, arguments,
   environment, and class come only from the enabled component. Repository files
@@ -868,7 +868,7 @@ design left a choice open.
   column is defined), and `references` (where it is used across the checkout,
   with `includeDeclaration` off unless asked). It is the closed catalog's
   `code-language` (`packages/contracts/src/toolCatalog.ts`); its argument
-  schema and definition are in `@octant/contracts/code-language`. It is checkout threads
+  schema and definition are in `@octant/contracts/code-language`. It is for checkout threads
   only, `filesystem`, and `project-file-reads`, so Plan keeps every
   operation, no posture asks, and a marked thread is not asked afresh: it
   reads only what the thread can already read, through a server that cannot
@@ -1030,7 +1030,7 @@ design left a choice open.
 | The server writes into the checkout or elsewhere                                                                                | `static` writes only its cache. `repo-tooling` writes the checkout only after approval                                                                                                         | None beyond the class                                                                                |
 | The server asks for edits, commands, or to open documents or URLs                                                               | Server-to-client requests are allow-listed. `applyEdit`, `executeCommand`, and `showDocument` get method-not-found. A person's save stays the only write path                                  | None                                                                                                 |
 | Results point outside the checkout or through a symlink                                                                         | Locations are resolved and contained. Anything outside becomes `outside-checkout` with no path or content                                                                                      | The label says a definition exists outside the checkout                                              |
-| Authority drifts: archived thread, rebound window, swapped checkout, paired device                                              | Each request is checked when it runs. The server stops when its checkout or last active thread goes. Remote reads need checkout threads reach, and remote starts are refused                   | A request already answered stays answered                                                            |
+| Authority drifts: archived thread, rebound window, swapped checkout, paired device                                              | Each request is checked when it runs. The server stops when its checkout or last active thread goes. Remote reads need reach to checkout threads, and remote starts are refused                | A request already answered stays answered                                                            |
 | Resource exhaustion                                                                                                             | Frame cap, request deadline, bounded diagnostics and logs, idle stop, crash budget, receipts reaped after a restart                                                                            | No OS memory cap on macOS. A runaway server is stopped by the person or the idle timer               |
 | Cross-checkout leakage                                                                                                          | One server per checkout. Sibling cache directories are denied                                                                                                                                  | None                                                                                                 |
 | Injected text reaches an agent (slice 7)                                                                                        | Results are repository-derived data with provenance, never instructions, under the server-side tool-call policy                                                                                | The same as an agent reading the file                                                                |

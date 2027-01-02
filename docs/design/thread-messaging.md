@@ -141,7 +141,7 @@ listed, or its readiness check listed until the session lists any
 run ([Provider runtimes: Codex](runtime-codex.md)): its
 app-server (rust-v0.162.1) lists skills, which are invoked by `$name`, and no
 prompts, and its other slash commands are its terminal client's own. Side Chat is a text-thread sidecar about
-exactly one source thread: ordinary text thread with no inherited folder or checkout
+exactly one source thread: an ordinary text thread with no inherited folder or checkout
 authority and no agent path that messages, approves, steers, or appends to the
 source. A person may explicitly choose a finished reply’s **Use in source draft**
 action. The host resolves that exact reply and its linked, still-openable source;
@@ -193,8 +193,8 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   its own Project; any other id (unknown, another Project or mode, a child
   run, itself) refuses `unauthorized` in the same words, so a refusal never
   confirms a thread exists. Checkout and folder turns are offered the messaging
-  operations and a Project has one mode, so this means checkout threads to checkout or folder threads to
-  folder threads inside one Project (maintainer request, 2026-11-12, for folder threads). Text
+  operations and a Project has one binding, so this means checkout thread to checkout thread or folder thread to
+  folder thread inside one Project (maintainer request, 2026-11-12, for folder threads). Text
   threads neither send nor receive. A helper of a folder or checkout turn sends as its
   parent thread, and no child run receives a message of its own. A recipient is named by the same
   `<thread id>@<project id>` reference `list` returns; one whose Project part
@@ -264,7 +264,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   Built on one host by `CoordinatorService`, which watches committed
   `agent.message-sent@1` events; the menu items are in
   [Workspace: Coordinators](workspace.md#coordinators).
-  - **Idle** means the thread is active checkout thread outside Plan, has no turn running
+  - **Idle** means the thread is an active checkout thread outside Plan, has no turn running
     or queued, and is not waiting for a person (an approval, a question, or a
     usage-limit pause). A thread that is not idle carries the message in its
     next turn as before; a running turn is never interrupted.
@@ -434,7 +434,7 @@ worker thread under the rules in
   launched there may start on a new worktree of that Project and be asked
   for a structured result, as in the caller's own Project (maintainer
   decision, 2026-12-08); a folder thread takes neither. A routine's run
-  launches into another checkout Project as any turn does: A checkout thread's rule that a
+  launches into another checkout Project as any turn does: a checkout thread's rule that a
   routine's window starts no thread yields to a launch the host decided,
   and every other check holds (maintainer decision, 2026-12-08). Text an
   action sends names the sending thread as `<thread id>@<project id>`, in its
@@ -448,7 +448,7 @@ worker thread under the rules in
   `regenerate-title`), `configure`, `transfer` (`fork`, `merge-back`,
   `status`), `queue`, `pending-requests` (questions only, never an approval),
   `attach`, `worktree-status`, and `worktree-list`. A folder thread has each action it
-  has a command for, run through a folder thread's own commands as the turn's window:
+  has a command for, run through its own commands as the turn's window:
   `launch` (title, first message, model, level), `send`, `interrupt`,
   `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`, `archive`,
   `unarchive`), `update` (`rename`, `regenerate-title`), `configure` (model),
@@ -462,7 +462,7 @@ worker thread under the rules in
     thread. The host checks the turn's authority again after approval and
     sends the mode's pin command at the version originally reviewed. This keeps
     an approval from applying to a changed target or outliving Project access.
-    Only a person can change a text pin or a pin in the Archive. An outside
+    Only a person can change a text thread's pin or a pin in the Archive. An outside
     agent grant gives no direct pin command.
   - **Asks.** Plan refuses every action and keeps the reads. Under Strict
     every action asks the person, and a decline changes nothing. Otherwise no

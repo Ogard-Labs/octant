@@ -792,7 +792,7 @@ three layers:
   redacts it; Add endpoint offers Sign in beside the key with tenant and client
   id fields; [Providers and model endpoints](model-endpoints.md), architecture,
   and the user guide are updated. _Acceptance:_ a Foundry instance signed in
-  against fakes runs a turn; readiness states render;
+  against fakes runs a text, a folder and a checkout turn; readiness states render;
   secret-absence passes. _Verification:_ server tests, web component test,
   rendered QA of the Settings states. _Evidence:_ the real Foundry driver passes
   every driver-facing `runDirectoryOAuthConformance` case and

@@ -1492,7 +1492,7 @@ A deep-linked setting reveals its enclosing details before receiving focus.
 group says that the browser does not update itself, and **Update all
 computers…** stands apart from that, under the computers it updates. A computer
 that can check but not install says to install new versions there yourself.
-General's **What a check sends** says what an update check sends. Text's **Checkout
+General's **What a check sends** says what an update check sends. Text's **Code
 typography**, **Terminal typography** and each **Custom font stack** are folds,
 and so is Appearance's **Theme file**. A pasted theme that is refused (not JSON,
 too large or not a theme) says why under the field, which is marked invalid,
@@ -2028,7 +2028,7 @@ refusal from the host shows inline in the alert role.
 
 Below it, **Projects on your servers** lists each server Project as its name and
 its kind and `alias:folder` (`Folder threads · web-1:/srv/notes`) with Remove, and a form
-of Project kind (checkout threads, the default, or folder threads), Project name, Server
+of Project kind (General threads, the default, or Folder threads), Project name, Server
 (`user@alias`), and Folder on the server whose button reads **Bind folder** and
 **Checking the folder…** while the host checks it over SSH; with no registered
 server the form is replaced by a line asking for one ([Server
@@ -2392,6 +2392,6 @@ reason. A wrong address in **Add a search service** is said under its own field
 and keeps what was typed. A key is asked for only once the list holding its
 entry is saved; it goes to the host's credential store and the field empties.
 The SearXNG address stands here alone: a link to its old row opens this page,
-and a text save carries the stored address unchanged. The page says the policy
+and a save of the text thread settings carries the stored address unchanged. The page says the policy
 covers only its backends: a provider's own search and a key provider's own web
 search and fetch are not locked by it.

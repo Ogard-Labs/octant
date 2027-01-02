@@ -193,7 +193,7 @@ predates it, for no gain the label does not already give.
   setup. A person who wants their own backends ahead of a provider's search
   chooses Octant web search.
 
-A native harness thread in folder and checkout threads follows `automatic`. A turn offers
+A native harness folder or checkout thread follows `automatic`. A turn offers
 one search, never `web-search` beside a provider's own. The route's existing
 control in Settings › Threads and on a thread stays the only place it is chosen:
 the policy decides only which of Octant's backends may answer, and adds no
@@ -413,10 +413,10 @@ entry, and a link to the old field opens this page.
 
 A stored `searxngBaseUrl` becomes one `searxng` entry, with no statements made
 and the policy set to Any, so a host that searched before searches the same
-way after. The host reads that entry from text settings until the person first
+way after. The host reads that entry from the text thread settings until the person first
 saves a list; the save journals the migrated list as the change's previous
 value, and from then on the saved list alone decides. A host with no SearXNG address gets an empty list. A stored research
-route of `searxng`, on a thread or as a text thread's default, keeps its value and now
+route of `searxng`, on a thread or as the default for text threads, keeps its value and now
 searches the backend list.
 
 ## Delivery
@@ -462,7 +462,7 @@ unless the call asks for 1 to 10. It opens no page.
   `web-search-settings` and changed only by the host's own person through
   `/api/host-control/web-search`. A pure policy in `packages/domain` returns
   the entries the policy leaves eligible, in the person's order; with none,
-  `web-search` is not offered. A SearXNG address text settings held becomes
+  `web-search` is not offered. A SearXNG address the text thread settings held becomes
   the first entry, under Any, until a list is saved. Kinds are `searxng`,
   `staan`, `mojeek`, `linkup`, `brave`, and `exa`; a vendor's key lives only
   in the credential broker's `/v1/web-search-credentials/*` namespace, under a
@@ -506,7 +506,7 @@ unless the call asks for 1 to 10. It opens no page.
   copy beside it.
 - **Invalid queries.** A call with a missing, empty, blank, or over-long query
   is refused as `invalid-query` and searches nothing. It never stands in
-  other text for the query: A text thread's earlier search, `octant_web_research`,
+  other text for the query: a text thread's earlier search, `octant_web_research`,
   searched the person's whole prompt when the query was missing, sending text
   they never meant as a query to the search service. A search the endpoint
   does not answer comes back to the model as `search-failed` rather than
@@ -519,7 +519,7 @@ unless the call asks for 1 to 10. It opens no page.
   its search did before, without that refusal.
 - **Rationale for the name.** `web-search` was already the harness's tool, with
   its policy, Plan rule, and outside-content label keyed to it. Giving every
-  text provider that name, rather than keeping `octant_web_research` beside it,
+  text thread's provider that name, rather than keeping `octant_web_research` beside it,
   is what lets a harness text thread carry one search instead of two, one of
   which skipped the taint rule. The earlier label `octant_web_research` still
   reads in a journaled outside-content list.

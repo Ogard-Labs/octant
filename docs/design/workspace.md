@@ -293,7 +293,7 @@ row choices under the row menu's own words and conditions: **Pin** or **Unpin**,
 **Settle**, or **Un-settle** or **Reopen** once the thread is closed, **Never
 settle automatically** or **Settle automatically by default**, **Wake** on a
 snoozed thread or else one **Snooze · <time>** command for each wake time,
-**Snooze · Indefinitely** and **Snooze · Custom…**, and **Archive** in every thread. They run the row menu's own actions, so a refusal reads where the row's
+**Snooze · Indefinitely** and **Snooze · Custom…**, and **Archive** for every thread. They run the row menu's own actions, so a refusal reads where the row's
 does, and a wake time is worked out when its command runs. An open worker keeps
 these commands when **Show workers** hides its sidebar row. The window must have
 loaded the thread's navigation data to offer its commands. The Project
@@ -558,7 +558,7 @@ views, **Activity**, **Projects** or **Groups** ([Thread
 groups](#thread-groups)), and each shows the same conversations. This
 specification says "the list" for Activity's rows and "the Project tree" for the
 way Projects draws them. The sidebar keeps one arrangement across conversations.
-Until the person chooses one, read the first saved arrangement from every thread in that order. Leave those older choices intact. Use **Activity** if
+Until the person chooses one, read the first saved arrangement from folder, checkout and text threads, in that order. Leave those older choices intact. Use **Activity** if
 there is no saved choice. The stored values are `status` for Activity, `off` for
 Projects and `folders` for Groups. Treat an older `on` as Activity.
 
@@ -581,7 +581,7 @@ thread appears once, under the first heading that holds it. A running turn is
 under **Working**, with the headings on or off. How the headings look and fold
 is in [Workspace presentation: Sidebar](workspace-presentation.md#sidebar).
 
-An archived thread of any thread leaves the sidebar, the shelves and the boards
+An archived thread of any kind leaves the sidebar, the shelves and the boards
 and is listed on the Archive page and in the thread search, where it opens to be
 read; the sidebar can [show the newest ones](#archived-threads-in-the-sidebar)
 too. The Archive opens from the account menu and, under the same name, from the
@@ -603,18 +603,18 @@ data](thread-data.md)) stays gone, and a checkout thread's managed worktree foll
 its own rule ([worktrees](code-worktrees.md#rebinding-and-managing-worktrees)). A folder task
 marked Done comes back without its Done mark, which the host clears on Restore
 so the task can take a turn; the Undo of its Archive marks it Done again. The
-Archive page pages archived threads of every thread from the host's archive reads
+Archive page pages archived threads of every kind from the host's archive reads
 (50 at a time, with **Show older**), because navigation does not list them
 ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)); the thread
 search lists the newest 500 archived checkout and folder threads while it is open, and
-finds archived text threads through a text thread's title search as a person types. The
+finds archived text threads through the text threads' title search as a person types. The
 Archive page lists the most recently active threads first. A pin, unpin or
 rename leaves the row in place. A tie goes by binding (text, folder, then checkout), then by
 thread id. The three page separately, so a row beyond the point all of them have
 reached in that order waits. **Show older** asks only the one that holds rows
 back, keeping new rows below those already shown. A checkout page can hold only
 threads the window cannot browse. The Archive follows its cursor until it finds
-a visible row or reaches the end. It waits for that first boundary from every thread before showing the list. A row says its Project and how long ago it was
+a visible row or reaches the end. It waits for that first boundary from all three before showing the list. A row says its Project and how long ago it was
 archived, with the exact time on hover. The host sends no date of its own for
 the archive, so the row uses the last time the thread moved: an archived thread
 takes no turn, and a pin or a rename does not count. The page searches by title
@@ -684,13 +684,13 @@ host re-checks the answer, and a refusal is one quiet line under the buttons
 until the host stops listing the request; an answer given from a menu has no
 such line, so a refusal there opens the thread. The rows list from the window's
 own pending-request read, the one that counts the threads a subagent or the
-agent itself holds waiting, which re-reads on folder and checkout threads and tool-approval
+agent itself holds waiting, which re-reads on folder thread, checkout thread and tool-approval
 changes; the sidebar does not follow those changes alongside it. The sidebar
 adds a read only for text navigation, which the window's read leaves out because
 a streaming reply moves it on every delta, and only while a waiting row the
-window does not show is listed: when text moved since the sidebar last read and
+window does not show is listed: when a text thread moved since the sidebar last read and
 some listed row offers answers, or a waiting row appears or its thread moves. A
-row does not know its mode, so a checkout row that moves after text moved reads once
+row does not know its kind, so a checkout row that moves after a text thread moved reads once
 more than it needs. A sidebar shown again after it was collapsed reads once when
 it lists a waiting row, since it cannot tell what text threads did meanwhile. Never on a
 timer. A thread the window shows offers nothing: its card is in the thread. A
@@ -771,7 +771,7 @@ list opens as a text thread
 ### Project conversations
 
 The pane's header names the checkout or folder Project and offers Conversation and
-Overview. The conversation, on checkout threads and on folder threads alike, stays outside ordinary
+Overview. The conversation, on checkout and on folder Projects alike, stays outside ordinary
 thread counts and lists: the command palette, thread search by title, the
 Project page's Threads, finished threads, the thread lists in Settings, status
 counts, and the Board. In the desktop sidebar it has explicit, filterable
@@ -793,9 +793,9 @@ Search in transcripts still finds what was said in it, and a sandbox restriction
 on it is named "Project conversation" in Settings. Opening Conversation gets or
 creates the Project’s permanent coordinator on demand (checkout Projects default to
 Conversation; folder Projects default to Overview until switched). Its pane header
-keeps **Workers** beside **Coordinator** (on checkout threads **Limits and Done when…** and
+keeps **Workers** beside **Coordinator** (on a checkout Project **Limits and Done when…** and
 read-only **Model routing…**). In a narrow pane the Project's name stays
-readable. On checkout threads it shows worker activity, pending decisions, the Project's
+readable. On a checkout Project it shows worker activity, pending decisions, the Project's
 reports, and a folded **Project brief**. It offers no **New coordinator**,
 because this conversation is the Project's one dedicated coordinator (maintainer
 decision, 2026-12-27). The brief's closed line says how workers start and
@@ -1192,7 +1192,7 @@ row, or to the heading when none is left.
 
 Waiting (maintainer request, 2026-11-25; extended across folder and checkout threads,
 2026-11-26) is a folder or checkout thread between turns that still waits on any item
-shown in its unified waiting row: live background tasks, a pull request in checkout threads
+shown in its unified waiting row: live background tasks, a checkout thread's pull request
 (its agent's watch, or babysitting or Auto-fix it repairs), a pending or missed
 wake-up, or a working subagent (managed run, an agent started from a side task
 among them, provider-started child observed since host start, or a thread a side
@@ -1272,7 +1272,7 @@ cannot rank the same facts differently.
   every reporting Project in that same recency-then-name order.
 
 The [desktop sidebar](workspace-presentation.md#sidebar) has one set of
-saved views across every thread. The list's menu, **List options**, controls
+saved views across all threads. The list's menu, **List options**, controls
 status filtering and ordering. Until the person saves a view in the
 unified list, the sidebar reads the older folder and checkout views together
 without rewriting either set.
@@ -1366,7 +1366,7 @@ person sending a thread a turn reopens or wakes it on the server. A running
 thread may be snoozed; one waiting on the person may not, and the wake time must
 be ahead. Settling drops the pin and any snooze.
 
-**Pinned to the sidebar** is a third field on the thread aggregate of every thread
+**Pinned to the sidebar** is a third field on every thread's aggregate
 (`pinned`; absent and `false` mean the same, and unpinning drops the field), set
 and cleared by the mode's own pin command ([host
 commands](host-reads-and-commands.md#thread-pin-and-archive-commands)). A pinned
@@ -1622,7 +1622,7 @@ but only when its turn is admitted. A result the thread cannot take yet leaves
 it settled, however often it is retried.
 
 One host sweep archives
-completed threads of every thread once their completion is older than the
+completed threads of every kind once their completion is older than the
 `completedThreadArchiveAfterDays` shell setting (default seven days, `null`
 for never), re-deciding against each binding's authoritative record and
 journaling the ordinary thread update as the `system` actor. It archives only.
@@ -1840,7 +1840,7 @@ them and the page's rows agree. Count unread threads, including failed and
 limited turns. Opening a thread removes it from Review. A finished thread stays
 under Finished on the Board until it is settled. Use “Unread” for a secondary
 read mark in the sidebar's accessible name. Reserve “Finished” for the primary
-status. A stored checkout thread wait or interruption suppresses the finished notification
+status. A checkout thread's stored wait or interruption suppresses the finished notification
 without creating a new approval or waking a snoozed thread. A checkout thread's
 checkout diff remembers Unified or Side by side in this window, set in Review
 together with Ignore whitespace, with a mark while either is off its default and
@@ -1856,9 +1856,9 @@ row and in the bootstrap's activity list (filtered by the same access as the
 threads), and the window keeps its own cursors for folder threads ([Read
 state](#review-page-read-state)), so a finished folder turn reads Finished, counts
 toward To review, lists here and joins the jump order. A computer too old to
-report a position leaves folder quiet, as before. Send-back for a folder thread
+report a position leaves folder threads quiet, as before. Send-back for a folder thread
 refuses and points at the thread's composer. `octant_threads` mark-unread stays
-refused in folder threads, because in checkout threads it opens a follow-up that folder thread does not have.
+refused in folder threads, because in checkout threads it opens a follow-up that a folder thread does not have.
 Settle, Snooze and send-back go through each binding's existing commands and show
 the host's refusal in one line; mark-seen moves the read cursor. Its single-key
 commands are page-scoped keybindings: they may be a bare key because only the
@@ -1880,7 +1880,7 @@ entries are capped at 5,000 per host and mode, the longest-standing dropped
 first. A client that held the earlier unscoped record takes its smallest
 cursor as the baseline: no thread it showed as read turns unread, and one the
 record had dropped reads as it did (unread) above the baseline, read below it.
-A text thread's navigation read carries each thread's journal position, so a text
+The text navigation read carries each thread's journal position, so a text
 client with no earlier record takes its baseline from the first such read. A
 first read that lists no activity sets the baseline at zero, so the first turn
 after it reads as unread instead of becoming the baseline. A text thread's
@@ -2280,7 +2280,7 @@ The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts wi
 Office namespaces, reject DTDs and use only internal package relationships.
 In previews, Word structure, worksheet edit identities, formula details, frozen panes, merged cells,
 slide table ranges and speaker notes travel only in authorized local file
-chunks, including on a cache hit. The [local folder thread and Code editor](#editing-local-office-files)
+chunks, including on a cache hit. The [local folder and checkout editor](#editing-local-office-files)
 can also read [table cells](#powerpoint-table-cells) and [speaker notes](#powerpoint-speaker-notes)
 with the complete slide text. The chunks use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
@@ -2508,7 +2508,7 @@ keeps the editor model and its undo history. A checkout thread keeps its file ed
 the [line over the file](workspace-presentation.md#file-editors) and a Problems
 list whose rows reveal the reported range in the current file.
 
-Folder edits apply only to existing ordinary files, including files in an
+A folder thread's edits apply only to existing ordinary files, including files in an
 approved extra folder. Saved artifact versions, attachments, PDFs and
 images retain their viewers and external handoffs. Text source is
 loaded in full through an independently authorized source route; preview chunks
@@ -2727,7 +2727,7 @@ filename differs in case. Expanded tabs and paired devices have no such editor.
 
 In checkout threads, use only a checkout-relative file chosen in this window for the
 active thread. Extra folders, Git metadata and server checkouts stay outside
-this editor. Resolve the opaque target through checkout threads on every open and save.
+this editor. Resolve the opaque target through the checkout thread on every open and save.
 Require the same live checkout, repository, binding and worktree ownership,
 and apply the person's normal checkout edit policy, including the current turn.
 After any queued save, check the confined bytes against the desktop file
@@ -3135,20 +3135,20 @@ address.
 The renderer sends the path as written and the host places it, because only
 the host knows the thread's folders and its own home.
 
-- **Code**: local Office and PDF files inside the checkout open in Document.
+- **Checkout thread**: local Office and PDF files inside the checkout open in Document.
   Other files inside the checkout open in the editor at the cited line,
   as a tree click does (defaulting to Preview for Markdown, HTML, and SVG when
   no line number was cited, with a one-click **Preview / Source** toggle). A
   file elsewhere on the host opens read-only in a tab of its own named by its
   full path, with no Save, edits, or selection to the agent.
-- **Work**: `GET /api/work/files/cited` resolves the path against the folder
+- **Folder thread**: `GET /api/work/files/cited` resolves the path against the folder
   Project's main folder and extra folders first, returning a host-minted opaque
   preview reference. Local Office and PDF files open in Document and other
   files open in a folder thread's file preview. A path outside those
   folders follows the same host read-only rules as checkout threads and opens read-only in
   a folder thread's Files tool. A server folder Project refuses with an honest notice because
   its files have no local preview.
-- **Chat**: A text thread has no bound Project folder and its authority is never widened.
+- **Text thread**: it has no bound Project folder and its authority is never widened.
   `POST /api/chat/cited-file` refuses relative paths, refuses all host paths
   under Strict, refuses protected files, and refuses non-host-person callers;
   otherwise it opens the file read-only in a Files dock tab for that session
@@ -3276,7 +3276,7 @@ specifies each widget's rows and reads.
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, Mod+Shift+H and the palette open it, and the window's Back returns to
-  the workspace. There is one Home: Text, folder and checkout threads open the same page and
+  the workspace. There is one Home: text, folder and checkout threads open the same page and
   the open Project changes nothing on it. It has no composer; **New thread**
   opens the page above. Needs you, Working, Finished since you looked and Recent
   work use the enabled conversations this window may read, independent of the
@@ -3719,7 +3719,7 @@ stays visible regardless of historical completion evidence. The current branch
 and base tell a person where changes go. They never decide whether the work
 meets the person's request.
 
-A checkout thread also has a Project-scoped Pull requests workspace that
+Octant also has a Project-scoped Pull requests workspace that
 lists active open and draft pull requests from authorized connected checkout
 Projects. The same cached read backs Home, the right dock's Pull requests tool
 and each checkout thread's Environment group, the last two scoped to the active checkout
@@ -3962,7 +3962,7 @@ and **Group by repository** only across repositories. Grouping is remembered in
 the window's local storage. An issue's list read carries no labels, so the row
 shows none; the reader does.
 
-**Answering from a Board card.** Folder and checkout embed the Needs you row
+**Answering from a Board card.** Folder and checkout cards embed the Needs you row
 (`PendingRequestRow`). For a question or decision with choices, the question
 wraps in full. The **Answer** button expands the numbered choices in place.
 Number keys apply only while choices are visible. **Reply…** opens the thread
@@ -3996,7 +3996,7 @@ move: it changes column only when the host's next board read says so, and the
 board re-reads when the set of waiting requests changes (answered here or
 elsewhere, or newly raised). With Status grouping the Needs you lane lists the
 oldest waiting request first, then cards with no listed request in their usual
-order. The list layout (narrow width, or a checkout thread's List view) carries the same
+order. The list layout (narrow width, or the checkout board's List view) carries the same
 actions in its rows. A window with no pending-request reader (a remote window)
 offers no answers on its cards.
 
@@ -4039,7 +4039,7 @@ and shown at once on open while they refresh behind the rows. The GitHub tab
 attaches only `{ owner, name, number }` to the draft. At creation the server
 reauthorizes `issues-read`, frames redacted issue text as external content, and
 journals that ingestion ([details](host-reads-and-commands.md#github-issues)).
-Refusal fails creation visibly. The resulting thread is ordinary text, folder or checkout threads; a checkout thread is also linked to the issue (see [Linked
+Refusal fails creation visibly. The resulting thread is an ordinary text, folder or checkout thread; a checkout thread is also linked to the issue (see [Linked
 issues](#linked-issues-kept-current) below). Disabled GitHub, missing
 capability, and unauthorized or rate-limited states fail closed. See
 [security/github-repository-onboarding-threat-model.md](../security/github-repository-onboarding-threat-model.md).
@@ -4104,7 +4104,7 @@ repositories" lists the clones still queued or running, and cancelling one remov
 A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
-**Several local folders.** A checkout thread's Add Project dialog offers "Add several
+**Several local folders.** The Add Project dialog for a checkout Project offers "Add several
 folders…", and the Command Palette has "Add folders as Projects". On desktop the
 native sheet allows several folders (at most 64 per pick); elsewhere, and on a
 paired computer's checkout start ("Add several folders…"), the host folder browser
@@ -4121,7 +4121,7 @@ active Project of that type holds is answered with that Project
 (`work-project-already-added` for a folder Project), the terminal says which one
 it is, and nothing is added.
 
-A checkout thread also has a host-scoped Linear issues workspace contributed by the bundled
+Octant also has a host-scoped Linear issues workspace contributed by the bundled
 Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`,
 offered whichever kind of thread is in front. The sidebar row is shown only when
 that contribution is effective, its action is wired, and at least one connected
@@ -4137,11 +4137,11 @@ browser and Home do: the draft's words name the issue and its `Create from…`
 carries the Linear issue, which the server reauthorizes at creation. Nothing is
 sent until the person sends it. Disabled, untrusted, unauthorized, expired, or
 rate-limited Linear accounts contribute no sidebar item, catalogue rows, or
-thread context. Text/folder browse and Linear writes are not this surface.
+thread context. Browsing from text and folder threads, and Linear writes, are not this surface.
 
 Composer `Create from…` also exposes a Linear tab when at least one Settings-owned
 Linear account reports `list-issues` available and the Linear plugin is effective.
-When more than one Linear account is ready, both `Create from…` and the checkout thread
+When more than one Linear account is ready, both `Create from…` and the
 Linear issue browser show a workspace switcher; when the active Project is bound
 to a Linear account, team, and optional Linear project, both default to that
 binding while letting the person switch back to the whole workspace or another
@@ -4293,7 +4293,7 @@ its recovery. [Context and usage
 accounting](provider-usage.md#context-and-usage-accounting) owns budget
 enforcement, provenance, native-session identity, and journal rules.
 
-The Thread info panel of every thread, in every thread and for every
+The Thread info panel of every thread, for every
 provider, states what the thread used: its turns, input and output tokens,
 thinking tokens when reported, the cache hit, output speed, time to first token,
 and cost. They are not in the composer, and neither are the provider's account
@@ -4326,7 +4326,7 @@ nothing reads it.
 Project overviews retain loaded content during same-Project refreshes on the
 same client connection. Changing Project or client clears retained content;
 disconnect and authorization failures remain explicit unavailable states.
-Project memory lives on every binding's Project Overview. Navigator is one
+Project memory lives on every Project's Overview. Navigator is one
 host-owned conversation. By default it opens as a primary thread in the main
 workspace stage at every window width, and leaves the sidebar and icon rail in
 place. Navigator opens from the icon rail, the account menu, the command
@@ -4645,7 +4645,7 @@ many wait, and offers only **Answer…**, so the set is answered whole on its ow
 card; a folder agent's own set and a subagent's set are counted the same way. A
 sidebar row whose thread waits says **Needs you**, and its tooltip and
 accessible name say whether it is a question or a permission. The phone shows
-the same one card in folder threads, native-harness, text and checkout threads, keeps its
+the same one card in folder, native-harness, text and checkout threads, keeps its
 unsent draft in memory per request while the person leaves the thread and comes
 back, and its rows say **Input** for a waiting question. On the phone a set of
 several is one at a time until the person chooses **All at once** on the card,
@@ -4790,7 +4790,7 @@ Report host thread time against 10 percent, window parsing and decoding against
 100 ms per second, and the full combined list median against 50 ms on Node
 and 70 ms on Bun. These are performance targets, not wall-clock CI gates.
 
-A folder thread checks the latest turn and pending requests for each thread. It checks
+The folder read checks the latest turn and pending requests for each thread. It checks
 Project and provider authority before returning a request, skipping the Project
 read when there is no request. The checkout board reads runtime work, history heads,
 follow-ups and outside-content marks in batches for the listed threads. The
@@ -4989,7 +4989,7 @@ fork or branch copied from its source, report no failure; nor does a text
 turn an edit replaced, even once the edit was rewound. A snoozed or put-away
 thread raises neither stop. A text or checkout stop raises only while the thread is
 unread, as the "Turn finished" it replaces does; a folder thread's finished turn
-counts once the host reports its position, and a host that does not leaves folder
+counts once the host reports its position, and a host that does not leaves folder threads
 quiet. Every row names its stop: the text attempt, or the folder or checkout turn.
 A retry or a later turn that stops again names a new one, so it is announced
 even when no read saw the thread running in between. Each client remembers on
@@ -5211,8 +5211,8 @@ The default folder is the
 user's home, and stored by its real path when chosen; see
 [host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and artifact files
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
-`~/Documents`, which macOS guards with a privacy prompt. A folder thread always offers its
-default Project. A checkout thread has one choice, the `requireGitRepository` setting ("Require
+`~/Documents`, which macOS guards with a privacy prompt. The default folder Project is
+always offered. Checkout threads have one choice, the `requireGitRepository` setting ("Require
 a Git repository", off by default; maintainer decision, 2026-12-07). Off, a checkout thread may start in a
 folder that is not a repository on a `plain-folder` checkout whose head is
 `none`, and that includes the checkout default Project; every Git-backed feature
@@ -5236,8 +5236,8 @@ access: the host still checks its own native absolute form, resolves the actual
 ancestors and enforces the existing inside-home rule. A Windows value received
 on another platform is not reinterpreted as a local folder.
 
-The default folder used to be `~/Documents/Octant`, and threads without a
-Project in checkout threads had a separate `allowDefaultFolderThreads` switch beside the Git
+The default folder used to be `~/Documents/Octant`, and checkout threads without a
+Project had a separate `allowDefaultFolderThreads` switch beside the Git
 requirement. A stored folder is kept, so an install that stored
 `~/Documents/Octant` keeps it; only an install that never stored one follows
 the new default. A window saves shell settings whole, filled-in folder
@@ -5295,7 +5295,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   host) uses `<data directory>/scratch-folders` instead, so it never writes
   into the person's home; the desktop passes `OCTANT_DATA_DIR` to every host,
   so the test is the directory, not the variable. Never `<data
-  directory>/scratch`, which text empties. Windows is designed, not built (see
+  directory>/scratch`, which text threads empty. Windows is designed, not built (see
   [Windows](windows-platform.md)).
 - **Names.** `<date>` is the host's local date, `<slug>` is the title folded to
   ASCII letters and digits joined by `-` (at most 32, else `thread`), `<id>` is
@@ -5320,13 +5320,13 @@ access. The owner can review and stage changes on ordinary Git roots.
   **No Project** and **Turn into Project** for a writable session acting
   as the host's person. **No Project** requests a checkout scratch checkout
   even when the first phone message includes files. The phone stages them
-  on the confirmed thread before its first turn. It retries as folder threads only
+  on the confirmed thread before its first turn. It retries as a folder thread only
   when an older host rejects the checkout scratch command at decode time.
   A policy refusal or ambiguous response never triggers that retry.
   Existing scratch folders stay out of Project pickers.
-  The host checks the requested mode before making a folder. Folder threads switched off refuse every start. A checkout thread refuses when **Require a Git repository** is on. A
-  scratch root inside a Git repository triggers a warning in folder threads or a refusal
-  with a folder thread's Strict default on. A checkout thread always refuses that location because Git
+  The host checks the requested mode before making a folder. It refuses a folder thread while folder threads are turned off, and a checkout thread while **Require a Git repository** is on. A
+  scratch root inside a Git repository triggers a warning for a folder thread or a refusal
+  with the Strict default for folder threads on. The host always refuses that location for a checkout thread because Git
   would resolve a checkout outside the private folder. Until promotion, the
   host also refuses relinking a checkout scratch Project, adding Project-wide extra
   folders, enabling cross-Project reads or accepting delegated checkout work there.
@@ -5409,7 +5409,7 @@ an existing name refuses the run. Plan refuses a scaffold. It runs confined
 with network allowed, caches in a private directory, installs no
 dependencies, and is never reported created unless it exits cleanly.
 
-Every Project, in any thread, may carry one optional **colour**: a theme palette
+Every Project, of any kind, may carry one optional **colour**: a theme palette
 role (red, orange, yellow, green, teal, blue, purple, or pink) the person picks
 as the Project's identity. It lives on the Project record and is journaled as
 `project.color-changed@1`, so every client sees the same colour. Absent means no
@@ -5615,7 +5615,7 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
 - **Folder files.** A path relative to the main folder is always the main
   folder's; a file in an extra folder is named by its absolute path, and the
   host honours an absolute path only inside one of the Project's current
-  extra folders, never anywhere else. The folder thread Files listing walks the main
+  extra folders, never anywhere else. A folder thread's Files listing walks the main
   folder and then each extra folder under the same confinement and bounds,
   names an extra folder's entries by absolute path, and opens one through a
   preview token that resolves to that folder. The folder overview's folder
@@ -5863,7 +5863,7 @@ only, with no telemetry and no copy kept by the shell.
   by the same rule below in mode `work`, at the task's own level rather than
   the Full access a plain Project terminal takes outside Strict. It runs the
   way the thread's turns do (maintainer decision, 2026-11-21): where a turn
-  runs without Octant's sandbox (`providerHoldsLevelWithoutSandbox`: Folder or checkout threads outside Strict, outside Plan, with no kept Full-access sandbox and no
+  runs without Octant's sandbox (`providerHoldsLevelWithoutSandbox`: a folder or checkout thread outside Strict, outside Plan, with no kept Full-access sandbox and no
   chosen sandbox policy), the program starts with no confinement wall and no
   egress proxy, on the provider's own approvals. Under Strict, or where the
   thread kept its sandbox or a turn holds a chosen sandbox policy, it starts

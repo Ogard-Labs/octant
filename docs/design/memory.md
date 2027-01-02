@@ -57,9 +57,9 @@ timestamps, supersession, and provenance, and the journal
 (`memory.entry-*@1` events on the `project-memory` aggregate) is
 authoritative.
 
-- **Where it goes.** Every turn of a thread in the Project, in every thread and on every provider, carries the Project's active entries through
+- **Where it goes.** Every turn of a thread in the Project, whatever its binding and on every provider, carries the Project's active entries through
   Octant's own context assembly, one `project-memory` block per entry, after
-  person memory. Text and folder plan them as Project memory entries; a checkout
+  person memory. Text and folder threads plan them as Project memory entries; a checkout
   window, counted by part, counts them with Octant's instructions. A thread
   with no Project carries none.
 - **Agents read and propose (decided 2026-11-08).** Memory is an app-managed,
@@ -72,7 +72,7 @@ authoritative.
   shown in the thread; below Full access the Project setting "Agents may
   write Project memory without asking" (on until turned off; maintainer
   decision, 2026-12-07) does the same
-  (maintainer request, 2026-11-12; built). The setting is on every binding's
+  (maintainer request, 2026-11-12; built). The setting is on every kind of
   Project, in Project Overview; a person sets it from a local window or a
   device the host's own person paired (maintainer decision, 2026-11-12;
   built; an unproved device is refused), and each change is

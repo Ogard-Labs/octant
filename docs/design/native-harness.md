@@ -421,8 +421,8 @@ the model at another size.
   wiring says so: the OpenAI-compatible, Anthropic-compatible, and Azure AI
   Foundry endpoints continue a text or folder follow-up in its session, while
   Ollama stays `host`). Every product caller names a mode; the packaged
-  OpenAI-compatible smoke sends its turns as text threads. These drivers once read a
-  missing mode as text threads, and the port refuses it instead because the harness
+  OpenAI-compatible smoke sends its turns as text turns. These drivers once read a
+  missing mode as text, and the port refuses it instead because the harness
   scopes its tools by mode. Before the driver's `admitTurn` is
   asked, the host refuses a turn offering tools to a model without a Verify
   tools record on the instance, so a driver's own verdict cannot hand tools
@@ -450,7 +450,7 @@ the model at another size.
   Responses and Chat Completions requests carry the transcript's opaque ID in
   `x-opencode-session`. Tool results, retries, resume and a checkout thread's in-place
   compaction keep that ID. A fork has its own transcript. Text and folder
-  start a new transcript when they rebuild history after host compaction. Each Verify tools
+  threads start a new transcript when they rebuild history after host compaction. Each Verify tools
   check gets a fresh ID shared by all attempts of that check. Listing models
   identifies the client only. The host matches the Go base URL, including
   for an endpoint added by hand. [OpenCode Go client guidelines](https://opencode.ai/docs/console/go/#where-can-i-use-it).
@@ -474,7 +474,7 @@ the model at another size.
   is cancelled or its connection closes before opening finishes, the late
   endpoint is released without admitting a session or changing its transcript.
   It cannot restore an active-session count after cleanup. Text and folder
-  continue the same way: a new message resumes the previous turn's session
+  threads continue the same way: a new message resumes the previous turn's session
   from its cursor, whether the process restarted in between or the turn was
   cancelled (each text or folder turn stops its live session when it ends, and
   the next one resumes it from the journal), and the host rebuilds the history
@@ -602,7 +602,7 @@ the model at another size.
 - **Reviewed workflow commands.** On macOS and Linux a
   [workflow command](workflows.md#reviewing-commands) uses this same shell
   and process group without a model turn. The host resolves the Project or
-  the run's own checkout step checkout and checks the canonical folder, directory
+  the run's own checkout step's checkout and checks the canonical folder, directory
   identities, access, declared environment and network policy again at spawn.
   A script can supply values for reviewed names. The shell text always comes
   from the enabled revision.
@@ -778,7 +778,7 @@ the model at another size.
   2026-11-12). `verifyModelToolsOnFirstUse` on the provider service is that
   run: the same host-run check, writing the same record, called once where a
   use starts (a text thread send, a checkout provider turn's start, and a folder thread's
-  model selection, which is where folder first needs the tools). An endpoint
+  model selection, which is where a folder thread first needs the tools). An endpoint
   the host has not looked at since it started has its connection checked
   first. It never fails the use: a model that does not call the test tool, or
   a run that fails or is interrupted, leaves the model unverified, so the
@@ -994,14 +994,14 @@ the model at another size.
   cannot both send them. A person redirects running work only through these
   ordered notes and through goal revisions checked against the goal's
   version (a stale one is refused, never merged); Side Chat is a separate
-  read-only text threads and can do neither. The terminal and the web queue notes
+  read-only text thread and can do neither. The terminal and the web queue notes
   through the same `steering` route: the web shows its note input beside
   the composer in every thread, only while a turn runs (a note reaches the lead inside a tool result,
   so between turns the composer sends an ordinary message), mints each note's
   id once per send so a retry lands once, and labels a queued note the lead
   never reached as not reached, with a way to discard them. After a turn
   settles, the web takes unreached notes and enqueues their text, in order,
-  as the next ordinary message in that thread's binding. It leaves the composer
+  as the next ordinary message in that thread. It leaves the composer
   draft and attachment selections alone. Paused, approval-waiting,
   budget-limited and recovery-required sessions do not auto-continue, and a
   paused or held message queue must be resumed first. The queue rechecks the
@@ -1076,8 +1076,8 @@ the model at another size.
   journaled `expired` status remains only for what a restart cut off. A checkout thread's inline copy of a question is
   withdrawn whenever the question settles, however it settled. The lead's own
   approval is the same wait a question is: while a turn is blocked on it, the
-  thread reads as parked on the person, not running, in every thread. A folder thread's and
-  a checkout thread's boards file it under Waiting with the awaiting-input reason; a folder thread's
+  thread reads as parked on the person, not running, in every thread. The folder and checkout
+  boards file it under Waiting with the awaiting-input reason; a folder thread's
   navigation row carries `awaitingInput` with the `approval` kind, a text thread's carries
   it with `executing` false and the `approval` kind, and a checkout thread's carries
   `awaitingInput` with `executing` false and `awaitingKind` naming what a live
@@ -1120,12 +1120,12 @@ the model at another size.
   parked on a question this process can still answer, so a text question,
   the lead's or a provider's, reads as waiting for input in the sidebar row's
   name and the Inbox, and in a split the pane's header says **Needs you**. A folder lead's question waits in
-  `NativeHarnessQuestionStore`: A folder thread's board files the thread under Needs you
+  `NativeHarnessQuestionStore`: the folder board files the thread under Needs you
   and its navigation row carries `awaitingInput` with the `user-input` kind,
   exactly as for a pending folder question (a pending folder request, then the
   lead's approval, names the wait first), so the same sidebar mark and Inbox
-  entry follow. The pending-requests read lists it as a folder-only
-  `lead-question` row, and the thread shows the question as a card in the stack
+  entry follow. The pending-requests read lists it as a `lead-question`
+  row, for folder threads only, and the thread shows the question as a card in the stack
   above its composer, with its options and a field for a typed answer, as the Agents
   tab's session card offers. The card decides nothing: it posts to
   `POST /api/native-harness/sessions/:thread/questions`, the route the Agents
@@ -1285,7 +1285,7 @@ the model at another size.
   before creating anything. `octant agent mcp` is the same client as a stdio
   MCP server, so another agent (a coding CLI, a bot) can start work in
   Octant and follow it: `start_work` (a prompt and a folder or Project name;
-  the folder's Project decides checkout or folder threads, none means text threads), `send_message`,
+  the folder's Project decides a checkout or folder thread, none means a text thread), `send_message`,
   `read_thread`, `answer_question`, `stop_turn`, `archive_thread`,
   `restore_thread`, `set_thread_model`, `list_projects`, `add_project`, `list_threads`, and `list_waiting` (the host's whole Needs
   you list, each row marked whether `answer_question` may answer it). Without a grant, `archive_thread`, `restore_thread` and `set_thread_model` act on any thread the
@@ -1506,8 +1506,8 @@ starting on the thread spends the prediction
 just sent again while the next turn runs. The shared
 message parser leaves the block out of the reply a person reads.
 `/api/follow-up-suggestions/:threadId` reads the set, previews what one
-suggestion would create — a new thread in the same Project, or a
-worktree only for a checkout thread in a Project — and activates it with an
+suggestion would create — a new thread of the same kind in the
+same Project, or a worktree only for a checkout thread in a Project — and activates it with an
 explicit confirmation, refusing a repeat before anything is created. It also
 dismisses the set, named by its turn so a late click never dismisses a newer
 one, journaled as `thread-follow-ups-dismissed@1`. A

@@ -12,7 +12,7 @@
 - A curated workspace preset may name skills, and naming is all it does: the
   host reports each named skill's state (in use, installed but not enabled,
   not installed) and installs, trusts or enables nothing.
-- A selected MCP server component reaches all turns through
+- A selected MCP server component reaches text, folder and checkout turns through
   the provider's app-managed tool transport. The host resolves the selection
   against the thread's own binding scope, connects the supervised session for
   that scope, offers only the selected tools, and refuses the turn when the
@@ -374,7 +374,7 @@
     revokes one through `/api/extensions/tool-grants`, which
     lists and revokes and has no request that adds a grant. Settings ›
     Permissions lists them by Project with Revoke, a whole server's grant as
-    "All tools of" that server and the account's under "text threads outside a
+    "All tools of" that server and the account's under "Text conversations outside a
     Project", and the prompt offers "Allow only this tool" to a local window
     and a device the host's own person paired (maintainer decision,
     2026-11-12; no other device session is offered it).
@@ -900,7 +900,7 @@ while `extension.project-pin-changed@1` stays frozen (`pinned: true -> pin`,
 `pins` pin-only and adds optional `overrides` (`pin` and `suppress`); a legacy
 `{ kind: "set", pinned: false }` unpins `"pin" -> "inherit"` and preserves
 `"suppress"`. Only a local window or a device the host's own person paired at
-Full sets an override; text threads and archived Projects are refused. Archiving a
+Full sets an override; memory and archived Projects are refused. Archiving a
 Project preserves its overrides; purging a Project erases its
 `extension-project-pin` journal events and projection rows in the same
 transaction. Uninstalling a package clears both `"pin"` and `"suppress"` rows

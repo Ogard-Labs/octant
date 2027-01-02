@@ -64,7 +64,7 @@ flowchart LR
 ```
 
 **Desktop (`apps/desktop`).** The Electron main process owns native windows,
-menus, the macOS Keychain, Project, checkout package, skill folder and runtime-binary
+menus, the macOS Keychain, Project, Code package, skill folder and runtime-binary
 pickers, and the in-app updater. A picker hands the server the chosen path
 under the desktop bridge secret and gives the renderer only a single-use
 receipt bound to its window, so a renderer can act on a path only the person
@@ -1124,7 +1124,7 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   checkout runtime's running turns are kept in a registry the authority area
   builds and reads a running turn's posture from. The gateway and listener
   the remote area rebuilds at runtime live in that area behind `remoteHost`.
-  The checkout runtime is built from the checkout thread and device areas, which also need
+  The checkout runtime is built from the checkout and device areas, which also need
   it: the checkout area hands over a builder for the checkout service, which asks the
   runtime for fork points and merge-backs, and the device area hands over a
   binder for its context resolvers and routes, which ask the runtime to check
@@ -1136,8 +1136,8 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   a managed child's Canvas tools through the agent-run area's tool
   contributions, and the agent-run routes are built where they are
   dispatched, with the Canvas snapshot. Thread hand-off, which writes a
-  Canvas from a thread export, is built with thread export in folder threads. The
-  native harness is built right after the providers area and before checkout threads:
+  Canvas from a thread export, is built with thread export in the folder area. The
+  native harness is built right after the providers area and before the checkout area:
   its lead fallback lives in the providers area, beside the driver options it
   builds drivers from and whose lead hook asks it; the harness owns the
   per-turn hooks every binding's turns pass through; it adds a managed child's
@@ -1158,7 +1158,7 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
 - A headless Linux station: `octant server run`, then `octant web` (or
   `octant web --dev` for Vite), run as the OS user that started the host so
   it can read the bridge secret and mint the browser's launch link. Linux requires `bubblewrap` and Git 2.36 or
-  newer; without `bubblewrap`, folder and checkout fail closed. Stored provider
+  newer; without `bubblewrap`, folder and checkout threads fail closed. Stored provider
   credentials also need an unlocked freedesktop Secret Service session and
   the `secret-tool` client; without them the host still runs text, folder and checkout threads but reports its secret store unavailable. ADE and other boot-managed hosts should run
   `scripts/ade/start-secret-service-session.sh` on each start so the session
@@ -1452,7 +1452,7 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
     offer before installing. A new session cannot reuse the old session's offer.
   - An older work version can still use the signed, host-owned updater when
     management versions overlap and the host can check and install updates.
-    Folder endpoints remain closed. A failed handshake grants no management
+    Work endpoints remain closed. A failed handshake grants no management
     session. Report the failed step and which side needs updating when known.
   - For an older headless host without a compatible update route, run
     `octant update` locally on that computer or through an already verified SSH

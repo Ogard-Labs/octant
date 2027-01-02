@@ -68,7 +68,7 @@ workspaces there):
   shell tool at all (`Read`, `Grep`, `Glob`, `LS`, `Edit`, `Write`,
   `NotebookEdit`, `Bash` and its task tools are left out of the session's tool
   list), where elsewhere those tools ask and are declined inside Octant's
-  sandbox; OpenCode, which launches unconfined with a deny-everything text
+  sandbox; OpenCode, which launches unconfined with a deny-everything text-thread
   permission ruleset of its own (`*` denied, keeping only Octant's session tool
   bridge and 2.x `question` open) and no Octant isolation; and ACP agents,
   which launch unconfined on their own permission handling with no Octant

@@ -139,7 +139,7 @@ host that could miss the handoff evidence.
   are rechecked after asynchronous work, before journal or dispatch admission.
   The native resolver retains the exact canonical root and input-directory
   device/inode identities. Its synchronous current proof is checked after all
-  awaited preparation at source/review commit and ordinary folder acceptance,
+  awaited preparation at source/review commit and ordinary folder turn acceptance,
   then again after provider session startup immediately before prompt send;
   replacement paths are never silently adopted. A filesystem without that
   native capability cannot authorize a new file admission. Run-input proof
@@ -183,10 +183,10 @@ host that could miss the handoff evidence.
   (2026-12-28). A review that loses its
   response remains unconfirmed: refresh details and run history before another
   explicit decision; the client never resends it automatically. Input paths are
-  delivered as bounded framed external data through the ordinary folder context
-  plan, separately from the person's fixed task, without copying file contents
+  delivered as bounded framed external data through the ordinary folder thread
+  context plan, separately from the person's fixed task, without copying file contents
   into the routine journal or prompt. Current protected-read and authority rules
-  still govern the task's actual reads. Ordinary folder acceptance journals a
+  still govern the task's actual reads. Ordinary folder turn acceptance journals a
   host-computed reference and digest of the exact framed input. Recovery requires
   the original request, turn, thread, Project, binding, provider, model, fixed
   task and input receipt; matching acceptance is recovered before reading or
@@ -500,7 +500,7 @@ host that could miss the handoff evidence.
   quiet check before an arrival counts again; a held batch stays held, a
   routine out of automatic starts stops for its review at that check, and the
   review that an edit, another folder or another Project access asks for stays
-  due, also behind a full history (2026-12-28). Checkout completion is observed from the
+  due, also behind a full history (2026-12-28). A checkout run's completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
 
@@ -703,9 +703,9 @@ host that could miss the handoff evidence.
   so the agent cannot give a routine a broader level than its own; a person
   may change it in the editor afterwards (maintainer decisions, 2026-12-07 and
   2026-12-08). The editor saves **Ask first** explicitly as
-  `runLevel: "ask-first"` for folder and checkout threads, including when a person edits and
+  `runLevel: "ask-first"` for folder and checkout routines, including when a person edits and
   saves an older definition that omitted the field. Existing omitted values
-  retain their dispatch behavior until saved; a text thread keeps omitting the field.
+  retain their dispatch behavior until saved; a text routine keeps omitting the field.
   _Rationale:_ the reference product runs a scheduled task at its stored
   level and checks only managed policy when the task is saved. No hard line in
   the [principles](../architecture.md#overview-and-principles) names the
@@ -721,7 +721,7 @@ host that could miss the handoff evidence.
   is refused at the route, and a routine an agent proposes never has it. It
   lets the run's agent merge the pull request its own thread opened under the
   merge rules in [Git and pull requests](pull-requests.md#git-and-pull-requests), with the
-  head and required checks enforced, while the live routine is enabled. A folder thread runs bind the Project's confined root like an
+  head and required checks enforced, while the live routine is enabled. Folder runs bind the Project's confined root like an
   interactive folder thread. A checkout first turn runs with
   the `agent` initiator, so approvals wait for a person.
 - **Revalidation at every occurrence.** Before creating a thread the dispatcher
@@ -1020,7 +1020,7 @@ host that could miss the handoff evidence.
   decisions, queued messages, pending wake-ups or a later turn. A file batch copied into a
   checkout is itself a change. Staging, unstaging or committing edits
   counts as a change, even when the files on disk stay the same. If a checkout
-  provider works outside the observed checkout, Octant keeps the usual
+  thread's provider works outside the observed checkout, Octant keeps the usual
   alerts. Checkout and folder threads compare folder metadata before and after the turn.
   This covers ignored files and changes inside submodules that a Git
   checkpoint misses, and folder file events that might arrive late. The
@@ -1078,7 +1078,7 @@ host that could miss the handoff evidence.
   and the text dispatcher sends its one turn into that thread under the same
   heading, on the thread's own model. The text thread's agent may propose
   one with `octant_propose_routine` (maintainer decision, 2026-11-21): its
-  text definition offers only routines in that thread, a follow-up or an
+  definition in a text thread offers only routines in that thread, a follow-up or an
   interval or weekly routine, and a routine in new threads is refused as
   `chat-in-thread-only`, again at confirmation. A text follow-up always waits
   on the same chip in the text transcript, since a text thread has no Full access and a

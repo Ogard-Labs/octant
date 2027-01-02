@@ -482,7 +482,7 @@ leave a choice open.
   `GITHUB_ENTERPRISE_TOKEN`).
 - **Start decision.** `decideDebugSessionStart` refuses a thread that is not a
   checkout thread as `mode-prohibited`, after `unsupported-platform` and before
-  `plan-read-only`, because the kind is checkout threads only. A start from anything but a
+  `plan-read-only`, because the kind is for checkout threads only. A start from anything but a
   local window, a device the host's own person paired (DB7), or the thread's
   agent through its tool (DB8) is `local-host-required`. The policy decides
   coverage itself: an approval covers a start only for the same configuration

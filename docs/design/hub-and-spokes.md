@@ -220,8 +220,8 @@ These hold for every section and are not reopened here:
   diagnostics. Nothing copies one to another computer.
 - Install never implies trust or enablement. Nothing another computer sends
   installs, trusts, enables, or elevates anything here.
-- A checkout thread starts approval-gated; Plan is read-only; folder threads never silently becomes
-  checkout threads; an agent settles a thread only under the checks a person's own Settle
+- A checkout thread starts approval-gated; Plan is read-only; a folder thread never silently becomes
+  a checkout thread; an agent settles a thread only under the checks a person's own Settle
   passes. A request that arrives from another
   computer changes none of these.
 - The private listener binds only private LAN or Tailscale addresses.
@@ -1666,7 +1666,7 @@ and authority even with Strict off.
 
 #### Visitor links
 
-All threads can be shared, from
+Text, folder and checkout threads can be shared, from
 `octant public visitor` and the window. In the window, Share with
 visitor ends what the folder row opens to in the thread's Environment tool, shown
 only for a thread on this computer in a local desktop window and only for a

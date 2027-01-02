@@ -551,7 +551,7 @@ quietest to fullest:
 - **Answers only**: the person's message and the reply.
   Thinking, tool calls, tasks and subagents are left out, except a subagent
   or a task that failed or waits on the person, and in text threads a subagent still at
-  work: A text thread has no waiting row above its composer
+  work: a text thread has no waiting row above its composer
   ([Background work](#background-work)), so its row is what says the thread
   still waits on it. A finished turn says how many steps are hidden, on one line
   that opens them in place and puts them
@@ -746,7 +746,7 @@ route, which a window on the host reaches (a device the host's own person
 paired too, by maintainer decision, 2026-11-12); it is not part of any thread's
 journal, so forks, exports and provider context never see it; and host export
 does not carry it. The sidebar pin is the one per-thread presentation choice
-kept on a thread's own record, each binding on its own, so a level on three mode
+kept on a thread's own record, each binding on its own, so a level on three
 journals would have put a second presentation choice where thread authority
 lives. Purging a thread, alone, with its Project, or past the
 retention window, removes its level in the same pass, so no level outlives its
@@ -807,7 +807,7 @@ looking at, and an arriving page keeps the reader's row where it was. A thread
 that never had earlier messages shows no row. Only a new last message is
 announced; earlier messages arriving above are not.
 
-Text, folder and checkout all open at the end and follow new output while the
+Text, folder and checkout threads all open at the end and follow new output while the
 reader is there; a reader who has scrolled up stays on their row while turns
 arrive below. A change of the pane's or the window's size is not the reader
 scrolling: a thread that was at its end stays there. A checkout fork's own
@@ -887,7 +887,7 @@ jump happens once: after its message has been shown, nothing jumps back to it.
 
 Text, folder and checkout threads have a rail of marks beside the text: one mark per turn in the loaded
 rows. A person's message
-opens a turn; in text every turn row is one, a delivered report included. The
+opens a turn; in a text thread every turn row is one, a delivered report included. The
 rail is for finding a turn again in a long thread, so it is offered only when at
 least two turns are loaded, the transcript is taller than its frame, and the
 gutter has room for it. **Today:** it is drawn only while the pointer is over its
@@ -1180,8 +1180,8 @@ focus in it, as a thread's does: the kind (pull request, GitHub issue or Linear
 issue), the number or key, the title, the state (open, draft, merged or closed;
 the Linear workflow state), the repository or team, and the author (GitHub) or
 assignee (Linear). **Open** shows a pull request of a checkout Project this window
-holds in Octant's pull-request pane while the window is in checkout threads, which has that
-pane, and anything else, text and folder included, in the browser.
+holds in Octant's pull-request pane while the window shows a checkout thread, which has that
+pane, and anything else, in text and folder threads included, in the browser.
 **Remove**, in the prompt only, takes every reference to that item out of the
 text. The facts are what this window's searches already returned: drawing a card
 asks no tracker anything. After a reload, a restored draft or a sent message
@@ -1529,9 +1529,9 @@ It is the [card every offer in a reply has](../../DESIGN.md#cards-above-the-comp
   offering reply is still running, with the hint "Available when this reply
   finishes."
 - **Actions.** **Start agent** and **Do it here**. A line says what an agent can do in the
-  mode: Text threads "An agent researches and reports back here. It cannot change
-  anything.", folder threads "An agent works in this Project's folder and reports back
-  here.", checkout threads "An agent works in its own worktree from the last commit and
+  thread: in text threads "An agent researches and reports back here. It cannot change
+  anything.", in folder threads "An agent works in this Project's folder and reports back
+  here.", in checkout threads "An agent works in its own worktree from the last commit and
   reports back here."
 - **Outside content.** When the host refuses the start because the thread has
   read outside content and its person has not yet let it start agents, the
@@ -1634,7 +1634,7 @@ changed most recently, then any whose name or tag matches. Choosing one writes i
 text where the command stood, as ordinary text, and sends nothing. The list never waits for them.
 
 **+** opens one menu, in the same order in every thread: what can be added to the message
-(files, pictures, mentions, whatever the mode can attach), the draft (Save
+(files, pictures, mentions, whatever the thread can attach), the draft (Save
 draft, Save as prompt, Saved drafts, Copy prompt link), and what is about the thread (its info,
 and **Context and usage** while there is [no ring](#context-meter)).
 Each prompt link says that it opens a new thread and what it carries, and a draft row
@@ -1793,7 +1793,7 @@ no-store`, so a file is never rendered as a page with the app's origin and is
 not kept in the HTTP cache. It serves the sent file's original bytes, a
 picture's metadata included, unlike the picture read, whose pictures carry
 none. The text and checkout attachment reads never answer with a type the
-caller names: A checkout thread serves an allow-listed picture or video type, PDF or plain
+caller names: a checkout thread serves an allow-listed picture or video type, PDF or plain
 text as itself and anything else as `application/octet-stream` with
 `Content-Disposition: attachment`; a text thread serves the types its models take
 natively (plain text, PNG, JPEG, WebP, GIF and PDF) as themselves and anything
@@ -1906,7 +1906,7 @@ chip as ordinary text.
   line ends no quote.
 - Quoted words are another party's text, so a draft that holds a quote is
   never counted as typed by the person, whatever is typed around it.
-- A draft stashed while text kept quotes beside the prompt restores them as
+- A draft stashed while text threads kept quotes beside the prompt restores them as
   chips ahead of its text. A draft holding a quote of "an earlier reply in
   this thread" restores only in its original composer, since in another
   thread it would name that thread's history as the source.
@@ -1931,7 +1931,7 @@ filling the prompt, through the composer's own attach path: a thread, and the fo
 inline anyway. Every composer sends only a prompt with words in it, so when
 the paste would be the whole prompt and the composer took the file, it leaves the editable line "See the
 attached `pasted-text-<n>.txt`." in its place. The text start screen keeps a
-large paste as text, because a first text message needs words: the thread's
+large paste as text, because a text thread's first message needs words: the thread's
 title is made from them.
 
 ### Start and stay, and one prompt on several models
@@ -2196,8 +2196,7 @@ picks.
 
 **Access** is the one name for what an agent may do without asking, here, on
 first run, in Settings, in a Project, and for an automation's and a workflow's
-runs. "Mode" is text, folder or checkout threads and nothing
-else. A sentence about a thread's level says what it has, **Plan access** and never
+runs. "Mode" is not a word for it. A sentence about a thread's level says what it has, **Plan access** and never
 "Plan mode", which names a provider's own.
 
 The access control in the composer always says the
@@ -2329,7 +2328,7 @@ leaves with the turn or the last task.
 
 The provider's recorded task list also stands in the transcript, inside the turn
 that recorded it, in every thread, and never among the
-turn's tool rows. **Today:** A text thread draws it before the answer, folder and checkout threads at the
+turn's tool rows. **Today:** a text thread draws it before the answer, folder and checkout threads at the
 turn's end, over the live line. A reopened checkout thread shows no past task lists yet,
 because a checkout thread's conversation read carries none. It is open while the
 turn that recorded it runs, so the step in hand reads without a click, and
@@ -3002,7 +3001,7 @@ failures and requests stay visible. The thread panes stay interactive.
 When the host answers, the row says so for four seconds. A pane that closes or changes to a screen with no thread during the outage
 withdraws without that message, since the host has not answered. A thread on
 another computer, including one on a paired computer, says its own loss in its composer's pill, with **Retry
-now**; text, checkout and folder each offer it (a folder thread's restarts its transcript read).
+now**; text, checkout and folder threads each offer it (a folder thread's restarts its transcript read).
 
 ## Turn menu panels
 
@@ -3049,7 +3048,7 @@ thread's authority, level or Done.
 
 An empty follow-up composer in a thread says "Reply…" and nothing else, with no rotating tip. When there is a predicted message or one suggested for this thread, the
 empty composer offers it instead ([Composer behavior](#composer-behavior)). Turning off Suggest my next message
-removes both offers. A start screen's composer asks "Ask anything…" in every thread, because a
+removes both offers. A start screen's composer asks "Ask anything…" whatever the binding, because a
 first-time person has not started a conversation to reply to; with
 [Coordinator](start-screen.md#the-coordinator-option) on it asks for the work the workers are to do. Neither
 changes while a response runs, and accessible input labels remain stable.
@@ -3077,7 +3076,7 @@ the ids the plan now holds, in order (at most 64, the per-turn task cap). Each
 surface keeps only those tasks, in that order, so a step the provider drops
 leaves the panel, a moved step moves, and an empty list clears it. `task-list`
 belongs to the `taskProgress` capability: a driver that reports it supported
-may send either kind. A checkout thread journals it as its own operation event; text and folder fold it into the list they already journal whole. A journal written before
+may send either kind. A checkout thread journals it as its own operation event; text and folder threads fold it into the list they already journal whole. A journal written before
 `task-list` existed holds only `task-progress` and replays exactly as it did,
 dropped steps included.
 
@@ -3105,7 +3104,7 @@ for every provider, while the reported card answers what a person needs to
 know.
 
 Each thread surface shows the agent's restated plan and how many of its tasks are done
-while any task is open or the turn is still writing: Checkout threads from its journaled
+while any task is open or the turn is still writing: checkout threads from its journaled
 operation events, text threads from `FolderlessAttempt.tasks` carried on
 `thread.text.attempt-updated@1`, and folder threads from `FolderTurnState.tasks` journaled on
 `thread.folder.turn-updated@1` with a live `turn-tasks` stream frame. What is shown is a

@@ -65,12 +65,12 @@ provider's wire behaviour, gated by the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict) (on by default at
 every level; the person turns it off per account or per thread):
 
-| Provider     | With the setup off                                                                                                                                  | With the setup on                                                                                                                                                                                        | Built                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code  | `settingSources: []`, `skills: []`, no subagent tool; `WebSearch` and `WebFetch` only in folder and checkout threads outside Plan                   | The person's setting sources (home and trusted Project), skills, plugins, hooks, and MCP servers; its subagent tool; `WebSearch` and `WebFetch`; `permissionMode: "auto"` as Reviewed's default reviewer | Reviewed with its own reviewer, in checkout threads                                                                                                                                                                                                                                                                                                                                                      |
-| Codex        | Its subagents; Project skills disabled by path; in text each named MCP server switched off; `web_search = "disabled"`                               | Its subagents; Project skills; the person's MCP servers in text threads; `approvalsReviewer: "auto_review"` as Reviewed's default reviewer                                                               | Reviewed with its own reviewer, in checkout threads                                                                                                                                                                                                                                                                                                                                                      |
-| Mistral Vibe | `VIBE_SKILL_PATHS="[]"`, `VIBE_DISABLED_SKILLS='["*"]'`, `VIBE_INCLUDE_PROJECT_CONTEXT="false"`, `VIBE_DISABLED_TOOLS='["web_search","web_fetch"]'` | Its own skills and Project context; a trusted Project's tools and MCP servers; its auto-approve mode as Reviewed's default reviewer                                                                      | Reviewed with `auto-approve`, in checkout threads (`harnessAutoReview` supported); with the setup on, the skill (registry skills included), Project context, MCP server, connector, and hook guards unset, and in a trusted Project `VIBE_TOOL_PATHS` unset and the `.vibe` entries readable; `accept-edits` at Accept edits; questions on 3.0.3 through the questionnaire                               |
-| OpenCode     | Skills and project config off, `skill` denied; `websearch` and `webfetch` denied at every level; Octant's denies outrank saved grants; `once` only  | The person's own permission rules; "always" answers in folder threads; its `subagent` delegation; its skills; `bash` and `task` in folder threads as in checkout threads; Reviewed through Octant Shield | With the setup on: `skill` asked rather than denied with the skill switch unset, a remembered approval in folder answered `always`, its delegation followed as child runs, the MCP servers and permission rules in the person's own configuration, and in a trusted Project outside Plan `OPENCODE_DISABLE_PROJECT_CONFIG` unset; outside folders at Full access; Reviewed through Octant Shield at Auto |
+| Provider     | With the setup off                                                                                                                                  | With the setup on                                                                                                                                                                                        | Built                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code  | `settingSources: []`, `skills: []`, no subagent tool; `WebSearch` and `WebFetch` only in folder and checkout threads outside Plan                   | The person's setting sources (home and trusted Project), skills, plugins, hooks, and MCP servers; its subagent tool; `WebSearch` and `WebFetch`; `permissionMode: "auto"` as Reviewed's default reviewer | Reviewed with its own reviewer, in checkout threads                                                                                                                                                                                                                                                                                                                                                              |
+| Codex        | Its subagents; Project skills disabled by path; in text threads each named MCP server switched off; `web_search = "disabled"`                       | Its subagents; Project skills; the person's MCP servers in text threads; `approvalsReviewer: "auto_review"` as Reviewed's default reviewer                                                               | Reviewed with its own reviewer, in checkout threads                                                                                                                                                                                                                                                                                                                                                              |
+| Mistral Vibe | `VIBE_SKILL_PATHS="[]"`, `VIBE_DISABLED_SKILLS='["*"]'`, `VIBE_INCLUDE_PROJECT_CONTEXT="false"`, `VIBE_DISABLED_TOOLS='["web_search","web_fetch"]'` | Its own skills and Project context; a trusted Project's tools and MCP servers; its auto-approve mode as Reviewed's default reviewer                                                                      | Reviewed with `auto-approve`, in checkout threads (`harnessAutoReview` supported); with the setup on, the skill (registry skills included), Project context, MCP server, connector, and hook guards unset, and in a trusted Project `VIBE_TOOL_PATHS` unset and the `.vibe` entries readable; `accept-edits` at Accept edits; questions on 3.0.3 through the questionnaire                                       |
+| OpenCode     | Skills and project config off, `skill` denied; `websearch` and `webfetch` denied at every level; Octant's denies outrank saved grants; `once` only  | The person's own permission rules; "always" answers in folder threads; its `subagent` delegation; its skills; `bash` and `task` in folder threads as in checkout threads; Reviewed through Octant Shield | With the setup on: `skill` asked rather than denied with the skill switch unset, a remembered approval in folder threads answered `always`, its delegation followed as child runs, the MCP servers and permission rules in the person's own configuration, and in a trusted Project outside Plan `OPENCODE_DISABLE_PROJECT_CONFIG` unset; outside folders at Full access; Reviewed through Octant Shield at Auto |
 
 OpenCode reads its instruction files as it does on its own, at every level
 and with the setup on or off: no launch sets `OPENCODE_DISABLE_CLAUDE_CODE`
@@ -245,7 +245,7 @@ in Plan and text threads too with its memory read-only (Octant's gate refuses a 
 write into the account's `CLAUDE.md` or a `projects/<folder>/memory/` folder
 there, since Claude Code's own check allows one unasked), and Codex's
 app-server starts without the `features.memories=false` override, on a
-process of its own: outside Strict in every thread, Plan and text included, as
+process of its own: outside Strict in every thread, Plan and text threads included, as
 in Codex itself (maintainer decision, 2026-11-21); under Strict in folder and checkout threads outside Plan only, because Codex writes `~/.codex/memories` by itself
 after a turn (maintainer decision, 2026-11-16;
 [architecture](../architecture.md#security-and-authority));
@@ -283,7 +283,7 @@ and file review behavior below was reviewed on 3.2.0. Later releases keep
 each feature unverified, subject to the same live checks. Older or unreadable
 releases cannot claim it on the strength of a newer release.
 
-The ACP usage update omits the remaining Vibe checkout allowance. For an API-key
+The ACP usage update omits the remaining Vibe Code allowance. For an API-key
 instance Octant reads the monthly window from Mistral's billing endpoint
 with the key Settings already holds under the
 [account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
@@ -576,7 +576,7 @@ clearing or completing the goal releases an idle turn. `/goal`, `/goal pause`
 and `/goal clear` need no new execution. These are OpenCode's own goals.
 They never set or complete an Octant thread goal.
 
-**Project models.** Opening the folder or checkout picker asks the host for the
+**Project models.** Opening the model picker in a folder or checkout thread asks the host for the
 chosen account's models in the authorized Project or checkout. This requires
 native Project configuration. The local driver reads static model
 entries under `providers` or the legacy `provider` key in regular
@@ -690,7 +690,7 @@ person's own configuration and steering from 2.4.1) are the earliest releases
 whose server was read for those routes, and every later release keeps them;
 each switches its feature off on an older release and reports it as
 unavailable there. Project resolution
-starts Git, which the text thread, Plan, and folder jail refuses; on macOS those
+starts Git, which the text-thread, Plan, and folder-thread jail refuses; on macOS those
 launches get the failing `git` stand-in described under
 [Security and authority](../architecture.md#security-and-authority), so OpenCode offers turns in every thread there. On Linux it runs turns in every thread too (maintainer
 decision, 2026-11-16, replacing the 2026-11-14 refusal of text threads and Plan): its
@@ -1285,7 +1285,7 @@ Octant's bridge, or one naming no extension, still fails it.
 Pi's prompt carries images: a model whose `input` in Pi's own model list
 names `image` takes image attachments, sent as the prompt's `images`, and the
 driver reports `nativeAttachments` supported when any listed model does. In
-folder and checkout any other file is named by its path in the thread's attachments
+folder and checkout threads any other file is named by its path in the thread's attachments
 folder, which Pi's launch confinement reads and never writes, at every level;
 in text threads it follows a text thread's rule. An image to a text-only model is refused unless
 Sees images describes it. Pi repeats a prompt back, images included, in the
@@ -1474,7 +1474,7 @@ belongs to the originating call, and cancellation ends that wait. No
 loopback server or persistent change to the person's MCP settings is needed.
 The runtime has no native question callback in this integration.
 
-The launch selects the built-in tools for the mode. A text thread has none. Plan
+The launch selects the built-in tools for the thread. A text thread has none. Plan
 keeps `read`, `grep` and `glob`. Folder and checkout threads outside Plan also have
 `write`, `edit` and `bash`. Octant's own extension forwards approval
 requests under the thread's access level. Folder and checkout threads load the person's
@@ -1847,7 +1847,7 @@ its status are in
   and none of the person's resources; Claude with no file or shell tool in its
   session's tool list (`claudeExecutionOptions` leaves out `Read`, `Grep`,
   `Glob`, `LS`, `Edit`, `Write`, `NotebookEdit`, `Bash` and the task tools on
-  Windows); OpenCode with a deny-everything text permission ruleset of its own
+  Windows); OpenCode with a deny-everything text-thread permission ruleset of its own
   (`*` denied, keeping only Octant's session tool bridge and `question`
   open, with no Octant isolation); and ACP agents on their own permission
   handling with no Octant isolation. Both the provider card and Settings
@@ -1856,14 +1856,14 @@ its status are in
   (and its command templates and plugins run as they do in OpenCode itself),
   and that an ACP agent's own permission handling, not Octant confinement,
   applies in text threads.
-- **Refused by name:** Strict at every level, text included ("Strict needs a
+- **Refused by name:** Strict at every level, text threads included ("Strict needs a
   sandbox Windows doesn't have yet"), and Full access with the sandbox kept. A
   launch that does not carry its Strict value is Strict.
 - **An ACP agent's own setup turned off** (maintainer decision, 2026-11-22;
   built). Below Full access, a launch whose person turned the agent's own
   setup off refuses before its version is read wherever the profile holds
   setup back (`forbiddenRootEntries`, `hostDeniedEntries` or the sign-in
-  folder's `forbiddenEntries`; in text threads, which has no Project folder, only the
+  folder's `forbiddenEntries`; in text threads, which have no Project folder, only the
   host's entries count), naming the agent and offering to turn its setup on,
   switch to Full access (folder and checkout threads only, since text turns run at Ask
   first), or use a Mac or Linux host (`acpWindowsLaunch` in
@@ -2089,7 +2089,7 @@ decision, 2026-11-13); detail is in
 
 ## Folder driver posture
 
-Each provider driver starts a session acquired in folder threads exactly as it
+Each provider driver starts a session acquired for a folder thread exactly as it
 starts a checkout session at the same level, and a folder turn journals `shell` and
 `git` as the level it ran at (`guarded`, `provider-review` for Reviewed, or `full-access`;
 `denied` on a turn accepted before the shared rule was built), with

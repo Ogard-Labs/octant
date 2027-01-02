@@ -156,7 +156,7 @@ destination before sending again.
 
 ## Git handover
 
-If a checkout move is refused, the owner of an idle, independent thread can
+If a checkout thread's move is refused, the owner of an idle, independent thread can
 choose **Hand over with Git**. This is a distinct publication. The thread,
 conversation, index and checkout stay here. Show the exact origin, base,
 new branch, final tracked changes, selected new files, exclusions and the
@@ -1517,7 +1517,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   on the canonical path the check returned, and a path `rename`, `unlink`, or
   `writeFile` resolved the ancestors again: an ancestor swapped for a link to a
   host folder in that window moved, removed, or wrote the host file of that
-  name from the unsandboxed server. A folder rename stays within its directory.
+  name from the unsandboxed server. A folder thread rename stays within its directory.
   Office renames use an exclusive link and guarded removal. Other folder thread renames act relative to the directory proved at its canonical path (on
   Linux under `/proc/self/fd/N`; on macOS by `mv -h` from a child whose working
   directory `/bin/pwd -P` reports at that path, refusing first when the new

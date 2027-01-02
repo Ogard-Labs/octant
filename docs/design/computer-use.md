@@ -112,7 +112,7 @@ at every level but Plan, no approval is asked (maintainer decision, 2026-12-07).
 authority, or disable revokes
 control. Observations carry window and element identities, with screenshots
 for image-capable models. Application content remains untrusted.
-Lifecycle evidence retains the exact tool authority: Text threads may have no Project;
+Lifecycle evidence retains the exact tool authority: text threads may have no Project;
 folder and checkout threads still require one. Projectless evidence is isolated from
 Project-scoped evidence. If recording startup or approval evidence fails,
 the session fails closed, clears pending approval, and cleans up owned resources

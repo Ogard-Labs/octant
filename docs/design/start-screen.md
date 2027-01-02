@@ -1,7 +1,7 @@
 # Start screen
 
-This is the detailed specification for the two screens a person starts from
-in every thread: **New thread**, a blank page that holds only what starts
+This is the detailed specification for the two screens a person starts from,
+whatever the thread's binding: **New thread**, a blank page that holds only what starts
 a thread, and **Home**, one page over every Project for what waits, works and has
 finished. The rule set a contributor needs first is in
 [Workspace: New thread and Home](workspace.md#new-thread-and-home); the
@@ -100,7 +100,7 @@ click (continuing existing sessions is already built per provider; bringing them
   and returns already-discovered folders while wall-clock time remains, and
   reports explicitly that the scan stopped early and which limit was reached.
 - **Import and authority.** Discovery grants no authority and ticks nothing by
-  default. While a checkout thread requires a Git repository, plain non-Git folders remain
+  default. While checkout threads require a Git repository, plain non-Git folders remain
   listed with a note directing the person to **Choose a folder…** to initialize
   Git explicitly rather than initializing Git silently; the host also refuses
   direct import of plain folders while Git is required. Importing ticked opaque
@@ -366,7 +366,7 @@ first, marked **Editing**, followed by saved drafts, newest first. Each row
 shows the first words, Project when known, attachment count when present and age
 for a saved draft. One click reopens the draft in its Project, including
 immediately after **Save draft**. If that Project is archived, open a compatible
-draft on this computer with the same binding and no Project selected. If the draft
+draft on this computer of the same kind with no Project selected. If the draft
 has selections tied to the archived Project, explain how to restore the Project
 and leave both the saved draft and any open edits in place. Restoring replaces
 the empty recovery record and removes the saved entry in one move. If the
@@ -374,7 +374,7 @@ composer recovers other edits first, keep them open and leave the chosen draft
 in the list. Sending or discarding a draft clears its recovery before the next
 composer reads it.
 
-A plain message saved on text welcome can open here.
+A plain message saved on a text thread's welcome can open here.
 A welcome draft with files or selected context stays in **Saved drafts** for
 a compatible composer.
 
@@ -398,7 +398,7 @@ a compatible composer.
   open draft in the window instead.
 
 **Placement.** The question and the message box stand at one place and one width
-in every thread, and nothing that arrives later moves them, so pressing New
+for every binding, and nothing that arrives later moves them, so pressing New
 thread, choosing a Project or switching mode moves nothing. One stylesheet rule
 places them for all three bindings. Once a thread exists, its composer is docked at
 the pane's foot.
@@ -955,7 +955,7 @@ issue outside the pull request's own repository is not counted. Facts dedupe
 by identity, so a delivery witnessed by several threads counts once, and a
 run's first terminal state wins. A delivery title longer than 256 UTF-8 bytes
 is cut on a code-point boundary rather than dropping the record. A run counts
-as canceled when the person stopped it: Text and folder threads and agent runs journal a
+as canceled when the person stopped it: text and folder threads and agent runs journal a
 cancelled outcome, and a checkout turn counts as canceled when the journal recorded
 the person's stop request before it was interrupted. Any other interruption,
 such as a restart, counts as failed.
@@ -1034,7 +1034,7 @@ is no section, and Customize says "Handovers continue in the desktop app."
 #### Local servers
 
 **Local servers** lists the dev servers and other listeners running in the
-host's checkout Projects: the checkout thread Environment's Local servers read host-wide,
+host's checkout Projects: the checkout Environment's Local servers read host-wide,
 across every active checkout Project the Project bootstrap lists, which today does
 not vary by window (see
 [Architecture: security and authority](../architecture.md#security-and-authority),
@@ -1175,7 +1175,7 @@ the heading opens Automations.
 
 #### Pinned threads
 
-**Pinned threads** shows active sidebar pins across every thread. It
+**Pinned threads** shows active sidebar pins across all threads. It
 reads the window's checkout threads and the sidebar's text and folder rows regardless
 of the selected mode. It excludes archived threads and Project conversations.
 Each row shows the thread's live state, title and last activity age, plus its
@@ -1364,7 +1364,7 @@ the host does for no kind today because each ask's card shows more than its row
 **Answer…**, which opens the thread; on Home these rows follow the requests in the same section, and
 the Inbox lists them among the requests and counts them under All and Stuck,
 except a memory or routine proposal, which the person decides and Decide lists.
-Each ask's thread counts once toward the Inbox's count. A checkout thread's Board, the
+Each ask's thread counts once toward the Inbox's count. The checkout board, the
 command palette and the Review page list requests only. What the list includes
 and leaves out is in [Architecture: pending requests across threads](approvals.md#pending-requests-and-turn-decisions).
 With every window closed, the desktop menu bar carries the same waiting threads

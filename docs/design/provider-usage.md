@@ -65,11 +65,11 @@ popover without a further provider call, and Inspect context opens the
 composition inspector for pin, exclude, and rebuild. Each of those commands
 (`update-context-overrides` and `rebuild-context-plan` on `/api/context/commands`)
 is refused `unauthorized`, before it is journaled, unless the subject is the
-context subject of a chat, work, or code thread the calling local window can
+context subject of a text, folder, or checkout thread the calling local window can
 open (the rule that lets it read the thread's kept images and Browser captures);
 a device the host's own person paired sends them under the same rule within its own device scope (maintainer decision, 2026-11-12). Inspect (`POST /api/context/inspect`)
 follows open in the same way: it answers a local window only for the context
-subject of a chat, work, or code thread that window can open, or for a
+subject of a text, folder, or checkout thread that window can open, or for a
 `project` subject naming a Project it can open. A window can open a Project by
 the rule that decides which of its threads it can open: a memory Project only
 while it is the window's text context, any active folder Project, and a checkout
@@ -194,7 +194,7 @@ point and stay `unknown`.
 **Provider capacity.** One in-memory `ProviderCapacityScheduler` per host admits
 every text turn, managed child, Automation dispatch, and context compaction
 against each provider instance's service limits and its observable concurrency
-(two requests at once for text turns). A folder thread holds a slot from dispatch until its
+(two requests at once for text turns). Work holds a slot from dispatch until its
 owner reports how it ended. A reported end frees the slot at once, whether the
 work completed, failed, was cancelled, or timed out, and whether or not the
 provider reported usage: usage it did not report stays counted at the estimate
@@ -216,7 +216,7 @@ again while waiting leaves nothing behind. Ended work that reached the provider
 stays counted, one record per request that ran, while a bucket the provider
 reports still counts it: until that bucket's window resets, or, with no reset
 time, until the next scheduled reading was due after the scheduler received its
-facts or newer provider facts stop counting it. A folder thread counted only in buckets the provider does not report changes no admission and is forgotten
+facts or newer provider facts stop counting it. Work counted only in buckets the provider does not report changes no admission and is forgotten
 like the rest. After
 a record is forgotten, a repeated end signal for its id is refused as unknown. Nothing removed
 them before, and a routine run that withdrew and asked again on every pass
@@ -517,7 +517,7 @@ started on), written by the driver when the session starts and journaled with th
 turn, and resume supplies the currently allowed tool catalogue without
 reconstructing native history. Text and folder threads reuse provider-owned sessions across
 follow-ups; text retries retain that identity and native scratch files. All threads rewind instead of editing, so no turn replaces the
-conversation behind the user's back (Modes, "Rewind and fork instead of
+conversation behind the user's back (Thread lifecycle, "Rewind and fork instead of
 edit"). Resume refuses as `stale-resume` when the
 cursor's binding names another provider instance, Octant session, Project
 root, mode, or native id, or, on OpenCode and Pi, whose sessions keep the model
@@ -622,7 +622,7 @@ compact count and gives assistive technology the exact token count. A missing
 figure leaves its cell blank on wide screens and takes no room on narrow ones.
 **Show turns** reveals the newest turn first, with the model and time above
 aligned token, timing and cost readings. Explanations sit below the reading
-they qualify. On a narrow Usage page, **Range** and **Mode** remain visible.
+they qualify. On a narrow Usage page, **Range** and **Thread scope** remain visible.
 **More filters** holds the provider, model and computer IDs. Its count includes
 only active ID filters. Closing the disclosure leaves them in force.
 The query omits `turnMetrics` when it filters on a dimension
@@ -752,7 +752,7 @@ table (`packages/domain/src/localUsagePricing.ts`, the same table and rule the
 composer's cost line uses) is recorded as an `api-estimate`. On a subscription
 plan both are API-rate equivalents, not the bill: Claude Code reports
 `total_cost_usd` at API rates on a Claude plan too. The cost is fixed when the
-usage is journaled: Text and folder threads, and child runs carry it in the usage
+usage is journaled: text threads, folder threads, and child runs carry it in the usage
 reconciliation, and a checkout thread carries it in the turn's `usage` operation frame
 (`cost`). Projections read the journaled cost and never price, so a rebuild
 reproduces the ledger exactly: a later price-table revision does not re-price

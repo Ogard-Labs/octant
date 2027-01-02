@@ -307,13 +307,13 @@ flowchart LR
   bursts are joined with a window function, which SQLite 3.43.2 parses.
   Journal, migration, and projection code depend only on
   the port. Both adapters run the store in WAL mode with `synchronous = NORMAL`,
-  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`. Text and checkout
+  a 64 MiB `journal_size_limit` and a 256 MiB `mmap_size`. Text and checkout threads
   group streamed deltas into one journal commit per short burst.
   A text thread commits the first delta immediately. A checkout thread gathers the first message
   burst for up to 16 ms, even if reasoning came first. Subsequent bursts have
   a 100 ms timer from their first delta, so a pause by the provider cannot
   strand the last words. A checkout burst also flushes before any other event of
-  its turn and when the turn ends. A failed timed text threads write leaves its
+  its turn and when the turn ends. A failed timed write in a text thread leaves its
   events and bodies together for the next attempt write. Every commit survives
   a crash of the server process. An OS crash or power loss may lose the commits
   since the last WAL checkpoint but leaves the journal consistent, with no
@@ -417,9 +417,7 @@ flowchart LR
   instead, so an older Octant refuses it by name
   ([Artifact enhancements](artifact-enhancements.md)).
 
-<a id="code-cache-journal-writes-and-projections"></a>
-
-## Checkout cache, journal writes, and projections
+## Code cache, journal writes, and projections
 
 - **Compiled code cache.** The host and the desktop app keep V8's compiled
   code in a `compile-cache` folder inside the host data folder (for the
@@ -622,8 +620,8 @@ flowchart LR
   apply one event at a time. A flush runs 100 ms after the first pending
   event, right after any commit that finds the oldest pending event 200 ms
   old, on the tick after a turn ends in any thread, before every read of a
-  batched table (thread and Code search, checkout project reports, a visitor's
-  checkout threads read), before a purge, a fresh status and a verified backup, and before
+  batched table (thread and checkout search, checkout Project reports, a visitor's
+  checkout-thread read), before a purge, a fresh status and a verified backup, and before
   the store closes. A status, host diagnostics and a backup go ahead when that
   flush fails: the status shows the lag as `pendingDerivedViews`, and the next
   start's catch-up applies a backup's. The read fence is what bounds lag at
@@ -729,11 +727,11 @@ flowchart LR
   operation frames, gaps in publication, external writes, purges and rebuilds
   force a fresh projection read. An unpublished head bypasses the retained
   list. Histories read inside a journal transaction are never retained.
-  A folder thread remembers which lists of turns have no child reports. A report
+  The folder list remembers which lists of turns have no child reports. A report
   invalidates that answer, and accepting a turn, rewinding or restoring a
   snapshot replaces the list. Both modes still read live waits and check
   visibility on every refresh. The list answers each Project once and
-  batches mode checks, linked-issue versions and touched issues. Checkout and folder threads and the combined phone read avoid a query per thread on the seeded
+  batches mode checks, linked-issue versions and touched issues. The checkout, folder and combined phone reads avoid a query per thread on the seeded
   store. See the current limits in
   [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
   The store keeps decoded rows between reads in one thread cache and one
@@ -1301,7 +1299,7 @@ flowchart LR
   the text or folder thread, set only by the person, at a local window or on a
   device they paired); its own continuations
   were cut off twice (the same per-thread crash-loop store as checkout threads, keyed by
-  thread id, which is unique across threads); its provider keeps its own
+  thread id, which is unique across bindings); its provider keeps its own
   conversation and the cut-off turn carries no resume cursor; the folder turn was
   still only accepted, or the text answer's provider-owned session had not
   replied, run a tool step, or asked a question yet, so its message may never
@@ -1339,7 +1337,7 @@ flowchart LR
   behind the same holds and harness lift as a cut-off turn and in place of a
   separate continuation turn, so the thread never gets two turns at once. A
   loop found running with no cut-off turn continues unless the folder setting,
-  the thread's switch, a person's quit, folder being off or
+  the thread's switch, a person's quit, folder threads being off or
   [Octant Harness being off](native-harness.md#the-switch) holds it, and the
   restart notice lists it either way. A loop whose rounds restarts cut off
   three times in a row (the restart's own round and two continuations, the
@@ -1366,7 +1364,7 @@ flowchart LR
   parent mode's Continue after restart setting is off, its parent thread's own
   switch is off, it left a tool call nobody saw finish (the
   `uncertain-tool-call` hold, above, read before the resume closes the run's
-  record), a person quit Octant while it ran, the parent's mode is turned
+  record), a person quit Octant while it ran, the parent's kind of thread is turned
   off (the run resume does not read the visibility switch, so it is checked here),
   its own automatic continuation was cut off by a restart twice, or the resume
   refuses it. The

@@ -214,7 +214,7 @@ thread is, and a thread moved into a memory Project keeps showing the
 Canvases it owned, revisable by that thread's agent, while they never join
 the Project's inventory or memory scope and are never re-homed (a Canvas's
 provenance is immutable). It is reached only by its own thread's agent and
-by a person's window in text threads, whatever Project that window shows, because
+by a person's window on a text thread, whatever Project that window shows, because
 the thread itself has no Project authority to match; another thread's agent
 cannot read it by id, since no Project makes it a neighbour's. A Clear of
 the thread's outside-content mark leaves the Canvas's own recorded mark, as
@@ -2405,7 +2405,7 @@ against that Project, so a Canvas owned by a text thread outside every
 Project takes no Project share: the share overview answers no authority for it, and a
 share request is refused `scope-mismatch` with the reason. The person can
 share it through the export destinations instead, which need no Project
-(maintainer request, 2026-11-12): **Export…** offers a window in text threads the same
+(maintainer request, 2026-11-12): **Export…** offers a window on a text thread the same
 destinations for it as for any Canvas (the folder, which is the host's export
 folder, and the link destinations such as a gist or a sharehtml.org page), each
 behind the same approval card, and the export is journaled with the Canvas. A
@@ -2799,7 +2799,7 @@ for ([Making a look or a template with an
 agent](#making-a-look-or-a-template-with-an-agent)); long or
 sectioned decision forms stay read-only if expanded inline so their saved-answer
 workflow stays in the sidebar. Choosing
-edits a draft in that view only; **Send** / **Send to** the named thread sends it. Sending enqueues one message on the Canvas's owning thread
+edits a draft in that view only; **Send** / **Send to this thread** sends it. Sending enqueues one message on the Canvas's owning thread
 (the thread its provenance names) through that thread's message queue from
 the window the person is in, the same queue a composer send uses: an idle
 thread takes it as its next turn through the mode's ordinary turn admission,
@@ -5426,11 +5426,11 @@ show the reason and **Run again**. Ignore late results from a previous run.
 
 ### Visual reply acceptance
 
-For each tool-enabled provider in every thread, ask for an interactive
+For each tool-enabled provider in text, folder and checkout threads, ask for an interactive
 cost comparison and verify the controls, theme, mobile width, and **Stop**.
 Search for a label created by a script, open the hit from another thread,
 and check the outlined visual after reopening the thread. In folder and checkout
-verify a screenshot survives moving its source and that a path is refused
+threads verify a screenshot survives moving its source and that a path is refused
 below Full access. Verify denial and approval for a public preview asset
 and that the published answer makes no outside request.
 
@@ -5820,7 +5820,7 @@ document as a future version. Frames follow the
   provenance (Canvas schema version 20). A thread-owned Canvas holds what a
   memory Project Canvas holds and no more (no file, shell, Git, or network
   authority; images only from its own thread), is reached by its own thread's
-  agent and by a window in text threads, follows its thread into a memory Project
+  agent and by a window on a text thread, follows its thread into a memory Project
   without joining that Project's inventory or memory, is erased with the
   thread's purge, exports to the host folder, can be shared through the
   export destinations (maintainer request, 2026-11-12), and is never mirrored

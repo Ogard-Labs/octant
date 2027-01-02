@@ -452,7 +452,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   rather than refusing the snapshot; the host still filters every turn.
 
   **Bundled skills** ship with the app: `review-in-parallel` and
-  `writing-workflows`. A bundled skill reaches every thread, text included. The
+  `writing-workflows`. A bundled skill reaches every thread, text threads included. The
   `modes` line in its `SKILL.md` is advice to the reader, not a scope, so
   `writing-workflows` (`modes: work, code`) also reaches text threads, where it is
   harmless. It carries its text on the record (`instructions`), so the

@@ -154,7 +154,7 @@ deliverable and keeps every gate above:
      precedes has the same reach, and the confined read has no Windows form.
      The decision is made per launch, from that launch's own mode, level and
      Strict value (`windowsProviderLaunch`), so no earlier read or cached
-     result admits another launch; Strict at every level (text included) and a
+     result admits another launch; Strict at every level (text threads included) and a
      kept sandbox are refused by name, and the server gate above refuses
      those turns first. A read that serves no one thread (Codex's model
      catalog lease, OpenCode's and an ACP agent's readiness check) runs
@@ -511,7 +511,7 @@ This prerequisite has no ordinary Windows host-path/startup admission. The
 binding must be proven on native Bun, Node and Electron with synthetic owned
 fixtures; missing or incompatible native code stays unavailable. Full data-path,
 control/lifecycle and credential integration remain separate Windows host
-requirements. It does not enable text, folder and checkout threads, a native provider or a release.
+requirements. It does not enable text, folder or checkout threads, a native provider or a release.
 
 The dependent Windows persistent-profile boundary uses the native current user's
 LocalAppData known folder, with closed profiles at `Octant/hosts/octant` and
@@ -570,7 +570,7 @@ These individual storage prerequisites alone do not admit Windows startup,
 encryption warnings, service integration or execution confinement. The Windows
 foreground entry composes their actual native owner and profile with the journal,
 usage cache, closed credential stores, policy, logs and discovery projections
-before importing server/persistence runtimes. Its loopback text lifecycle requires
+before importing server/persistence runtimes. Its loopback text-thread lifecycle requires
 actual ready, authority-refusal, verified-backup and joined-shutdown proof for both
 profiles. Executable providers/extensions and folder/checkout threads remain unavailable;
 desktop/Nightly bootstrap and service/encryption integration retain separate gates.

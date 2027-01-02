@@ -290,7 +290,7 @@ What the person typed in **Teach the repo** is kept for that message while the w
 open when Escape or an outside press closes the dialog; **Cancel** and a proposal that was
 made forget it.
 
-The proposal appears in the thread and in Needs you. It targets the bound folder thread's folder or checkout, including its branch when applicable. It chooses
+The proposal appears in the thread and in Needs you. It targets the bound folder or checkout, including its branch when applicable. It chooses
 `AGENTS.md`, falls back to an existing `CLAUDE.md` when `AGENTS.md` is absent,
 or creates a new `AGENTS.md` with `# Agent instructions` and `## Lessons`. The
 card says what the current runtime is known to read. The rule is instruction

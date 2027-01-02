@@ -326,7 +326,7 @@ Nightly, its files, terminal and Git actions still act in Octant's folder;
 only a turn moves it. Side Chat notes do not come over, and a held-back
 extension install leaves its package files in Nightly.
 
-- **What comes over.** Threads in every thread with their content and files,
+- **What comes over.** Threads of every kind with their content and files,
   Projects, instructions, settings and the window preferences on a fixed
   allowlist (keybindings, model favorites and recent choices, editor and
   layout choices). Keys and other saved secrets come over only when the person

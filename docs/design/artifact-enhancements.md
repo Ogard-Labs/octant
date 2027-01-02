@@ -105,7 +105,7 @@ specified in [Canvas: Looks](canvas.md#looks),
 specifies your looks, look files and templates.
 [Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent)
 specifies the generator dialog: its ways in (the **Look** panel, the New
-Canvas chooser, and the Artifacts header), its provider picker, text threads or the
+Canvas chooser, and the Artifacts header), its provider picker, a text thread or the
 current folder or checkout Project, reference pictures, the authoring guides, and
 keeping one the person chose in a choice block, whose `candidates` arrive
 with Canvas schema version 36 and no new share version
@@ -1020,7 +1020,7 @@ that changes what people can do links a user guide PR.
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,
     size presets, fragment links from the Prototype tab, the phone's QR code,
-    Build in checkout threads, and one PDF of chosen frames. No new dependency and no schema
+    Build in a new thread, and one PDF of chosen frames. No new dependency and no schema
     change. A picture of the marks, and PNGs and a PDF of chosen frames
     through the journaled export, are built since, with no schema change.
     Sending a design to a paired phone through Continue on phone is built

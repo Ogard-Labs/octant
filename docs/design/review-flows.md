@@ -194,7 +194,7 @@ and carried in the block of every session that reads it.
   roles**, for every such thread. **Choose agent models per thread** (off by
   default) lets one thread differ ([A thread's helper choice](#a-threads-helper-choice)).
   In Review flows, **Use flows in** is **Coordinator threads** (the default) or
-  **Every checkout thread**; a thread the person starts then reads flows only while
+  **Every general thread**; a thread the person starts then reads flows only while
   its helpers use model roles, since flows are part of the same logic. All are
   a person's choices with no authority, read at each start.
 - **What does not change.** A provider's own subagents are never routed by
@@ -577,7 +577,7 @@ Agents.
   run is refused with the reason, and nothing falls back to another model,
   since the person named one.
 - **Flows.** A thread reads flows only while its helpers use model roles, by
-  this choice or by Settings, and **Use flows in** is **Every checkout thread**.
+  this choice or by Settings, and **Use flows in** is **Every general thread**.
 - **Where it is shown.** In all threads a person starts, since
   each has helpers. Never on a coordinator or its worker, whose helpers follow
   roles; a coordinator's choices are in its
@@ -713,7 +713,7 @@ The section says what flows are and that they are guidance, which nothing enforc
 - **Other checks** stand apart from the flows, each with its "when" line, and
   open as a stage does.
 - **Use flows in** is **Coordinator threads** or **Every
-  checkout thread**. Its sentence says that checks run as agents and use
+  general thread**. Its sentence says that checks run as agents and use
   model requests, and that a thread you start reads flows only while its
   helpers use model roles.
 - **Limits** holds the six bounds. A changed one names its default.
@@ -869,7 +869,7 @@ When built:
   started with a flow, on a provider that keeps its own conversation and on
   Octant Harness, in its place; a worker started without one, a helper, and a
   text or folder thread get none; an ordinary thread gets it only under **Every
-  checkout thread** and while its helpers use model roles; a held session is not
+  general thread** and while its helpers use model roles; a held session is not
   sent it again; an edit reaches a running session once as a keyed revision; a
   deleted flow, the Project's Off and the coordinator's Off each withdraw it at
   the next turn; a change to a role's models sends nothing.

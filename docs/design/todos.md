@@ -7,7 +7,7 @@ how a to-do is handed to an agent, and the Notebook destination. Architecture
 owns the boundaries it builds on: the journal and projections
 ([Persistence](../architecture.md#persistence)), the rule that hosts never
 trust each other and that mutations name one destination
-([Security and authority](../architecture.md#security-and-authority)), modes
+([Security and authority](../architecture.md#security-and-authority)), bindings
 and Projects ([One thread](../architecture.md#one-thread-and-its-bindings)), and release
 scope ([Current Release Boundary](../architecture.md#current-release-boundary)).
 [Linked computers](hub-and-spokes.md) owns links between computers; [Workspace](workspace.md) owns the icon rail and pages.
@@ -242,7 +242,7 @@ option.
 ## Starting a thread from a to-do
 
 1. **Start.** Each open to-do row has Start. With more than one Project the
-   person picks one; with none, Start offers text threads or a Project.
+   person picks one; with none, Start offers a text thread or a Project.
 2. **The draft.** Start opens the ordinary new-thread draft for that Project
    on that Project's host (in a paired-computer dialog for another host), with the to-do's title (and notes, under it) in the
    prompt and the to-do named as the draft's source: a "From to-do" label
@@ -393,7 +393,7 @@ A to-do may be started again; each start adds a link.
   long press on an open to-do offer Start thread. It opens New thread with the
   title and notes as the prompt and a removable "From to-do" label, in the
   to-do's first Project on the computer new threads go to (its type is the
-  mode), or text threads when none is there. When the computer answers with the
+  mode), or a text thread when none is there. When the computer answers with the
   thread, the phone links it; a link the list did not take reads "Thread
   started, not linked" on the row, and the same long press offers Link.
   A refused or unavailable phone read clears cached rows and is not shown as an

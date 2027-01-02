@@ -399,7 +399,8 @@ describe("Signal", () => {
       }),
     );
     expect(prints).toEqual(ONE_INK);
-  });
+    // Every picture is drawn twelve times, which passes five seconds on a busy machine.
+  }, 30_000);
 });
 
 /** A start screen's frame, with the place its question and its box stand. */

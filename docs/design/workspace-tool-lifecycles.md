@@ -210,7 +210,7 @@ together as one ordinary follow-up message through the normal send path, so
 mode, access level, Plan and every host check apply unchanged. On a pull
 request's diff the person chooses which linked checkout thread receives the message,
 defaulting to the first linked thread (as Auto-fix does); with no thread linked,
-notes can still be written and **Send notes** is disabled with "Link a checkout
+notes can still be written and **Send notes** is disabled with "Link a
 thread to send notes". Sending line notes never posts comments or reviews to
 GitHub, which stays a separate explicit action: on a pull request's diff the
 note form offers **Comment on GitHub** as well as **Add note**. It moves the
@@ -317,8 +317,8 @@ The description on Summary is open by default and can be folded.
 Rules and limits are owned by
 [Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings).
 The side panel's toggle reveals the panel only when the active pane has a bound thread
-or a valid launchable tool. A start screen (the welcome screen, or a new task in
-every thread before its thread exists) has no side panel, no bottom panel,
+or a valid launchable tool. A start screen (the welcome screen, or any new task
+before its thread exists) has no side panel, no bottom panel,
 no controls for them in its header and no change count, with a Project chosen as
 well, and nothing opens them; a request made there is dropped, so it cannot
 surface when a thread appears. They return once the task has a thread
@@ -448,7 +448,7 @@ box and sends nothing.
 recently wrote, read through the host-authorized file open. **Open in editor**
 opens that file in the thread's editor for revision. A new path clears the
 previous preview and its action until the host opens the new file. The renderer
-offers a written document, or an artifact the thread's agent authored in folder or checkout threads that the thread does not draw inline, in the dock once per document, never
+offers a written document, or an artifact the thread's agent authored in a folder or checkout thread that the thread does not draw inline, in the dock once per document, never
 after the person closed its tab, and never by moving focus.
 
 **Artifacts in the thread.** Every artifact a thread wrote appears at the end of

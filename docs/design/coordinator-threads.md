@@ -570,7 +570,7 @@ on). The person's fallback list is their consent (maintainer decision,
   before (a Needs you row), and the coordinator hears of it as an ordinary
   state notice. With the box off it pauses too, and the coordinator may start
   a worker on the fallback itself.
-- **Staged starts (`after` and `baseFromDependency`).** A local checkout thread `start`
+- **Staged starts (`after` and `baseFromDependency`).** A local checkout worker's `start`
   may pass `after` (1–8 references to sibling workers or pending sibling
   proposals of this coordinator) and, with one dependency,
   `baseFromDependency: true`. While any prerequisite is still open under Start
@@ -1833,7 +1833,7 @@ CLI designation or resolution are not added. The rules are:
   `POST /api/speech/coordinator/briefing` and
   `POST /api/speech/coordinator/follow-up` exposed to host windows via the call
   panel's **Brief me** control and spoken follow-up commands) read strictly from
-  linked, active-grant, caller-visible checkout threads (`coordinatorService`) and folder threads
+  linked, active-grant, caller-visible checkout (`coordinatorService`) and folder
   (`workCoordinatorService` + `linkedWorkers`) workers across permitted
   Projects, disambiguate duplicate worker titles with Project and short ID,
   report stale or disconnected hosts honestly, suppress duplicate announcements

@@ -58,13 +58,13 @@ plain read gets the rows alone. Paging and changes cannot be combined. The
 running-thread read lists a running text thread of any age. Outside text threads, the desktop
 can build the sidebar from navigation alone, including Tools off, parent thread,
 restart and automatic settlement choices. It reads the full bootstrap when
-text threads or another surface needs its settings or detailed threads. A plain read
+a text thread or another surface needs its settings or detailed threads. A plain read
 of exactly 1,000 rows cannot prove the list is complete, so the desktop also
-takes the full bootstrap then. Older Chats stay listed, with activity marks
+takes the full bootstrap then. Older text threads stay listed, with activity marks
 from the newest page alone. A new, retried or resumed turn moves a text thread to
 the top of that order as it starts. The reply arriving or finishing does not
-move it again, so an unread or waiting a text thread falls past the cut only when
-1,000 other Chats changed after it last moved.
+move it again, so an unread or waiting text thread falls past the cut only when
+1,000 other text threads changed after it last moved.
 
 Checkout navigation, checkout bootstrap and the running-thread read list threads that
 are not archived, and the folder bootstrap does the same, so a list stops growing
@@ -76,11 +76,11 @@ first, then by ascending thread id, through `GET /api/code/archived`,
 `?before=` is the opaque cursor of the previous page, and any other query is
 refused. The timestamp in each cursor follows the same rule as the rows.
 A pin, unpin or rename between reads leaves the boundary in place. Each
-route is admitted through the same prefix as its mode's other reads. A checkout thread cuts the stored rows before the browse rule runs, so a page can be empty and
-still carry a cursor. Text and checkout compute activity from the archived
-records in SQL and decode only the page. A folder thread pages its visible threads in
+route is admitted through the same prefix as its mode's other reads. The checkout read cuts the stored rows before the browse rule runs, so a page can be empty and
+still carry a cursor. The text and checkout reads compute activity from the archived
+records in SQL and decode only the page. The folder read pages its visible threads in
 memory.
-A text thread's bootstrap and navigation have always listed active threads only, and its
+The text bootstrap and navigation have always listed active threads only, and their
 title search answers nothing for an empty query, so the text archive read is
 the one list of archived text threads; it cuts the page in the database and
 leaves a Side Chat's hidden thread out, as the other text thread lists do. A thread
@@ -240,12 +240,12 @@ the turn `failed`, or `interrupted` with a reason. A Deny goes back to the
 model and the turn keeps running, however many denials it has had, so the
 answer reports the turn `running`; a bare `interrupted` still counts as
 answered. Home's Needs you, the command palette, and the open checkout thread
-all read a checkout thread answers this way.
+all read checkout answers this way.
 
 ## Thread list for paired devices
 
-`GET /api/thread-list` is the person's own read of one computer's threads across
-every thread, for a person-paired device (maintainer decision,
+`GET /api/thread-list` is the person's own read of one computer's threads,
+whatever their binding, for a person-paired device (maintainer decision,
 2026-12-13). With no query it returns every active and snoozed thread, a settled
 thread that runs or waits on the person included, by the same `threadShelf`
 policy. It adds the newest 300 settled threads plus every thread settled in the
@@ -265,9 +265,9 @@ request facts are filled for the current shelf only. The read composes the
 modes' own listing reads on the host, saving bytes and round trips.
 
 For text threads, the host chooses one runtime read. It needs the full list only
-when an active text past the first 1,000 is unsettled or snoozed. Older
-settled Chats keep the same cutoff for runtime facts. Archive needs no text
-runtime read. A folder thread uses its navigation rows, including the last turn position.
+when an active text thread past the first 1,000 is unsettled or snoozed. Older
+settled text threads keep the same cutoff for runtime facts. Archive needs no text
+runtime read. Folder threads use their navigation rows, including the last turn position.
 The checkout board fields use the window's authorized navigation rows and the
 board's current pull request snapshot. Checkout recovery still runs over
 the entire authorized checkout-thread list before the host excludes coordinators and
@@ -381,7 +381,7 @@ a device the host's person paired, and an agent whose grant includes
 ([Agent access](agent-access.md)). Each mode's service checks the thread, the
 window's Project and the version as it does for Archive, and refuses to
 restore a thread that is not archived. The archive reads
-are not forwarded to a paired computer in any thread, so a window that shows
+are not forwarded to a paired computer for any kind of thread, so a window that shows
 another computer's threads lists none of its archived threads and offers no
 Restore on its Archive page or in a notice for them; the Undo of an Archive the
 window sent there is the one Restore it can make, through the same forwarded
@@ -523,7 +523,7 @@ instead), so the hit still lands on its turn. A text thread asks 30 turns throug
 asks 30 through `/api/work/turns/window/:threadId` (a host without it is read
 through the whole transcript, which has no Load earlier), and a checkout thread asks 20.
 The CLI opens a checkout thread on its newest window and offers no Load earlier.
-The checkout phone resolves each page's text in one evidence
+The phone's checkout view resolves each page's text in one evidence
 batch, keeping turns newest first while their references fit it, so the
 newest turn always shows (a very long one its first parts) and an older turn
 is left out rather than shown blank; it says when earlier turns exist. A read of the same thread again does not request the text of a part it already shows unless its turn still runs or waits, and the parts it already shows still count toward the page's 64-item bound, so the page kept is the same. The CLI
@@ -563,16 +563,16 @@ Each binding answers message search with one GET a paired device reaches under
 the overview read grant: `/api/chat/transcript-search?q=`,
 `/api/work/transcript-search?q=`, and `/api/code/transcript-search?q=`. Any
 other query key, or another method, is refused; a host without a mode's read
-answers `unavailable`. Every answer shares the text bounds: a query of at most
+answers `unavailable`. Every answer shares the same bounds: a query of at most
 200 characters (trimmed; longer is refused, empty answers no hits), at most 50
 hits with `truncated` when more matched, and a snippet of at most 160 characters
 clipped around the first match. LIKE wildcards in a query are text.
 
 A read lists the threads its mode's sidebar and Archived group list, filtered
 on the host before the cap, so `truncated` counts only matches the caller may
-see: A text thread leaves out deleted threads and hidden Side Chat sidecars; a folder thread leaves
+see: the text read leaves out deleted threads and hidden Side Chat sidecars; the folder read leaves
 out threads being deleted and threads whose Project is gone or not an active
-folder Project; a checkout thread lists the threads it browses by the same rule, archived
+folder Project; the checkout read lists the threads it browses by the same rule, archived
 ones too: search keeps archived threads even though bootstrap no longer lists
 them. Each hit carries the thread, its title, `active` or `archived` (a waiting
 or interrupted checkout thread reads `active`), its Project, and the turn holding
@@ -615,7 +615,7 @@ cannot list (not running, or not ready) is named in `unavailable` and the
 others are still searched. Each hit carries its mode, the thread, its title,
 `active` or `archived`, its Project when it has one, when the thread last
 changed, the field that matched (`title`, `prompt`, `reply`, `tool`, or
-`canvas`), the turn that holds it (a text or folder thread’s `turnId`, or a checkout thread’s
+`canvas`), the turn that holds it (a text or folder thread's `turnId`, or a checkout thread's
 `operationId`; none for a title or a Canvas, which names its `canvasId`), and a
 snippet of at most 160 characters with every term marked. A snippet from a
 streamed reply runs on into the pieces that followed it, so it never ends

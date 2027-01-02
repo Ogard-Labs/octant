@@ -1207,7 +1207,7 @@ needed.
   relayed typing, so there it is refused (`sign-in-needs-the-app-browser`).
 - The person sees a card in the thread: "The agent asks you to sign in on
   example.com", the reason, and **Continue** and **Cancel**. A folder thread shows it with
-  the thread's Browser approvals and checkout threads with the Browser requests in its
+  the thread's Browser approvals and a checkout thread with the Browser requests in its
   thread; both are the same host approval, never remembered, and it waits until
   the person answers it, as every ask does under [Unattended
   work](approvals.md#guardrail-levels-and-strict) (maintainer request,

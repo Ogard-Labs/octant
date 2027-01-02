@@ -28,7 +28,7 @@ mechanisms are:
   from the window capability and renderer identity, that Stable's main hands
   only to the registered Nightly main and to the host. With that window's
   capability and token, the Nightly main may call a closed list of brokered
-  routes in place of the secret, for that window alone: Project, checkout package, skill
+  routes in place of the secret, for that window alone: Project, Code package, skill
   and runtime-binary picker receipts, the checkout external editor and checkout
   open targets, preview handoff, support bundle save, checkout operation approval
   prepare, confirm and cancel, provider key status, set and clear, and the

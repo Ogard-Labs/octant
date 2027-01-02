@@ -243,7 +243,7 @@ the app can point a CLI at `octant mcp`.
   so every checkout entry there came from a terminal. If that ever changes, the
   approval view must carry who asked before this card may keep its wording. The
   card answers, in a dialog's order, **Deny** with an edge, **Always allow**
-  quiet (the host's remembered origin, the same one folder thread offers), and **Approve
+  quiet (the host's remembered origin, the same one a folder thread offers), and **Approve
   once** last in the ink; an answer the host no longer accepts is reported as an
   ended request, never as a silent no-op.
 
