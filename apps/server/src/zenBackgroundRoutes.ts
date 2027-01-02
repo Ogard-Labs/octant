@@ -3,7 +3,7 @@ import { authenticateRouteWindowId } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { ZenService } from "./zen/zenService";
-import type { WindowId, ZenSpaceId } from "@octant/contracts";
+import type { WindowId, ZenSpace, ZenSpaceId } from "@octant/contracts";
 import {
   MAX_ZEN_BACKGROUND_BYTES,
   ZEN_BACKGROUND_TOO_LARGE,
@@ -158,6 +158,7 @@ async function upload(
     ownerWindowId: windowId,
     spaceId,
   });
+  let space: ZenSpace;
   try {
     const result = dependencies.zenService.handleCommand(
       {
@@ -187,24 +188,25 @@ async function upload(
     );
     if (!("result" in result && result.result === "mutation"))
       throw new Error("Zen background update failed.");
-    await dependencies.store.reconcile(dependencies.liveAssets(), {
-      ownerWindowId: windowId,
-      spaceId,
-    });
-    return Response.json(
-      { background: metadata, space: result.space },
-      { status: 200, headers: cors(origin) },
-    );
+    space = result.space;
   } catch (error) {
-    await dependencies.store.reconcile(dependencies.liveAssets(), {
-      ownerWindowId: windowId,
-      spaceId,
-    });
+    // Only what was added goes. The space can still go back to the picture it had before.
+    const live = dependencies.liveAssets();
+    for (const assetId of [metadata.assetId, metadata.stillAssetId]) {
+      if (assetId === undefined || live.has(assetId)) continue;
+      // The refusal is what to tell. A file that stays is cleared up when the host starts.
+      await dependencies.store.delete(assetId, windowId).catch(() => undefined);
+    }
     // The space moved on while the file was being written, as it does when another opens.
     if (error instanceof ZenError && error.reason === "stale-version")
       return failure("conflict", CHANGED_ELSEWHERE, 409, origin);
     throw error;
   }
+  await dependencies.store.reconcile(dependencies.liveAssets(), {
+    ownerWindowId: windowId,
+    spaceId,
+  });
+  return Response.json({ background: metadata, space }, { status: 200, headers: cors(origin) });
 }
 
 export async function readRequestBodyWithinLimit(

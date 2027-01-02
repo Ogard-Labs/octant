@@ -7,6 +7,7 @@ import { MAX_ZEN_BACKGROUND_BYTES, readRequestBodyWithinLimit } from "./zenBackg
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000121");
 const assetId = "00000000-0000-4000-8000-000000000122";
+const stillAssetId = "00000000-0000-4000-8000-000000000124";
 const capability = `${"A".repeat(42)}A`;
 const zenSpaceId = "00000000-0000-4000-8000-000000000123" as never;
 
@@ -152,11 +153,14 @@ describe("Zen background routes", () => {
       409,
       new ZenError({ reason: "stale-version", spaceId: zenSpaceId }),
     ],
-  ])("reconciles a staged asset when %s", async (_, status, refusal) => {
+  ])("takes away only the picture that was added when %s", async (_, status, refusal) => {
     const authority = new WindowAuthorityStore();
     authority.register({ windowId, capability, now: 0 });
     const reconcile = vi.fn(async () => undefined);
-    const deleteAsset = vi.fn();
+    // Gone already, which is not what the person should be told.
+    const deleteAsset = vi.fn(async () => {
+      throw new Error("Zen background is unavailable.");
+    });
     const current = {
       spaceId: zenSpaceId,
       version: 1,
@@ -164,7 +168,7 @@ describe("Zen background routes", () => {
     };
     const response = await createZenBackgroundRouteHandler({
       store: {
-        stage: vi.fn(async () => ({ assetId })),
+        stage: vi.fn(async () => ({ assetId, stillAssetId })),
         reconcile,
         delete: deleteAsset,
       } as never,
@@ -192,11 +196,13 @@ describe("Zen background routes", () => {
     );
 
     expect(response?.status).toBe(status);
-    expect(reconcile).toHaveBeenNthCalledWith(2, new Map(), {
-      ownerWindowId: windowId,
-      spaceId: zenSpaceId,
-    });
-    expect(deleteAsset).not.toHaveBeenCalled();
+    expect(deleteAsset.mock.calls).toEqual([
+      [assetId, windowId],
+      [stillAssetId, windowId],
+    ]);
+    // Only as the host starts. Clearing up after this space would take the picture it
+    // had before, which a person can still go back to.
+    expect(reconcile.mock.calls).toEqual([[new Map()]]);
   });
 
   it.each([
