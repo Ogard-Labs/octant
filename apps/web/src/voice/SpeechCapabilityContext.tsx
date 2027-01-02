@@ -252,32 +252,22 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
       return undefined;
     }
     let live = true;
-    let latestRequest = 0;
+    let latestExpressiveRequest = 0;
     const read = (upgradeOnly: boolean) => {
-      const requestSeq = ++latestRequest;
-      // A read on focus never downgrades an already-ready microphone mid-dictation,
-      // while still adopting initial unavailable/downloading status so download
-      // polling starts even if focus supersedes the initial status request.
-      // Expressive playback always requires authoritative host confirmation for
-      // the selected provider, model, and voice.
+      const expressiveSeq = expressiveConfigured ? ++latestExpressiveRequest : 0;
+      // A read on focus only ever turns the local microphone on. A slow or busy
+      // helper must not take it away mid-dictation or interrupt download
+      // polling. Expressive playback tracks its own request sequence so
+      // superseded host replies never overwrite newer expressive status.
       client.status().then(
         (status) => {
-          if (!live || requestSeq !== latestRequest) return;
-          if (local) {
-            setHostTranscription((prev) => {
-              if (
-                upgradeOnly &&
-                prev?.status === "ready" &&
-                status.transcription.status !== "ready"
-              ) {
-                return prev;
-              }
-              return sameSpeechCapabilityStatus(prev, status.transcription)
-                ? prev
-                : status.transcription;
-            });
+          if (!live) return;
+          if (local && (!upgradeOnly || status.transcription.status === "ready")) {
+            setHostTranscription((prev) =>
+              sameSpeechCapabilityStatus(prev, status.transcription) ? prev : status.transcription,
+            );
           }
-          if (expressiveConfigured) {
+          if (expressiveConfigured && expressiveSeq === latestExpressiveRequest) {
             const nextStatus: SpeechCapabilityStatus = status.expressivePlayback ?? {
               status: "unavailable",
               reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
@@ -304,8 +294,8 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
           }
         },
         () => {
-          if (!live || requestSeq !== latestRequest) return;
-          if (expressiveConfigured && !upgradeOnly) {
+          if (!live) return;
+          if (expressiveConfigured && expressiveSeq === latestExpressiveRequest && !upgradeOnly) {
             setHostExpressive((prev) => {
               if (pairedExpressiveClientsRef.current.has(client)) {
                 const denial: SpeechCapabilityStatus = {

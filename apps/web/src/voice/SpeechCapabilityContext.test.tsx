@@ -558,4 +558,70 @@ describe("speech capability", () => {
       vi.useRealTimers();
     }
   });
+
+  it("keeps initial Apple Speech status when focus rejects, and keeps active download polling running across transient focus failures", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let resolveInitial!: (value: SpeechStatusResponse) => void;
+      let calls = 0;
+      const status = vi.fn(async (): Promise<SpeechStatusResponse> => {
+        calls += 1;
+        if (calls === 1) {
+          return await new Promise<SpeechStatusResponse>((resolve) => {
+            resolveInitial = resolve;
+          });
+        }
+        if (calls === 2) {
+          throw new Error("transient focus network error");
+        }
+        if (calls === 3) {
+          return {
+            transcription: {
+              ...unavailable,
+              reason: "Apple Speech helper timed out.",
+            },
+            synthesis: {
+              status: "unconfigured",
+              settingsTarget: { section: "voice", setting: "synthesis" as never },
+            },
+          };
+        }
+        return {
+          transcription: { status: "ready", engine: "apple-speech" },
+          synthesis: {
+            status: "unconfigured",
+            settingsTarget: { section: "voice", setting: "synthesis" as never },
+          },
+        };
+      });
+      show(status as never, true);
+      expect(status).toHaveBeenCalledTimes(1);
+
+      // Focus fires before initial settles and rejects.
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(status).toHaveBeenCalledTimes(2));
+
+      // Initial response still arrives with downloading -> must NOT be discarded.
+      await act(async () => {
+        resolveInitial({
+          transcription: { ...unavailable, reason: LOCAL_SPEECH_DOWNLOADING_REASON },
+          synthesis: {
+            status: "unconfigured",
+            settingsTarget: { section: "voice", setting: "synthesis" as never },
+          },
+        });
+        await Promise.resolve();
+      });
+
+      // Another focus fires while downloading and returns a transient unavailable helper error -> must NOT stop download polling.
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(status).toHaveBeenCalledTimes(3));
+
+      // Download polling interval still runs and reaches ready.
+      await vi.advanceTimersByTimeAsync(2_000);
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("ready"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
