@@ -1,4 +1,4 @@
-import { decodeZenSpaceId } from "@octant/contracts";
+import { decodeZenSpaceId, ZenError } from "@octant/contracts";
 import { authenticateRouteWindowId } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -12,6 +12,8 @@ import {
 } from "./zen/zenBackgroundStore";
 
 export { MAX_ZEN_BACKGROUND_BYTES } from "./zen/zenBackgroundStore";
+
+const CHANGED_ELSEWHERE = "Zen background changed elsewhere.";
 
 export class ZenBackgroundRequestError extends Error {
   constructor(readonly reason: "too-large" | "interrupted") {
@@ -148,7 +150,7 @@ async function upload(
   const bytes = await readRequestBodyWithinLimit(request, MAX_ZEN_BACKGROUND_BYTES);
   const current = dependencies.zenService.bootstrap(windowId).space;
   if (current === null || current.spaceId !== spaceId || current.version !== expectedVersion)
-    return failure("conflict", "Zen background changed elsewhere.", 409, origin);
+    return failure("conflict", CHANGED_ELSEWHERE, 409, origin);
   const metadata = await dependencies.store.stage({
     bytes,
     mediaType,
@@ -198,6 +200,9 @@ async function upload(
       ownerWindowId: windowId,
       spaceId,
     });
+    // The space moved on while the file was being written, as it does when another opens.
+    if (error instanceof ZenError && error.reason === "stale-version")
+      return failure("conflict", CHANGED_ELSEWHERE, 409, origin);
     throw error;
   }
 }

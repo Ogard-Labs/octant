@@ -1061,7 +1061,8 @@ describe("useZenController", () => {
       expect(result.current.backgroundObjectUrl).toBe("blob:zen-own");
       expect(result.current.backgroundStatus).toBe("ready");
     }
-    // It is drawn from what was read at first. Going back to it only asks whether it is there.
+    // It is drawn from what was read at first. Going back to it reads the file once more,
+    // to know that it is still there.
     expect(client.readBackground).toHaveBeenCalledTimes(2);
     expect(revokeObjectURL).not.toHaveBeenCalled();
     unmount();

@@ -10,7 +10,11 @@ export type ZenOwnPicture = Extract<ZenBackground, { readonly kind: "image" }>;
 /** What a person is told who goes back to a picture whose file is gone. */
 export const PICTURE_GONE = "Octant no longer has that picture. Add it again.";
 
-/** Only an answer that there is no such file. Any other failure says nothing about the picture. */
+/**
+ * Whether the host has lost the file of a picture. It can only be asked for the file
+ * itself, and only an answer that there is none counts: any other failure says nothing
+ * about the picture.
+ */
 export async function isPictureGone(
   client: ZenClient,
   assetId: ZenOwnPicture["assetId"],

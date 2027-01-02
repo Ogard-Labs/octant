@@ -1,4 +1,4 @@
-import { decodeWindowId } from "@octant/contracts";
+import { decodeWindowId, ZenError } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { ZenBackgroundStoreError } from "./zen/zenBackgroundStore";
@@ -145,7 +145,14 @@ describe("Zen background routes", () => {
     expect(handleCommand).not.toHaveBeenCalled();
   });
 
-  it("reconciles a staged asset when the durable Zen update fails", async () => {
+  it.each([
+    ["the durable Zen update fails", 503, new Error("projection unavailable")],
+    [
+      "the space moved on while the file was written",
+      409,
+      new ZenError({ reason: "stale-version", spaceId: zenSpaceId }),
+    ],
+  ])("reconciles a staged asset when %s", async (_, status, refusal) => {
     const authority = new WindowAuthorityStore();
     authority.register({ windowId, capability, now: 0 });
     const reconcile = vi.fn(async () => undefined);
@@ -164,7 +171,7 @@ describe("Zen background routes", () => {
       zenService: {
         bootstrap: vi.fn(() => ({ space: current })),
         handleCommand: vi.fn(() => {
-          throw new Error("projection unavailable");
+          throw refusal;
         }),
       } as never,
       windowAuthorityStore: authority,
@@ -184,7 +191,7 @@ describe("Zen background routes", () => {
       }),
     );
 
-    expect(response?.status).toBe(503);
+    expect(response?.status).toBe(status);
     expect(reconcile).toHaveBeenNthCalledWith(2, new Map(), {
       ownerWindowId: windowId,
       spaceId: zenSpaceId,

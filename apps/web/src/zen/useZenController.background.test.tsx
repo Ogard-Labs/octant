@@ -42,9 +42,12 @@ const own = (end: string) =>
   }) as const satisfies ZenBackground;
 /** The picture a space was given before, the other space's, and the one that is added. */
 const [GIVEN, OTHERS, ADDED] = [own("11"), own("12"), own("13")];
+/** One that moves, with the frame that is shown instead to a person who asked for less motion. */
+const MOVING = { ...GIVEN, stillAssetId: own("14").assetId } as const satisfies ZenBackground;
 
 /** What a host takes its time over: saving, saying that it has saved, and handing out a picture. */
 type Slow = "saves" | "answers" | "reads";
+type Upload = Pick<Parameters<ZenClient["uploadBackground"]>[0], "spaceId" | "expectedVersion">;
 
 const DIALS = { dimming: 20, elementOpacity: 1 };
 const FILE = {
@@ -70,14 +73,17 @@ const spaceOn = (spaceId: ZenSpaceId, background: ZenBackground): ZenSpace => ({
   updatedAt: at,
 });
 
-/** A host with two spaces, which keeps the files of their pictures and takes one for the open space. */
+/**
+ * A host with two spaces, which keeps the files of their pictures and takes one for the
+ * open space. It saves only what was changed on the newest version of a space.
+ */
 function hostWith(first: ZenBackground, second: ZenBackground = LOFOTEN) {
   const spaces = new Map([
     [FIRST, spaceOn(FIRST, first)],
     [SECOND, spaceOn(SECOND, second)],
   ]);
   const host = {
-    files: new Set<string>([GIVEN.assetId, OTHERS.assetId]),
+    files: new Set<string>([GIVEN.assetId, OTHERS.assetId, MOVING.stillAssetId]),
     /** Each of these waits for `answer`. */
     slow: undefined as Slow | undefined,
     /** From before the sceneries that came later. */
@@ -117,21 +123,26 @@ function hostWith(first: ZenBackground, second: ZenBackground = LOFOTEN) {
   const client = {
     bootstrap: async () => ({ space: open(inFront), focusZone: zone(), windowId }),
     space: async ({ spaceId }: { readonly spaceId: ZenSpaceId }) => {
+      // The one that is left no longer shows and the other does, which moves both on.
+      for (const each of [inFront, spaceId]) save(each, open(each).appearance);
       inFront = spaceId;
       return { result: "focus-zone-updated", zone: zone(), space: open(spaceId) };
     },
     command: async (command: ZenCommand) => {
       if (command.command !== "update-appearance") throw new Error("Unexpected command.");
       await turn("saves");
+      if (command.expectedVersion !== open(command.spaceId).version)
+        throw new ZenClientFailure("Zen error: stale-version", 409);
       if (host.older && command.appearance.background.kind === "scene")
         throw new ZenClientFailure("Zen command is invalid.", 400);
       const saved = save(command.spaceId, command.appearance);
       await turn("answers");
       return { result: "mutation", space: saved };
     },
-    uploadBackground: vi.fn(async ({ spaceId }: { readonly spaceId: ZenSpaceId }) => {
+    uploadBackground: vi.fn(async ({ spaceId, expectedVersion }: Upload) => {
       await turn("saves");
-      if (spaceId !== inFront) throw new ZenClientFailure("Zen background changed elsewhere.", 409);
+      if (spaceId !== inFront || expectedVersion !== open(spaceId).version)
+        throw new ZenClientFailure("Zen background changed elsewhere.", 409);
       host.files.add(ADDED.assetId);
       const saved = save(spaceId, { ...open(spaceId).appearance, background: ADDED });
       await turn("answers");
@@ -178,8 +189,12 @@ async function openZen(first: ZenBackground, second?: ZenBackground) {
 
 afterEach(() => {
   window.sessionStorage.clear();
+  delete document.documentElement.dataset["octantReducedMotion"];
   vi.unstubAllGlobals();
 });
+
+const NOT_SAVED = "That change was not saved, because another space opened first.";
+const NOT_ADDED = "That picture was not added, because another space opened first.";
 
 describe("a background chosen in Zen", () => {
   it("is refused with a reason that stays to be read when the change pressed after it is saved", async () => {
@@ -190,7 +205,7 @@ describe("a background chosen in Zen", () => {
     await press({ dimming: 45 });
     await answer();
     await answer();
-    expect(background()).toEqual(LOFOTEN);
+    expect(background()).toEqual({ ...LOFOTEN, overlay: 45 });
     expect(zen.current.space?.appearance.dimming).toBe(45);
     expect(zen.current.message).toMatch(/is older and does not have this background/);
 
@@ -227,6 +242,32 @@ describe("a background chosen in Zen", () => {
     expect(background()).toEqual(ADDED);
     expect(zen.current.message).toBeUndefined();
   });
+
+  it("is saved when its space was left and opened again before the host had it", async () => {
+    const { zen, host, answer, background, press, show } = await openZen(LOFOTEN, GIVEN);
+    host.slow = "saves";
+    await press({ background: PINES });
+    await show(SECOND);
+    await show(FIRST);
+    // Turned down for the version it went out with, and then saved on the newest.
+    await answer();
+    await answer();
+    expect(background()).toEqual(PINES);
+    expect(zen.current.message).toBeUndefined();
+  });
+
+  it("is said not to be saved when another space opened before the host had it", async () => {
+    const { zen, host, answer, background, press, show } = await openZen(LOFOTEN, GIVEN);
+    host.slow = "saves";
+    await press({ background: PINES });
+    await show(SECOND);
+    await answer();
+    expect(zen.current.message).toBe(NOT_SAVED);
+    expect(background()).toEqual(GIVEN);
+
+    await show(FIRST);
+    expect(background()).toEqual(LOFOTEN);
+  });
 });
 
 describe("a picture added to a space", () => {
@@ -243,16 +284,29 @@ describe("a picture added to a space", () => {
     expect(background()).toEqual(ADDED);
   });
 
-  const NOT_ADDED = "That picture was not added, because another space opened first.";
-
-  it("is said not to be added when another space opened while it was on its way", async () => {
+  it("is added when its space was left and opened again while it was on its way", async () => {
     const { zen, host, answer, background, add, show } = await openZen(LOFOTEN, PINES);
     host.slow = "saves";
     await add();
     await show(SECOND);
+    await show(FIRST);
     await answer();
+    await answer();
+    expect(background()).toEqual(ADDED);
+    expect(zen.current.message).toBeUndefined();
+  });
+
+  it("is said not to be added when another space opened while it was on its way", async () => {
+    const { zen, host, answer, background, press, add, show } = await openZen(LOFOTEN, PINES);
+    host.slow = "saves";
+    await add();
+    await press({ dimming: 45 });
+    await show(SECOND);
+    await answer();
+    // The dial that waited behind it is left behind as well, and that is the smaller loss.
     expect(zen.current.message).toBe(NOT_ADDED);
     expect(background()).toEqual(PINES);
+    expect(zen.current.space?.appearance.dimming).toBe(0);
   });
 
   it("is not sent when another space opened while it waited its turn", async () => {
@@ -284,6 +338,30 @@ describe("the picture a space was given", () => {
     expect(zen.current.ownPicture).toBeUndefined();
   });
 
+  it("is not said to be gone in another space that opened while the host looked for it", async () => {
+    const { zen, host, answer, background, press, show } = await openZen(GIVEN);
+    await press({ background: PINES });
+    host.files.clear();
+    host.slow = "reads";
+    await press({ background: GIVEN });
+    await show(SECOND);
+    await answer();
+    expect(zen.current.message).toBe(NOT_SAVED);
+    expect(background()).toEqual(LOFOTEN);
+  });
+
+  it("is gone back to when its space was left and opened again while the host looked for it", async () => {
+    const { zen, host, answer, background, press, show } = await openZen(GIVEN);
+    await press({ background: PINES });
+    host.slow = "reads";
+    await press({ background: GIVEN });
+    await show(SECOND);
+    await show(FIRST);
+    await answer();
+    expect(background()).toEqual(GIVEN);
+    expect(zen.current.message).toBeUndefined();
+  });
+
   it("is gone back to when the host cannot say whether it is there", async () => {
     const { zen, host, background, press } = await openZen(GIVEN);
     await press({ background: PINES });
@@ -304,5 +382,19 @@ describe("the picture a space was given", () => {
     await answer();
     expect(zen.current.backgroundObjectUrl).toBe(`blob:${OTHERS.assetId}`);
     expect(zen.current.backgroundStatus).toBe("ready");
+  });
+
+  it("stands still for a person who asked for less motion, each time its space opens", async () => {
+    document.documentElement.dataset["octantReducedMotion"] = "true";
+    const { zen, show } = await openZen(MOVING, OTHERS);
+    await waitFor(() =>
+      expect(zen.current.backgroundObjectUrl).toBe(`blob:${MOVING.stillAssetId}`),
+    );
+    await show(SECOND);
+    await waitFor(() => expect(zen.current.backgroundObjectUrl).toBe(`blob:${OTHERS.assetId}`));
+    await show(FIRST);
+    await waitFor(() =>
+      expect(zen.current.backgroundObjectUrl).toBe(`blob:${MOVING.stillAssetId}`),
+    );
   });
 });

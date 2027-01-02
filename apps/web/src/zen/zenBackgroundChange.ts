@@ -1,6 +1,10 @@
-import type { ZenBackground } from "@octant/contracts/zen";
+import type { ZenAppearance, ZenBackground } from "@octant/contracts/zen";
 
 type Picture = Extract<ZenBackground, { readonly kind: "image" | "builtin" }>;
+
+/** What one press changes of a space's look. The darkness and the opacity go with every one. */
+export type ZenAppearancePatch = Partial<ZenAppearance> &
+  Pick<ZenAppearance, "dimming" | "elementOpacity">;
 
 const isPicture = (background: ZenBackground): background is Picture =>
   background.kind === "image" || background.kind === "builtin";
@@ -25,15 +29,28 @@ export function isSameBackground(one: ZenBackground, other: ZenBackground): bool
 }
 
 /**
- * What a space stands on after a change that was made on `from`, when it stands on
- * `now` by the time the change is saved. A background that was chosen is put there.
- * Turning a dial does not choose the one it was turned on, so a picture that has come
- * in since stays, as dark as was asked for and filling the desk the same way.
+ * How a space looks once a change that was made on `from` is saved, when it looks
+ * like `now` by then. A background that was chosen is put there. Turning a dial does
+ * not choose the one it was turned on, so a picture that has come in since stays, as
+ * dark as was asked for and filling the desk the same way.
  */
-export function afterBackgroundChange(
+export function changedAppearance(
+  now: ZenAppearance,
+  { from, patch }: { readonly from: ZenAppearance; readonly patch: ZenAppearancePatch },
+): ZenAppearance {
+  return { ...now, ...patch, background: changedBackground(now.background, from, patch) };
+}
+
+function changedBackground(
   now: ZenBackground,
-  { from, to }: { readonly from: ZenBackground; readonly to: ZenBackground },
+  from: ZenAppearance,
+  patch: ZenAppearancePatch,
 ): ZenBackground {
-  if (!isSameBackground(from, to) || isSameBackground(from, now)) return to;
-  return isPicture(now) && isPicture(to) ? { ...now, overlay: to.overlay, fill: to.fill } : now;
+  const to = patch.background;
+  const stillThere = isSameBackground(from.background, now);
+  if (to !== undefined && (stillThere || !isSameBackground(from.background, to))) return to;
+  if (stillThere || !isPicture(now)) return now;
+  if (to !== undefined && isPicture(to)) return { ...now, overlay: to.overlay, fill: to.fill };
+  // A picture has a darkness of its own, and what it came in over has only the desk's.
+  return patch.dimming === from.dimming ? now : { ...now, overlay: patch.dimming };
 }
