@@ -16,7 +16,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { composerPoolCandidateFacts } from "./composerPoolPolicy";
 import {
   FOLDERLESS_TURN_REQUIRED_CAPABILITIES,
-  selectFolderlessProviderFallback,
+  folderlessProviderServesTurn,
 } from "./folderlessProviderFallbackPolicy";
 import { poolCandidateCostRank } from "./localUsagePricing";
 import {
@@ -24,6 +24,7 @@ import {
   type MultiModelCandidateRuntimeFacts,
 } from "./multiModelPoolPolicy";
 import { reportedProviderRunsThreads } from "./octantHarnessPolicy";
+import { resolveResearchBackend } from "./researchPolicy";
 
 /** The model that answers in the place of a conversation's own, and the account it is on. */
 export interface FolderlessStandIn {
@@ -31,26 +32,41 @@ export interface FolderlessStandIn {
   readonly modelId: ProviderModelId;
 }
 
+interface StandInFacts {
+  readonly snapshot: ProviderRegistrySnapshot;
+  readonly thread: Pick<
+    ThreadWithoutFolder,
+    "providerInstanceId" | "modelId" | "multiModelPool" | "researchEnabled" | "researchRouting"
+  >;
+  readonly providerFallback: FolderlessProviderFallback | undefined;
+  /** Whether the host has a search service to search with for a model that takes tools. */
+  readonly webSearchReady: boolean;
+}
+
 /**
  * Which model answers the next message of a conversation whose own account runs
  * no thread now, by the rules the host routes that message with: the thread's
- * pool where it has one, otherwise Chat's fallback. Undefined when none does,
- * so the host refuses the message.
+ * pool where it has one, and Chat's fallback without a pool or where the
+ * pool's model can't take the message. Undefined when none does, so the host
+ * refuses the message.
  *
- * It answers for the accounts as they were last reported. The host also asks
- * whether the thread's search and its connectors allow the fallback, and
- * refuses with the reason of the thread's own account when they don't.
+ * It goes by what the accounts last reported, and counts on one that hasn't
+ * answered yet: the host checks each account itself as the message goes. Only
+ * the host knows whether the thread's connectors may be shared with the
+ * fallback, and it refuses the message when they may not.
  */
-export function folderlessStandIn(input: {
-  readonly snapshot: ProviderRegistrySnapshot | undefined;
-  readonly thread: Pick<ThreadWithoutFolder, "providerInstanceId" | "modelId" | "multiModelPool">;
-  readonly providerFallback: FolderlessProviderFallback | undefined;
-}): FolderlessStandIn | undefined {
-  const { snapshot, thread, providerFallback } = input;
+export function folderlessStandIn(
+  input: Omit<StandInFacts, "snapshot"> & {
+    readonly snapshot: ProviderRegistrySnapshot | undefined;
+  },
+): FolderlessStandIn | undefined {
+  const { snapshot, thread } = input;
   if (snapshot === undefined) return undefined;
-  return thread.multiModelPool === undefined
-    ? fallbackStandIn(snapshot, thread, providerFallback)
-    : poolStandIn(snapshot, thread, thread.multiModelPool);
+  const facts = { ...input, snapshot };
+  if (thread.multiModelPool === undefined) return fallbackStandIn(facts, thread);
+  const pooled = poolStandIn(snapshot, thread, thread.multiModelPool);
+  if (pooled === undefined || takesMessage(facts, pooled)) return pooled;
+  return fallbackStandIn(facts, pooled) ?? pooled;
 }
 
 function poolStandIn(
@@ -82,34 +98,47 @@ function poolStandIn(
   return { providerInstanceId, modelId };
 }
 
+/** Chat's fallback, which is no way on from a model on the same account. */
 function fallbackStandIn(
-  snapshot: ProviderRegistrySnapshot,
-  thread: Pick<ThreadWithoutFolder, "providerInstanceId">,
-  preference: FolderlessProviderFallback | undefined,
+  facts: StandInFacts,
+  from: Pick<FolderlessStandIn, "providerInstanceId">,
 ): FolderlessStandIn | undefined {
-  if (preference === undefined) return undefined;
-  const { instance, observed } = account(snapshot, preference.providerInstanceId);
-  if (
-    instance === undefined ||
-    observed === undefined ||
-    !reportedProviderRunsThreads(instance, observed) ||
-    refusesRouting(instance)
-  ) {
-    return undefined;
-  }
-  const decision = selectFolderlessProviderFallback({
-    preference,
-    activeProviderInstanceId: thread.providerInstanceId,
-    requiredCapabilities: FOLDERLESS_TURN_REQUIRED_CAPABILITIES,
-    candidate: {
-      readiness: observed.readiness,
-      models: observed.models.map((model) => model.id),
-      capabilities: observed.capabilities,
-    },
-  });
-  return decision.kind === "selected"
-    ? { providerInstanceId: decision.providerInstanceId, modelId: decision.modelId }
+  if (facts.providerFallback === undefined) return undefined;
+  const { providerInstanceId, modelId } = facts.providerFallback;
+  const { instance, observed } = account(facts.snapshot, providerInstanceId);
+  const standIn = { providerInstanceId, modelId };
+  return String(providerInstanceId) !== String(from.providerInstanceId) &&
+    instance !== undefined &&
+    mayStandIn(facts.snapshot, instance, observed) &&
+    takesMessage(facts, standIn)
+    ? standIn
     : undefined;
+}
+
+/**
+ * Whether the model can take the message: its account is ready and lists it,
+ * and it can do the thread's search.
+ */
+function takesMessage(
+  { snapshot, thread, webSearchReady }: StandInFacts,
+  { providerInstanceId, modelId }: FolderlessStandIn,
+): boolean {
+  const { observed } = account(snapshot, providerInstanceId);
+  if (!hasAnswered(observed)) return true;
+  const { capabilities, models, readiness, verifiedToolModelIds } = observed;
+  const serves = folderlessProviderServesTurn(
+    { readiness, models: models.map(({ id }) => id), capabilities },
+    { modelId, requiredCapabilities: FOLDERLESS_TURN_REQUIRED_CAPABILITIES },
+  );
+  const toolsVerified = verifiedToolModelIds?.some((id) => String(id) === String(modelId)) === true;
+  const search = resolveResearchBackend({
+    researchEnabled: thread.researchEnabled,
+    routing: thread.researchRouting,
+    webSearchReady,
+    appManagedTools: toolsVerified ? "supported" : capabilities.appManagedTools,
+    nativeResearch: capabilities.nativeWebResearch,
+  });
+  return serves.kind === "serves" && search.kind !== "unavailable";
 }
 
 /** What the composer shows of a candidate, with the two facts only a route asks for. */
@@ -120,19 +149,49 @@ function routingFacts(
   const facts = composerPoolCandidateFacts(candidate, snapshot, THREAD_ROUTE.text);
   const { instance, observed } = account(snapshot, candidate.providerInstanceId);
   if (instance === undefined) return facts;
-  const authorityAllowed = facts.authorityAllowed && !refusesRouting(instance);
+  const authorityAllowed = mayStandIn(snapshot, instance, observed);
   // The host asks no account it may not use, so it prices that one's model by
   // its name and not by what the endpoint said it serves.
   const served = authorityAllowed
     ? observed?.models.find(({ id }) => String(id) === String(candidate.modelId))?.servedModelId
     : undefined;
   const costRank = poolCandidateCostRank(instance.driverKind, served ?? String(candidate.modelId));
-  return { ...facts, authorityAllowed, ...(costRank === undefined ? {} : { costRank }) };
+  return {
+    ...facts,
+    ...(hasAnswered(observed)
+      ? {}
+      : {
+          readiness: "ready" as const,
+          modelAvailable: true,
+          compatibleModes: [THREAD_ROUTE.text],
+        }),
+    authorityAllowed,
+    ...(costRank === undefined ? {} : { costRank }),
+  };
 }
 
-/** A personal sign-in may not cover a message another account's thread sends it. */
-function refusesRouting(instance: ProviderInstance): boolean {
-  return personalSignInRefusals(instance)?.refusesAutomaticCrossModelRouting !== undefined;
+/** Whether the account has been checked since the host started, and isn't being checked now. */
+function hasAnswered(
+  observed: ProviderObservedState | undefined,
+): observed is ProviderObservedState {
+  return observed !== undefined && observed.readiness !== "checking";
+}
+
+/**
+ * Whether the account may take a message from another account's thread: it is
+ * on, Octant Harness doesn't keep it back, and its sign-in covers that use.
+ */
+function mayStandIn(
+  snapshot: ProviderRegistrySnapshot,
+  instance: ProviderInstance,
+  observed: ProviderObservedState | undefined,
+): boolean {
+  return (
+    reportedProviderRunsThreads(instance, observed) &&
+    // Names an account the harness keeps back before its first check too.
+    snapshot.threadsOffInstanceIds?.some((id) => String(id) === String(instance.id)) !== true &&
+    personalSignInRefusals(instance)?.refusesAutomaticCrossModelRouting === undefined
+  );
 }
 
 function account(

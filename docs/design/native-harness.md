@@ -55,7 +55,8 @@ and remove the endpoints.
   ends "to continue here", for there is no other model to choose. Any other
   thread without a folder can be made and read, since its model can still be
   changed. Its send is refused, or runs on another account's model: one of the
-  thread's own pool, or Chat's fallback in a thread without a pool.
+  thread's own pool, or Chat's fallback where the thread has no pool or the
+  pool's model cannot take the message.
   A refused message leaves a snoozed or settled thread as it was, and one from
   the thread's queue stays there, held as refused, until the person resumes it.
   Compact on a Code thread would open its session, so it is refused as
@@ -110,6 +111,11 @@ and remove the endpoints.
   by the host's own rules for the pool and the fallback. Send stays open, and the
   message box names that model and its account before anything goes there. What
   the message may carry, a picture or a web search, is that model's as well.
+  A fallback that cannot do the thread's web search does not answer. An account
+  that has not been checked yet holds nothing, for the host checks it as the
+  message goes. Only the host knows whether a thread's connectors may be shared
+  with the fallback, and it refuses the message with the sentence where they may
+  not.
 - **A held thread learns of the switch by itself.** The list of accounts names
   each one that waits in `threadsOffInstanceIds`, also before its first check and
   during one, so the sentence does not come and go. The harness can be turned on

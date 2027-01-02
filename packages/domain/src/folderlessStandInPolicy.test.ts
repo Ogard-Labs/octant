@@ -14,6 +14,7 @@ import { folderlessStandIn } from "./folderlessStandInPolicy";
 const GATEWAY = "80000000-0000-4000-8000-000000000010";
 const CODEX = "80000000-0000-4000-8000-000000000020";
 const GEMINI = "80000000-0000-4000-8000-000000000030";
+const CLAUDE = "80000000-0000-4000-8000-000000000040";
 
 const account = (id: string, driverKind: string, patch: object = {}): ProviderInstance =>
   ({ id, displayName: driverKind, driverKind, enabled: true, ...patch }) as never;
@@ -71,15 +72,21 @@ const thread = (multiModelPool?: MultiModelPool): ThreadWithoutFolder =>
 const fallback = (providerInstanceId: string, modelId: string): FolderlessProviderFallback =>
   ({ providerInstanceId, modelId }) as never;
 
+/** Who answers, in a Chat that has no fallback and a host that has no search service. */
+const answers = (input: Partial<Parameters<typeof folderlessStandIn>[0]>) =>
+  folderlessStandIn({
+    snapshot: registry(),
+    thread: thread(),
+    providerFallback: undefined,
+    webSearchReady: false,
+    ...input,
+  });
+
+const codexAnswers = { providerInstanceId: CODEX, modelId: "gpt-5.5" };
+
 describe("who answers a conversation whose own account runs no thread", () => {
   it("is Chat's fallback on an account that runs threads", () => {
-    expect(
-      folderlessStandIn({
-        snapshot: registry(),
-        thread: thread(),
-        providerFallback: fallback(CODEX, "gpt-5.5"),
-      }),
-    ).toEqual({ providerInstanceId: CODEX, modelId: "gpt-5.5" });
+    expect(answers({ providerFallback: fallback(CODEX, "gpt-5.5") })).toEqual(codexAnswers);
   });
 
   it.each([
@@ -95,6 +102,15 @@ describe("who answers a conversation whose own account runs no thread", () => {
       fallback(GEMINI, "qwen"),
     ],
     [
+      "the fallback's account waits for it too and was never checked",
+      registry({
+        instances: [account(GATEWAY, "openai-compatible"), account(GEMINI, "ollama")],
+        observedStates: [],
+        threadsOffInstanceIds: [GATEWAY, GEMINI] as never,
+      }),
+      fallback(GEMINI, "qwen"),
+    ],
+    [
       "the fallback's account is turned off",
       registry({ instances: [account(CODEX, "codex", { enabled: false })] }),
       fallback(CODEX, "gpt-5.5"),
@@ -104,33 +120,97 @@ describe("who answers a conversation whose own account runs no thread", () => {
       registry({ observedStates: [seen(CODEX, ["gpt-5.5"], { readiness: "unauthenticated" })] }),
       fallback(CODEX, "gpt-5.5"),
     ],
-    [
-      "the fallback's account was never checked",
-      registry({ observedStates: [] }),
-      fallback(CODEX, "gpt-5.5"),
-    ],
     ["the fallback's model is gone", registry(), fallback(CODEX, "gpt-4")],
   ])("is nobody when %s", (_why, snapshot, providerFallback) => {
-    expect(folderlessStandIn({ snapshot, thread: thread(), providerFallback })).toBeUndefined();
+    expect(answers({ snapshot, providerFallback })).toBeUndefined();
+  });
+
+  it.each([
+    ["was never checked", []],
+    ["is being checked", [seen(CODEX, [], { readiness: "checking" })]],
+  ])("counts on an account that %s, for the host checks it as the message goes", (_when, codex) => {
+    const snapshot = registry({
+      observedStates: [seen(GATEWAY, ["kimi-k3"], { threadsOff: "octant-harness-off" }), ...codex],
+    });
+    const candidates = [candidate(GATEWAY, "kimi-k3"), candidate(CODEX, "gpt-5.5")];
+    expect(answers({ snapshot, providerFallback: fallback(CODEX, "gpt-5.5") })).toEqual(
+      codexAnswers,
+    );
+    expect(answers({ snapshot, thread: thread(pool(candidates)) })).toEqual(codexAnswers);
+  });
+
+  it("is the fallback only where that model can do the thread's search", () => {
+    const searches = (
+      codex: Partial<ProviderObservedState>,
+      researchRouting: "automatic" | "searxng" | "provider-native",
+      webSearchReady = false,
+    ) =>
+      answers({
+        snapshot: registry({ observedStates: [seen(CODEX, ["gpt-5.5"], codex)] }),
+        thread: { ...thread(), researchEnabled: true, researchRouting },
+        providerFallback: fallback(CODEX, "gpt-5.5"),
+        webSearchReady,
+      }) !== undefined;
+    const able = (...capabilities: ReadonlyArray<string>) =>
+      ({
+        capabilities: Object.fromEntries(
+          ["streaming", ...capabilities].map((name) => [name, "supported"]),
+        ),
+      }) as never;
+    expect(searches(able("nativeWebResearch"), "automatic")).toBe(true);
+    expect(searches(able(), "automatic")).toBe(false);
+    expect(searches(able("nativeWebResearch"), "searxng")).toBe(false);
+
+    // The host's own search needs a model that takes tools.
+    expect(searches(able("appManagedTools"), "automatic", true)).toBe(true);
+    expect(searches(able(), "automatic", true)).toBe(false);
+    expect(searches({ verifiedToolModelIds: ["gpt-5.5"] as never }, "automatic", true)).toBe(true);
   });
 
   it("is the pool's model in a thread that has one, whatever Chat's fallback is", () => {
     const gateway = candidate(GATEWAY, "kimi-k3");
     const codex = candidate(CODEX, "gpt-5.5");
     const standIn = (multiModelPool: MultiModelPool) =>
-      folderlessStandIn({
-        snapshot: registry(),
-        thread: thread(multiModelPool),
-        providerFallback: fallback(CODEX, "gpt-5.5"),
-      });
-    const answers = { providerInstanceId: CODEX, modelId: "gpt-5.5" };
-    expect(standIn(pool([gateway, codex]))).toEqual(answers);
-    expect(standIn(pool([codex, gateway], { fallbackAllowed: false }))).toEqual(answers);
+      answers({ thread: thread(multiModelPool), providerFallback: fallback(CODEX, "gpt-5.5") });
+    expect(standIn(pool([gateway, codex]))).toEqual(codexAnswers);
+    expect(standIn(pool([codex, gateway], { fallbackAllowed: false }))).toEqual(codexAnswers);
 
     // The host waits for these, and never turns to the fallback.
     expect(standIn(pool([gateway, codex], { mixedVendorEnabled: false }))).toBeUndefined();
     expect(standIn(pool([gateway, codex], { fallbackAllowed: false }))).toBeUndefined();
     expect(standIn(pool([gateway, candidate(CODEX, "gpt-4")]))).toBeUndefined();
+  });
+
+  it("is the fallback where the pool's model can't do the thread's search, if the fallback can", () => {
+    const standIn = (claudeSearches: boolean) =>
+      answers({
+        snapshot: registry({
+          instances: [
+            account(GATEWAY, "openai-compatible"),
+            account(CODEX, "codex"),
+            account(CLAUDE, "claude"),
+          ],
+          observedStates: [
+            seen(GATEWAY, ["kimi-k3"], { threadsOff: "octant-harness-off" }),
+            seen(CODEX, ["gpt-5.5"]),
+            seen(CLAUDE, ["opus"], {
+              capabilities: {
+                streaming: "supported",
+                nativeWebResearch: claudeSearches ? "supported" : "unsupported",
+              } as never,
+            }),
+          ],
+        }),
+        thread: {
+          ...thread(pool([candidate(GATEWAY, "kimi-k3"), candidate(CODEX, "gpt-5.5")])),
+          researchEnabled: true,
+          researchRouting: "automatic",
+        },
+        providerFallback: fallback(CLAUDE, "opus"),
+      });
+    expect(standIn(true)).toEqual({ providerInstanceId: CLAUDE, modelId: "opus" });
+    // Nobody can, so the host refuses the pool's model with that reason.
+    expect(standIn(false)).toEqual(codexAnswers);
   });
 
   it("lets a pool that may not cost more move only to a model known to cost no more", () => {
@@ -147,13 +227,12 @@ describe("who answers a conversation whose own account runs no thread", () => {
           seen(CODEX, [other]),
         ],
       });
-      return folderlessStandIn({
+      return answers({
         snapshot,
         thread: {
           ...thread(pool(candidates, { higherCostFallbackAllowed: false })),
           modelId: own as never,
         },
-        providerFallback: undefined,
       })?.modelId;
     };
     expect(standIn("gpt-5.5", "gpt-5.4")).toBe("gpt-5.4");

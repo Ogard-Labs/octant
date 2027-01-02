@@ -39,13 +39,14 @@ export function useFolderlessHarnessHold(input: {
   readonly open: boolean;
   readonly snapshot: ProviderRegistrySnapshot | undefined;
   readonly providerFallback: FolderlessProviderFallback | undefined;
+  readonly webSearchReady: boolean;
 }): FolderlessHarnessHold {
-  const { thread, open, snapshot, providerFallback } = input;
+  const { thread, open, snapshot, providerFallback, webSearchReady } = input;
   const reason = useThreadHarnessOff(thread.providerInstanceId, open);
   const { computer } = useContext(OctantHarnessOffContext);
   return useMemo<FolderlessHarnessHold>(() => {
     if (reason === undefined) return { notices: [] };
-    const standIn = folderlessStandIn({ snapshot, thread, providerFallback });
+    const standIn = folderlessStandIn({ snapshot, thread, providerFallback, webSearchReady });
     if (standIn === undefined) return { reason, notices: [] };
     const { providerInstanceId, modelId } = standIn;
     const instance = snapshot?.instances.find(
@@ -66,5 +67,5 @@ export function useFolderlessHarnessHold(input: {
       standIn: { instance, observation, modelId },
       notices: open ? [{ key: "octant-harness-off", tone: "neutral", text }] : [],
     };
-  }, [computer, open, providerFallback, reason, snapshot, thread]);
+  }, [computer, open, providerFallback, reason, snapshot, thread, webSearchReady]);
 }

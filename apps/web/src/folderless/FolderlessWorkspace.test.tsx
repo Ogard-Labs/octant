@@ -3974,6 +3974,47 @@ describe("FolderlessWorkspace", () => {
       rerender(conversation(withFallback({}, { lifecycle: "archived" })));
       expect(screen.queryByText(answers)).not.toBeInTheDocument();
     });
+
+    it("counts on a fallback whose account hasn't been checked, as the host does", () => {
+      const [own] = accounts().observedStates;
+      const unchecked = { ...accounts(), observedStates: [own!] };
+      render(conversation(withFallback({}, { researchEnabled: true }), unchecked));
+      expect(noticePill()).toHaveTextContent(
+        "Octant Harness is off. gpt-5.5 from Codex answers here.",
+      );
+      expect(noticePill()).not.toHaveTextContent("Research unavailable");
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    });
+
+    it("holds a message whose web search the fallback can't do", () => {
+      const [own, other] = accounts().observedStates;
+      const withoutItsOwnSearch = {
+        ...accounts(),
+        observedStates: [
+          own!,
+          {
+            ...other!,
+            capabilities: { ...other!.capabilities, nativeWebResearch: "unsupported" as const },
+          },
+        ],
+      };
+      const searching = (webSearchReady: boolean) => {
+        const controller = withFallback({}, { researchEnabled: true });
+        return conversation(
+          { ...controller, bootstrap: { ...controller.bootstrap!, webSearchReady } },
+          withoutItsOwnSearch,
+        );
+      };
+      const { rerender } = render(searching(false));
+      expect(noticePill()).toHaveTextContent(off);
+      expect(noticePill()).not.toHaveTextContent("Research unavailable");
+      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+
+      // The host's own search service does it for a model that takes tools.
+      rerender(searching(true));
+      expect(noticePill()).toHaveTextContent(answers);
+      expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    });
   });
 
   it("says a provider must be set up when none is ready, but not while one is checked", () => {

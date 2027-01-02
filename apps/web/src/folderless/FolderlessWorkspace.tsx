@@ -1217,6 +1217,7 @@ function OrdinaryFolderlessWorkspace(
     open: !readOnly && view.thread.lifecycle === "active",
     snapshot: props.providerSnapshot,
     providerFallback: props.controller.bootstrap?.settings.providerFallback,
+    webSearchReady: webSearchReadyOf(props.controller),
   });
   // The next message goes to this model, so what it reads and searches with counts.
   const answering = harnessOff.standIn ?? {
@@ -3512,6 +3513,14 @@ const NO_SEARCH_SERVICE =
 const NO_SEARCH_WITH_MODEL = "Web search is not available with this provider and model.";
 
 /**
+ * Whether the host's data policy leaves a web search backend eligible, as it
+ * says itself; a host that predates the backend list has only Chat's address.
+ */
+function webSearchReadyOf({ bootstrap }: FolderlessThreadController): boolean {
+  return bootstrap?.webSearchReady ?? bootstrap?.settings.searxngBaseUrl !== undefined;
+}
+
+/**
  * The search the thread's next query goes to, by the host's own rules: the
  * route the thread chose, then the rule for a search that Octant Harness offers
  * on Anthropic's and OpenAI's own APIs. The second needs the thread's mark and
@@ -3533,25 +3542,25 @@ function researchBackend(
 ): FolderlessComposerResearchBackend {
   const { instance, observation, modelId } = provider;
   if (!view.thread.researchEnabled) return { kind: "disabled" };
+  // Nothing is known of a model's search before its account has answered.
+  if (observation === undefined || observation.readiness === "checking") {
+    return { kind: "disabled" };
+  }
   // For Foundry, the provider-level appManagedTools stays "unsupported" and
   // tools are gated per-model via verifiedToolModelIds. Use the same
   // effective tool-support check as the server: provider-level "supported"
   // OR the selected model is in verifiedToolModelIds.
   const effectiveAppManagedTools =
-    observation?.capabilities.appManagedTools === "supported" ||
-    (observation?.verifiedToolModelIds?.some((id) => String(id) === modelId) ?? false);
-  // The host says whether its data policy leaves a web search backend
-  // eligible; a host that predates the backend list has only Chat's address.
-  const webSearchReady =
-    controller.bootstrap?.webSearchReady ??
-    controller.bootstrap?.settings.searxngBaseUrl !== undefined;
+    observation.capabilities.appManagedTools === "supported" ||
+    (observation.verifiedToolModelIds?.some((id) => String(id) === modelId) ?? false);
+  const webSearchReady = webSearchReadyOf(controller);
   // Automatic takes the provider's own search where it has one.
   const decision = resolveResearchBackend({
     researchEnabled: true,
     routing: view.thread.researchRouting,
     webSearchReady,
     appManagedTools: effectiveAppManagedTools ? "supported" : "unsupported",
-    nativeResearch: observation?.capabilities.nativeWebResearch ?? "unavailable",
+    nativeResearch: observation.capabilities.nativeWebResearch,
   });
   const origin = instance === undefined ? undefined : providerOwnSearchOrigin(instance);
   if (
