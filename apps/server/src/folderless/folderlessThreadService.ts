@@ -4175,7 +4175,9 @@ export class FolderlessThreadService {
         // aggregate) before any text turn/attempt is created, so no
         // eligible route still produces a durable actionable Waiting reason.
         // A Waiting parent route never produces a turn.
-        await this.#multiModelRoute.persistTurnRoute(routing.decision);
+        if (executionContext?.hostRun === true)
+          await this.#keepWaitingRouteOnce(routing.decision, view);
+        else await this.#multiModelRoute.persistTurnRoute(routing.decision);
         throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
@@ -4429,8 +4431,7 @@ export class FolderlessThreadService {
       const turnId = this.#uuid() as FolderlessTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        // The host offers this again until it lands, so unlike a person's send
-        // it keeps no receipt: each try would add one to the conversation.
+        await this.#keepWaitingRouteOnce(routing.decision, view);
         throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
@@ -4717,8 +4718,7 @@ export class FolderlessThreadService {
       const turnId = this.#uuid() as FolderlessTurn["id"];
       const routing = await this.#computeTurnRouting(thread, turnId);
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        // The host offers this again until it lands, so unlike a person's send
-        // it keeps no receipt: each try would add one to the conversation.
+        await this.#keepWaitingRouteOnce(routing.decision, view);
         throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
@@ -8087,6 +8087,19 @@ export class FolderlessThreadService {
       this.#persistence,
       this.#persistence.readProviderInstance(providerInstanceId),
     );
+  }
+
+  /**
+   * Keeps why a turn of the host's own waits for a model. The host offers it
+   * again until it lands, so a receipt for each try would fill the
+   * conversation: one is enough until the pool has answered something.
+   */
+  async #keepWaitingRouteOnce(
+    waiting: FolderlessTurnRouteDecision,
+    view: FolderlessThreadView | undefined,
+  ): Promise<void> {
+    if (view?.routeDecisions?.at(-1)?.decision.kind === "waiting") return;
+    await this.#multiModelRoute.persistTurnRoute(waiting);
   }
 
   /** The refusal of a message that the thread's pool has no model for. */

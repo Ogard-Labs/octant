@@ -12047,6 +12047,46 @@ describe("FolderlessThreadService", () => {
       expect(service.read(threadId).turns[0]?.attempts[0]?.providerInstanceId).toBe(endpoint);
     });
 
+    it("says once in the conversation that a turn the host keeps offering waits for a model", async () => {
+      const octantHarness = { current: false };
+      const { service, thread } = await threadWithPool(
+        async ({ pool: p }) =>
+          p.candidates.map((candidate) =>
+            poolFacts(candidate, { authorityAllowed: octantHarness.current }),
+          ),
+        {},
+        { octantHarness },
+      );
+      const send = (context?: Parameters<typeof service.execute>[1]) =>
+        service.execute(
+          {
+            kind: THREAD_COMMAND.text.sendTurn,
+            threadId: thread.id,
+            expectedVersion: service.read(thread.id).thread.version,
+            prompt: "Hello pool",
+          },
+          context,
+        );
+      const receipts = () =>
+        (service.read(thread.id).routeDecisions ?? [])
+          .map(({ decision }) => decision.kind)
+          .toSorted();
+      const waits = {
+        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
+      };
+
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
+      expect(receipts()).toEqual(["waiting"]);
+      // A person's own message keeps its receipt each time.
+      await expect(send()).rejects.toMatchObject(waits);
+      expect(receipts()).toEqual(["waiting", "waiting"]);
+
+      octantHarness.current = true;
+      await expect(send({ hostRun: true })).resolves.toMatchObject({ kind: "turn-created" });
+      expect(receipts()).toEqual(["selected", "waiting", "waiting"]);
+    });
+
     it("leaves Octant Harness out of it where the pool waits for something else", async () => {
       // The harness keeps back the account the conversation shows, and none of the pool's.
       const turnedOff = "84000000-0000-4000-8000-000000000034";
@@ -15441,7 +15481,7 @@ describe("agent result delivery", () => {
     await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
   });
 
-  it("adds no receipt to the conversation each time a child's result waits for a model in the pool", async () => {
+  it("says once in the conversation that a child's result waits for a model in the pool", async () => {
     const runs = new Map<string, AgentRun>();
     const octantHarness = { current: true };
     const fixture = openFixture({
@@ -15480,17 +15520,20 @@ describe("agent result delivery", () => {
       chat: fixture.service,
     });
 
+    const receipts = () =>
+      (fixture.service.read(created.thread.id).routeDecisions ?? [])
+        .map(({ decision }) => decision.kind)
+        .toSorted();
+
     octantHarness.current = false;
     const deferred = { kind: "deferred", detail: OCTANT_HARNESS_OFF_POOL_MESSAGE };
     await expect(port.dispatch([run])).resolves.toEqual(deferred);
     await expect(port.dispatch([run])).resolves.toEqual(deferred);
-    expect(fixture.service.read(created.thread.id).routeDecisions ?? []).toEqual([]);
+    expect(receipts()).toEqual(["waiting"]);
 
     octantHarness.current = true;
     await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
-    expect(fixture.service.read(created.thread.id).routeDecisions).toMatchObject([
-      { decision: { kind: "selected" } },
-    ]);
+    expect(receipts()).toEqual(["selected", "waiting"]);
   });
 
   it("delivers a child's result on Chat's fallback while Octant Harness keeps the parent's own account back", async () => {
