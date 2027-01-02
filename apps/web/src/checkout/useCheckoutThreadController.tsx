@@ -122,6 +122,7 @@ import {
   framePosition,
   holdSteeredMessages,
   keepStreamedTurn,
+  listedOpenThread,
   withSteeredMessages,
   applyEvent,
   applyResult,
@@ -1492,10 +1493,10 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
       });
       setActiveView((current) => {
         if (current === undefined) return current;
-        const refreshedThread = keepArchivedThreads(
-          bootstrapRef.current?.threads,
-          next.threads,
-        ).find((candidate) => String(candidate.id) === String(current.thread.id));
+        const refreshedThread = listedOpenThread(
+          current,
+          keepArchivedThreads(bootstrapRef.current?.threads, next.threads),
+        );
         if (refreshedThread === undefined || samePollingData(refreshedThread, current.thread)) {
           return current;
         }

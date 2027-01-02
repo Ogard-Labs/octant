@@ -19,6 +19,7 @@ import type {
   CheckoutThreadBootstrap,
   CheckoutThreadCommand,
   CheckoutThreadCommandResult,
+  CheckoutThreadNavigation,
   CheckoutThreadView,
 } from "@octant/contracts/checkout-threads";
 import type {
@@ -965,10 +966,49 @@ describe("useCheckoutThreadController", () => {
     await act(async () => gate.resolve());
 
     await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(3));
-    // The list still has the thread as it was before the burst.
+    // The list was last read before the burst.
     expect(result.current.activeView?.thread.version).toBe(3);
     expect(client.subscribe).toHaveBeenCalledOnce();
     expect(client.thread).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("keeps the open thread as it is now when a list asked for before it changed answers late", async () => {
+    const changed = deferred<void>();
+    async function* changedStream(signal: AbortSignal) {
+      await changed.promise;
+      yield {
+        threadId: ids.thread,
+        sequence: 2,
+        event: { kind: "thread-updated", thread: thread(2) },
+      } as never;
+      yield* idleStream(signal);
+    }
+    const lateList = deferred<CheckoutThreadNavigation>();
+    const client = fakeClient({
+      navigation: vi.fn(() => lateList.promise),
+      subscribe: vi.fn((_id, _cursor, signal) => changedStream(signal)),
+      thread: vi.fn().mockResolvedValueOnce(view(1)).mockResolvedValue(view(2)),
+    });
+    const { result, unmount } = renderHook(() =>
+      useCheckoutThreadController({
+        activeThreadId: ids.thread,
+        client,
+        navigationRefreshMs: 0,
+        reconnectDelayMs: 60_000,
+      }),
+    );
+    await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(1));
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+
+    act(() => result.current.markThreadRead(ids.thread));
+    await act(async () => changed.resolve());
+    await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(2));
+    const { threads, activity, runtime } = bootstrap(1, 9);
+    await act(async () => lateList.resolve({ threads, activity, runtime }));
+
+    await waitFor(() => expect(result.current.bootstrap?.activity[0]?.lastSequence).toBe(9));
+    expect(result.current.activeView?.thread.version).toBe(2);
     unmount();
   });
 
