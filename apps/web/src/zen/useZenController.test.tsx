@@ -1061,8 +1061,8 @@ describe("useZenController", () => {
       expect(result.current.backgroundObjectUrl).toBe("blob:zen-own");
       expect(result.current.backgroundStatus).toBe("ready");
     }
-    // Neither leaving it, coming back to it nor darkening it reads its file again.
-    expect(client.readBackground).toHaveBeenCalledOnce();
+    // It is drawn from what was read at first. Going back to it only asks whether it is there.
+    expect(client.readBackground).toHaveBeenCalledTimes(2);
     expect(revokeObjectURL).not.toHaveBeenCalled();
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:zen-own");
@@ -1235,7 +1235,7 @@ describe("useZenController", () => {
       await act(async () => result.current.updateAppearance({ ...dials, background }));
       expect(result.current.message).toBe("Zen command is invalid.");
 
-      // A choice that is saved takes the message away.
+      // The next press takes the message away.
       status = undefined;
       await act(async () => result.current.updateAppearance(dials));
       expect(result.current.message).toBeUndefined();

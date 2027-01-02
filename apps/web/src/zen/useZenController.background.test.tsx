@@ -1,0 +1,308 @@
+import { ZenClientFailure, type ZenClient } from "@octant/client-runtime/zen-client";
+import type { AggregateVersion } from "@octant/contracts/events";
+import { decodeWindowId } from "@octant/contracts/shell";
+import {
+  DEFAULT_ZEN_APPEARANCE,
+  DEFAULT_ZEN_VIEWPORT,
+  type ZenAppearance,
+  type ZenBackground,
+  type ZenBackgroundAssetId,
+  type ZenCommand,
+  type ZenFocusZone,
+  type ZenSpace,
+  type ZenSpaceId,
+} from "@octant/contracts/zen";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useZenController } from "./useZenController";
+
+const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
+const FIRST = "00000000-0000-4000-8000-000000000902" as ZenSpaceId;
+const SECOND = "00000000-0000-4000-8000-000000000903" as ZenSpaceId;
+const at = "2026-07-26T12:00:00.000Z" as ZenSpace["createdAt"];
+
+const LOFOTEN = {
+  kind: "builtin",
+  presetId: "lofoten-night",
+  overlay: 20,
+  fill: "cover",
+} as const satisfies ZenBackground;
+const PINES = {
+  kind: "scene",
+  scene: "pines",
+  dots: "medium",
+  still: false,
+} as const satisfies ZenBackground;
+const own = (end: string) =>
+  ({
+    kind: "image",
+    assetId: `00000000-0000-4000-8000-0000000009${end}` as ZenBackgroundAssetId,
+    overlay: 40,
+    fill: "cover",
+  }) as const satisfies ZenBackground;
+/** The picture a space was given before, the other space's, and the one that is added. */
+const [GIVEN, OTHERS, ADDED] = [own("11"), own("12"), own("13")];
+
+/** What a host takes its time over: saving, saying that it has saved, and handing out a picture. */
+type Slow = "saves" | "answers" | "reads";
+
+const DIALS = { dimming: 20, elementOpacity: 1 };
+const FILE = {
+  name: "sunrise.png",
+  size: 1,
+  type: "image/png",
+  arrayBuffer: async () => new Uint8Array([1]).buffer,
+} as unknown as File;
+
+const spaceOn = (spaceId: ZenSpaceId, background: ZenBackground): ZenSpace => ({
+  spaceId,
+  windowId,
+  version: 1 as AggregateVersion,
+  elements: [],
+  viewport: DEFAULT_ZEN_VIEWPORT,
+  appearance: { ...DEFAULT_ZEN_APPEARANCE, background },
+  active: true,
+  barCollapsed: false,
+  layout: "arrange",
+  assistant: null,
+  research: null,
+  createdAt: at,
+  updatedAt: at,
+});
+
+/** A host with two spaces, which keeps the files of their pictures and takes one for the open space. */
+function hostWith(first: ZenBackground, second: ZenBackground = LOFOTEN) {
+  const spaces = new Map([
+    [FIRST, spaceOn(FIRST, first)],
+    [SECOND, spaceOn(SECOND, second)],
+  ]);
+  const host = {
+    files: new Set<string>([GIVEN.assetId, OTHERS.assetId]),
+    /** Each of these waits for `answer`. */
+    slow: undefined as Slow | undefined,
+    /** From before the sceneries that came later. */
+    older: false,
+    reachable: true,
+  };
+  const waiting: Array<() => void> = [];
+  const turn = (kind: Slow) =>
+    host.slow === kind
+      ? new Promise<void>((resolve) => {
+          waiting.push(resolve);
+        })
+      : Promise.resolve();
+  const open = (spaceId: ZenSpaceId) => {
+    const space = spaces.get(spaceId);
+    if (space === undefined) throw new Error("There is no such space.");
+    return space;
+  };
+  const save = (spaceId: ZenSpaceId, appearance: ZenAppearance) => {
+    const space = open(spaceId);
+    const saved = { ...space, version: (space.version + 1) as AggregateVersion, appearance };
+    spaces.set(spaceId, saved);
+    return saved;
+  };
+  let inFront: ZenSpaceId = FIRST;
+  const zone = (): ZenFocusZone => ({
+    windowId,
+    version: 1 as AggregateVersion,
+    spaces: [
+      { spaceId: FIRST, name: "Focus", position: 0 },
+      { spaceId: SECOND, name: "Review", position: 1 },
+    ],
+    activeSpaceId: inFront,
+    createdAt: at,
+    updatedAt: at,
+  });
+  const client = {
+    bootstrap: async () => ({ space: open(inFront), focusZone: zone(), windowId }),
+    space: async ({ spaceId }: { readonly spaceId: ZenSpaceId }) => {
+      inFront = spaceId;
+      return { result: "focus-zone-updated", zone: zone(), space: open(spaceId) };
+    },
+    command: async (command: ZenCommand) => {
+      if (command.command !== "update-appearance") throw new Error("Unexpected command.");
+      await turn("saves");
+      if (host.older && command.appearance.background.kind === "scene")
+        throw new ZenClientFailure("Zen command is invalid.", 400);
+      const saved = save(command.spaceId, command.appearance);
+      await turn("answers");
+      return { result: "mutation", space: saved };
+    },
+    uploadBackground: vi.fn(async ({ spaceId }: { readonly spaceId: ZenSpaceId }) => {
+      await turn("saves");
+      if (spaceId !== inFront) throw new ZenClientFailure("Zen background changed elsewhere.", 409);
+      host.files.add(ADDED.assetId);
+      const saved = save(spaceId, { ...open(spaceId).appearance, background: ADDED });
+      await turn("answers");
+      return saved;
+    }),
+    readBackground: async (assetId: ZenBackgroundAssetId) => {
+      await turn("reads");
+      if (!host.reachable) throw new ZenClientFailure("Zen background is unavailable.", 0);
+      if (!host.files.has(assetId))
+        throw new ZenClientFailure("Zen background is unavailable.", 404);
+      return Object.assign(new Blob(), { assetId });
+    },
+  };
+  /** Answers what has waited longest. */
+  const answer = () => act(async () => waiting.shift()?.());
+  return { host, client, answer };
+}
+
+/** Zen open on the first of two spaces. */
+async function openZen(first: ZenBackground, second?: ZenBackground) {
+  vi.stubGlobal("URL", {
+    createObjectURL: (blob: Blob & { readonly assetId: string }) => `blob:${blob.assetId}`,
+    revokeObjectURL: () => undefined,
+  });
+  const { host, client, answer } = hostWith(first, second);
+  const { result: zen } = renderHook(() =>
+    useZenController({ client: client as unknown as ZenClient, windowId }),
+  );
+  await act(async () => zen.current.enterZen());
+  return {
+    zen,
+    host,
+    client,
+    answer,
+    background: () => zen.current.space?.appearance.background,
+    /** Presses, and does not wait for the host. */
+    press: (patch: Partial<ZenAppearance>) =>
+      act(async () => void zen.current.updateAppearance({ ...DIALS, ...patch })),
+    /** The window says what became of it, so whoever adds it need not. */
+    add: () => act(async () => void zen.current.uploadBackground(FILE).catch(() => undefined)),
+    show: (spaceId: ZenSpaceId) => act(async () => zen.current.showSpace(spaceId)),
+  };
+}
+
+afterEach(() => {
+  window.sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe("a background chosen in Zen", () => {
+  it("is refused with a reason that stays to be read when the change pressed after it is saved", async () => {
+    const { zen, host, answer, background, press } = await openZen(LOFOTEN);
+    host.older = true;
+    host.slow = "saves";
+    await press({ background: PINES });
+    await press({ dimming: 45 });
+    await answer();
+    await answer();
+    expect(background()).toEqual(LOFOTEN);
+    expect(zen.current.space?.appearance.dimming).toBe(45);
+    expect(zen.current.message).toMatch(/is older and does not have this background/);
+
+    host.slow = undefined;
+    await press({ dimming: 30 });
+    expect(zen.current.message).toBeUndefined();
+  });
+
+  it("does not come back with a dial that was turned on it while a picture was on its way", async () => {
+    const { host, answer, background, press, add } = await openZen(LOFOTEN);
+    host.slow = "saves";
+    await add();
+    await press({ background: { ...LOFOTEN, overlay: 65, fill: "contain" } });
+    expect(background()).toMatchObject({ presetId: "lofoten-night", overlay: 65 });
+
+    await answer();
+    await answer();
+    expect(background()).toEqual({ ...ADDED, overlay: 65, fill: "contain" });
+  });
+
+  it("stays when it was chosen while a picture was on its way, and the picture has a way back", async () => {
+    const { zen, host, answer, background, press, add } = await openZen(LOFOTEN);
+    host.slow = "saves";
+    await add();
+    await press({ background: PINES });
+    await answer();
+    await answer();
+    expect(background()).toEqual(PINES);
+    expect(zen.current.ownPicture).toEqual(ADDED);
+    expect(zen.current.backgroundObjectUrl).toBe(`blob:${ADDED.assetId}`);
+
+    host.slow = undefined;
+    await press({ background: ADDED });
+    expect(background()).toEqual(ADDED);
+    expect(zen.current.message).toBeUndefined();
+  });
+});
+
+describe("a picture added to a space", () => {
+  it("does not bring its space back over one that was opened before the answer came", async () => {
+    const { zen, host, answer, background, add, show } = await openZen(LOFOTEN, PINES);
+    host.slow = "answers";
+    await add();
+    await show(SECOND);
+    await answer();
+    expect(zen.current.space?.spaceId).toBe(SECOND);
+    expect(background()).toEqual(PINES);
+
+    await show(FIRST);
+    expect(background()).toEqual(ADDED);
+  });
+
+  const NOT_ADDED = "That picture was not added, because another space opened first.";
+
+  it("is said not to be added when another space opened while it was on its way", async () => {
+    const { zen, host, answer, background, add, show } = await openZen(LOFOTEN, PINES);
+    host.slow = "saves";
+    await add();
+    await show(SECOND);
+    await answer();
+    expect(zen.current.message).toBe(NOT_ADDED);
+    expect(background()).toEqual(PINES);
+  });
+
+  it("is not sent when another space opened while it waited its turn", async () => {
+    const { zen, host, client, answer, background, press, add, show } = await openZen(
+      LOFOTEN,
+      GIVEN,
+    );
+    host.slow = "saves";
+    await press({ dimming: 45 });
+    await add();
+    await show(SECOND);
+    await answer();
+    expect(zen.current.message).toBe(NOT_ADDED);
+    expect(client.uploadBackground).not.toHaveBeenCalled();
+    expect(background()).toEqual(GIVEN);
+  });
+});
+
+describe("the picture a space was given", () => {
+  it("is said to be gone when its file is, and has no way back from then on", async () => {
+    const { zen, host, background, press } = await openZen(GIVEN);
+    await press({ background: PINES });
+    expect(zen.current.ownPicture).toEqual(GIVEN);
+
+    host.files.clear();
+    await press({ background: GIVEN });
+    expect(background()).toEqual(PINES);
+    expect(zen.current.message).toBe("Octant no longer has that picture. Add it again.");
+    expect(zen.current.ownPicture).toBeUndefined();
+  });
+
+  it("is gone back to when the host cannot say whether it is there", async () => {
+    const { zen, host, background, press } = await openZen(GIVEN);
+    await press({ background: PINES });
+    host.reachable = false;
+    await press({ background: GIVEN });
+    expect(background()).toEqual(GIVEN);
+    expect(zen.current.message).toBeUndefined();
+  });
+
+  it("is never drawn behind another space that waits for its own", async () => {
+    const { zen, host, answer, show } = await openZen(GIVEN, OTHERS);
+    await waitFor(() => expect(zen.current.backgroundObjectUrl).toBe(`blob:${GIVEN.assetId}`));
+    host.slow = "reads";
+    await show(SECOND);
+    expect(zen.current.backgroundObjectUrl).toBeUndefined();
+    expect(zen.current.backgroundStatus).toBe("loading");
+
+    await answer();
+    expect(zen.current.backgroundObjectUrl).toBe(`blob:${OTHERS.assetId}`);
+    expect(zen.current.backgroundStatus).toBe("ready");
+  });
+});
