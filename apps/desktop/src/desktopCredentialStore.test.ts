@@ -16,6 +16,7 @@ describe("resolveDesktopCredentialBackend", () => {
     expect(backend.purgeStore).toBeDefined();
     expect(backend.storageVaultKeys).toBeDefined();
     expect(backend.storageAccounts).toBeDefined();
+    expect(backend.onePasswordServiceAccounts).toBeDefined();
   });
 
   it("selects Secret Service on Linux without waiting for a keyring to answer", async () => {
@@ -41,6 +42,7 @@ describe("resolveDesktopCredentialBackend", () => {
       cloudDocuments: expect.any(Object),
       storageVaultKeys: expect.any(Object),
       storageAccounts: expect.any(Object),
+      onePasswordServiceAccounts: expect.any(Object),
     });
     expect(backend.purgeStore).toBeUndefined();
   });
@@ -69,6 +71,7 @@ describe("resolveDesktopCredentialBackend", () => {
       cloudDocuments: expect.any(Object),
       storageVaultKeys: expect.any(Object),
       storageAccounts: expect.any(Object),
+      onePasswordServiceAccounts: expect.any(Object),
     });
   });
 });

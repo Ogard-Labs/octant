@@ -2934,10 +2934,22 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
           onProcessStarted: expect.any(Function),
         },
       ]);
-      expect(client.newSession).toHaveBeenCalledWith(expectedRoot);
+      const expectedSessionMeta = profile.sessionMeta?.({
+        modelId,
+        level: undefined,
+        mode: productMode,
+        executionPolicy,
+        autoReview: false,
+        version: "7.4.11",
+      });
+      if (expectedSessionMeta === undefined) {
+        expect(client.newSession).toHaveBeenCalledWith(expectedRoot);
+      } else {
+        expect(client.newSession).toHaveBeenCalledWith(expectedRoot, [], expectedSessionMeta);
+      }
       // A profile without its own request shape is standard ACP, and has to go
       // through the call that decodes the reply rather than the untyped one.
-      const expectedModelRequest = profile.setModelCall?.("agent-session-1", modelId);
+      const expectedModelRequest = profile.setModelCall?.("agent-session-1", modelId, "7.4.11");
       if (expectedModelRequest === undefined) {
         expect(client.setConfigOption).toHaveBeenCalledWith("agent-session-1", "model", modelId);
       } else {
@@ -2946,7 +2958,7 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
           expectedModelRequest.params,
         );
       }
-      const modeValue = profile.sessionMode(productMode, executionPolicy);
+      const modeValue = profile.sessionMode(productMode, executionPolicy, false, "7.4.11");
       const expectedModeRequest = profile.setModeCall?.("agent-session-1", modeValue);
       if (profile.selectsNoMode === true) {
         // The session keeps the mode it opened with.
@@ -3183,10 +3195,18 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
       ),
     );
 
-    expect(client.newSession).toHaveBeenCalledWith(projectRoot, [], {
+    const expectedMeta = profile.sessionMeta?.({
+      modelId,
+      level: "low",
+      mode: "code",
+      executionPolicy: "approval-gated",
+      autoReview: false,
+      version: "7.4.11",
+    }) ?? {
       modelId,
       reasoningEffort: "low",
-    });
+    };
+    expect(client.newSession).toHaveBeenCalledWith(projectRoot, [], expectedMeta);
     // The session already opened the requested model, so nothing switches it:
     // the agent resets a level its own model call did not set.
     expect(client.call).not.toHaveBeenCalledWith("session/set_model", expect.anything());
@@ -3465,11 +3485,37 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
             resumeCursor: started.resumeCursor,
             executionPolicy: "approval-gated",
           });
+          const expectedResumeMeta = profile.sessionMeta?.({
+            modelId,
+            level: undefined,
+            mode: "code",
+            executionPolicy: "approval-gated",
+            autoReview: false,
+            version: "7.4.11",
+          });
           if (profile.resumeMethod === "session/resume") {
-            expect(client.resumeSession).toHaveBeenCalledWith("agent-session-1", projectRoot);
+            if (expectedResumeMeta === undefined) {
+              expect(client.resumeSession).toHaveBeenCalledWith("agent-session-1", projectRoot);
+            } else {
+              expect(client.resumeSession).toHaveBeenCalledWith(
+                "agent-session-1",
+                projectRoot,
+                [],
+                expectedResumeMeta,
+              );
+            }
             expect(client.loadSession).not.toHaveBeenCalled();
           } else {
-            expect(client.loadSession).toHaveBeenCalledWith("agent-session-1", projectRoot);
+            if (expectedResumeMeta === undefined) {
+              expect(client.loadSession).toHaveBeenCalledWith("agent-session-1", projectRoot);
+            } else {
+              expect(client.loadSession).toHaveBeenCalledWith(
+                "agent-session-1",
+                projectRoot,
+                [],
+                expectedResumeMeta,
+              );
+            }
             expect(client.resumeSession).not.toHaveBeenCalled();
           }
           yield* connection.stop(sessionId);
@@ -3496,7 +3542,24 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
             resumeCursor: started.resumeCursor,
             executionPolicy: "approval-gated",
           });
-          expect(client.resumeSession).toHaveBeenCalledWith("agent-session-1", projectRoot);
+          const expectedResumeMeta = profile.sessionMeta?.({
+            modelId,
+            level: undefined,
+            mode: "code",
+            executionPolicy: "approval-gated",
+            autoReview: false,
+            version: "7.4.11",
+          });
+          if (expectedResumeMeta === undefined) {
+            expect(client.resumeSession).toHaveBeenCalledWith("agent-session-1", projectRoot);
+          } else {
+            expect(client.resumeSession).toHaveBeenCalledWith(
+              "agent-session-1",
+              projectRoot,
+              [],
+              expectedResumeMeta,
+            );
+          }
           expect(client.loadSession).not.toHaveBeenCalled();
           expect(client.newSession).toHaveBeenCalledTimes(1);
           yield* connection.stop(sessionId);
@@ -7156,5 +7219,309 @@ describe("Google Antigravity refusal and quota", () => {
       expect(failed).toMatchObject({ kind: "failed", failure: { category: "provider-failed" } });
       expect(failed?.kind === "failed" ? failed.failure.usageLimit : "wrong").toBeUndefined();
     }
+  });
+});
+
+describe("Grok Build 2.0 unified driver behavior", () => {
+  const grok = acpProviderProfiles.grok;
+
+  it("reads per-model reasoning levels and contextLimit on 2.0.31 without leaking active effort to non-reasoning models", async () => {
+    const { driver, client } = fixture(grok, { runtimeVersion: "2.0.31", nativeResume: true });
+    client.newSession.mockImplementationOnce(async () => ({
+      sessionId: "grok2-probe",
+      configOptions: [
+        {
+          type: "select",
+          id: "model",
+          name: "Model",
+          category: "model",
+          currentValue: "grok-4.7",
+          options: [
+            { value: "grok-4.7", name: "Grok 4.7" },
+            { value: "grok-fast", name: "Grok Fast" },
+          ],
+        },
+        {
+          type: "select",
+          id: "reasoning_effort",
+          name: "Reasoning Effort",
+          category: "thought_level",
+          currentValue: "high",
+          options: [
+            { value: "low", name: "Low" },
+            { value: "high", name: "High" },
+            { value: "xhigh", name: "Extra High" },
+          ],
+        },
+      ],
+      models: {
+        currentModelId: "grok-4.7",
+        availableModels: [
+          {
+            modelId: "grok-4.7",
+            name: "Grok 4.7",
+            _meta: {
+              totalContextTokens: 1_000_000,
+              supportsReasoningEffort: true,
+              reasoningEfforts: [{ value: "low" }, { value: "high" }, { value: "xhigh" }],
+            },
+          },
+          {
+            modelId: "grok-fast",
+            name: "Grok Fast",
+            _meta: {
+              totalContextTokens: 256_000,
+              supportsReasoningEffort: false,
+              reasoningEfforts: [],
+            },
+          },
+        ],
+      },
+    }));
+
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.capabilities.modelSwitch).toBe("supported");
+    expect(probe.capabilities.harnessAutoReview).toBe("supported");
+    expect(probe.models).toMatchObject([
+      {
+        id: "grok-4.7",
+        contextLimit: 1_000_000,
+        reasoning: "supported",
+        options: [{ id: "reasoning_effort", values: ["low", "high", "xhigh"] }],
+      },
+      {
+        id: "grok-fast",
+        contextLimit: 256_000,
+        reasoning: "unavailable",
+        options: [],
+      },
+    ]);
+  });
+
+  it("keeps harnessAutoReview and modelSwitch unsupported on legacy 1.x Grok Build", async () => {
+    const { driver } = fixture(grok, { runtimeVersion: "1.0.104" });
+    const probe = await Effect.runPromise(Effect.scoped(driver.probe({ instanceId })));
+    expect(probe.capabilities.harnessAutoReview).toBe("unsupported");
+    expect(probe.capabilities.modelSwitch).toBeUndefined();
+  });
+
+  it("sends _meta permission flags, uses ask mode in Chat, and reads turn usage from result._meta.usage on 2.0.31", async () => {
+    const { driver, client } = fixture(grok, { runtimeVersion: "2.0.31", nativeResume: true });
+    client.prompt.mockImplementationOnce(async () => ({
+      stopReason: "end_turn",
+      _meta: {
+        usage: {
+          inputTokens: 1200,
+          outputTokens: 40,
+          totalTokens: 1240,
+          cachedReadTokens: 300,
+          cacheCreationTokens: 0,
+          reasoningTokens: 15,
+        },
+      },
+    }));
+
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "approval-gated",
+            autoApprove: true,
+            modelOptionValues: { reasoning_effort: "high" },
+          });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          const collectedEvents = yield* Fiber.join(collected);
+          yield* connection.stop(sessionId);
+          return collectedEvents;
+        }),
+      ),
+    );
+
+    expect(client.newSession).toHaveBeenCalledWith(projectRoot, [], {
+      modelId,
+      reasoningEffort: "high",
+      yoloMode: false,
+      autoMode: true,
+    });
+    expect(client.call).toHaveBeenCalledWith("session/set_mode", {
+      sessionId: "agent-session-1",
+      modeId: "default",
+    });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        kind: "usage",
+        inputTokens: 1200,
+        outputTokens: 40,
+        reasoningTokens: 15,
+        cacheReadInputTokens: 300,
+        cacheWriteInputTokens: 0,
+      }),
+    );
+
+    const chatFixture = fixture(grok, { runtimeVersion: "2.0.31" });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* chatFixture.driver.acquire({
+            instanceId,
+            projectRoot,
+            mode: "chat",
+          });
+          yield* connection.start({
+            sessionId,
+            modelId,
+            executionPolicy: "full-access",
+          });
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+    expect(chatFixture.client.newSession).toHaveBeenCalledWith(managedHome, [], {
+      modelId,
+      yoloMode: false,
+      autoMode: false,
+    });
+    expect(chatFixture.client.call).toHaveBeenCalledWith("session/set_mode", {
+      sessionId: "agent-session-1",
+      modeId: "ask",
+    });
+  });
+
+  it("normalizes legacy thinking option to reasoning_effort when resuming on Grok Build 2.0.31", async () => {
+    const { driver, client } = fixture(grok, { runtimeVersion: "2.0.31", nativeResume: true });
+    const grok2Options = [
+      {
+        type: "select" as const,
+        id: "model",
+        name: "Model",
+        category: "model",
+        currentValue: modelId,
+        options: [{ value: modelId, name: "Grok" }],
+      },
+      {
+        type: "select" as const,
+        id: "reasoning_effort",
+        name: "Reasoning Effort",
+        category: "thought_level",
+        currentValue: "medium",
+        options: [
+          { value: "low", name: "Low" },
+          { value: "medium", name: "Medium" },
+          { value: "high", name: "High" },
+        ],
+      },
+    ];
+    client.resumeSession.mockImplementationOnce(async (id) => ({
+      sessionId: id,
+      configOptions: grok2Options,
+      models: { currentModelId: modelId, availableModels: [{ modelId, name: "Grok" }] },
+    }));
+    client.setConfigOption.mockImplementation(async (_id, configId, value) => ({
+      configOptions: grok2Options.map((opt) =>
+        opt.id === configId ? { ...opt, currentValue: value } : opt,
+      ),
+    }));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.resume({
+            sessionId,
+            resumeCursor: {
+              driverKind: "grok",
+              value: "legacy-grok-session",
+              binding: { instanceId, sessionId, projectRoot, mode: "code", modelId },
+            },
+            modelId,
+            executionPolicy: "approval-gated",
+            modelOptionValues: { thinking: "high" },
+          });
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+
+    expect(client.setConfigOption).toHaveBeenCalledWith(
+      "legacy-grok-session",
+      "reasoning_effort",
+      "high",
+    );
+
+    // When both obsolete `thinking` and explicit `reasoning_effort` are present
+    // on an upgraded thread, the explicit `reasoning_effort` wins in session
+    // metadata and the obsolete `thinking` key is dropped instead of failing confirmation.
+    client.resumeSession.mockImplementationOnce(async (id) => ({
+      sessionId: id,
+      configOptions: grok2Options,
+      models: { currentModelId: modelId, availableModels: [{ modelId, name: "Grok" }] },
+    }));
+    client.setConfigOption.mockClear();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.resume({
+            sessionId,
+            resumeCursor: {
+              driverKind: "grok",
+              value: "legacy-grok-session-2",
+              binding: { instanceId, sessionId, projectRoot, mode: "code", modelId },
+            },
+            modelId,
+            executionPolicy: "approval-gated",
+            modelOptionValues: { thinking: "high", reasoning_effort: "low" },
+          });
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+    expect(client.resumeSession).toHaveBeenLastCalledWith(
+      "legacy-grok-session-2",
+      projectRoot,
+      [],
+      expect.objectContaining({ reasoningEffort: "low" }),
+    );
+    expect(client.setConfigOption).toHaveBeenCalledExactlyOnceWith(
+      "legacy-grok-session-2",
+      "reasoning_effort",
+      "low",
+    );
+  });
+
+  it("reads result._meta.usage only for Grok Build and not for unrelated ACP profiles", async () => {
+    const vibe = acpProviderProfiles["mistral-vibe"];
+    const { driver, client } = fixture(vibe, { runtimeVersion: "3.2.0" });
+    client.prompt.mockImplementationOnce(async () => ({
+      stopReason: "end_turn",
+      _meta: {
+        usage: {
+          inputTokens: 999,
+          outputTokens: 111,
+          totalTokens: 1110,
+        },
+      },
+    }));
+
+    const events = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+          const stream = yield* connection.subscribe;
+          const collected = yield* Effect.forkChild(Effect.promise(() => collectTerminal(stream)));
+          yield* connection.send({ sessionId, prompt: "hello", attachments: [], tools: [] });
+          const collectedEvents = yield* Fiber.join(collected);
+          yield* connection.stop(sessionId);
+          return collectedEvents;
+        }),
+      ),
+    );
+    expect(events.some((event) => event.kind === "usage")).toBe(false);
   });
 });

@@ -29,6 +29,14 @@ const failureText: Readonly<Record<CredentialRequestFailure, string>> = {
     "1Password could not be reached. Check its CLI and connection, then request a new card.",
   "invalid-reference":
     "Use a valid 1Password field reference containing a token, then request a new card.",
+  "invalid-token":
+    "The connected 1Password service account token was rejected or revoked. Replace it in Settings > Password manager, then request a new card.",
+  "rate-limited": "The request was rate-limited. Wait a moment, then request a new card.",
+  "host-unlock-required": "Unlock this computer's credential store, then request a new card.",
+  "unverified-scope":
+    "The connected 1Password vault scope could not be verified. Check Settings > Password manager, then request a new card.",
+  "write-access-refused":
+    "The connected 1Password service account has write access and was refused. Use a read-only dedicated vault, then request a new card.",
 };
 
 /** A request the host has taken or ended, which the person can no longer answer. */

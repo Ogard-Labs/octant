@@ -391,6 +391,8 @@ export type HostOAuthAccessResult =
        * the dialect makes no such distinction.
        */
       readonly subscriptionUsageGranted?: boolean;
+      /** Verified OAuth scopes stored on the grant (space-split from the token/grant scope). */
+      readonly grantedScopes?: ReadonlyArray<string>;
     }
   | { readonly kind: "sign-in-again"; readonly reason: HostOAuthSignInAgainReason }
   /**
@@ -3258,6 +3260,7 @@ export function createHostOAuthRuntime(options: {
       clientId: current.clientId,
       tokenEndpoint: current.tokenEndpoint,
       previousRefresh: refreshToken,
+      previousScope: current.scope,
       ...(current.mcpAccount === undefined ? {} : { previousMcpAccount: current.mcpAccount }),
       generation,
       codeExchange: false,
@@ -3455,6 +3458,14 @@ export function createHostOAuthRuntime(options: {
           ...(grant.planUsageEnabled === undefined
             ? {}
             : { subscriptionUsageGranted: grant.planUsageEnabled }),
+          ...(binding === undefined && grant.scope !== undefined && grant.scope.trim().length > 0
+            ? {
+                grantedScopes: grant.scope
+                  .trim()
+                  .split(/\s+/)
+                  .filter((entry) => entry.length > 0),
+              }
+            : {}),
         };
       } catch (error) {
         if (error instanceof UnsupportedGoogleMcpGrant)
@@ -3677,6 +3688,7 @@ async function accessRoute(
       ...(granted.subscriptionUsageGranted === undefined
         ? {}
         : { subscriptionUsageGranted: granted.subscriptionUsageGranted }),
+      ...(granted.grantedScopes === undefined ? {} : { grantedScopes: granted.grantedScopes }),
     },
     { headers: { "cache-control": "no-store" } },
   );
@@ -3810,6 +3822,7 @@ async function requestTokens(input: {
   readonly clientId: string;
   readonly tokenEndpoint: string;
   readonly previousRefresh: string | undefined;
+  readonly previousScope?: string;
   readonly previousMcpAccount?: McpOAuthAccount;
   readonly generation: number;
   readonly codeExchange: boolean;
@@ -4007,7 +4020,12 @@ async function requestTokens(input: {
       ...(refreshToken === undefined ? {} : { refreshToken }),
       tokenType: tokenType.slice(0, 32),
       expiresAt: input.now() + expiresIn * 1_000,
-      scope: (google ? googleScope : (stringField(body, "scope") ?? "")).slice(0, 512),
+      scope: (google
+        ? googleScope
+        : !input.codeExchange && body.scope === undefined
+          ? (input.previousScope ?? "")
+          : (stringField(body, "scope") ?? "")
+      ).slice(0, 512),
       clientId: input.clientId,
       tokenEndpoint: input.tokenEndpoint,
       generation: input.generation + 1,

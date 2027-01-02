@@ -3818,6 +3818,7 @@ export class FolderlessThreadService {
       const selectedModel = targetProbe.models.find(
         (model) => String(model.id) === String(command.modelId),
       );
+      const targetProvider = this.#persistence.readProviderInstance(providerInstanceId);
       const changed = changeFolderlessProvider(current, {
         providerInstanceId,
         modelId: command.modelId,
@@ -3825,6 +3826,7 @@ export class FolderlessThreadService {
         updatedAt: timestamp,
         availableModels: targetProbe.models.map((model) => model.id),
         modelOptions: selectedModel?.options ?? [],
+        ...(targetProvider === undefined ? {} : { driverKind: targetProvider.driverKind }),
         ...(command.modelOptionValues === undefined
           ? {}
           : { modelOptionValues: command.modelOptionValues }),
@@ -8556,7 +8558,11 @@ export class FolderlessThreadService {
     // when they were chosen, not the one this turn will run on. Re-check them
     // against the freshly probed model so a retired tier is reported instead
     // of being dropped by the driver into a silent provider default.
-    const unsupported = unsupportedModelOptionValues(thread.modelOptionValues, model.options);
+    const unsupported = unsupportedModelOptionValues(
+      thread.modelOptionValues,
+      model.options,
+      this.#persistence.readProviderInstance(thread.providerInstanceId)?.driverKind,
+    );
     if (unsupported.length > 0) {
       throw new FolderlessThreadServiceError(
         decodeFolderlessThreadFailure({

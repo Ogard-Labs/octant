@@ -60,6 +60,48 @@ const RETIRED_OPENAI_TRANSCRIPTION_SNAPSHOT_ID = "gpt-4o-mini-transcribe-2025-03
 const RETIRED_OPENAI_TRANSCRIPTION_MODEL_PATTERN =
   /^(?:whisper-1(?:-[a-z0-9-]+)?|gpt-4o-transcribe(?:-[a-z0-9-]+)?|gpt-4o-mini-transcribe(?:-[a-z0-9-]+)?)$/;
 
+const ELEVENLABS_API_HOSTS: ReadonlySet<string> = new Set([
+  "api.elevenlabs.io",
+  "api.eu.residency.elevenlabs.io",
+  "api.us.elevenlabs.io",
+]);
+
+/** Whether `baseUrl` targets ElevenLabs' own native API host. */
+export function isElevenLabsApiBaseUrl(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl.trim());
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+    return ELEVENLABS_API_HOSTS.has(host) && (url.port === "" || url.port === "443");
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `baseUrl` targets Hugging Face's official inference router. */
+export function isHuggingFaceRouterBaseUrl(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl.trim());
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+    return host === "router.huggingface.co" && (url.port === "" || url.port === "443");
+  } catch {
+    return false;
+  }
+}
+
+/** Whether `baseUrl` targets OpenRouter's API (credit-funded API, distinct from subscriptions). */
+export function isOpenRouterApiBaseUrl(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl.trim());
+    if (url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase().replace(/\.+$/, "");
+    return host === "openrouter.ai" && (url.port === "" || url.port === "443");
+  } catch {
+    return false;
+  }
+}
+
 const OPENAI_API_HOSTS: ReadonlySet<string> = new Set([
   "api.openai.com",
   "us.api.openai.com",
@@ -532,22 +574,57 @@ export function pairedDeviceSpeechStatusOf(
   access: { readonly actsAsHostPerson: boolean },
   options?: SpeechPolicyClockOptions,
 ): { readonly transcription: SpeechCapabilityStatus; readonly synthesis: SpeechCapabilityStatus } {
+  const hostStatus = speechStatusOf(settings, instances, undefined, options);
+  const sttInstance =
+    settings.transcription === undefined
+      ? undefined
+      : instances.find(
+          (candidate) =>
+            String(candidate.id) === String(settings.transcription?.providerInstanceId),
+        );
+  const ttsInstance =
+    settings.synthesis === undefined
+      ? undefined
+      : instances.find(
+          (candidate) => String(candidate.id) === String(settings.synthesis?.providerInstanceId),
+        );
+  const elevenLabsStt =
+    sttInstance !== undefined &&
+    isSpeechEligibleInstance(sttInstance) &&
+    isElevenLabsApiBaseUrl(sttInstance.configuration.baseUrl);
+  const elevenLabsTts =
+    ttsInstance !== undefined &&
+    isSpeechEligibleInstance(ttsInstance) &&
+    isElevenLabsApiBaseUrl(ttsInstance.configuration.baseUrl);
+
   return {
     transcription:
-      settings.transcriptionEngine === undefined
-        ? speechStatusOf(settings, instances, undefined, options).transcription
-        : {
+      settings.transcriptionEngine !== undefined
+        ? {
             status: "unavailable",
             reason: LOCAL_SPEECH_PAIRED_REASON,
             settingsTarget: VOICE_TRANSCRIPTION_TARGET,
-          },
-    synthesis: access.actsAsHostPerson
-      ? speechStatusOf(settings, instances, undefined, options).synthesis
-      : {
+          }
+        : elevenLabsStt
+          ? {
+              status: "unavailable",
+              reason: "ElevenLabs paired-device transcription stays off until separately verified.",
+              settingsTarget: VOICE_TRANSCRIPTION_TARGET,
+            }
+          : hostStatus.transcription,
+    synthesis: !access.actsAsHostPerson
+      ? {
           status: "unavailable",
           reason: PAIRED_READ_ALOUD_REASON,
           settingsTarget: VOICE_SYNTHESIS_TARGET,
-        },
+        }
+      : elevenLabsTts
+        ? {
+            status: "unavailable",
+            reason: "ElevenLabs paired-device read-aloud stays off until separately verified.",
+            settingsTarget: VOICE_SYNTHESIS_TARGET,
+          }
+        : hostStatus.synthesis,
   };
 }
 

@@ -218,9 +218,12 @@ connect forget someone@example.com              # delete all of it, the address 
 connect unused 24                               # delete accounts nobody used for 24 months
 ```
 
-People can also download that copy and delete their account themselves, in Octant. An unused
-account goes only when its person was mailed 30 days before, and `connect unused never` stops
-that. The [panel](#the-panel) does all of this except the copy, under **People**.
+People can also download that copy and delete their account themselves in Octant. An unused
+account can be deleted automatically only after at least 30 days’ warning by email. Taking an
+address off the list pauses this deletion. Review those accounts separately. If you restore
+access and the account is still unused, the person gets a new warning and at least 30 days
+to sign in. `connect unused never` turns off inactivity deletion. The [panel](#the-panel) does
+all of this except the copy, under **People**.
 
 Your notice has to say what you keep, why and for how long. [What the service
 keeps](../../docs/design/octant-connect.md#what-the-service-keeps) lists it. Name whoever runs

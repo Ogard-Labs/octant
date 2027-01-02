@@ -8,7 +8,7 @@ const shared = {
   platform: "node" as const,
   deps: {
     alwaysBundle: [DESKTOP_INTERNAL_RUNTIME_PATTERN],
-    neverBundle: ["electron", /^@trycua\//],
+    neverBundle: ["electron", /^@trycua\//, "@1password/sdk"],
     onlyBundle: false as const,
   },
 };
@@ -47,6 +47,12 @@ export default defineConfig([
     ...shared,
     clean: false,
     entry: ["src/terminalLauncherRuntime.ts"],
+    format: ["esm"],
+  },
+  {
+    ...shared,
+    clean: false,
+    entry: ["src/managedOnePasswordHelper.ts"],
     format: ["esm"],
   },
   {

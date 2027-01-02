@@ -9,10 +9,12 @@ import {
   type ProviderObservedState,
 } from "@octant/contracts";
 import {
+  isMistralApiSpeechEndpoint,
   isOpenAiApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
   isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
+  isRetiringMistralVoxtral2ModelId,
   isSpeechEligibleInstance,
   openAiSpeechAuthenticationProblem,
 } from "@octant/domain";
@@ -57,6 +59,7 @@ export function voiceModelsOf(
     return {};
   }
   const isOpenAi = instance !== undefined && isOpenAiApiSpeechEndpoint(instance);
+  const excludeRetiringMistral = instance !== undefined && isMistralApiSpeechEndpoint(instance);
   const ids = (models ?? []).map((model) => String(model.id));
   const pick = (
     hinted: string | undefined,
@@ -69,12 +72,21 @@ export function voiceModelsOf(
     return ids.find((id) => pattern.test(id) && allow(id));
   };
   // On OpenAI's API, offer only the `gpt-transcribe` recorded-clip family
-  // (excluding both retiring legacy models and live-only realtime models).
+  // (excluding both retiring legacy models and live-only realtime models);
+  // on Mistral's API, exclude retiring Voxtral 2 models in favor of Voxtral 3.
   const transcription = pick(hint?.transcription, TRANSCRIPTION_ID, (id) =>
-    isOpenAi ? isOpenAiGptTranscribeModelId(id) : true,
+    isOpenAi
+      ? isOpenAiGptTranscribeModelId(id)
+      : excludeRetiringMistral
+        ? !isRetiringMistralVoxtral2ModelId(id)
+        : true,
   );
   const speech = pick(hint?.speech, SPEECH_ID, (id) =>
-    isOpenAi ? !isRetiredOpenAiTtsModelId(id) : true,
+    isOpenAi
+      ? !isRetiredOpenAiTtsModelId(id)
+      : excludeRetiringMistral
+        ? !isRetiringMistralVoxtral2ModelId(id)
+        : true,
   );
   return {
     ...(transcription === undefined ? {} : { transcription }),
@@ -163,7 +175,13 @@ export function suggestedSynthesisModelsFor(
     (state) => String(state.instanceId) === String(instance.id),
   );
   const isOpenAi = isOpenAiApiSpeechEndpoint(instance);
-  const allowSpeech = (id: string) => (isOpenAi ? !isRetiredOpenAiTtsModelId(id) : true);
+  const isMistral = isMistralApiSpeechEndpoint(instance);
+  const allowSpeech = (id: string) =>
+    isOpenAi
+      ? !isRetiredOpenAiTtsModelId(id)
+      : isMistral
+        ? !isRetiringMistralVoxtral2ModelId(id)
+        : true;
   const preset = endpointPresetForUrl(instance.configuration.baseUrl);
   const suggestions: Array<string> = [];
   const push = (id: string | undefined) => {

@@ -3765,6 +3765,15 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 165,
+    name: "accept_managed_onepassword_journal_records",
+    // Changes no table. Managed 1Password configuration, binding, and redacted
+    // operation receipt records join `secret-store.recorded@1`, which an older
+    // build's decoder refuses; advancing the version makes that build refuse
+    // the store instead of failing to replay its journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 166,
     name: "accept_signal_landscape",
     // Changes no table. The theme's application background gains one more scene,
     // Signal as a landscape, that an older build refuses as it did the ones

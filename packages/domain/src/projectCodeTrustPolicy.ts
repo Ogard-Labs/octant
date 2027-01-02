@@ -90,6 +90,14 @@ export const PROJECT_CODE_ENTRIES: Readonly<
   grok: [
     { path: ".grok", kind: "settings" },
     { path: ".claude/plugins", kind: "plugins" },
+    { path: ".claude/settings.json", kind: "settings" },
+    { path: ".claude/skills", kind: "skills" },
+    { path: ".mcp.json", kind: "mcp-servers" },
+    { path: ".cursor/cli.json", kind: "settings" },
+    { path: ".cursor/mcp.json", kind: "mcp-servers" },
+    { path: ".cursor/hooks.json", kind: "hooks" },
+    { path: ".cursor/skills", kind: "skills" },
+    { path: ".cursor/agents", kind: "agents" },
   ],
   goose: [
     { path: ".agents/plugins", kind: "plugins" },

@@ -19,19 +19,23 @@ import Speech
 // helper never calls.
 
 private let protocolVersion = 1
+private let streamingProtocolVersion = 2
 private let maximumHeaderBytes = 65_536
+private let maximumFrameBytes = 65_536
 private let maximumAudioBytes = 4_200_000
 private let maximumContextualStrings = 100
 private let sampleRate = 16_000.0
 
 private enum Refusal: String, Error {
     case malformed
+    case unsupportedVersion = "unsupported-version"
     case unsupportedLanguage = "unsupported-language"
     case notInstalled = "not-installed"
     case failed
 }
 
 private struct Request {
+    let version: Int
     let operation: String
     let language: String?
     let contextualStrings: [String]
@@ -57,9 +61,15 @@ private func readRequest() throws -> Request {
     let length = header.reduce(0) { ($0 << 8) | Int($1) }
     guard length > 0, length <= maximumHeaderBytes, let payload = readExactly(length),
         let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-        object["protocolVersion"] as? Int == protocolVersion,
+        let version = object["protocolVersion"] as? Int,
         let operation = object["operation"] as? String
     else { throw Refusal.malformed }
+    guard version == protocolVersion || version == streamingProtocolVersion else {
+        throw Refusal.unsupportedVersion
+    }
+    if operation == "transcribe-stream" && version != streamingProtocolVersion {
+        throw Refusal.unsupportedVersion
+    }
     let contextualStrings = object["contextualStrings"] as? [String] ?? []
     guard contextualStrings.count <= maximumContextualStrings else { throw Refusal.malformed }
     var audio = Data()
@@ -70,7 +80,7 @@ private func readRequest() throws -> Request {
         audio = received
     }
     return Request(
-        operation: operation, language: object["language"] as? String,
+        version: version, operation: operation, language: object["language"] as? String,
         contextualStrings: contextualStrings, audio: audio)
 }
 
@@ -127,10 +137,10 @@ private func supportedLocale(_ language: String?) async throws -> Locale {
 }
 
 @available(macOS 26.0, *)
-private func transcriber(_ locale: Locale) -> DictationTranscriber {
+private func transcriber(_ locale: Locale, volatileResults: Bool = false) -> DictationTranscriber {
     DictationTranscriber(
         locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
-        reportingOptions: [], attributeOptions: [])
+        reportingOptions: volatileResults ? [.volatileResults] : [], attributeOptions: [])
 }
 
 @available(macOS 26.0, *)
@@ -198,20 +208,23 @@ private func buffer(_ audio: Data) throws -> AVAudioPCMBuffer {
     return buffer
 }
 
-private func converted(_ input: AVAudioPCMBuffer, to format: AVAudioFormat) throws
-    -> AVAudioPCMBuffer
-{
+private func converted(
+    _ input: AVAudioPCMBuffer,
+    to format: AVAudioFormat,
+    using reusableConverter: AVAudioConverter? = nil,
+    endOfStream: Bool = true
+) throws -> AVAudioPCMBuffer {
     if input.format == format { return input }
     let ratio = format.sampleRate / input.format.sampleRate
     let capacity = AVAudioFrameCount((Double(input.frameLength) * ratio).rounded(.up)) + 1_024
-    guard let converter = AVAudioConverter(from: input.format, to: format),
+    guard let converter = reusableConverter ?? AVAudioConverter(from: input.format, to: format),
         let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity)
     else { throw Refusal.failed }
     var supplied = false
     var failure: NSError?
     let outcome = converter.convert(to: output, error: &failure) { _, provided in
         if supplied {
-            provided.pointee = .endOfStream
+            provided.pointee = endOfStream ? .endOfStream : .noDataNow
             return nil
         }
         supplied = true
@@ -220,6 +233,23 @@ private func converted(_ input: AVAudioPCMBuffer, to format: AVAudioFormat) thro
     }
     guard outcome != .error, failure == nil else { throw Refusal.failed }
     return output
+}
+
+private final class LockedErrorBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var error: Error?
+
+    func set(_ error: Error) {
+        lock.lock()
+        if self.error == nil { self.error = error }
+        lock.unlock()
+    }
+
+    func get() -> Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return error
+    }
 }
 
 @available(macOS 26.0, *)
@@ -257,6 +287,138 @@ private func transcribe(_ locale: Locale, _ request: Request) async throws {
     answer(["event": "transcript", "text": try await reading.value])
 }
 
+@available(macOS 26.0, *)
+private func transcribeStream(_ locale: Locale, _ request: Request) async throws {
+    let module = transcriber(locale, volatileResults: true)
+    guard await isInstalled(locale, module) else { throw Refusal.notInstalled }
+    guard
+        let inputFormat = AVAudioFormat(
+            commonFormat: .pcmFormatInt16, sampleRate: sampleRate, channels: 1, interleaved: false),
+        let targetFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
+            compatibleWith: [module], considering: inputFormat)
+    else { throw Refusal.failed }
+
+    let streamConverter: AVAudioConverter? =
+        inputFormat == targetFormat ? nil : AVAudioConverter(from: inputFormat, to: targetFormat)
+    if inputFormat != targetFormat && streamConverter == nil {
+        throw Refusal.failed
+    }
+
+    let context = AnalysisContext()
+    context.contextualStrings[.general] = request.contextualStrings
+    let analyzer = SpeechAnalyzer(modules: [module])
+    try await analyzer.setContext(context)
+    let (inputs, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
+    let analyzerError = LockedErrorBox()
+
+    let reading = Task {
+        var confirmed = ""
+        var segmentNumber = 1
+        var revision = 0
+        do {
+            for try await result in module.results {
+                let chunkText = String(result.text.characters)
+                revision += 1
+                let segmentId = "apple-\(segmentNumber)"
+                if result.isFinal {
+                    if !chunkText.isEmpty {
+                        confirmed += chunkText
+                    }
+                    answer([
+                        "event": "final",
+                        "segmentId": segmentId,
+                        "revision": revision,
+                        "text": chunkText,
+                    ])
+                    segmentNumber += 1
+                    revision = 0
+                } else {
+                    answer([
+                        "event": "partial",
+                        "segmentId": segmentId,
+                        "revision": revision,
+                        "text": chunkText,
+                    ])
+                }
+            }
+            return confirmed
+        } catch {
+            analyzerError.set(error)
+            throw error
+        }
+    }
+
+    let analyzing = Task {
+        do {
+            return try await analyzer.analyzeSequence(inputs)
+        } catch {
+            analyzerError.set(error)
+            throw error
+        }
+    }
+
+    // Establish the analyzer before inviting the host to forward audio frames.
+    answer(["event": "ready", "language": locale.identifier(.bcp47)])
+
+    var totalBytes = 0
+    var cancelled = false
+    while true {
+        if let failure = analyzerError.get() {
+            feed.finish()
+            await analyzer.cancelAndFinishNow()
+            reading.cancel()
+            throw failure
+        }
+        guard let frameHeader = readExactly(4) else {
+            cancelled = true
+            break
+        }
+        let frameLength = frameHeader.reduce(0) { ($0 << 8) | Int($1) }
+        if frameLength == 0 {
+            break
+        }
+        guard frameLength % 2 == 0, frameLength <= maximumFrameBytes,
+            totalBytes + frameLength <= maximumAudioBytes,
+            let pcm = readExactly(frameLength)
+        else {
+            feed.finish()
+            await analyzer.cancelAndFinishNow()
+            reading.cancel()
+            throw Refusal.malformed
+        }
+        if let failure = analyzerError.get() {
+            feed.finish()
+            await analyzer.cancelAndFinishNow()
+            reading.cancel()
+            throw failure
+        }
+        totalBytes += frameLength
+        let rawBuffer = try buffer(pcm)
+        let convertedBuffer = try converted(
+            rawBuffer, to: targetFormat, using: streamConverter, endOfStream: false)
+        feed.yield(AnalyzerInput(buffer: convertedBuffer))
+    }
+
+    feed.finish()
+    if cancelled {
+        await analyzer.cancelAndFinishNow()
+        reading.cancel()
+        _exit(0)
+    }
+
+    // Now that the frame loop finished reading stdin, watch for host disconnect
+    // during finalization so an orphaned helper cannot outlive the host.
+    exitWhenHostLeaves()
+
+    if let end = try await analyzing.value {
+        try await analyzer.finalizeAndFinish(through: end)
+    } else {
+        await analyzer.cancelAndFinishNow()
+    }
+    let finalText = try await reading.value
+    answer(["event": "completed", "text": finalText])
+}
+
 @main
 private struct OctantSpeechHelper {
     static func main() async {
@@ -268,7 +430,9 @@ private struct OctantSpeechHelper {
             // A host that stalls mid-request cannot leave the helper waiting.
             alarm(30)
             let request = try readRequest()
-            exitWhenHostLeaves()
+            if request.operation != "transcribe-stream" {
+                exitWhenHostLeaves()
+            }
             let locale = try await supportedLocale(request.language)
             switch request.operation {
             case "status": await status(locale)
@@ -278,6 +442,9 @@ private struct OctantSpeechHelper {
             case "transcribe":
                 alarm(120)
                 try await transcribe(locale, request)
+            case "transcribe-stream":
+                alarm(150)
+                try await transcribeStream(locale, request)
             default: throw Refusal.malformed
             }
         } catch let refusal as Refusal {

@@ -203,13 +203,19 @@ export function providerCliInstallPlan(
   driverKind: ProviderDriverKind,
   platform: string,
 ): ProviderCliInstallPlan | undefined {
-  if (driverKind !== "claude" && driverKind !== "codex" && driverKind !== "antigravity")
+  if (
+    driverKind !== "claude" &&
+    driverKind !== "codex" &&
+    driverKind !== "antigravity" &&
+    driverKind !== "grok"
+  )
     return undefined;
   const windows = platform === "win32";
   const base = {
     claude: "https://claude.ai/install",
     codex: "https://chatgpt.com/codex/install",
     antigravity: "https://antigravity.google/cli/install",
+    grok: "https://x.ai/cli/unified/install",
   }[driverKind];
   return {
     scriptUrl: `${base}${windows ? ".ps1" : ".sh"}`,
@@ -239,6 +245,26 @@ export function providerLatestVersionNpmPackage(
   return supportsProviderCliUpdate(driverKind)
     ? PROVIDER_LATEST_VERSION_NPM_PACKAGES[driverKind]
     : undefined;
+}
+
+/**
+ * A direct HTTPS plain-text version feed when a CLI's newer release line moves
+ * off npm. Grok Build 2.0+ (unified) publishes its latest semver at
+ * `https://x.ai/cli/unified/latest`, while legacy 1.x npm builds continue to
+ * check `@xai-official/grok`.
+ */
+export function providerLatestVersionUrl(
+  driverKind: ProviderDriverKind,
+  installedVersion?: string,
+): string | undefined {
+  if (
+    driverKind === "grok" &&
+    installedVersion !== undefined &&
+    isAtLeastProviderRelease(installedVersion, [2, 0, 0])
+  ) {
+    return "https://x.ai/cli/unified/latest";
+  }
+  return undefined;
 }
 
 /** Whether `latest` is a strictly newer release than `installed`; false when either is not major.minor.patch. */

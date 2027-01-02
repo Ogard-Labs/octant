@@ -3423,6 +3423,87 @@ describe("FolderlessWorkspace", () => {
     expect(screen.queryByRole("combobox", { name: "Speed" })).toBeNull();
   });
 
+  it("displays and canonicalizes legacy Grok thinking values against reasoning_effort in folderless threads", async () => {
+    const user = userEvent.setup();
+    const base = providerSnapshot();
+    const grokInstance = {
+      ...base.instances[0]!,
+      driverKind: "grok" as const,
+      displayName: "Grok Build",
+      configuration: { kind: "grok-acp" as const, binaryPath: "/usr/local/bin/grok" },
+    };
+    const baseModel = base.observedStates[0]!.models[0]!;
+    const grokSnapshot: ProviderRegistrySnapshot = {
+      ...base,
+      instances: [grokInstance],
+      observedStates: [
+        {
+          ...base.observedStates[0]!,
+          models: [
+            {
+              ...baseModel,
+              options: [
+                {
+                  id: "reasoning_effort",
+                  displayName: "Reasoning Effort",
+                  kind: "selection",
+                  values: ["low", "medium", "high"],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const controller = controllerFixture({}, { modelOptionValues: { thinking: "high" } });
+    render(
+      <FolderlessWorkspace
+        controller={controller}
+        providerGroups={[
+          {
+            driverLabel: "Grok Build",
+            endpointHost: "local",
+            executionHost: "local",
+            instance: grokInstance,
+            readiness: "ready",
+            appManagedTools: "supported",
+            sections: [
+              {
+                label: "Models",
+                models: [{ model: grokSnapshot.observedStates[0]!.models[0]! }],
+              },
+            ],
+          } as never,
+        ]}
+        providerSnapshot={grokSnapshot}
+      />,
+    );
+
+    // Upgraded thread with saved `thinking: "high"` displays "High" on the picker trigger rather than Default.
+    const trigger = screen.getByRole("button", { name: "Provider and model" });
+    expect(trigger).toHaveTextContent(/Model A/i);
+    expect(trigger).toHaveTextContent(/High/i);
+    await user.click(trigger);
+
+    // Changing to "Low" replaces legacy `thinking` with canonical `reasoning_effort`.
+    await user.click(await screen.findByRole("button", { name: "Low" }));
+    expect(controller.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.changeProvider,
+        modelOptionValues: { reasoning_effort: "low" },
+      }),
+    );
+
+    // Clearing to Default removes the obsolete `thinking` key cleanly.
+    await user.click(await screen.findByRole("button", { name: "Default" }));
+    expect(controller.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.changeProvider,
+        modelOptionValues: {},
+      }),
+    );
+  });
+
   it("applies a second option change made before the first command's thread arrives", async () => {
     const user = userEvent.setup();
     const commands: FolderlessRouteCommand[] = [];

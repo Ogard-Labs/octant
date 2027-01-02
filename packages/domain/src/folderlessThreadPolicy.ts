@@ -20,6 +20,7 @@ import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
+  ProviderDriverKind,
   ProviderInstanceId,
   ProviderModelId,
   ProviderModelOption,
@@ -153,6 +154,8 @@ export interface ChangeFolderlessProviderInput {
   readonly availableModels?: ReadonlyArray<ProviderModelId>;
   /** Options the selected model declares; absent means it declares none. */
   readonly modelOptions?: ReadonlyArray<ProviderModelOption>;
+  /** Driver kind for provider-specific option compatibility rules. */
+  readonly driverKind?: ProviderDriverKind;
   /**
    * Explicit replacement values. Every entry must name a declared selection
    * option and one of its values. Absent keeps the thread's current values
@@ -161,13 +164,98 @@ export interface ChangeFolderlessProviderInput {
   readonly modelOptionValues?: ProviderModelOptionValues;
 }
 
+const GROK_REASONING_OPTION_ALIASES: Readonly<Record<string, string>> = {
+  thinking: "reasoning_effort",
+  reasoning_effort: "thinking",
+};
+
 function declaresModelOptionValue(
   options: ReadonlyArray<ProviderModelOption>,
   optionId: string,
   value: string,
+  driverKind?: ProviderDriverKind,
 ): boolean {
-  const option = options.find((candidate) => candidate.id === optionId);
-  return option?.kind === "selection" && option.values.includes(value);
+  const direct = options.find((candidate) => candidate.id === optionId);
+  if (direct !== undefined) {
+    return direct.kind === "selection" && direct.values.includes(value);
+  }
+  // Grok Build 1.x persisted reasoning effort under `thinking`, while 2.0+
+  // advertises `reasoning_effort`. Scope this compatibility alias strictly to
+  // Grok so other providers keep exact option-ID matching.
+  if (driverKind !== "grok") return false;
+  const aliasId = GROK_REASONING_OPTION_ALIASES[optionId];
+  if (aliasId === undefined) return false;
+  const alias = options.find((candidate) => candidate.id === aliasId);
+  return alias?.kind === "selection" && alias.values.includes(value);
+}
+
+/**
+ * Reads the effective value for `optionId`, falling back to Grok's legacy
+ * reasoning alias (`thinking` <-> `reasoning_effort`) only for Grok so upgraded
+ * threads display their saved effort instead of "Default".
+ */
+export function selectedModelOptionValue(
+  values: ProviderModelOptionValues | undefined,
+  optionId: string,
+  driverKind?: ProviderDriverKind,
+): string | undefined {
+  const direct = values?.[optionId];
+  if (direct !== undefined) return direct;
+  if (driverKind !== "grok") return undefined;
+  const aliasId = GROK_REASONING_OPTION_ALIASES[optionId];
+  return aliasId === undefined ? undefined : values?.[aliasId];
+}
+
+/**
+ * Updates or clears one model option value, removing any obsolete Grok legacy
+ * reasoning alias (`thinking` <-> `reasoning_effort`) so changing or clearing
+ * effort on an upgraded thread leaves a single canonical key.
+ */
+export function withModelOptionValue(
+  current: ProviderModelOptionValues | undefined,
+  optionId: string,
+  value: string | undefined,
+  driverKind?: ProviderDriverKind,
+): ProviderModelOptionValues {
+  const aliasId = driverKind === "grok" ? GROK_REASONING_OPTION_ALIASES[optionId] : undefined;
+  const next: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(current ?? {})) {
+    if (key === optionId || (aliasId !== undefined && key === aliasId)) continue;
+    next[key] = entry;
+  }
+  if (value !== undefined) next[optionId] = value;
+  return next;
+}
+
+/**
+ * Collapses any legacy Grok reasoning alias (`thinking` <-> `reasoning_effort`)
+ * onto the option ID declared by the active model, preferring an explicit value
+ * for the active option whenever both keys appear.
+ */
+export function canonicalizeModelOptionValues(
+  values: ProviderModelOptionValues | undefined,
+  options: ReadonlyArray<ProviderModelOption>,
+  driverKind?: ProviderDriverKind,
+): ProviderModelOptionValues | undefined {
+  if (values === undefined) return undefined;
+  const entries = Object.entries(values);
+  if (entries.length === 0) return undefined;
+  if (driverKind !== "grok") return values;
+  const declaredIds = new Set(options.map((option) => option.id));
+  const canonical: Record<string, string> = {};
+  for (const [optionId, value] of entries) {
+    if (declaredIds.has(optionId)) {
+      canonical[optionId] = value;
+      continue;
+    }
+    const aliasId = GROK_REASONING_OPTION_ALIASES[optionId];
+    if (aliasId !== undefined && declaredIds.has(aliasId)) {
+      if (!(aliasId in values)) canonical[aliasId] = value;
+      continue;
+    }
+    canonical[optionId] = value;
+  }
+  return Object.keys(canonical).length === 0 ? undefined : canonical;
 }
 
 /** One persisted option value the model in hand no longer declares. */
@@ -189,9 +277,11 @@ export interface UnsupportedModelOptionValue {
 export function unsupportedModelOptionValues(
   values: ProviderModelOptionValues | undefined,
   options: ReadonlyArray<ProviderModelOption>,
+  driverKind?: ProviderDriverKind,
 ): ReadonlyArray<UnsupportedModelOptionValue> {
-  return Object.entries(values ?? {})
-    .filter(([optionId, value]) => !declaresModelOptionValue(options, optionId, value))
+  const canonical = canonicalizeModelOptionValues(values, options, driverKind);
+  return Object.entries(canonical ?? {})
+    .filter(([optionId, value]) => !declaresModelOptionValue(options, optionId, value, driverKind))
     .map(([optionId, value]) => ({ optionId, value }));
 }
 
@@ -201,17 +291,27 @@ function resolveModelOptionValues(
 ): ProviderModelOptionValues | undefined {
   const declared = input.modelOptions ?? [];
   if (input.modelOptionValues !== undefined) {
-    for (const [optionId, value] of Object.entries(input.modelOptionValues)) {
-      if (!declaresModelOptionValue(declared, optionId, value)) {
+    const canonical = canonicalizeModelOptionValues(
+      input.modelOptionValues,
+      declared,
+      input.driverKind,
+    );
+    for (const [optionId, value] of Object.entries(canonical ?? {})) {
+      if (!declaresModelOptionValue(declared, optionId, value, input.driverKind)) {
         reject("invalid-model-option", `Selected model does not offer ${optionId}=${value}`);
       }
     }
-    return Object.keys(input.modelOptionValues).length === 0 ? undefined : input.modelOptionValues;
+    return canonical;
   }
-  const carried = Object.entries(thread.modelOptionValues ?? {}).filter(([optionId, value]) =>
-    declaresModelOptionValue(declared, optionId, value),
+  const carried = canonicalizeModelOptionValues(
+    thread.modelOptionValues,
+    declared,
+    input.driverKind,
   );
-  return carried.length === 0 ? undefined : Object.fromEntries(carried);
+  const kept = Object.entries(carried ?? {}).filter(([optionId, value]) =>
+    declaresModelOptionValue(declared, optionId, value, input.driverKind),
+  );
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
 }
 
 export function changeFolderlessProvider(

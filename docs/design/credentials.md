@@ -206,14 +206,21 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     returns a value, and that `octant_credential` is not a general command runner:
     ordinary commands stay with the terminal and shell.
 - **One-use credential cards.** The credential tool's `request` operation can
-  ask the person, at the owning local window or a host-person-paired Full device
-  that started the turn, to authorize one supported integration operation.
+  ask the person, at an owning local window or a host-person-paired Full device,
+  to authorize one supported integration operation.
   The first consumer is `linear-account-check`, a fixed read-only
-  `viewer { id }` request to `https://api.linear.app/graphql`. It is available
-  in Code when the provider carries app-managed tools, the profile allows the
-  tool, the thread is active and outside Plan, and the integration is effective.
+  `viewer { id }` request to `https://api.linear.app/graphql`. The server's
+  registered-operation authority covers text threads (Chat, with or without
+  Project memory — strictly limited to registered operations declaring
+  `readOnly: true`, with zero commands, files, reusable secrets or Side Chat
+  tool expansion, and honoring Tools off), folder threads (Work), and checkout
+  threads (Code), independently of Bots, when the provider carries app-managed
+  tools, the thread is active and outside Plan, the profile allowlist permits
+  the tool where applicable, and the integration is effective; live turns offer
+  `octant_credential` `request` only on routes whose approval card surface is
+  mounted (currently Code, until Chat and Work card surfaces mount).
   A bundled Azure integration also registers `azure-subscriptions-check`: one
-  fixed HTTPS GET to `https://management.azure.com/subscriptions?api-version=2022-12-01`,
+  fixed read-only HTTPS GET to `https://management.azure.com/subscriptions?api-version=2022-12-01`,
   using the person's unexpired short-lived Resource Manager bearer. The card
   displays the entire approved URL and returns only HTTP status, cancelling the
   response body without parsing it so a large subscription list stays valid; subscription data
@@ -224,13 +231,16 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
   credentials, token-file leases and ambient Azure stores remain unavailable.
   The host supplies the label, purpose, destination and action text from the
   registered consumer; agents cannot supply a URL, query, credential reference,
-  file destination or command. Consumer descriptors use the public
-  `@octant/plugin-api/credential-request` contract and register through
+  file destination or command. Consumer descriptors use the host's
+  `@octant/plugin-host/ports/credential-request` contract and register through
   `IntegrationHostPort.registerCredentialOperation`. The host snapshots bounded
-  descriptors, rejects duplicate identifiers and unsafe destinations, and returns
-  an idempotent release function. The tool lists only the currently effective
-  registrations and rechecks that the same registration still exists at use. The bundled consumer registers from its plugin factory through this same port;
-  server startup does not import its descriptor or name its operation.
+  descriptors (defaulting `readOnly` to `false` so non-read-only operations stay
+  excluded from text threads), rejects duplicate identifiers and unsafe
+  destinations, and returns an idempotent release function. The tool lists only
+  the currently effective registrations permitted for that thread's binding and
+  rechecks that the same registration still exists at use. The bundled consumer
+  registers from its plugin factory through this same port; server startup does
+  not import its descriptor or name its operation.
   - The card is a Sign-in card in the stack of cards that ask above the Code
     thread's composer, never in the conversation; once the host settles the
     request, one quiet line with its outcome stays at the end of the
@@ -272,6 +282,67 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     bounded actionable cause; a new card requires new consent. There is no
     automatic linking, unlocking, fallback or retry. Item references resolve at
     use, including rotated values, under the existing linked-store rules.
+  - **Managed 1Password Service Account (optional, dedicated read-only vault).**
+    An owner may separately configure one revocable 1Password Service Account
+    token (`ops_...`, bounded to 2,560 bytes so every platform shares the Win32
+    Credential Manager cap) for one dedicated `userCreated` custom vault. Its
+    token lives exclusively in the broker-only OS credential namespace
+    `onepassword-service-account` (Keychain service
+    `onepassword-service-accounts.v1`, Secret Service attribute
+    `octant.onepassword-service-accounts.v1`, dedicated Windows Credential
+    Manager purpose; excluded from Octant Nightly key import, and never
+    returned on any generic credential route). Non-secret account metadata and
+    named opaque bindings (up to 16 per host, matching the card contract) live
+    separately in `secret-stores/managed-onepassword.json` (mode `0600`,
+    cleaned up with complete local-data removal), completely apart from
+    `linked-secret-stores.json` so a managed failure never falls back to the
+    interactive `op` CLI and a legacy link never quietly launches a desktop
+    prompt. When an OS credential deletion fails during account removal or
+    replacement (for example, because Keychain is locked), Octant immediately
+    clears the active connection and records the pending token identifier in
+    `managed-onepassword.json` so the failure is reported and retried rather
+    than leaving an orphaned secret behind. Offline or `5xx` 1Password errors
+    surface `unavailable`, while HTTP `401`/`403` or unparseable tokens surface
+    `invalid-token` rather than `locked`.
+    - **Scope and read-only enforcement.** Configuration requires explicit
+      owner attestation that the 1Password Service Account overview grants
+      read-only access to the single dedicated vault with no Environments,
+      verifies that exactly one `userCreated` vault is visible (refusing
+      built-in Personal, Private, Employee and Shared vaults as
+      `unverified-scope`), inspects vault accessors without running a write
+      probe (refusing `write-access-refused` when caller permissions include
+      write/manage bits or when no read-only `user` accessor exists on the
+      vault), and isolates all `@1password/sdk` calls in a read-only helper
+      process that exposes zero create/update/delete/share operations. Because
+      `@1password/sdk` exposes no caller self-identity API, Octant honestly
+      distinguishes what it verified locally from what the owner confirmed in
+      1Password.
+    - **Warm killable helper isolation.** The broker runs `@1password/sdk` in a
+      dedicated child process with a minimal environment (stripping all `OP_*`
+      and `OCTANT_*` variables without touching user/agent shells), passes the
+      Service Account token on stdin only, intercepts `globalThis.fetch` before
+      loading the SDK to enforce HTTPS on `*.1password.{com,eu,ca}`,
+      `redirect: "error"`, a 2 MiB response ceiling, `429` as `rate-limited`
+      with zero retries, and explicit `response.url` preservation for the WASM
+      client. One warm helper is reused per configured account revision across
+      lookups (1 HTTP request per read instead of a 7-request cold handshake)
+      with an idle shutdown timer and immediate `SIGKILL` on 15-second request
+      deadlines, aborts, unlink, token rotation, or broker shutdown. If OS key
+      storage is locked, the broker reports `host-unlock-required` without
+      opening a system dialog.
+    - **Approval, recheck and redacted receipt.** Every managed lookup requires
+      a fresh in-thread `allow-managed` approval naming only an opaque
+      `bindingId` and `bindingRevision` (never a raw `op://` path or secret),
+      including at Full access ([Full access rule](approvals.md#guardrail-levels-and-strict)).
+      Pending or declined requests trigger zero lookups. After atomic
+      `pending -> using` claim and lookup, the host rechecks policy, expiry,
+      cancellation, and the broker's current binding revision before HTTPS
+      dispatch; unlinking or editing the binding mid-read discards the value
+      and performs zero destination requests. Settled managed operations write
+      a redacted `managed-onepassword.operation-recorded` receipt on
+      `secret-store.recorded@1` naming only IDs, `threadRoute`, actor, outcome,
+      and typed failure — never secrets, vault addresses, response bodies, or
+      raw errors.
 
 ## Storage account credentials
 
