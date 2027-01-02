@@ -303,7 +303,10 @@ describe("createGoalLoopWorkRoundRunner", () => {
     });
     const unsure = harness({
       start: async () =>
-        ({ kind: "ambiguous", message: "Octant could not tell whether the turn started." }) as never,
+        ({
+          kind: "ambiguous",
+          message: "Octant could not tell whether the turn started.",
+        }) as never,
     });
 
     for (const h of [taken, unsure]) {

@@ -2442,9 +2442,7 @@ describe("recovering from a request the endpoint refuses as too large", () => {
       expect(events.at(-1)?.kind).toBe("completed");
       const omitted = (request: NativeHarnessRequest) =>
         JSON.stringify(request.history).includes("An older tool result was removed");
-      expect(
-        scripted.requests.map((request) => [carriesRule(request), omitted(request)]),
-      ).toEqual([
+      expect(scripted.requests.map((request) => [carriesRule(request), omitted(request)])).toEqual([
         [true, false],
         [true, false],
         [true, false],

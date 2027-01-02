@@ -9,7 +9,7 @@ import {
 } from "@octant/contracts/folderless-threads";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   backFromLaunchHome,
@@ -117,6 +117,15 @@ describe("the automatic Chat default", () => {
 describe("a window whose only account waits for Octant Harness", () => {
   const OFF =
     "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+
+  // An open Chat loads both parts lazily, one inside the other. Their first load
+  // on a busy runner takes longer than a query waits.
+  beforeAll(async () => {
+    await Promise.all([
+      import("./environment/FolderlessEnvironment"),
+      import("./folderless/FolderlessWorkspace"),
+    ]);
+  }, 30_000);
 
   it("says so for a new Chat and over an open one, and starts neither", async () => {
     const user = userEvent.setup();

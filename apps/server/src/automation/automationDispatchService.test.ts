@@ -1169,9 +1169,7 @@ describe("AutomationDispatchService", () => {
       await dispatcher.dispatchNow(
         definition.id,
         run.id,
-        start === "unattended"
-          ? undefined
-          : decodeWindowId("00000000-0000-4000-8000-000000000099"),
+        start === "unattended" ? undefined : decodeWindowId("00000000-0000-4000-8000-000000000099"),
       );
 
       expect(code.create).not.toHaveBeenCalled();

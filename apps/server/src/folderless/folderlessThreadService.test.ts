@@ -15385,9 +15385,9 @@ describe("agent result delivery", () => {
     );
 
     await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
-    expect(
-      fixture.service.read(created.thread.id).turns[0]?.attempts[0]?.providerInstanceId,
-    ).toBe(fallbackProvider);
+    expect(fixture.service.read(created.thread.id).turns[0]?.attempts[0]?.providerInstanceId).toBe(
+      fallbackProvider,
+    );
   });
 
   it("delivers a side-task child's completed Chat reply to its parent's provider exactly once", async () => {

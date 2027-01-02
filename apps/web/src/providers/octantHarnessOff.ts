@@ -62,5 +62,13 @@ export function octantHarnessOffNotices(
 ): ReadonlyArray<ComposerNoticeItem> {
   return reason === undefined
     ? []
-    : [{ key: "octant-harness-off", holdsSend: true, tone: "warning", role: "status", text: reason }];
+    : [
+        {
+          key: "octant-harness-off",
+          holdsSend: true,
+          tone: "warning",
+          role: "status",
+          text: reason,
+        },
+      ];
 }

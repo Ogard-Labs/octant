@@ -340,8 +340,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   // computer's own list: the first listed account's mark named the wrong provider.
   const accounts = useHostProviderAccounts();
   const keptBack = given.find(
-    (group) =>
-      group.keptBack === true && group.instance.id === props.selectedProviderInstanceId,
+    (group) => group.keptBack === true && group.instance.id === props.selectedProviderInstanceId,
   );
   const chosenAccount =
     selectedGroup !== undefined &&
