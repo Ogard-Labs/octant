@@ -1007,5 +1007,21 @@ describe("AppBackgroundSettings", () => {
         }),
       );
     });
+
+    it("lands on a photo with Tab as soon as it has been added", async () => {
+      const view = openBackground(tunedPhoto);
+      expect(await screen.findByRole("radio", { name: "harbour" })).toHaveAttribute(
+        "tabindex",
+        "0",
+      );
+
+      await view.user.upload(
+        screen.getByLabelText("Choose a photo to upload"),
+        picked("sunrise.png"),
+      );
+      await waitFor(() => expect(tile("sunrise")).toBeChecked());
+      expect(tile("sunrise")).toHaveAttribute("tabindex", "0");
+      expect(tile("harbour")).toHaveAttribute("tabindex", "-1");
+    });
   });
 });

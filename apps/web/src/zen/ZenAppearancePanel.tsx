@@ -18,6 +18,7 @@ import {
   GroundTile,
   PictureTile,
   PlainGround,
+  useTilesInPlace,
 } from "../theme/GroundPicker";
 import {
   ABSTRACT_PICTURES,
@@ -153,6 +154,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
     commit({ kind: "builtin", presetId, overlay: dim, fill });
 
   const chosenIn = (kind: GroundKind) => (chosen?.kind === kind ? chosen.tile : "");
+  const photosInPlace = useTilesInPlace(background.kind === "image");
   const drawnTile = ({ id, label }: { readonly id: ZenScene; readonly label: string }) => (
     <DrawnTile
       ground={resolveZenScene(asScene(id), { mono, reducedMotion: true })}
@@ -234,7 +236,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
                       const shown = PHOTOGRAPHS.find(({ id }) => id === next);
                       if (shown !== undefined) choosePicture(shown.id);
                     }}
-                    value={chosenIn("photo")}
+                    value={photosInPlace ? chosenIn("photo") : ""}
                   >
                     {background.kind === "image" ? (
                       <GroundTile label="Your picture" value={OWN_PICTURE}>

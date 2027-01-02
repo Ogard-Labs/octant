@@ -178,6 +178,10 @@ describe("the Zen appearance panel", () => {
     // The space holds one of its own, so nothing is left to go back to.
     view.as(LOFOTEN);
     expect(screen.queryByRole("radio", { name: "Your picture" })).toBeNull();
+
+    // Once it has one again, Tab lands on that.
+    view.as(OWN_PICTURE);
+    expect(tile("Your picture")).toHaveAttribute("tabindex", "0");
   });
 
   it("offers no upload where the space cannot take one", () => {

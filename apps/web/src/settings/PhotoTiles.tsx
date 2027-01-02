@@ -1,6 +1,6 @@
 import type { SidebarBackgroundId, SidebarBackgroundMetadata } from "@octant/contracts/theme";
 import { useEffect, useState } from "react";
-import { AddPictureTile, GroundTile, PictureTile } from "../theme/GroundPicker";
+import { AddPictureTile, GroundTile, PictureTile, useTilesInPlace } from "../theme/GroundPicker";
 import {
   ADDED_PHOTO_TYPES,
   PHOTOGRAPHS,
@@ -38,7 +38,7 @@ export function PhotoTiles(props: {
   const [status, setStatus] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [confirmingRemoval, setConfirmingRemoval] = useState<string>();
-  const [removals, setRemovals] = useState(0);
+  const inPlace = useTilesInPlace(photos);
 
   useEffect(() => {
     if (library === undefined) return;
@@ -93,9 +93,6 @@ export function PhotoTiles(props: {
     void answer(async () => {
       await take(String(photo.id));
       setPhotos((current) => current.filter((candidate) => candidate.id !== photo.id));
-      // The group counts its tab stop by position and does not look again when an
-      // earlier tile goes, so it is made anew and starts from the checked one.
-      setRemovals((current) => current + 1);
       return "Photo removed.";
     }, "The photo could not be removed.");
   };
@@ -112,7 +109,6 @@ export function PhotoTiles(props: {
         <OctantRadioGroup
           aria-label="Photo"
           className="ground-tiles__choices"
-          key={removals}
           onValueChange={(next) => {
             setStatus(undefined);
             const picture = PHOTOGRAPHS.find(({ id }) => id === next);
@@ -120,7 +116,7 @@ export function PhotoTiles(props: {
             const photo = photos.find(({ id }) => String(id) === next);
             if (photo !== undefined) props.onPhoto(photo.id);
           }}
-          value={chosen}
+          value={inPlace ? chosen : ""}
         >
           {photos.map((photo) => (
             <OwnPhotoTile

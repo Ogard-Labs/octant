@@ -20,15 +20,6 @@
   gap: var(--oct-space-2);
 }
 
-.ground-picker__plain {
-  color: var(--oct-muted);
-}
-
-.ground-picker__plain[aria-pressed="true"] {
-  background: var(--oct-fill-2);
-  color: var(--oct-fg-strong);
-}
-
 .ground-picker__tiles {
   margin: 0;
 }

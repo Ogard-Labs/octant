@@ -1,5 +1,5 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
@@ -25,12 +25,11 @@ export function PlainGround(props: {
   return (
     <OctantButton
       aria-pressed={props.chosen}
-      className="ground-picker__plain"
       onClick={() => {
         if (!props.chosen) props.onChoose();
       }}
       type="button"
-      variant="ghost"
+      variant={props.chosen ? "secondary" : "ghost"}
     >
       {props.label}
     </OctantButton>
@@ -83,6 +82,17 @@ export function GroundPicker<Kind extends string>(props: {
       ))}
     </OctantTabs>
   );
+}
+
+/**
+ * False for the one step in which tiles come or go. A radio group finds the tile Tab
+ * lands on when one is marked, among the tiles it has by then, so the mark is put on
+ * again in the step after a person's own photo has joined the others or left them.
+ */
+export function useTilesInPlace(tiles: unknown): boolean {
+  const [inPlace, setInPlace] = useState(tiles);
+  useLayoutEffect(() => setInPlace(tiles), [tiles]);
+  return inPlace === tiles;
 }
 
 /** One background to choose, by what it looks like and its name under it. */

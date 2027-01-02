@@ -472,7 +472,7 @@ html[data-octant-theme-mode="light"] {
 /* A colour field is its colour, framed by the fill so that one as dark as the
    page has an edge. The browser's own frame left a thin bar of it. */
 .oct-field[type="color"] {
-  padding: 3px;
+  padding: var(--oct-space-1);
 }
 .oct-field[type="color"]::-webkit-color-swatch-wrapper {
   padding: 0;
