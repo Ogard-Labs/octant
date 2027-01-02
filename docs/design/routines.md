@@ -1125,8 +1125,9 @@ host that could miss the handoff evidence.
   still refuses. A follow-up archived while it waits ends its run
   `cancelled`, a paused one keeps waiting, and one still waiting a day past
   its time (the lateness limit below) fails as `follow-up-missed`. A follow-up
-  into a thread on [Octant Harness](native-harness.md#the-switch) waits in the
-  same way, with the same checks, while the harness is off. The run's one first-turn request id
+  into a thread that takes no turn while
+  [Octant Harness is off](native-harness.md#the-switch) waits in the same way,
+  with the same checks. The run's one first-turn request id
   keeps the turn from being sent twice. (`thread-busy` is no longer
   recorded; it stays in the contract so older journals decode.) A refusal fails the run with its
   reason in the journal and sends nothing; unlike other routines, a follow-up

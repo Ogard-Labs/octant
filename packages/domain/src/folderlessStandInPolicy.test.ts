@@ -9,7 +9,10 @@ import type {
   ProviderRegistrySnapshot,
 } from "@octant/contracts/providers";
 import { describe, expect, it } from "vitest";
-import { folderlessStandIn } from "./folderlessStandInPolicy";
+import {
+  folderlessHarnessStanding,
+  folderlessPoolWaitsForOctantHarness,
+} from "./folderlessStandInPolicy";
 
 const GATEWAY = "80000000-0000-4000-8000-000000000010";
 const CODEX = "80000000-0000-4000-8000-000000000020";
@@ -72,15 +75,27 @@ const thread = (multiModelPool?: MultiModelPool): ThreadWithoutFolder =>
 const fallback = (providerInstanceId: string, modelId: string): FolderlessProviderFallback =>
   ({ providerInstanceId, modelId }) as never;
 
-/** Who answers, in a Chat that has no fallback and a host that has no search service. */
-const answers = (input: Partial<Parameters<typeof folderlessStandIn>[0]>) =>
-  folderlessStandIn({
+type Input = Partial<Parameters<typeof folderlessHarnessStanding>[0]>;
+
+/**
+ * Where the message goes, in a thread whose account waits, a Chat that has no
+ * fallback and a host that has no search service.
+ */
+const standing = (input: Input) =>
+  folderlessHarnessStanding({
     snapshot: registry(),
     thread: thread(),
     providerFallback: undefined,
     webSearchReady: false,
+    accountWaits: true,
     ...input,
   });
+
+/** Who answers there, if anyone does. */
+const answers = (input: Input) => {
+  const at = standing(input);
+  return at.kind === "answered" ? at.standIn : undefined;
+};
 
 const codexAnswers = { providerInstanceId: CODEX, modelId: "gpt-5.5" };
 
@@ -238,5 +253,82 @@ describe("who answers a conversation whose own account runs no thread", () => {
     expect(standIn("gpt-5.5", "gpt-5.4")).toBe("gpt-5.4");
     expect(standIn("gpt-5.4", "gpt-5.5")).toBeUndefined();
     expect(standIn("kimi-k3", "gpt-5.4")).toBeUndefined();
+  });
+});
+
+describe("what a conversation nobody answers waits for", () => {
+  const kimi = candidate(GATEWAY, "kimi-k3");
+  const qwen = candidate(GEMINI, "qwen");
+  const codex = candidate(CODEX, "gpt-5.5");
+  const gone = candidate(CODEX, "gpt-4");
+
+  /** Two endpoints that wait for Octant Harness, and Codex. */
+  const accounts = (ollama: object = {}) =>
+    registry({
+      instances: [
+        account(GATEWAY, "openai-compatible"),
+        account(GEMINI, "ollama", ollama),
+        account(CODEX, "codex"),
+      ],
+      observedStates: [seen(CODEX, ["gpt-5.5"])],
+      threadsOffInstanceIds: [GATEWAY, GEMINI] as never,
+    });
+
+  const onCodex = (multiModelPool?: MultiModelPool): Input => ({
+    snapshot: accounts(),
+    thread: {
+      ...thread(multiModelPool),
+      providerInstanceId: CODEX as never,
+      modelId: "gpt-5.5" as never,
+    },
+    accountWaits: false,
+  });
+
+  it("is its account without a pool, and nothing where that account runs threads", () => {
+    expect(standing({})).toEqual({ kind: "held", by: "account" });
+    expect(standing(onCodex())).toEqual({ kind: "unaffected" });
+  });
+
+  it("is its pool, whichever account it shows, when only the harness keeps those models out", () => {
+    const waits = pool([kimi, qwen]);
+    expect(standing({ snapshot: accounts(), thread: thread(waits) })).toEqual({
+      kind: "held",
+      by: "pool",
+    });
+    expect(standing(onCodex(waits))).toEqual({ kind: "held", by: "pool" });
+    // One that is gone for good leaves the other to wait for.
+    expect(standing(onCodex(pool([kimi, gone])))).toEqual({ kind: "held", by: "pool" });
+    // A pool that has a model answers, and the thread shows who would anyway.
+    expect(standing(onCodex(pool([kimi, codex])))).toEqual({ kind: "unaffected" });
+  });
+
+  it("is never the harness where turning it on would leave the pool without a model too", () => {
+    const unaffected = { kind: "unaffected" };
+    // The pool keeps the endpoint out by its own rules: no fallback, or none
+    // whose price it can't compare.
+    expect(standing(onCodex(pool([gone, kimi], { fallbackAllowed: false })))).toEqual(unaffected);
+    expect(standing(onCodex(pool([gone, kimi], { higherCostFallbackAllowed: false })))).toEqual(
+      unaffected,
+    );
+    // The endpoint is turned off itself.
+    const off = { ...onCodex(pool([gone, qwen])), snapshot: accounts({ enabled: false }) };
+    expect(standing(off)).toEqual(unaffected);
+    // The host refuses a pool that may not cross vendors and leaves the
+    // thread's own model out.
+    expect(standing(onCodex(pool([kimi, qwen], { mixedVendorEnabled: false })))).toEqual(
+      unaffected,
+    );
+  });
+
+  it("is told from the accounts alone for a run that asks none of them", () => {
+    const waits = (multiModelPool?: MultiModelPool) =>
+      folderlessPoolWaitsForOctantHarness(
+        { ...accounts(), observedStates: [] },
+        thread(multiModelPool),
+      );
+    expect(waits(pool([kimi, qwen]))).toBe(true);
+    // Codex hasn't been asked, so it counts as able to answer.
+    expect(waits(pool([kimi, codex]))).toBe(false);
+    expect(waits()).toBe(false);
   });
 });

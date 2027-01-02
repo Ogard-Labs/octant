@@ -261,7 +261,7 @@ import {
   turnMaySetUpEventSource,
   type EventSourceTurn,
 } from "../automation/eventSourceTurn";
-import { harnessOffRefusal } from "../harness/octantHarnessSwitch";
+import { harnessOffConversationRefusal, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const decodeRemoteSessionId = Schema.decodeUnknownSync(RemoteSessionId);
 
@@ -1194,6 +1194,10 @@ export function wireAutomation(deps: AutomationDependencies) {
     readProviderInstance: (providerInstanceId) =>
       persistence.readProviderInstance(providerInstanceId as never),
     providerRefusal: (instance) => harnessOffRefusal(persistence, instance),
+    conversationRefusal: (threadId) => {
+      const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
+      return thread === undefined ? undefined : harnessOffConversationRefusal(persistence, thread);
+    },
     providerSupportsModel: (providerInstanceId, modelId) => {
       const instance = persistence.readProviderInstance(providerInstanceId as never);
       if (instance === undefined || !instance.enabled) return false;

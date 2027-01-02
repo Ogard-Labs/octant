@@ -1,11 +1,18 @@
 import type {
+  MultiModelRouteDecisionReceipt,
   OctantHarnessSettings,
   ProviderInstance,
   ProviderInstanceId,
   ShellSettings,
+  ThreadWithoutFolder,
 } from "@octant/contracts";
 import {
+  folderlessPoolWaitsForOctantHarness,
+  routeWaitsForOctantHarness,
+} from "@octant/domain/folderless-stand-in-policy";
+import {
   OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
   octantHarnessSettings,
   octantHarnessWithholds,
   providerRunsThreads,
@@ -19,6 +26,11 @@ export interface OctantHarnessSwitchStore {
   readonly readShellSettings?:
     | (() => { readonly settings: Pick<ShellSettings, "octantHarness"> } | undefined)
     | undefined;
+}
+
+/** The same, and the accounts it may keep back. */
+interface OctantHarnessAccountStore extends OctantHarnessSwitchStore {
+  readonly readProviderInstance: (id: ProviderInstanceId) => ProviderInstance | undefined;
 }
 
 /** Octant Harness as it is set at this moment: turning it on or off needs no restart. */
@@ -68,6 +80,51 @@ export function harnessOffRefusal(
   return instance !== undefined && octantHarnessWithholds(instance, readOctantHarness(store))
     ? OCTANT_HARNESS_OFF_MESSAGE
     : undefined;
+}
+
+/**
+ * Why the pool of a conversation has no model for a message, where turning
+ * Octant Harness on would give it one. The pool decides who answers whichever
+ * account the conversation shows, so that account has no say in this.
+ */
+export function harnessOffRouteRefusal(
+  store: OctantHarnessAccountStore,
+  route: MultiModelRouteDecisionReceipt,
+): string | undefined {
+  return routeWaitsForOctantHarness(route, (id) => keptBackByHarness(store, id))
+    ? OCTANT_HARNESS_OFF_POOL_MESSAGE
+    : undefined;
+}
+
+/**
+ * Why a conversation takes no turn of a routine or a follow-up now, where that
+ * is Octant Harness being off: its pool waits for it, or without a pool its
+ * account does. It asks no account, and counts on each one of a pool that the
+ * harness does not keep back.
+ */
+export function harnessOffConversationRefusal(
+  store: OctantHarnessAccountStore,
+  thread: Pick<ThreadWithoutFolder, "providerInstanceId" | "modelId" | "multiModelPool">,
+): string | undefined {
+  if (thread.multiModelPool === undefined)
+    return harnessOffRefusal(store, store.readProviderInstance(thread.providerInstanceId));
+  const ids = [
+    ...new Set(thread.multiModelPool.candidates.map((entry) => entry.providerInstanceId)),
+  ];
+  const accounts = {
+    instances: ids.flatMap((id) => store.readProviderInstance(id) ?? []),
+    observedStates: [],
+    threadsOffInstanceIds: ids.filter((id) => keptBackByHarness(store, id)),
+  };
+  return folderlessPoolWaitsForOctantHarness(accounts, thread)
+    ? OCTANT_HARNESS_OFF_POOL_MESSAGE
+    : undefined;
+}
+
+/** Whether an account that is on would run threads again with Octant Harness on. */
+function keptBackByHarness(store: OctantHarnessAccountStore, id: ProviderInstanceId): boolean {
+  const instance = store.readProviderInstance(id);
+  return instance?.enabled === true && octantHarnessWithholds(instance, readOctantHarness(store));
 }
 
 /**

@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE,
   OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
   defaultOctantHarnessSettings,
+  isOctantHarnessOffRefusal,
   octantHarnessOffMessage,
+  octantHarnessOffPoolMessage,
   octantHarnessSettings,
   octantHarnessStandInMessage,
   octantHarnessWithholds,
@@ -48,6 +51,21 @@ describe("Octant Harness policy", () => {
     expect(octantHarnessOffMessage("Studio")).toBe(
       "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
     );
+  });
+
+  it("names the way on that works in a conversation that uses multiple models", () => {
+    expect(OCTANT_HARNESS_OFF_POOL_MESSAGE).toBe(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.",
+    );
+    expect(octantHarnessOffPoolMessage("Studio")).toBe(
+      "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or turn off Use multiple models.",
+    );
+  });
+
+  it("recognises both refusals of a message, and no other reason", () => {
+    expect(isOctantHarnessOffRefusal(OCTANT_HARNESS_OFF_MESSAGE)).toBe(true);
+    expect(isOctantHarnessOffRefusal(OCTANT_HARNESS_OFF_POOL_MESSAGE)).toBe(true);
+    expect(isOctantHarnessOffRefusal("The selected provider is not ready.")).toBe(false);
   });
 
   it("offers no other model to a conversation whose model is fixed", () => {

@@ -235,6 +235,7 @@ describe("buildComposerPoolModel", () => {
     expect(model.kind).toBe("ready");
     if (model.kind !== "ready") return;
     expect(model.candidates.map((candidate) => candidate.selectable)).toEqual([false, false]);
+    expect(model.candidates[0]?.unavailableReason).toBe("Octant Harness is off.");
   });
 
   it("flags candidates from another vendor as requiring the explicit mixed-vendor opt-in", () => {

@@ -1,6 +1,9 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
-import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
+} from "@octant/domain/octant-harness-policy";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -958,9 +961,13 @@ describe("queued turn admission", () => {
     });
   });
 
-  it.each(["chat", "work"] as const)(
-    "reads a %s send as refused while Octant Harness is off, and as unknown after another error",
-    async (mode) => {
+  it.each([
+    ["chat", OCTANT_HARNESS_OFF_MESSAGE],
+    ["chat", OCTANT_HARNESS_OFF_POOL_MESSAGE],
+    ["work", OCTANT_HARNESS_OFF_MESSAGE],
+  ] as const)(
+    "reads a %s send as refused while Octant Harness is off, and as unknown after another error (%s)",
+    async (mode, refusal) => {
       const { deps } = setup();
       const folderThread = decodeThreadWithFolderGrant({
         id: threadId,
@@ -974,7 +981,7 @@ describe("queued turn admission", () => {
         createdAt: thread.createdAt,
         updatedAt: thread.updatedAt,
       });
-      let error = new Error(OCTANT_HARNESS_OFF_MESSAGE);
+      let error = new Error(refusal);
       const send = vi.fn(async () => {
         throw error;
       });

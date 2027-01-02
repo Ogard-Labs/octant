@@ -61,6 +61,16 @@ and remove the endpoints.
   the thread's queue stays there, held as refused, until the person resumes it.
   Compact on a Code thread would open its session, so it is refused as
   `provider-unavailable`.
+- **A Chat with several models goes by those.** With Use multiple models on, they
+  answer whichever model the thread shows, so that model's account has no say. A
+  message is refused for the switch only where none of them can take it now and
+  one could with the harness on: its endpoint is on, and no rule of the pool's
+  own, such as what a fallback may cost, keeps it out. The sentence then ends
+  "or turn off Use multiple models", since another model on the thread would
+  change nothing. A pool that waits for anything else says so as it does with
+  the harness on. Neither the model the thread shows nor Chat's fallback steps
+  in for a pool without a model. A routine or a follow-up into the thread goes
+  by the pool as well.
 - **What runs, finishes.** Turning it off ends no turn that is running and its
   answer is kept; the next one is refused. A turn runs from the moment its start
   is recorded, also before its session has opened. Such a turn stays on the model

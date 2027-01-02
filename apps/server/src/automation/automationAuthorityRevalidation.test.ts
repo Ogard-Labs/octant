@@ -187,6 +187,36 @@ describe("revalidateAutomationAuthority", () => {
     ).toMatchObject({ authorAuthorized: true, waitAuthorAuthorized: false });
   });
 
+  it("asks the conversation a run goes into why nothing answers there, and the account for any other run", () => {
+    const definition = { ...automationDefinitionFixture(), originThreadId: "its own" as never };
+    const { definitionSnapshot } = automationRunForDefinition(definition);
+    const refusal = (mode: string, targetPolicy: string, recorded?: string) =>
+      resolveAutomationAuthorityLiveFacts(
+        {
+          hostId: "local",
+          readProject: () => undefined,
+          readProviderInstance: () => facts().providerInstance,
+          providerRefusal: () => "the account",
+          conversationRefusal: (threadId) => threadId,
+          providerSupportsModel: () => true,
+          readExecutionProfileVersion: () => undefined,
+          readCodeCheckoutAvailable: () => true,
+        },
+        {
+          definition,
+          run: {
+            definitionSnapshot: { ...definitionSnapshot, mode, targetPolicy } as never,
+            ...(recorded === undefined ? {} : { dispatchIntent: { threadId: recorded } as never }),
+          },
+        },
+      ).providerRefusal;
+
+    expect(refusal("chat", "same-thread")).toBe("its own");
+    expect(refusal("chat", "same-thread", "the one it recorded")).toBe("the one it recorded");
+    expect(refusal("chat", "new-thread")).toBe("the account");
+    expect(refusal("work", "same-thread")).toBe("the account");
+  });
+
   it("never runs a Work routine saved without the shell and Git every folder turn now holds", () => {
     const withoutShell = {
       filesystem: true,

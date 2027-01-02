@@ -26,9 +26,9 @@ export interface AutomationAuthorityLiveFacts {
   readonly serverProject?: AutomationServerProjectFacts;
   readonly providerInstance: ProviderInstance | undefined;
   /**
-   * Why the account runs no threads now though it is on, in words for the
-   * person. Only the dispatch of a due run asks it: the automation itself is
-   * as sound as before, and goes on watching its files and events.
+   * Why nothing runs the thread's turn now though its account is on, in words
+   * for the person. Only the dispatch of a due run asks it: the automation
+   * itself is as sound as before, and goes on watching its files and events.
    */
   readonly providerRefusal?: string;
   readonly providerSupportsModel: boolean;

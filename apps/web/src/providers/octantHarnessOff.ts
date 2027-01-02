@@ -10,7 +10,7 @@ export interface OctantHarnessOffReading {
   readonly accounts: ReadonlySet<string>;
   /** That computer's name, where it is not the one this window belongs to. */
   readonly computer?: string | undefined;
-  /** Asks that computer again, for a thread that waits (`useThreadHarnessOff`). */
+  /** Asks that computer again, for a thread that waits (`useHarnessReadAgain`). */
   readonly readAgain?: (() => Promise<unknown>) | undefined;
 }
 

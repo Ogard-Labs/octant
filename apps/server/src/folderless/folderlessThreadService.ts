@@ -415,7 +415,11 @@ import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
-import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
+import {
+  accountRunsThreads,
+  harnessOffRefusal,
+  harnessOffRouteRefusal,
+} from "../harness/octantHarnessSwitch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -4172,13 +4176,7 @@ export class FolderlessThreadService {
         // eligible route still produces a durable actionable Waiting reason.
         // A Waiting parent route never produces a turn.
         await this.#multiModelRoute.persistTurnRoute(routing.decision);
-        this.#refuseWhileHarnessOff(thread.providerInstanceId);
-        throw new FolderlessThreadServiceError(
-          decodeFolderlessThreadFailure({
-            category: "waiting",
-            message: routing.decision.decision.message,
-          }),
-        );
+        throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
@@ -4433,12 +4431,7 @@ export class FolderlessThreadService {
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
         // The host offers this again until it lands, so unlike a person's send
         // it keeps no receipt: each try would add one to the conversation.
-        throw new FolderlessThreadServiceError(
-          decodeFolderlessThreadFailure({
-            category: "waiting",
-            message: routing.decision.decision.message,
-          }),
-        );
+        throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
@@ -4726,12 +4719,7 @@ export class FolderlessThreadService {
       if (routing !== undefined && routing.decision.decision.kind === "waiting") {
         // The host offers this again until it lands, so unlike a person's send
         // it keeps no receipt: each try would add one to the conversation.
-        throw new FolderlessThreadServiceError(
-          decodeFolderlessThreadFailure({
-            category: "waiting",
-            message: routing.decision.decision.message,
-          }),
-        );
+        throw this.#waitingRouteRefusal(routing.decision.decision);
       }
       const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
@@ -6624,13 +6612,7 @@ export class FolderlessThreadService {
         const routing = await this.#computeTurnRouting(thread, turnId);
         if (routing !== undefined && routing.decision.decision.kind === "waiting") {
           await this.#multiModelRoute.persistTurnRoute(routing.decision);
-          this.#refuseWhileHarnessOff(thread.providerInstanceId);
-          throw new FolderlessThreadServiceError(
-            decodeFolderlessThreadFailure({
-              category: "waiting",
-              message: routing.decision.decision.message,
-            }),
-          );
+          throw this.#waitingRouteRefusal(routing.decision.decision);
         }
         const executionThread = routing?.executionThread ?? thread;
         const prepared = await this.#prepareTurnExecution(
@@ -8104,6 +8086,18 @@ export class FolderlessThreadService {
     return harnessOffRefusal(
       this.#persistence,
       this.#persistence.readProviderInstance(providerInstanceId),
+    );
+  }
+
+  /** The refusal of a message that the thread's pool has no model for. */
+  #waitingRouteRefusal(
+    route: Extract<FolderlessTurnRouteDecision["decision"], { readonly kind: "waiting" }>,
+  ): FolderlessThreadServiceError {
+    return new FolderlessThreadServiceError(
+      decodeFolderlessThreadFailure({
+        category: "waiting",
+        message: harnessOffRouteRefusal(this.#persistence, route) ?? route.message,
+      }),
     );
   }
 

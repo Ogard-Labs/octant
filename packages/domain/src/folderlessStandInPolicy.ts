@@ -4,7 +4,12 @@ import type {
   ThreadWithoutFolder,
 } from "@octant/contracts/folderless-threads";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { MultiModelPool, MultiModelPoolCandidate } from "@octant/contracts/multi-model-pool";
+import type {
+  MultiModelCandidateRejectionReason,
+  MultiModelPool,
+  MultiModelPoolCandidate,
+  MultiModelRouteDecisionReceipt,
+} from "@octant/contracts/multi-model-pool";
 import type {
   ProviderInstance,
   ProviderInstanceId,
@@ -23,7 +28,6 @@ import {
   resolveMultiModelRoute,
   type MultiModelCandidateRuntimeFacts,
 } from "./multiModelPoolPolicy";
-import { reportedProviderRunsThreads } from "./octantHarnessPolicy";
 import { resolveResearchBackend } from "./researchPolicy";
 
 /** The model that answers in the place of a conversation's own, and the account it is on. */
@@ -32,60 +36,134 @@ export interface FolderlessStandIn {
   readonly modelId: ProviderModelId;
 }
 
+/** What the accounts last reported, as far as a conversation's next message depends on it. */
+type AccountsReported = Pick<
+  ProviderRegistrySnapshot,
+  "instances" | "observedStates" | "threadsOffInstanceIds"
+>;
+
+type PooledThread = Pick<ThreadWithoutFolder, "providerInstanceId" | "modelId" | "multiModelPool">;
+
 interface StandInFacts {
-  readonly snapshot: ProviderRegistrySnapshot;
-  readonly thread: Pick<
-    ThreadWithoutFolder,
-    "providerInstanceId" | "modelId" | "multiModelPool" | "researchEnabled" | "researchRouting"
-  >;
+  readonly snapshot: AccountsReported;
+  readonly thread: PooledThread & Pick<ThreadWithoutFolder, "researchEnabled" | "researchRouting">;
   readonly providerFallback: FolderlessProviderFallback | undefined;
   /** Whether the host has a search service to search with for a model that takes tools. */
   readonly webSearchReady: boolean;
 }
 
+/** Where a conversation's next message goes while Octant Harness is off. */
+export type FolderlessHarnessStanding =
+  /** Nowhere: the host refuses it while the conversation's own account, or its pool, waits. */
+  | { readonly kind: "held"; readonly by: "account" | "pool" }
+  /** To another model than the one the conversation shows, whose account waits. */
+  | { readonly kind: "answered"; readonly standIn: FolderlessStandIn }
+  /** Where it would go with the harness on, or to a refusal the harness has no part in. */
+  | { readonly kind: "unaffected" };
+
 /**
- * Which model answers the next message of a conversation whose own account runs
- * no thread now, by the rules the host routes that message with: the thread's
- * pool where it has one, and Chat's fallback without a pool or where the
- * pool's model can't take the message. Undefined when none does, so the host
- * refuses the message.
+ * What Octant Harness being off means for a conversation's next message, by the
+ * rules the host routes that message with: the thread's pool where it has one,
+ * whichever account the thread shows, and Chat's fallback without a pool or
+ * where the pool's model can't take the message.
  *
  * It goes by what the accounts last reported, and counts on one that hasn't
  * answered yet: the host checks each account itself as the message goes. Only
  * the host knows whether the thread's connectors may be shared with the
  * fallback, and it refuses the message when they may not.
  */
-export function folderlessStandIn(
+export function folderlessHarnessStanding(
   input: Omit<StandInFacts, "snapshot"> & {
-    readonly snapshot: ProviderRegistrySnapshot | undefined;
+    readonly snapshot: AccountsReported | undefined;
+    /** Whether the harness keeps back the account the thread shows. */
+    readonly accountWaits: boolean;
   },
-): FolderlessStandIn | undefined {
-  const { snapshot, thread } = input;
-  if (snapshot === undefined) return undefined;
-  const facts = { ...input, snapshot };
-  if (thread.multiModelPool === undefined) return fallbackStandIn(facts, thread);
-  const pooled = poolStandIn(snapshot, thread, thread.multiModelPool);
-  if (pooled === undefined || takesMessage(facts, pooled)) return pooled;
-  return fallbackStandIn(facts, pooled) ?? pooled;
+): FolderlessHarnessStanding {
+  const { accountWaits, snapshot, thread } = input;
+  const facts = snapshot === undefined ? undefined : { ...input, snapshot };
+  if (facts === undefined || thread.multiModelPool === undefined) {
+    if (!accountWaits) return { kind: "unaffected" };
+    const standIn = facts === undefined ? undefined : fallbackStandIn(facts, thread);
+    return standIn === undefined ? { kind: "held", by: "account" } : { kind: "answered", standIn };
+  }
+  const route = poolRoute(facts.snapshot, thread, thread.multiModelPool);
+  if (route?.kind !== "selected")
+    return route !== undefined && waitsForHarness(route, facts.snapshot)
+      ? { kind: "held", by: "pool" }
+      : { kind: "unaffected" };
+  if (!accountWaits) return { kind: "unaffected" };
+  const { providerInstanceId, modelId } = route.selectedCandidate;
+  const pooled = { providerInstanceId, modelId };
+  return {
+    kind: "answered",
+    standIn: takesMessage(facts, pooled) ? pooled : (fallbackStandIn(facts, pooled) ?? pooled),
+  };
 }
 
-function poolStandIn(
-  snapshot: ProviderRegistrySnapshot,
+/** Whether a conversation's pool has no model now and would have one with Octant Harness on. */
+export function folderlessPoolWaitsForOctantHarness(
+  snapshot: AccountsReported,
+  thread: PooledThread,
+): boolean {
+  if (thread.multiModelPool === undefined) return false;
+  const route = poolRoute(snapshot, thread, thread.multiModelPool);
+  return route !== undefined && waitsForHarness(route, snapshot);
+}
+
+/** What an account that runs no thread is rejected for, and no longer is once it does. */
+const REJECTED_WITH_THE_ACCOUNT: ReadonlySet<MultiModelCandidateRejectionReason> = new Set([
+  "provider-not-ready",
+  "model-unavailable",
+  "mode-incompatible",
+  "authority-incompatible",
+]);
+
+/**
+ * Whether a route found no model only because Octant Harness is off: it keeps
+ * back the account of one of the pool's models, and no rule of the pool's own,
+ * such as what a fallback may cost, keeps that model out as well.
+ */
+export function routeWaitsForOctantHarness(
+  route: Pick<MultiModelRouteDecisionReceipt, "kind" | "eligibility">,
+  keepsBack: (providerInstanceId: ProviderInstanceId) => boolean,
+): boolean {
+  return (
+    route.kind === "waiting" &&
+    route.eligibility.some(
+      ({ candidate, reasons }) =>
+        keepsBack(candidate.providerInstanceId) &&
+        reasons.every((reason) => REJECTED_WITH_THE_ACCOUNT.has(reason)),
+    )
+  );
+}
+
+function waitsForHarness(
+  route: MultiModelRouteDecisionReceipt,
+  snapshot: AccountsReported,
+): boolean {
+  return routeWaitsForOctantHarness(route, (id) => {
+    const { instance, observed } = account(snapshot, id);
+    return instance?.enabled === true && harnessKeepsBack(snapshot, instance, observed);
+  });
+}
+
+/** How the host would route the message, or undefined where it takes none for the pool it has. */
+function poolRoute(
+  snapshot: AccountsReported,
   thread: Pick<ThreadWithoutFolder, "providerInstanceId" | "modelId">,
   pool: MultiModelPool,
-): FolderlessStandIn | undefined {
-  // Without leave to cross vendors a pool keeps to the thread's own model.
-  if (!pool.mixedVendorEnabled) return undefined;
+): MultiModelRouteDecisionReceipt | undefined {
   const runtimeFacts = pool.candidates.map((candidate) => routingFacts(candidate, snapshot));
-  const parent =
-    runtimeFacts.find(
-      ({ candidate }) =>
-        candidate.hostId === LOCAL_HOST_ID &&
-        String(candidate.providerInstanceId) === String(thread.providerInstanceId) &&
-        String(candidate.modelId) === String(thread.modelId),
-    ) ?? runtimeFacts[0];
+  const own = runtimeFacts.find(
+    ({ candidate }) =>
+      candidate.hostId === LOCAL_HOST_ID &&
+      String(candidate.providerInstanceId) === String(thread.providerInstanceId) &&
+      String(candidate.modelId) === String(thread.modelId),
+  );
+  // Without leave to cross vendors a pool keeps to the thread's own model.
+  const parent = own ?? (pool.mixedVendorEnabled ? runtimeFacts[0] : undefined);
   if (parent === undefined) return undefined;
-  const route = resolveMultiModelRoute({
+  return resolveMultiModelRoute({
     request: { pool, requiredCapabilities: [] },
     activeHostId: LOCAL_HOST_ID,
     mode: THREAD_ROUTE.text,
@@ -93,9 +171,6 @@ function poolStandIn(
     parentCandidate: parent.candidate,
     runtimeFacts,
   });
-  if (route.kind !== "selected") return undefined;
-  const { providerInstanceId, modelId } = route.selectedCandidate;
-  return { providerInstanceId, modelId };
 }
 
 /** Chat's fallback, which is no way on from a model on the same account. */
@@ -144,7 +219,7 @@ function takesMessage(
 /** What the composer shows of a candidate, with the two facts only a route asks for. */
 function routingFacts(
   candidate: MultiModelPoolCandidate,
-  snapshot: ProviderRegistrySnapshot,
+  snapshot: AccountsReported,
 ): MultiModelCandidateRuntimeFacts {
   const facts = composerPoolCandidateFacts(candidate, snapshot, THREAD_ROUTE.text);
   const { instance, observed } = account(snapshot, candidate.providerInstanceId);
@@ -182,20 +257,31 @@ function hasAnswered(
  * on, Octant Harness doesn't keep it back, and its sign-in covers that use.
  */
 function mayStandIn(
-  snapshot: ProviderRegistrySnapshot,
+  snapshot: AccountsReported,
   instance: ProviderInstance,
   observed: ProviderObservedState | undefined,
 ): boolean {
   return (
-    reportedProviderRunsThreads(instance, observed) &&
-    // Names an account the harness keeps back before its first check too.
-    snapshot.threadsOffInstanceIds?.some((id) => String(id) === String(instance.id)) !== true &&
+    instance.enabled &&
+    !harnessKeepsBack(snapshot, instance, observed) &&
     personalSignInRefusals(instance)?.refusesAutomaticCrossModelRouting === undefined
   );
 }
 
+function harnessKeepsBack(
+  snapshot: AccountsReported,
+  instance: ProviderInstance,
+  observed: ProviderObservedState | undefined,
+): boolean {
+  return (
+    observed?.threadsOff !== undefined ||
+    // Names the account before its first check too.
+    snapshot.threadsOffInstanceIds?.some((id) => String(id) === String(instance.id)) === true
+  );
+}
+
 function account(
-  snapshot: ProviderRegistrySnapshot,
+  snapshot: AccountsReported,
   id: ProviderInstanceId,
 ): {
   readonly instance: ProviderInstance | undefined;

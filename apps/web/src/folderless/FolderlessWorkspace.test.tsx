@@ -3850,6 +3850,8 @@ describe("FolderlessWorkspace", () => {
     const answers = "Octant Harness is off. GPT-5.5 from Codex answers here.";
     const off =
       "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const offForPool =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.";
 
     /** The thread's own account waits for Octant Harness; Codex runs threads. */
     function accounts(): ProviderRegistrySnapshot {
@@ -3895,8 +3897,9 @@ describe("FolderlessWorkspace", () => {
     const conversation = (
       controller: FolderlessThreadController,
       snapshot: ProviderRegistrySnapshot = accounts(),
+      readAgain?: () => Promise<unknown>,
     ) => (
-      <OctantHarnessOffContext value={{ accounts: new Set([providerId]) }}>
+      <OctantHarnessOffContext value={{ accounts: new Set([providerId]), readAgain }}>
         <FolderlessWorkspace controller={controller} providerSnapshot={snapshot} />
       </OctantHarnessOffContext>
     );
@@ -3935,8 +3938,28 @@ describe("FolderlessWorkspace", () => {
       // Chat's fallback is never asked for a thread that has a pool.
       const keepsToItsVendor = { ...multiModelPool, mixedVendorEnabled: false };
       rerender(conversation(withFallback({}, { multiModelPool: keepsToItsVendor })));
-      expect(noticePill()).toHaveTextContent(off);
+      expect(noticePill()).toHaveTextContent(offForPool);
       expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    });
+
+    it("holds what only waiting endpoints could answer, though the thread shows an account that runs", () => {
+      const readAgain = vi.fn(async () => true);
+      const multiModelPool = {
+        candidates: ["model-a", "model-b"].map((modelId) => ({
+          hostId: "local",
+          providerInstanceId: providerId,
+          modelId,
+        })),
+        mixedVendorEnabled: true,
+        fallbackAllowed: true,
+        higherCostFallbackAllowed: true,
+      };
+      const onCodex = controllerFixture({}, { ...codex, multiModelPool });
+      render(conversation(onCodex, accounts(), readAgain));
+      expect(noticePill()).toHaveTextContent(offForPool);
+      expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+      // It waits like any other, so it learns of the switch by itself.
+      expect(readAgain).toHaveBeenCalled();
     });
 
     it("takes a picture when the model that answers reads pictures", async () => {

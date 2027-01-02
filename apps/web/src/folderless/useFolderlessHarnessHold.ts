@@ -8,17 +8,21 @@ import type {
   ProviderObservedState,
   ProviderRegistrySnapshot,
 } from "@octant/contracts/providers";
-import { folderlessStandIn } from "@octant/domain/folderless-stand-in-policy";
-import { octantHarnessStandInMessage } from "@octant/domain/octant-harness-policy";
+import { folderlessHarnessStanding } from "@octant/domain/folderless-stand-in-policy";
+import {
+  octantHarnessOffMessage,
+  octantHarnessOffPoolMessage,
+  octantHarnessStandInMessage,
+} from "@octant/domain/octant-harness-policy";
 import { useContext, useMemo } from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
-import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
+import { useHarnessReadAgain } from "../providers/useThreadHarnessOff";
 
 export interface FolderlessHarnessHold {
   /** Why Send is held. Undefined where a message may go. */
   readonly reason?: string;
-  /** The model that answers while the thread's own waits. */
+  /** The model that answers while the one the thread shows waits. */
   readonly standIn?: {
     readonly instance: ProviderInstance | undefined;
     readonly observation: ProviderObservedState | undefined;
@@ -30,8 +34,8 @@ export interface FolderlessHarnessHold {
 
 /**
  * What Octant Harness being off means for this conversation. Its message is
- * held only where the host would refuse it. Where the thread's pool or Chat's
- * fallback has a model that answers, Send stays open.
+ * held only where the host would refuse it for that. Where the thread's pool
+ * or Chat's fallback has a model that answers, Send stays open.
  */
 export function useFolderlessHarnessHold(input: {
   readonly thread: ThreadWithoutFolder;
@@ -42,13 +46,23 @@ export function useFolderlessHarnessHold(input: {
   readonly webSearchReady: boolean;
 }): FolderlessHarnessHold {
   const { thread, open, snapshot, providerFallback, webSearchReady } = input;
-  const reason = useThreadHarnessOff(thread.providerInstanceId, open);
-  const { computer } = useContext(OctantHarnessOffContext);
-  return useMemo<FolderlessHarnessHold>(() => {
-    if (reason === undefined) return { notices: [] };
-    const standIn = folderlessStandIn({ snapshot, thread, providerFallback, webSearchReady });
-    if (standIn === undefined) return { reason, notices: [] };
-    const { providerInstanceId, modelId } = standIn;
+  const { accounts, computer } = useContext(OctantHarnessOffContext);
+  const accountWaits = accounts.has(String(thread.providerInstanceId));
+  const hold = useMemo<FolderlessHarnessHold>(() => {
+    const standing = folderlessHarnessStanding({
+      snapshot,
+      thread,
+      providerFallback,
+      webSearchReady,
+      accountWaits,
+    });
+    if (standing.kind === "unaffected") return { notices: [] };
+    if (standing.kind === "held") {
+      const message =
+        standing.by === "pool" ? octantHarnessOffPoolMessage : octantHarnessOffMessage;
+      return { reason: message(computer), notices: [] };
+    }
+    const { providerInstanceId, modelId } = standing.standIn;
     const instance = snapshot?.instances.find(
       (entry) => String(entry.id) === String(providerInstanceId),
     );
@@ -67,5 +81,7 @@ export function useFolderlessHarnessHold(input: {
       standIn: { instance, observation, modelId },
       notices: open ? [{ key: "octant-harness-off", tone: "neutral", text }] : [],
     };
-  }, [computer, open, providerFallback, reason, snapshot, thread, webSearchReady]);
+  }, [accountWaits, computer, open, providerFallback, snapshot, thread, webSearchReady]);
+  useHarnessReadAgain(open && (accountWaits || hold.reason !== undefined));
+  return hold;
 }

@@ -2,6 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationAuthorPrincipal,
   AutomationDefinition,
+  AutomationThreadDefinition,
   AutomationThreadRun,
   Project,
   ProviderInstance,
@@ -46,6 +47,11 @@ export interface ResolveAutomationAuthorityLiveFactsDeps {
   readonly readProviderInstance: (providerInstanceId: string) => ProviderInstance | undefined;
   /** Why an account that is on runs no threads now, in words for the person; absent, none is kept back. */
   readonly providerRefusal?: (instance: ProviderInstance) => string | undefined;
+  /**
+   * The same for a run that goes into a conversation. One that uses several
+   * models goes by those and not by the account it shows.
+   */
+  readonly conversationRefusal?: (threadId: string) => string | undefined;
   readonly providerSupportsModel: (providerInstanceId: string, modelId: ProviderModelId) => boolean;
   readonly readExecutionProfileVersion: (
     profileId: string,
@@ -73,9 +79,10 @@ export function resolveAutomationAuthorityLiveFacts(
   deps: ResolveAutomationAuthorityLiveFactsDeps,
   input: {
     readonly definition: Pick<AutomationDefinition, "hostId"> &
-      Partial<Pick<AutomationDefinition, "createdBy" | "updatedBy">>;
+      Partial<Pick<AutomationDefinition, "createdBy" | "updatedBy">> &
+      Partial<Pick<AutomationThreadDefinition, "originThreadId">>;
     readonly run: Pick<AutomationThreadRun, "definitionSnapshot"> &
-      Partial<Pick<AutomationThreadRun, "occurrence">>;
+      Partial<Pick<AutomationThreadRun, "occurrence" | "dispatchIntent">>;
   },
 ): AutomationAuthorityLiveFacts {
   const snapshot = input.run.definitionSnapshot;
@@ -83,8 +90,16 @@ export function resolveAutomationAuthorityLiveFacts(
   const providerInstance = deps.readProviderInstance(
     String(snapshot.executionProfile.providerInstanceId),
   );
+  const conversation =
+    snapshot.mode === THREAD_ROUTE.text && snapshot.targetPolicy === "same-thread"
+      ? (input.run.dispatchIntent?.threadId ?? input.definition.originThreadId)
+      : undefined;
   const providerRefusal =
-    providerInstance === undefined ? undefined : deps.providerRefusal?.(providerInstance);
+    conversation !== undefined && deps.conversationRefusal !== undefined
+      ? deps.conversationRefusal(String(conversation))
+      : providerInstance === undefined
+        ? undefined
+        : deps.providerRefusal?.(providerInstance);
   const liveProfile = deps.readExecutionProfileVersion(String(snapshot.executionProfile.profileId));
   const binding = snapshot.binding;
   const latestBindingRevisionId =

@@ -43,6 +43,7 @@ import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/doma
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import {
   OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
   defaultOctantHarnessSettings,
 } from "@octant/domain/octant-harness-policy";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
@@ -11570,10 +11571,13 @@ describe("FolderlessThreadService", () => {
       } as unknown as Partial<ProviderProbeResult>);
     }
 
-    function poolCandidate(modelId = "model-a"): MultiModelPoolCandidate {
+    function poolCandidate(
+      modelId = "model-a",
+      providerInstanceId: string = ids.provider,
+    ): MultiModelPoolCandidate {
       return {
         hostId: "local" as HostId,
-        providerInstanceId: ids.provider,
+        providerInstanceId,
         modelId,
       } as MultiModelPoolCandidate;
     }
@@ -11987,12 +11991,94 @@ describe("FolderlessThreadService", () => {
           prompt: "Hello pool",
         }),
       ).rejects.toMatchObject({
-        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
       });
 
       const view = service.read(thread.id);
       expect(view.turns).toHaveLength(0);
       expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
+    });
+
+    it("goes by the pool while Octant Harness is off, whichever account the conversation shows", async () => {
+      const endpoint = "84000000-0000-4000-8000-000000000033";
+      const octantHarness = { current: false };
+      const { service } = openFixture({
+        octantHarness,
+        driverKindFor: (id) => (id === endpoint ? "openai-compatible" : "codex"),
+        probeFor: (id) =>
+          id === endpoint
+            ? probeFixture({ instanceId: decodeProviderInstanceId(endpoint) })
+            : undefined,
+      });
+      const created = await service.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title: "Every model on an endpoint",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const threadId = created.thread.id;
+      await service.execute({
+        kind: THREAD_COMMAND.text.selectMultiModelPool,
+        threadId,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("model-a", endpoint),
+            poolCandidate(fallbackModelId, endpoint),
+          ],
+        }),
+      });
+      const send = () =>
+        service.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId,
+          expectedVersion: service.read(threadId).thread.version,
+          prompt: "Hello pool",
+        });
+
+      await expect(send()).rejects.toMatchObject({
+        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
+      });
+      expect(service.read(threadId).turns).toHaveLength(0);
+
+      octantHarness.current = true;
+      await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
+      await until(() => service.read(threadId).turns[0]?.attempts[0]?.outcome === "completed");
+      expect(service.read(threadId).turns[0]?.attempts[0]?.providerInstanceId).toBe(endpoint);
+    });
+
+    it("leaves Octant Harness out of it where the pool waits for something else", async () => {
+      // The harness keeps back the account the conversation shows, and none of the pool's.
+      const turnedOff = "84000000-0000-4000-8000-000000000034";
+      const { service, thread } = await threadWithPool(
+        async ({ pool: p }) =>
+          p.candidates.map((candidate) => poolFacts(candidate, { authorityAllowed: false })),
+        {
+          candidates: [
+            poolCandidate("model-a", turnedOff),
+            poolCandidate(fallbackModelId, turnedOff),
+          ],
+        },
+        {
+          octantHarness: { current: false },
+          driverKindFor: (id) => (id === turnedOff ? "codex" : "openai-compatible"),
+          providerEnabledFor: (id) => id !== turnedOff,
+        },
+      );
+
+      await expect(
+        service.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          prompt: "Hello pool",
+        }),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "waiting",
+          message: expect.stringContaining("No selected model is currently eligible"),
+        },
+      });
     });
 
     it("fails closed to an eligible fallback when a pooled model was removed or renamed from the probed catalog", async () => {
@@ -15395,8 +15481,9 @@ describe("agent result delivery", () => {
     });
 
     octantHarness.current = false;
-    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "deferred" });
-    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "deferred" });
+    const deferred = { kind: "deferred", detail: OCTANT_HARNESS_OFF_POOL_MESSAGE };
+    await expect(port.dispatch([run])).resolves.toEqual(deferred);
+    await expect(port.dispatch([run])).resolves.toEqual(deferred);
     expect(fixture.service.read(created.thread.id).routeDecisions ?? []).toEqual([]);
 
     octantHarness.current = true;

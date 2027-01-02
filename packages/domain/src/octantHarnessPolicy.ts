@@ -16,13 +16,31 @@ import { isNativeHarnessDriverKind } from "./providerPolicy";
  * a paired computer that runs the thread: the switch that counts is its own.
  */
 export function octantHarnessOffMessage(computer?: string): string {
+  return harnessOffMessage("choose another model", computer);
+}
+
+/**
+ * The same where a conversation uses multiple models and waits for one of
+ * those. They answer whichever model it shows, so choosing another is no way on.
+ */
+export function octantHarnessOffPoolMessage(computer?: string): string {
+  return harnessOffMessage("turn off Use multiple models", computer);
+}
+
+function harnessOffMessage(otherWayOn: string, computer: string | undefined): string {
   return computer === undefined
-    ? "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model."
-    : `Octant Harness is off on ${computer}. Turn it on there in Settings › Octant Harness, or choose another model.`;
+    ? `Octant Harness is off. Turn it on in Settings › Octant Harness, or ${otherWayOn}.`
+    : `Octant Harness is off on ${computer}. Turn it on there in Settings › Octant Harness, or ${otherWayOn}.`;
 }
 
 /** The same words where the thread runs on the computer that says them. */
 export const OCTANT_HARNESS_OFF_MESSAGE = octantHarnessOffMessage();
+export const OCTANT_HARNESS_OFF_POOL_MESSAGE = octantHarnessOffPoolMessage();
+
+/** Whether a message was refused with one of these, so that its thread never took it. */
+export function isOctantHarnessOffRefusal(message: string): boolean {
+  return message === OCTANT_HARNESS_OFF_MESSAGE || message === OCTANT_HARNESS_OFF_POOL_MESSAGE;
+}
 
 /** What a conversation with a fixed model says instead: it has no other model to choose. */
 export const OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE =

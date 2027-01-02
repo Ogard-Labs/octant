@@ -30,7 +30,7 @@ import {
   type CleanedUpWorktreeStanding,
   standingAttemptOutcome,
 } from "@octant/domain";
-import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
+import { isOctantHarnessOffRefusal } from "@octant/domain/octant-harness-policy";
 import { Effect } from "effect";
 import type {
   FolderlessThreadService,
@@ -380,7 +380,7 @@ function readFacts(
  * message started.
  */
 function thrownAdmission(error: unknown): Awaited<ReturnType<ThreadMessageQueueModePort["admit"]>> {
-  return error instanceof Error && error.message === OCTANT_HARNESS_OFF_MESSAGE
+  return error instanceof Error && isOctantHarnessOffRefusal(error.message)
     ? { status: "refused", reason: "admission-refused" }
     : { status: "unknown" };
 }

@@ -159,7 +159,11 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
       selectable,
       ...(selectable || firstReason === undefined
         ? {}
-        : { unavailableReason: poolRejectionLabel(firstReason) }),
+        : {
+            unavailableReason: waitsForOctantHarness(candidate.providerInstanceId, snapshot)
+              ? "Octant Harness is off."
+              : poolRejectionLabel(firstReason),
+          }),
       requiresMixedVendor: String(vendor) !== String(parentVendor),
       isCurrent:
         currentCandidate !== undefined &&
@@ -213,7 +217,7 @@ export function poolRejectionLabel(reason: MultiModelCandidateRejectionReason): 
 /** What the accounts, as last reported, say of one candidate. Cost is a fact of the route alone. */
 export function composerPoolCandidateFacts(
   candidate: MultiModelPoolCandidate,
-  snapshot: ProviderRegistrySnapshot,
+  snapshot: Pick<ProviderRegistrySnapshot, "instances" | "observedStates">,
   mode: ThreadRoute,
 ): MultiModelCandidateRuntimeFacts {
   const instance = snapshot.instances.find(
@@ -249,6 +253,20 @@ export function composerPoolCandidateFacts(
     supportedCapabilities: [],
     authorityAllowed: reportedProviderRunsThreads(instance, observed),
   };
+}
+
+/** Whether an account that is on runs no thread because Octant Harness is off. */
+function waitsForOctantHarness(
+  providerInstanceId: ProviderInstanceId,
+  { instances, observedStates }: Pick<ProviderRegistrySnapshot, "instances" | "observedStates">,
+): boolean {
+  const id = String(providerInstanceId);
+  return (
+    instances.some((entry) => String(entry.id) === id && entry.enabled) &&
+    observedStates.some(
+      (entry) => String(entry.instanceId) === id && entry.threadsOff !== undefined,
+    )
+  );
 }
 
 function vendorOf(

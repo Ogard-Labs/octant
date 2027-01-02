@@ -26,7 +26,10 @@ import {
   isAutomationMutationAllowed,
   type AutomationFollowUpThreadFacts,
 } from "@octant/domain";
-import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
+import {
+  OCTANT_HARNESS_OFF_MESSAGE,
+  OCTANT_HARNESS_OFF_POOL_MESSAGE,
+} from "@octant/domain/octant-harness-policy";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -3209,6 +3212,30 @@ describe("one-time follow-ups into their own thread", () => {
     session.connection.close();
   });
 
+  it("keeps no launch that says its conversation waits for Octant Harness, and sends the turn once it is on", async () => {
+    const waiting = waitingFollowUp();
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    launch.mockImplementationOnce(async () => {
+      waiting.setHarness(false);
+      return { kind: "waiting-capacity", message: OCTANT_HARNESS_OFF_POOL_MESSAGE } as never;
+    });
+    await dispatcher.dispatchNow(definition.id, run.id);
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    const held = session.projection.getRun(run.id);
+    expect(held).toMatchObject({ lifecycle: "dispatching" });
+    expect(held?.failure).toBeUndefined();
+    expect(held?.runtimeLaunchClaim).toBeUndefined();
+
+    waiting.setHarness(true);
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+    session.connection.close();
+  });
+
   it("never runs a waiting follow-up whose thread was archived meanwhile", async () => {
     const waiting = waitingFollowUp();
     const { session, definition, run, launch, dispatcher } = waiting;
@@ -3339,6 +3366,7 @@ describe("recurring routines in their own thread", () => {
     let thread: AutomationFollowUpThreadFacts = idleThread;
     const create = vi.fn();
     let launchWaits = false;
+    let harnessOff = false;
     const launch = vi.fn(
       async (_input: {
         readonly threadId: string;
@@ -3389,6 +3417,7 @@ describe("recurring routines in their own thread", () => {
           providerInstance: removedProviders.has(providerInstanceId)
             ? undefined
             : ({ id: providerInstanceId, enabled: true } as never),
+          ...(harnessOff ? { providerRefusal: OCTANT_HARNESS_OFF_POOL_MESSAGE } : {}),
         };
       },
       personalSignInRefusals: (instance) =>
@@ -3432,6 +3461,9 @@ describe("recurring routines in their own thread", () => {
       },
       setLaunchWaits: (next: boolean) => {
         launchWaits = next;
+      },
+      turnHarnessOff: () => {
+        harnessOff = true;
       },
       editPrompt: (taskPrompt: string) => {
         const current = session.projection.getDefinition(definition.id);
@@ -3586,6 +3618,23 @@ describe("recurring routines in their own thread", () => {
     await h.dispatcher.dispatchNow(h.definition.id, run);
     expect(h.launch).toHaveBeenCalledTimes(1);
     expect(h.session.projection.getRun(run)?.lifecycle).toBe("running");
+    h.session.connection.close();
+  });
+
+  it("fails a run whose launch says its conversation waits for Octant Harness, and leaves the routine on", async () => {
+    const h = harness();
+    const run = h.pass().claimedRunIds[0];
+    if (run === undefined) throw new Error("expected a claimed run");
+    h.launch.mockImplementationOnce(async () => {
+      h.turnHarnessOff();
+      return { kind: "waiting-capacity", message: OCTANT_HARNESS_OFF_POOL_MESSAGE };
+    });
+    await h.dispatcher.dispatchNow(h.definition.id, run);
+    expect(h.session.projection.getRun(run)).toMatchObject({
+      lifecycle: "failed",
+      failure: { reason: "provider-capability-mismatch", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
+    });
+    expect(h.session.projection.getDefinition(h.definition.id)?.lifecycle).toBe("enabled");
     h.session.connection.close();
   });
 

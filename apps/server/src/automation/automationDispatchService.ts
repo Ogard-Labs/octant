@@ -531,7 +531,16 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         ? this.#launchScope(definition, run, candidateScope)
         : undefined;
       const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
-      if (launch.kind === "waiting-capacity") return;
+      if (launch.kind === "waiting-capacity") {
+        // A conversation whose models all wait for Octant Harness says it
+        // waits, as it does when they are only busy. The harness may stay off
+        // for good, and a kept launch would be tried again without end.
+        const refusal = this.#refusalNow(definition, run);
+        if (refusal === undefined) return;
+        if (automationIsFollowUp(run.definitionSnapshot)) this.#takeBackLaunch(run);
+        else this.#failRun(run, "provider-capability-mismatch", refusal);
+        return;
+      }
       launchReturned = true;
       // A port answers every failure after it starts sending as a value (it
       // throws only from local preparation), so a launch that threw, a run
@@ -548,7 +557,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         // the harness was off before its launch.
         if (
           automationIsFollowUp(run.definitionSnapshot) &&
-          this.#resolveFacts({ definition, run }).providerRefusal !== undefined
+          this.#refusalNow(definition, run) !== undefined
         ) {
           this.#takeBackLaunch(run);
           return;
@@ -688,6 +697,12 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         executionProfile: { ...snapshot.executionProfile, providerInstanceId, modelId },
       },
     };
+  }
+
+  /** Why nothing runs the turn of a run that was being launched: Octant Harness went off. */
+  #refusalNow(definition: AutomationThreadDefinition, run: AutomationThreadRun) {
+    const launched = this.#asLaunched(run, run.dispatchIntent?.threadId);
+    return this.#resolveFacts({ definition, run: launched }).providerRefusal;
   }
 
   /**
