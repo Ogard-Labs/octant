@@ -5,6 +5,7 @@ import {
   printLandscape,
   type LandscapePrint,
   type PrintedLandscape,
+  type QuietPlace,
 } from "./landscape";
 import { filling, landOf } from "./landscapeFrame";
 
@@ -433,6 +434,19 @@ describe("the quiet place", () => {
         true,
       );
     }
+  });
+
+  it("leaves a tree that stands there as it is, unless the words lie over the tree", () => {
+    const tree = { x: 180, y: 800, across: 80, down: 60 };
+    const darkest = (quiet: QuietPlace) => {
+      const picture = printLandscape({ ...START, kind: "pines", dark: false, quiet });
+      const dots = Array.from({ length: 20 }, (_, row) => dotsIn(picture, 190 + row)).flat();
+      return Math.min(
+        ...dots.filter(({ column }) => column >= 30 && column < 60).map((dot) => lightOf(dot)),
+      );
+    };
+    expect(darkest(tree)).toBeLessThan(100);
+    expect(darkest({ ...tree, through: true })).toBeGreaterThan(178);
   });
 });
 

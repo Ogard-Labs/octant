@@ -51,10 +51,10 @@ export function printFirstRunPicture(print: FirstRunPicturePrint): PrintedLandsc
     ...(page === undefined ? {} : { page }),
     quiet: side
       ? [
-          { x: 100, y: 84, across: 128, down: 76 },
-          { x: 90, y: height - 80, across: 112, down: 80 },
+          { x: 100, y: 84, across: 128, down: 76, through: true },
+          { x: 90, y: height - 80, across: 112, down: 80, through: true },
         ]
-      : { x: 200, y: height / 2, across: 300, down: height },
+      : { x: 200, y: height / 2, across: 300, down: height, through: true },
   });
   thinOut(picture, { width, height }, { at: ends, over: FADE[ends], cell });
   return picture;
