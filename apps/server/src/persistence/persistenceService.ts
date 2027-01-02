@@ -88,6 +88,7 @@ import {
   recordJournalWatermark,
 } from "./journalWatermark";
 import { sweepPurgeLeftovers } from "./purgeLeftoverSweep";
+import { sweepUnnamedCheckoutText } from "./unnamedCheckoutTextSweep";
 import { sweepUnrecordedSessionData } from "./unrecordedSessionSweep";
 import { releaseInheritedGitRequirement } from "./inheritedGitRequirement";
 import {
@@ -681,11 +682,19 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     let leftoverRecordsRemoved = 0;
     const erasePurgeLeftoversOnce = () => {
       const sweep = sweepPurgeLeftovers(connection);
-      if (sweep.status !== "swept" || sweep.recordsRemoved + sweep.textsRemoved === 0) return;
-      leftoverRecordsRemoved = sweep.recordsRemoved;
-      console.warn(
-        `Octant removed ${sweep.recordsRemoved} record(s) and ${sweep.textsRemoved} Code text(s) that earlier thread purges left behind.`,
-      );
+      if (sweep.status === "swept" && sweep.recordsRemoved + sweep.textsRemoved > 0) {
+        leftoverRecordsRemoved = sweep.recordsRemoved;
+        console.warn(
+          `Octant removed ${sweep.recordsRemoved} record(s) and ${sweep.textsRemoved} checkout text(s) that earlier thread purges left behind.`,
+        );
+      }
+      // After the records are gone, so a text only they named is unnamed now.
+      const unnamed = sweepUnnamedCheckoutText(connection);
+      if (unnamed.status === "swept" && unnamed.textsRemoved > 0) {
+        console.warn(
+          `Octant removed ${unnamed.textsRemoved} old checkout text(s) that no record names any more.`,
+        );
+      }
     };
     const rebuildProjectionsOnce = () => {
       projectionsRebuilt = true;

@@ -276,10 +276,18 @@
   those records or the thread's kept context ledger name, when no other thread
   uses it. A thread whose own records are still here is left alone, and so is
   any record or text in doubt. It asks nobody, because it finishes purges that
-  were already confirmed. An import from Octant erases it from its own copies of
-  both stores, so what Octant's purges left does not reach Nightly. Not built: erasing the older checkout text
-  that no such record names, which is most of it. Nothing ties it to its
-  thread, and nothing in Octant can open it. Usage records are de-linked,
+  were already confirmed. Most of the checkout text that purges before this rule
+  left behind is named by none of those records. Nothing ties it to its thread
+  and nothing in Octant can open it, so it is also erased once at that startup,
+  right after them (maintainer decision, 2027-01-01): text stored before the
+  last purge of a checkout thread, sent for no thread the host kept, whose id is
+  mentioned in no event, agent run result or background task list. A little of
+  it can come from a thread that is still here, such as an answer typed before
+  the host kept whose it was. Only the context ledger of a purged thread does
+  not count as a mention. A host that purged no checkout thread loses nothing.
+  An import from Octant erases what the first of these covers from its own
+  copies of both stores and brings no text of the second kind, so what Octant's
+  purges left does not reach Nightly. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the
   thread's identity leaves them (`subject_id` becomes NULL, modelled as a
   `deLinked` usage subject), and replay never re-links a purged thread.

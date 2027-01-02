@@ -77,9 +77,9 @@ const LEDGER_PAGE_ROWS = 1_000;
  * whose thread is still here, are left alone. A record that also names a
  * thread that was not purged stays. A text goes only when something ties it to
  * the purged thread: a record above, or the context ledger a purge keeps for
- * accounting, which names the messages a compaction counted. Other old text
- * stays, though nothing can open it. It runs before any service starts, so no
- * purge or client is at work, and before any rebuild of the projections, which
+ * accounting, which names the messages a compaction counted. Other old text is
+ * for `sweepUnnamedCheckoutText`. It runs before any service starts, so no purge or
+ * client is at work, and before any rebuild of the projections, which
  * cannot replay a purged thread's to-dos. So it reads who was purged from the
  * journal, and not from the projection a rebuild may be about to repair.
  */
@@ -121,8 +121,8 @@ export function sweepPurgeLeftovers(connection: SqliteConnection): PurgeLeftover
   }
 }
 
-/** The purged threads nothing of which is left but what this sweep erases. */
-function purgedThreads(
+/** The purged threads nothing of which is left but what a cleanup erases. */
+export function purgedThreads(
   connection: SqliteConnection,
 ): ReadonlyArray<{ readonly threadId: string; readonly checkout: boolean }> {
   const rows = connection
