@@ -384,9 +384,13 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         return;
       }
       // While Octant Harness is off this run fails and the automation stays on,
-      // so there is nothing to resume once the harness is on again.
+      // so there is nothing to resume once the harness is on again. A follow-up
+      // has only this run and no Retry, so it waits as it does for a busy
+      // thread, until its thread is gone or its time is too long past.
       if (facts.providerRefusal !== undefined) {
-        this.#failRun(run, "provider-capability-mismatch", facts.providerRefusal);
+        if (automationIsFollowUp(run.definitionSnapshot))
+          this.#originThreadReady(definition, run, definition.originThreadId);
+        else this.#failRun(run, "provider-capability-mismatch", facts.providerRefusal);
         return;
       }
       // Checked here, not in the revalidation source polling and file arming
@@ -451,13 +455,13 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getThreadRun(runId);
       if (run === undefined || run.dispatchIntent === undefined) return;
     } else {
+      const facts = this.#resolveFacts({
+        definition,
+        run: this.#asLaunched(run, run.dispatchIntent.threadId),
+      });
       if (!humanConfirmed) {
         // A run that already recorded its thread before a restart is never
         // recovered unattended on a personal sign-in that refuses unattended runs.
-        const facts = this.#resolveFacts({
-          definition,
-          run: this.#asLaunched(run, run.dispatchIntent.threadId),
-        });
         const unattended = this.#personalSignInRefusals(
           facts.providerInstance,
         )?.refusesUnattendedRuns;
@@ -477,6 +481,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         run.runtimeLaunchClaim === undefined &&
         this.#originThreadReady(definition, run, run.dispatchIntent.threadId) === undefined
       ) {
+        return;
+      }
+      // Octant Harness went off after this follow-up recorded its thread.
+      if (facts.providerRefusal !== undefined && automationIsFollowUp(run.definitionSnapshot)) {
         return;
       }
     }
@@ -535,6 +543,14 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       );
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
+        // Octant Harness went off while the launch was prepared. The turn is
+        // still owed, so the run is offered again once its claim runs out.
+        if (
+          automationIsFollowUp(run.definitionSnapshot) &&
+          this.#resolveFacts({ definition, run }).providerRefusal !== undefined
+        ) {
+          return;
+        }
         this.#failRun(run, launch.reason, launch.message);
         return;
       }

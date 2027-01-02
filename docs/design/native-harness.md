@@ -75,9 +75,10 @@ and remove the endpoints.
   endpoint is refused with it, and a model role steps past the endpoint's models.
   A spoken follow-up to such a worker is refused too, before it is sent or queued.
 - **What a thread is owed waits.** A finished helper's result, a side task's
-  report, a helper's question and a wake-up the thread's agent scheduled stay
-  owed and start their turn once the harness is on. A merge the thread waits for
-  is not asked about meanwhile.
+  report, a helper's question, a wake-up the thread's agent scheduled and a
+  [follow-up](routines.md) due in the thread stay owed and start their turn once
+  the harness is on, a follow-up within its lateness limit. A merge the thread
+  waits for is not asked about meanwhile.
 - **What keeps working.** A feature that asks an endpoint for one answer,
   without Octant Harness's loop or tools, follows the endpoint's own switch and
   not this one: dictation, read-aloud, images, thread titles, summaries, memory,

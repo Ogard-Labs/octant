@@ -637,7 +637,8 @@ host that could miss the handoff evidence.
   routine on one of its endpoints fails with the sentence that says where to turn
   it on, before any thread exists. The routine itself stays on and a file or event
   trigger keeps watching, so it runs at its next time once the harness is on, and
-  Retry starts the run that failed.
+  Retry starts the run that failed. A follow-up has one run and no Retry, so it
+  waits for the harness instead, as it does for a busy thread.
   A routine runs at the level it was given, Full access included, in a thread
   or in new threads (maintainer decision, 2026-12-07): a Full access execution
   profile is eligible, no trigger caps the level, only its Project's
@@ -1123,7 +1124,9 @@ host that could miss the handoff evidence.
   anything is sent, so a thread archived or marked Done during the wait
   still refuses. A follow-up archived while it waits ends its run
   `cancelled`, a paused one keeps waiting, and one still waiting a day past
-  its time (the lateness limit below) fails as `follow-up-missed`. The run's one first-turn request id
+  its time (the lateness limit below) fails as `follow-up-missed`. A follow-up
+  into a thread on [Octant Harness](native-harness.md#the-switch) waits in the
+  same way, with the same checks, while the harness is off. The run's one first-turn request id
   keeps the turn from being sent twice. (`thread-busy` is no longer
   recorded; it stays in the contract so older journals decode.) A refusal fails the run with its
   reason in the journal and sends nothing; unlike other routines, a follow-up
@@ -1134,7 +1137,7 @@ host that could miss the handoff evidence.
   (`followUpLatenessLimitHours`, 1 to 720; maintainer decision, 2026-11-21).
   Past that it fails as `follow-up-missed` and sends nothing: a check made
   that late is stale. The same limit ends a follow-up still waiting on a busy
-  thread.
+  thread or for Octant Harness.
   Either way it runs at most once and then ends itself as `exhausted`, the
   state every spent one-time routine reaches, with its run history kept.
 - **Routines in a thread.** A routine with target policy `same-thread` and an

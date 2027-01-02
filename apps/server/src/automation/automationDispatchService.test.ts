@@ -2986,6 +2986,8 @@ describe("one-time follow-ups into their own thread", () => {
     const definition = followUpDefinition();
     let now = "2026-08-10T13:00:10.000Z";
     let thread: AutomationFollowUpThreadFacts = { ...idleThread, busy: true };
+    let harnessOn = true;
+    let slotFree = true;
     const run = claim(session, definition, now);
     const { launch, work } = followUpWorkPort(() => now);
     const dispatcher = new AutomationDispatchService({
@@ -2993,8 +2995,16 @@ describe("one-time follow-ups into their own thread", () => {
       projection: session.projection,
       code: createCodePort().port,
       work,
-      capacity: alwaysAdmit(),
-      resolveFacts: () => matchingFacts(definition),
+      capacity: {
+        admit: () =>
+          slotFree
+            ? { kind: "admitted", release: () => undefined }
+            : { kind: "waiting", message: "No slot free." },
+      },
+      resolveFacts: () => ({
+        ...matchingFacts(definition),
+        ...(harnessOn ? {} : { providerRefusal: OCTANT_HARNESS_OFF_MESSAGE }),
+      }),
       readFollowUpThread: () => thread,
       now: () => now as UtcTimestamp,
     });
@@ -3020,6 +3030,12 @@ describe("one-time follow-ups into their own thread", () => {
       },
       setNow: (next: string) => {
         now = next;
+      },
+      setHarness: (on: boolean) => {
+        harnessOn = on;
+      },
+      setSlotFree: (free: boolean) => {
+        slotFree = free;
       },
     };
   }
@@ -3061,6 +3077,118 @@ describe("one-time follow-ups into their own thread", () => {
     expect(waiting.pass().map((offer) => offer.run.id)).toEqual([run.id]);
     await dispatcher.dispatchNow(definition.id, run.id);
     expect(session.projection.getRun(run.id)?.version).toBe(version);
+    session.connection.close();
+  });
+
+  it("waits while Octant Harness is off, writes nothing meanwhile, and sends its one turn once it is on", async () => {
+    const waiting = waitingFollowUp();
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    waiting.setHarness(false);
+    await dispatcher.dispatchNow(definition.id, run.id);
+    const held = session.projection.getRun(run.id);
+    expect(held).toMatchObject({ lifecycle: "dispatching" });
+    expect(held?.failure).toBeUndefined();
+
+    waiting.setNow("2026-08-10T18:00:00.000Z");
+    const offers = waiting.pass();
+    expect(offers.map((offer) => offer.run.id)).toEqual([run.id]);
+    for (const offer of offers) await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    expect(launch).not.toHaveBeenCalled();
+    expect(session.projection.getRun(run.id)).toEqual(held);
+    // Its one turn is still owed, so the scheduler has not ended the follow-up.
+    expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe("enabled");
+
+    waiting.setHarness(true);
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch.mock.calls[0]?.[0]).toMatchObject({ threadId: ORIGIN });
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+    session.connection.close();
+  });
+
+  it.each([
+    ["more than a day", idleThread, "2026-08-11T13:00:01.000Z", "follow-up-missed"],
+    [
+      "until its thread is archived",
+      { ...idleThread, archived: true },
+      "2026-08-10T18:00:00.000Z",
+      "thread-unavailable",
+    ],
+  ] as const)(
+    "ends with its reason when it waited for Octant Harness %s",
+    async (_label, thread, now, reason) => {
+      const waiting = waitingFollowUp();
+      const { session, definition, run, launch, dispatcher } = waiting;
+      waiting.setThread(idleThread);
+      waiting.setHarness(false);
+      await dispatcher.dispatchNow(definition.id, run.id);
+
+      waiting.setThread(thread);
+      waiting.setNow(now);
+      await dispatcher.dispatchNow(definition.id, run.id);
+      expect(session.projection.getRun(run.id)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason },
+      });
+      waiting.pass();
+      expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe("exhausted");
+      expect(launch).not.toHaveBeenCalled();
+      session.connection.close();
+    },
+  );
+
+  it("waits too when Octant Harness goes off after it recorded its thread", async () => {
+    const waiting = waitingFollowUp();
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    waiting.setSlotFree(false);
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(session.projection.getRun(run.id)?.dispatchIntent?.threadId).toBe(ORIGIN);
+
+    waiting.setSlotFree(true);
+    waiting.setHarness(false);
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(launch).not.toHaveBeenCalled();
+    expect(session.projection.getRun(run.id)).toMatchObject({ lifecycle: "dispatching" });
+
+    waiting.setHarness(true);
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
+    session.connection.close();
+  });
+
+  it("is still owed its turn when Octant Harness goes off while the turn is launched", async () => {
+    const waiting = waitingFollowUp();
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    launch.mockImplementationOnce(async () => {
+      waiting.setHarness(false);
+      return {
+        kind: "failed",
+        reason: "provider-launch-failed",
+        message: OCTANT_HARNESS_OFF_MESSAGE,
+      } as never;
+    });
+    await dispatcher.dispatchNow(definition.id, run.id);
+    const held = session.projection.getRun(run.id);
+    expect(held).toMatchObject({ lifecycle: "dispatching" });
+    expect(held?.failure).toBeUndefined();
+
+    // Past its launch claim it is offered again, and claims nothing while off.
+    waiting.setNow("2026-08-10T13:30:00.000Z");
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(session.projection.getRun(run.id)).toEqual(held);
+
+    waiting.setHarness(true);
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
     session.connection.close();
   });
 
