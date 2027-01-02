@@ -11,6 +11,7 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
+  decodeCodeOperationCommand,
   decodeCodeOperationId,
   decodePullRequestLinkId,
   decodeSideTaskReportOwed,
@@ -3122,6 +3123,24 @@ describe("CodeOperationService", () => {
         kind: "operation-failed",
       });
     }
+    // The person confirmed the words alone; nothing else rides along.
+    const withCanvas = decodeCodeOperationCommand({
+      ...command,
+      canvasSelections: [
+        {
+          id: "e0000000-0000-4000-8000-000000000001",
+          canvasId: "e0000000-0000-4000-8000-000000000002",
+          versionId: "e0000000-0000-4000-8000-000000000003",
+          sequence: 1,
+          displayName: "Launch board",
+          scope: "whole-canvas",
+        },
+      ],
+    });
+    expect(await fixture.service.execute(ids.window, withCanvas, options)).toMatchObject({
+      kind: "operation-failed",
+      admission: "refused",
+    });
     expect(inspectMovedTurn).not.toHaveBeenCalled();
     expect(fixture.turns.start).not.toHaveBeenCalled();
   });

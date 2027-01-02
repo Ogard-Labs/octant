@@ -2816,8 +2816,9 @@ My answer to "Which rollout should we take?" in the Canvas "Rollout plan" (canva
 - Regions first: written answer: Start with staff.
 ```
 
-A text thread also carries the Canvas as a whole-canvas context selection, as
-a comment sent to the agent does. The queued message's ids are derived from
+In every thread, whatever it works in, the message also carries the Canvas as a
+whole-canvas context selection, as a comment sent to the agent does. The queued
+message's ids are derived from
 the Canvas, the block, the answer, and the count of this view's confirmed
 sends, so a retry after an unconfirmed send is the same message and the queue
 answers it as a duplicate, while a deliberate second send is a new one. After

@@ -169,6 +169,23 @@ export function diffCanvasDefinitions(
   };
 }
 
+/** The longest name a Canvas selection carries; a Canvas title may be longer. */
+const MAX_SELECTION_NAME_LENGTH = 256;
+
+/**
+ * A title as a Canvas selection may carry it. A title can be long and hold path
+ * separators, as in "Home / landing"; a selection's name can do neither, and
+ * the whole message is refused over one that does.
+ */
+export function canvasSelectionDisplayName(title: string, whenBlank = "Canvas"): string {
+  const name = title
+    .replace(/[\\/]+/g, "-")
+    .trim()
+    .slice(0, MAX_SELECTION_NAME_LENGTH)
+    .trim();
+  return name === "" ? whenBlank : name;
+}
+
 /** Concise human-readable label for a whole-canvas or element-scoped selection. */
 export function formatCanvasContextSelection(selection: CanvasContextSelection): string {
   const base = `${selection.displayName} (v${String(selection.sequence)})`;
