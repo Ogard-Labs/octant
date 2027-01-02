@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeCheckoutThreadFailure,
   decodeThreadId,
   type ThreadId,
   decodeThreadWithCheckout,
@@ -21,8 +22,12 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import type { PersistenceService } from "../persistence/persistenceService";
+import { CheckoutThreadServiceError } from "./checkoutThreadService";
 import { CodePlannerService, type CodePlannerServiceOptions } from "./codePlannerService";
-import { CheckoutThreadProjection } from "../persistence/checkoutThreadProjection";
+import {
+  CheckoutThreadProjection,
+  readOpenCoordinatorProposerIds,
+} from "../persistence/checkoutThreadProjection";
 import { rebuildProjection } from "../persistence/projection";
 import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -60,6 +65,7 @@ interface FixtureOptions {
   readonly threadLifecycle?: ThreadWithCheckout["lifecycle"];
   readonly threadProjectId?: string;
   readonly createThread?: CodePlannerServiceOptions["createThread"];
+  readonly approvalHoldReason?: CodePlannerServiceOptions["approvalHoldReason"];
   readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
   readonly isMarkedWithOutsideContent?: (threadId: string) => boolean;
   readonly rechooseAsBuilder?: CodePlannerServiceOptions["rechooseAsBuilder"];
@@ -125,6 +131,9 @@ function fixture(options?: FixtureOptions): {
         return { kind: "thread-created", thread: createdThread };
       }),
     isMarkedWithOutsideContent: options?.isMarkedWithOutsideContent ?? (() => false),
+    ...(options?.approvalHoldReason === undefined
+      ? {}
+      : { approvalHoldReason: options.approvalHoldReason }),
     ...(options?.rechooseAsBuilder === undefined
       ? {}
       : { rechooseAsBuilder: options.rechooseAsBuilder }),
@@ -298,6 +307,36 @@ describe("a coordinator's proposed worker", () => {
       executionPolicy: "approval-gated",
     });
     if (proposed.status !== "proposed") throw new Error("Expected proposal");
+    const { connection } = world.persistence;
+    expect(readOpenCoordinatorProposerIds(connection)).toEqual([ids.thread]);
+    // Every list refresh asks this, so it may not open the proposals decided before.
+    const prepare = vi.spyOn(connection, "prepare");
+    readOpenCoordinatorProposerIds(connection);
+    const asked = prepare.mock.calls[0]?.[0];
+    prepare.mockRestore();
+    const plan = () => connection.prepare(`EXPLAIN QUERY PLAN ${asked}`).all();
+    const searchAlone = [
+      expect.objectContaining({
+        detail: expect.stringMatching(/^SEARCH .* USING COVERING INDEX .*open_proposer/),
+      }),
+    ];
+    expect(plan()).toEqual(searchAlone);
+    connection.exec("ANALYZE");
+    expect(plan()).toEqual(searchAlone);
+    // A thread with work in both open states is still named once.
+    const second = world.service.proposeForCoordinator(threadId, draft);
+    if (second.status !== "proposed") throw new Error("Expected proposal");
+    connection
+      .prepare(
+        "UPDATE checkout_planner_proposal_projection SET status = 'queued' WHERE proposal_id = ?",
+      )
+      .run(second.proposal.id);
+    expect(readOpenCoordinatorProposerIds(connection)).toEqual([ids.thread]);
+    await world.service.resolveProposal(windowId, {
+      kind: "decline-planner-work-proposal",
+      proposalId: second.proposal.id,
+      expectedVersion: 1,
+    });
     expect(proposed.proposal.workerOptions).toEqual({ executionPolicy: "approval-gated" });
     const above = await world.service.resolveProposal(windowId, {
       kind: "confirm-planner-work-proposal",
@@ -314,6 +353,7 @@ describe("a coordinator's proposed worker", () => {
       creation: managedCreation(),
     });
     expect(at).toMatchObject({ status: "confirmed" });
+    expect(readOpenCoordinatorProposerIds(connection)).toEqual([]);
   });
 });
 
@@ -571,6 +611,91 @@ describe("planner work proposals", () => {
       }),
     ).toMatchObject({ status: "refused" });
     expect(createThread).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["before the person approved", true, undefined],
+    ["while the worker was made", false, { reason: "You stopped the coordinator." }],
+  ])(
+    "reads whether to hold failed work from a coordinator that ended %s",
+    async (_name, before, held) => {
+      let ended = before;
+      const world = fixture({
+        approvalHoldReason: () => (ended ? "You stopped the coordinator." : undefined),
+        createThread: async () => {
+          ended = true;
+          return {
+            kind: "creation-not-started",
+            failure: decodeCheckoutThreadFailure({ category: "invalid", message: "Git refused." }),
+          } as never;
+        },
+      });
+      world.createdThreads.set(ids.thread, {
+        ...world.createdThreads.get(ids.thread),
+        coordinator: true,
+      } as never);
+      const proposed = world.service.proposeForCoordinator(threadId, draft);
+      if (proposed.status !== "proposed") throw new Error("Expected proposal");
+      await world.service.resolveProposal(windowId, {
+        kind: "confirm-planner-work-proposal",
+        proposalId: proposed.proposal.id,
+        expectedVersion: 1,
+        creation: managedCreation(),
+      });
+      const [entry] = world.service.readView(windowId, ids.project).proposals;
+      expect(entry?.proposal.creationAttempt?.status).toBe("failed");
+      if (held === undefined) expect(entry?.proposal.held).toBeUndefined();
+      else expect(entry?.proposal.held).toMatchObject(held);
+    },
+  );
+
+  it("never answers an approval it had on record as a refused request", async () => {
+    const world: ReturnType<typeof fixture> = fixture({
+      createThread: async (_window, creation) => {
+        if (creation.kind !== THREAD_COMMAND.checkout.createManaged) throw new Error("Unexpected");
+        world.createdThreads.set(String(creation.threadId), {
+          id: creation.threadId,
+          projectId,
+        } as unknown as ThreadWithCheckout);
+        throw new CheckoutThreadServiceError(
+          decodeCheckoutThreadFailure({ category: "unauthorized", message: "Not from here." }),
+        );
+      },
+    });
+    await designate(world.service);
+    const proposed = await world.service.propose(threadId, draft);
+    if (proposed.status !== "proposed") throw new Error("Expected proposal");
+    await expect(
+      world.service.resolveProposal(windowId, {
+        kind: "confirm-planner-work-proposal",
+        proposalId: proposed.proposal.id,
+        expectedVersion: 1,
+        creation: managedCreation(),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+  });
+
+  it("leaves the outcome open when another thread than the submitted one came back", async () => {
+    const { service } = fixture({
+      createThread: async () => ({
+        kind: "thread-created",
+        thread: {
+          id: "20000000-0000-4000-8000-0000000000ff",
+          projectId: ids.project,
+        } as unknown as ThreadWithCheckout,
+      }),
+    });
+    await designate(service);
+    const proposed = service.propose(threadId, draft);
+    if (proposed.status !== "proposed") throw new Error("Expected proposal");
+    const outcome = await service.resolveProposal(windowId, {
+      kind: "confirm-planner-work-proposal",
+      proposalId: proposed.proposal.id,
+      expectedVersion: 1,
+      creation: managedCreation(),
+    });
+    expect(outcome).toMatchObject({ message: expect.stringContaining("did not confirm") });
+    expect(outcome).not.toHaveProperty("nothingMade");
   });
 
   it("permits explicit repair retry only after the host records definitive noncreation at a newer version", async () => {

@@ -14,6 +14,7 @@ import {
 } from "@octant/contracts";
 import { resolveNativeHarnessRoute } from "@octant/domain";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ThreadModelRule } from "../threadModelRule";
 import type { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -35,11 +36,8 @@ export function createRepoLessonModel(deps: {
   >;
   readonly routing: Pick<NativeHarnessRoutingStore, "host" | "projectOverride">;
   readonly accountUnavailable: (id: ProviderInstanceId) => string | undefined;
-  readonly allowed: (
-    project: Exclude<Project, { readonly type: typeof THREAD_ROUTE.text }>,
-    providerId: ProviderInstanceId,
-    modelId: ProviderModelId,
-  ) => boolean;
+  /** Why the thread's correction may not go to a model. */
+  readonly modelRule: ThreadModelRule;
   readonly resolveDriver: (id: ProviderInstanceId) => ProviderDriver | undefined;
   readonly spend?: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly scratchRoot: string;
@@ -56,6 +54,7 @@ export function createRepoLessonModel(deps: {
       project.lifecycle !== "active"
     )
       return undefined;
+    const threadId = String(scope.scopeId);
     const override = deps.routing.projectOverride(projectId)?.configuration;
     const decision = resolveNativeHarnessRoute({
       job: "summary",
@@ -69,9 +68,10 @@ export function createRepoLessonModel(deps: {
             deps.accountUnavailable(providerInstanceId) === undefined &&
             account?.enabled === true &&
             personalSignInRefusals(account)?.refusesBackgroundModelCalls === undefined,
-          refusals: deps.allowed(project, providerInstanceId, modelId)
-            ? []
-            : ["project-incompatible"],
+          refusals:
+            deps.modelRule(threadId, { providerInstanceId, modelId }) === undefined
+              ? []
+              : ["project-incompatible"],
         };
       },
     });
@@ -80,7 +80,6 @@ export function createRepoLessonModel(deps: {
     const driver = deps.resolveDriver(providerInstanceId);
     if (driver === undefined) return undefined;
     const reservationId = decodeSpendCeilingReservationId(randomUUID());
-    const threadId = String(scope.scopeId);
     const admission = spend?.admit({
       reservationId,
       threadId,

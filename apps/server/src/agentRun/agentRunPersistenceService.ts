@@ -58,6 +58,8 @@ import {
   AgentRunEventStoreError,
   MAX_AGENT_RUN_REPLAY_LIMIT,
 } from "./agentRunEventStore";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
+import type { CoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
 import { AgentRunProjection, type AgentRunParentSummaryEntry } from "./agentRunProjection";
 import type {
   AgentRunCenterCandidate,
@@ -74,6 +76,8 @@ export interface AgentRunPersistenceServiceOptions {
    * content, so it is read from here rather than replayed from the journal.
    */
   readonly connection: SqliteConnection;
+  /** Keeps what a run was lowered to. Absent, a run stays at the origin it was started with. */
+  readonly scopeOrigins?: CoordinatorScopeOrigins;
 }
 
 export interface RequestAgentRunInput {
@@ -84,7 +88,11 @@ export interface RequestAgentRunInput {
   readonly projectCeiling?: AgentRunAuthority;
   readonly globalCeiling?: AgentRunAuthority;
   readonly confirmed: boolean;
+  /** Copied from the turn, or the person, that starts the run. */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
 }
+
+const agentRunWork = (runId: AgentRunId) => ({ subject: "agent-run", id: String(runId) }) as const;
 
 /** The reason a run the previous host was running reads after restart reconciliation. */
 export const AGENT_RUN_RESTART_INTERRUPTED_REASON = "restart-without-resumable-execution";
@@ -100,8 +108,10 @@ export class AgentRunPersistenceService {
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #connection: SqliteConnection;
+  readonly #scopeOrigins: CoordinatorScopeOrigins | undefined;
 
   constructor(options: AgentRunPersistenceServiceOptions) {
+    this.#scopeOrigins = options.scopeOrigins;
     this.#store = options.store;
     this.#projection = options.projection;
     this.#uuid = options.uuid;
@@ -135,6 +145,29 @@ export class AgentRunPersistenceService {
       }
     }
     return undefined;
+  }
+
+  /** The origin this run's result or question carries; nothing when it holds no scope. */
+  scopeOriginOf(runId: AgentRunId): CoordinatorScopeOrigin | undefined {
+    const run = this.getById(runId);
+    const lowered =
+      run && this.#scopeOrigins?.recorded(String(run.parentThreadId), agentRunWork(runId));
+    return lowered === undefined ? this.#store.requestedScopeOrigin(runId) : lowered.origin;
+  }
+
+  /**
+   * Holds the run to no more than the turn that now sends it words, so a turn
+   * without the scope gets none back through the run's result.
+   */
+  lowerScopeOrigin(runId: AgentRunId, turn: CoordinatorScopeOrigin | undefined): void {
+    const run = this.getById(runId);
+    if (run === undefined) return;
+    this.#scopeOrigins?.lower(
+      String(run.parentThreadId),
+      agentRunWork(runId),
+      turn,
+      this.#store.requestedScopeOrigin(runId),
+    );
   }
 
   requestRun(input: RequestAgentRunInput): AgentRunCommandResult {
@@ -207,7 +240,12 @@ export class AgentRunPersistenceService {
       // The admitted selection is stored against the parent thread by this
       // append, never journaled with it: the receipt records the snapshot id
       // and the block count, and the blocks themselves stay purgeable.
-      this.#store.appendRequested(run, input.command.admittedContext, input.command.admittedInputs);
+      this.#store.appendRequested(
+        run,
+        input.command.admittedContext,
+        input.command.admittedInputs,
+        input.coordinatorScopeOrigin,
+      );
     } catch (error) {
       if (error instanceof AgentRunEventStoreError && error.category === "invalid") {
         // concurrent request-id race: re-check projection/request map after conflict

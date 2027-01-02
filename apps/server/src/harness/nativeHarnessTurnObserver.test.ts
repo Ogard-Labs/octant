@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import { NativeHarnessTurnObserver, parseVerdict } from "./nativeHarnessTurnObserver";
 
@@ -16,6 +16,7 @@ function observer(
   goal?: Record<string, unknown>,
   serverContext?: (projectId: string | undefined) => string | undefined,
   clock: () => string = () => "2026-09-05T12:00:00.000Z",
+  advisor: Partial<ConstructorParameters<typeof NativeHarnessTurnObserver>[0]> = {},
 ) {
   const recorded: { turns: unknown[]; interventions: unknown[]; settled: number; started: number } =
     {
@@ -60,6 +61,7 @@ function observer(
     ...(serverContext === undefined ? {} : { serverContext }),
     uuid: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`,
     clock,
+    ...advisor,
   });
   return { subject, recorded };
 }
@@ -377,6 +379,31 @@ describe("native harness turn observer", () => {
       ]);
       expect(recorded.interventions).toEqual([]);
     });
+  });
+
+  it.each([
+    ["shows a reply to the advisor", undefined, 1],
+    [
+      "shows no reply to an advisor a Project in the coordinator's scope refuses",
+      "Project 2 refuses it.",
+      0,
+    ],
+  ] as const)("%s", async (_name, assignment, asked) => {
+    const candidate = { hostId: "host", providerInstanceId: "advisor", modelId: "advisor" };
+    const resolveDriver = vi.fn(() => undefined);
+    const modelRule = vi.fn(() =>
+      assignment === undefined ? undefined : { message: "Not at home either.", assignment },
+    );
+    const { subject } = observer(true, undefined, undefined, undefined, undefined, {
+      router: { resolve: () => ({ kind: "primary", slotId: "advisor", candidate }) as never },
+      resolveDriver,
+      modelRule,
+    });
+    subject.turnStarted(scope);
+    await subject.turnCompleted({ ...scope, text: "Done.", toolCalls: 0 } as never);
+    subject.turnEnded(scope);
+    await vi.waitFor(() => expect(modelRule).toHaveBeenCalledWith(scope.threadId, candidate));
+    expect(resolveDriver).toHaveBeenCalledTimes(asked);
   });
 
   it("reads the advisor's verdict from wherever it put the JSON, and refuses an empty redirect", () => {

@@ -115,7 +115,7 @@ export function workerRequests(
     (row) =>
       row.hostId === selected.hostId &&
       row.mode === selected.mode &&
-      row.coordinatorThreadId === selected.threadId &&
+      (row.coordinatorThreadId ?? row.directorThreadId) === selected.threadId &&
       row.restored !== true &&
       (row.waitingAsk !== undefined || row.live === "needs-input"),
   );

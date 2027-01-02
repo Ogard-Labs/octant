@@ -15,6 +15,7 @@ export * from "./folderlessThreadClient";
 export * from "./computerUseClient";
 export * from "./citedFile";
 export * from "./checkoutThreadClient";
+export * from "./plannerDecisionRefusal";
 export * from "./codeFileListingClient";
 export * from "./codeOperationApprovalClient";
 export * from "./workMutationClient";

@@ -1,3 +1,4 @@
+import { askedInWindow, type ThreadModelRule } from "./threadModelRule";
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -29,6 +30,8 @@ const DEFAULT_COMPLETION_TIMEOUT_MS = 180_000;
 export interface ThreadHandOffProviderPort {
   /** The host's last observed readiness for an enabled instance; absent when it has none. */
   readonly readiness: (providerInstanceId: ProviderInstanceId) => ProviderReadiness | undefined;
+  /** Why the thread's text may not go to its model now; asked before `complete`. */
+  readonly modelRule: ThreadModelRule;
   /** One tool-free request to the thread's own provider and model. Rejects when it cannot answer. */
   readonly complete: (input: {
     readonly providerInstanceId: ProviderInstanceId;
@@ -115,6 +118,13 @@ export class ThreadHandOffService {
           : `This thread's provider is ${readiness}.`,
       );
     }
+
+    const refusal = this.#provider.modelRule(
+      String(request.threadId),
+      bundle.provenance,
+      askedInWindow(windowId),
+    );
+    if (refusal !== undefined) return refused("provider-unavailable", refusal.message);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.#completionTimeoutMs);

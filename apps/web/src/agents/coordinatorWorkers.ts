@@ -70,13 +70,12 @@ export function listedWorkerStanding(thread: ThreadNavigationItem): WorkerPresen
 }
 
 /**
- * The workers a coordinator started, from the thread list a window already
+ * The threads a coordinator directs, from the thread list a window already
  * holds, in that list's order. `undefined` for a thread that is not a
  * coordinator or has no listed workers, so the Agents tool shows no Workers
  * section and asks the host for nothing.
  *
- * Nothing here is new to the window: the same rows sit folded under the
- * coordinator in the sidebar.
+ * Nothing here is new to the window: its sidebar lists the same threads.
  */
 export function coordinatorWorkersOf(
   threads: ReadonlyArray<ThreadNavigationItem>,
@@ -87,7 +86,9 @@ export function coordinatorWorkersOf(
   const coordinator = threads.find((thread) => thread.threadId === coordinatorThreadId);
   if (coordinator?.coordinator !== true) return undefined;
   const workers = threads
-    .filter((thread) => thread.coordinatorThreadId === coordinatorThreadId)
+    .filter(
+      (thread) => (thread.coordinatorThreadId ?? thread.directorThreadId) === coordinatorThreadId,
+    )
     .map((thread): SubagentWorkerThread => {
       const note = coordinatorChoiceNote(thread.coordinatorChoice);
       // Only a worker whose model the roles chose names it; the rest run on

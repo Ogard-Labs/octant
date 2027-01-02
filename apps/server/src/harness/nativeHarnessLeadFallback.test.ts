@@ -7,6 +7,7 @@ import {
   type ProviderTurnInput,
 } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import type { ThreadModelRule } from "../threadModelRule";
 import { NativeHarnessLeadFallbackService } from "./nativeHarnessLeadFallback";
 import type { NativeHarnessEndpoint } from "./nativeHarnessEndpointRegistry";
 import { NativeHarnessRouter } from "./nativeHarnessRouter";
@@ -60,6 +61,7 @@ function fixture(input: {
   readonly endpoints?: ReadonlyMap<string, NativeHarnessEndpoint>;
   /** A role's models on a provider that is not an Octant Harness endpoint. */
   readonly outsideHarness?: ReadonlyArray<ReturnType<typeof candidate>>;
+  readonly modelRule?: ThreadModelRule;
 }) {
   const decisions: Array<{ threadId: string; decision: NativeHarnessRouteDecision }> = [];
   const session = {} as NativeHarnessTransportSession;
@@ -95,6 +97,7 @@ function fixture(input: {
       recordRouteDecision: (threadId, decision) => decisions.push({ threadId, decision }),
     },
     hostId: host,
+    ...(input.modelRule === undefined ? {} : { modelRule: input.modelRule }),
     endpointFor: (instanceId) =>
       input.endpoints === undefined ? endpoint() : input.endpoints.get(instanceId),
   });
@@ -126,6 +129,19 @@ describe("the lead's fallback", () => {
         decision: { kind: "failure-fallback", candidate: backup, from: lead },
       },
     ]);
+  });
+
+  it("carries no turn over to a model a Project in the coordinator's scope refuses", async () => {
+    const { service, opened } = fixture({
+      host: configuration([lead, backup]),
+      modelRule: (threadId, model) =>
+        threadId === scopeOf().threadId && model.modelId === backup.modelId
+          ? { message: "Not there.", assignment: "Not there." }
+          : undefined,
+    });
+    service.turnStarted(scopeOf());
+    expect(await ask(service)).toEqual({ status: "none", reason: "refused" });
+    expect(opened).toEqual([]);
   });
 
   it("keeps the failed model out of the chain for the next turn's decision too", async () => {

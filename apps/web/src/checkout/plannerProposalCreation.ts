@@ -8,6 +8,7 @@ import type {
   ThreadWithCheckout,
   ThreadId,
 } from "@octant/contracts";
+import { plannerDecisionRefusal } from "@octant/client-runtime/planner-decision-refusal";
 import {
   finishPlannerAttempt,
   plannerAttemptStorage,
@@ -51,7 +52,12 @@ export async function createPlannerProposalTask(
   creation: CheckoutPlannerThreadCreation,
   storage: PlannerAttemptStorage | undefined = plannerAttemptStorage(),
 ): Promise<
-  | { readonly status: "confirmed"; readonly creation: Created }
+  | {
+      readonly status: "confirmed";
+      readonly creation: Created;
+      /** The host already sent the worker its first message; nobody sends it again. */
+      readonly firstMessageSent?: true;
+    }
   | {
       readonly status: "unconfirmed";
       readonly message: string;
@@ -110,7 +116,20 @@ export async function createPlannerProposalTask(
         String(result.creation.thread.projectId) === String(projectId)
       ) {
         finishPlannerAttempt(review, storage);
-        return { status: "confirmed", creation: result.creation };
+        return {
+          status: "confirmed",
+          creation: result.creation,
+          ...(result.firstMessage === "sent" ? { firstMessageSent: true as const } : {}),
+        };
+      }
+      if (result.status === "refused" && result.nothingMade === true) {
+        // The host is sure, so the window may decide again without waiting for
+        // the proposal to say so at a newer version.
+        finishPlannerAttempt(review, storage);
+        return {
+          status: "unconfirmed",
+          message: `${result.message} This approval made no worker.`,
+        };
       }
       if (result.status === "refused" && result.reason === "creation-not-started")
         return {
@@ -121,7 +140,12 @@ export async function createPlannerProposalTask(
         result.status === "refused"
           ? result.message
           : "This computer did not confirm thread creation.";
-    } catch {
+    } catch (error) {
+      const refused = plannerDecisionRefusal(error);
+      if (refused !== undefined) {
+        finishPlannerAttempt(review, storage);
+        return { status: "unconfirmed", message: `${refused} This approval made no worker.` };
+      }
       message = "The approval reply was lost. The thread may already have been created.";
     }
   // Creation can precede a concurrent-decline refusal. This read never creates

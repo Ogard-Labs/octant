@@ -10,6 +10,7 @@ import {
   type ProviderInstanceId,
 } from "@octant/contracts";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
+import type { ThreadModelRule } from "../threadModelRule";
 import { routeFailureReason } from "./nativeHarnessLeadFallback";
 import type { NativeHarnessRouter } from "./nativeHarnessRouter";
 import type { NativeHarnessSessionStore } from "./nativeHarnessSessionStore";
@@ -28,6 +29,11 @@ const SECOND_OPINION_INSTRUCTIONS = [
 
 export interface NativeHarnessSecondOpinionOptions {
   readonly router: Pick<NativeHarnessRouter, "resolve" | "reportFailure">;
+  /**
+   * Why the thread's text may not go to a model. Only the rule of a
+   * coordinator's Projects holds here. The advisor is chosen for the host.
+   */
+  readonly modelRule?: ThreadModelRule;
   readonly sessions: Pick<NativeHarnessSessionStore, "ensure" | "recordRouteDecision">;
   readonly resolveDriver: (providerInstanceId: ProviderInstanceId) => ProviderDriver | undefined;
   /** A directory outside every Project, where the advisor's one-shot session starts. */
@@ -74,6 +80,9 @@ export function createNativeHarnessSecondOpinionPort(
       const decision = options.router.resolve({ job: "advisor", projectId: scope.projectId });
       record(decision);
       if (decision.kind === "unroutable") return undefined;
+      if (options.modelRule?.(scope.threadId, decision.candidate)?.assignment !== undefined) {
+        return undefined;
+      }
       const key = nativeHarnessSlotCandidateKey(decision.candidate);
       if (tried.has(key)) return undefined;
       tried.add(key);

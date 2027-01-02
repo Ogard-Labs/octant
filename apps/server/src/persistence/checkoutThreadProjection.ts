@@ -378,12 +378,100 @@ export function readCodePlannerProposals(
   connection: SqliteConnection,
   projectId: ProjectId,
 ): ReadonlyArray<ProjectedCodePlannerProposal> {
+  return proposalsWhere(connection, "project_id = ?", projectId);
+}
+
+/** Every proposal for any other Project that nobody has decided for good yet. */
+export function readOpenCodePlannerProposalsElsewhere(
+  connection: SqliteConnection,
+  projectId: ProjectId,
+): ReadonlyArray<ProjectedCodePlannerProposal> {
+  return proposalsWhere(
+    connection,
+    "project_id <> ? AND status IN ('pending', 'queued')",
+    projectId,
+  );
+}
+
+/**
+ * Every thread that proposed work as a coordinator nobody has decided for good
+ * yet, each once. The read answers a thread once for each status, because
+ * naming the status keeps it a plain search of the index with nothing to sort.
+ */
+export function readOpenCoordinatorProposerIds(
+  connection: SqliteConnection,
+): ReadonlyArray<string> {
+  const rows = connection
+    .prepare(
+      `SELECT DISTINCT status, json_extract(proposal_json, '$.plannerThreadId') AS thread_id
+       FROM checkout_planner_proposal_projection
+       WHERE status IN ('pending', 'queued')
+         AND json_extract(proposal_json, '$.fromCoordinator') = 1`,
+    )
+    .all() as ReadonlyArray<{ readonly thread_id: string }>;
+  return [...new Set(rows.map((row) => row.thread_id))];
+}
+
+/** Every proposal, in any Project, whose approval is on record as making its worker. */
+export function readUnsettledApprovalIds(connection: SqliteConnection): ReadonlyArray<string> {
+  return (
+    connection
+      .prepare(
+        `SELECT proposal_id FROM checkout_planner_proposal_projection
+         WHERE status = 'pending'
+           AND json_extract(proposal_json, '$.creationAttempt.status') = 'creating'
+         ORDER BY last_sequence`,
+      )
+      .all() as ReadonlyArray<{ readonly proposal_id: string }>
+  ).map((row) => row.proposal_id);
+}
+
+/**
+ * How a coordinator first ended after an approval that is still making its
+ * worker was saved. The coordinator may work again since, so its record now
+ * does not say.
+ */
+export function readCoordinatorEndedSinceApproval(
+  connection: SqliteConnection,
+  proposalId: string,
+): "archived" | "done" | "stopped" | undefined {
+  const row = connection
+    .prepare(
+      `SELECT ended FROM (
+         SELECT event.global_sequence AS sequence, CASE
+           WHEN json_extract(event.payload_json, '$.thread.lifecycle') = 'archived' THEN 'archived'
+           WHEN json_extract(event.payload_json, '$.thread.completedAt') IS NOT NULL
+             OR json_extract(event.payload_json, '$.thread.markedDoneAt') IS NOT NULL THEN 'done'
+           WHEN json_extract(event.payload_json, '$.thread.coordinator') IS NULL
+             AND json_extract(thread.thread_json, '$.coordinator') = 1 THEN 'stopped'
+         END AS ended
+         FROM checkout_planner_proposal_projection proposal
+         JOIN event_journal event
+           ON event.stream = 'thread.checkout'
+          AND event.aggregate_id = json_extract(proposal.proposal_json, '$.plannerThreadId')
+          AND event.global_sequence > proposal.last_sequence
+         JOIN thread_projection thread
+           ON thread.stream = event.stream AND thread.thread_id = event.aggregate_id
+         WHERE proposal.proposal_id = ?
+           AND json_extract(proposal.proposal_json, '$.creationAttempt.status') = 'creating'
+           AND json_extract(event.payload_json, '$.thread.id') IS NOT NULL
+       ) WHERE ended IS NOT NULL ORDER BY sequence LIMIT 1`,
+    )
+    .get(proposalId) as { readonly ended: "archived" | "done" | "stopped" } | undefined;
+  return row?.ended;
+}
+
+function proposalsWhere(
+  connection: SqliteConnection,
+  condition: string,
+  projectId: ProjectId,
+): ReadonlyArray<ProjectedCodePlannerProposal> {
   return (
     connection
       .prepare(
         `SELECT schema_version, proposal_json, aggregate_version
          FROM checkout_planner_proposal_projection
-         WHERE project_id = ?
+         WHERE ${condition}
          ORDER BY last_sequence DESC, proposal_id ASC`,
       )
       .all(projectId) as ReadonlyArray<{
@@ -792,7 +880,7 @@ export function readThreadWithCheckout(
 
 /**
  * Coordinator sweeps run every three seconds. Only return potential coordinators
- * and their workers so the host needn't hydrate every thread and check every
+ * and the threads they direct so the host needn't hydrate every thread and check every
  * planner designation on an idle store. Keep archived workers for notices,
  * start counts and history. The service still checks current authority.
  */
@@ -802,6 +890,7 @@ export function readCheckoutCoordinatorThreads(
   return readCheckoutThreadRows(
     connection,
     `json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
+       OR json_extract(t.thread_json, '$.coordinatorDirection') IS NOT NULL
        OR (t.lifecycle != 'archived' AND (
          json_extract(t.thread_json, '$.coordinator') = 1
          OR t.thread_id IN (SELECT planner_thread_id FROM checkout_planner_projection)

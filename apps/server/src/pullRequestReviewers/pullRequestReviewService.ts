@@ -329,7 +329,7 @@ export interface PullRequestReviewHostRuntimePort {
   >;
   inspectRoute(input: {
     readonly route: PullRequestReviewRoute;
-    readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
   }): PullRequestReviewRouteInspection;
   /** Optional override for tests; production executes directly on the inspected ProviderDriver at Plan's read-only gate. */
   executeReadOnlyTurn?: (
@@ -1381,7 +1381,7 @@ export class PullRequestReviewService {
 
             const inspection = this.#runtime.inspectRoute({
               route,
-              projectId: thread.projectId,
+              threadId: thread.id,
             });
             if (inspection.status === "refused") {
               return {

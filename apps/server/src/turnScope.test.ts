@@ -9,7 +9,14 @@ import {
 } from "@octant/plugin-host/platform-tools";
 import { describe, expect, it } from "vitest";
 import { ROUTINE_HOST_SCOPE_ID } from "./routineHostScope";
-import { platformToolOfferedUnderScope, turnScopeCurrent, turnScopeTools } from "./turnScope";
+import {
+  coordinatorScopeOriginOf,
+  sharedScopeOrigin,
+  platformToolOfferedUnderScope,
+  turnHoldsCoordinatorScope,
+  turnScopeCurrent,
+  turnScopeTools,
+} from "./turnScope";
 
 const window = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const fullDevice = decodeWindowId("20000000-0000-4000-8000-000000000001");
@@ -23,6 +30,64 @@ function facts(registered: ReadonlyArray<WindowId>) {
     isRestrictedDeviceScope: (scopeId: WindowId) => String(scopeId) === String(restrictedDevice),
   };
 }
+
+describe("whether a turn holds the scope a person gave its coordinator", () => {
+  const outsideAgent = decodeWindowId("30000000-0000-4000-8000-000000000001");
+  const holds = (scopeId: WindowId, live = facts([window])) =>
+    turnHoldsCoordinatorScope(coordinatorScopeOriginOf(scopeId, live), live);
+
+  it("is the person's own turn, a device's paired at Full, or one the host started from either", () => {
+    for (const scope of [window, fullDevice]) expect(holds(scope)).toBe(true);
+    expect(turnHoldsCoordinatorScope({}, facts([]))).toBe(true);
+  });
+
+  it("is never a restricted device's, a revoked device's or an outside agent's", () => {
+    for (const scope of [restrictedDevice, outsideAgent]) expect(holds(scope)).toBe(false);
+  });
+
+  it("is nothing the host's id gives by itself, nor a turn that names no origin", () => {
+    expect(coordinatorScopeOriginOf(ROUTINE_HOST_SCOPE_ID, facts([window]))).toBeUndefined();
+    expect(holds(ROUTINE_HOST_SCOPE_ID)).toBe(false);
+    expect(turnHoldsCoordinatorScope(undefined, facts([window]))).toBe(false);
+  });
+
+  it("is the least of what the turns it carries on had", () => {
+    const device = { deviceId: String(fullDevice) };
+    const other = { deviceId: String(restrictedDevice) };
+    for (const [origins, shared] of [
+      [[{}, {}], {}],
+      [[{}, device], device],
+      [[device, {}, device], device],
+      [[device, other], undefined],
+      [[{}, undefined], undefined],
+      [[undefined, {}], undefined],
+      [[], undefined],
+    ] as const) {
+      expect(sharedScopeOrigin(origins)).toEqual(shared);
+    }
+  });
+
+  it("stays with a window's turn that outlives the window, and ends with a device's Full access", () => {
+    let open: ReadonlyArray<WindowId> = [window];
+    let restricted = false;
+    let paired = true;
+    const live = {
+      registeredWindowIds: () => open,
+      isPairedDeviceScope: (scopeId: WindowId) => paired && String(scopeId) === String(fullDevice),
+      isRestrictedDeviceScope: () => restricted,
+    };
+    const fromWindow = coordinatorScopeOriginOf(window, live);
+    const fromDevice = coordinatorScopeOriginOf(fullDevice, live);
+    expect(turnHoldsCoordinatorScope(fromDevice, live)).toBe(true);
+    open = [];
+    restricted = true;
+    expect(turnHoldsCoordinatorScope(fromWindow, live)).toBe(true);
+    expect(turnHoldsCoordinatorScope(fromDevice, live)).toBe(false);
+    restricted = false;
+    paired = false;
+    expect(turnHoldsCoordinatorScope(fromDevice, live)).toBe(false);
+  });
+});
 
 describe("a turn's platform tools under each scope a turn runs as", () => {
   it("keeps a turn the host runs as itself, such as a routine's, able to use its tools with no window open", () => {

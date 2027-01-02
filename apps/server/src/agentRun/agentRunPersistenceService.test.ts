@@ -31,6 +31,11 @@ import {
   readAgentRunAdmittedContext,
   readAgentRunAdmittedInputs,
 } from "../persistence/agentRunContentStore";
+import {
+  COORDINATOR_SCOPE_ORIGIN_RECORDED,
+  CoordinatorScopeOriginRecorded,
+  createCoordinatorScopeOrigins,
+} from "../coordinator/coordinatorScopeOrigins";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { purgeThreadContent } from "../persistence/folderlessThreadProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -241,6 +246,7 @@ function createHarness(connection = openConnection()) {
     .register(AGENT_RUN_STATUS_CHANGED, 1, AgentRunStatusChanged)
     .register(AGENT_RUN_RESULT_ACKNOWLEDGED, 1, AgentRunResultAcknowledged)
     .register(AGENT_RUN_RESULT_DELIVERY_SETTLED, 1, AgentRunResultDeliverySettled)
+    .register(COORDINATOR_SCOPE_ORIGIN_RECORDED, 1, CoordinatorScopeOriginRecorded)
     .register(USAGE_RESUME_SCHEDULED, 1, UsageResumeScheduled)
     .register(USAGE_RESUME_CANCELLED, 1, UsageResumeCancelled)
     .register(USAGE_RESUME_SETTLED, 1, UsageResumeSettled);
@@ -266,6 +272,7 @@ function createHarness(connection = openConnection()) {
     uuid,
     clock: () => later,
     connection,
+    scopeOrigins: createCoordinatorScopeOrigins({ journal, connection }),
   });
   return { connection, store, projection, service, journal, registry, projections };
 }
@@ -287,6 +294,43 @@ describe("AgentRunPersistenceService", () => {
     const summary = service.parentSummary(ids.thread);
     expect(summary).toHaveLength(1);
     expect(summary[0]?.runId).toBe(ids.run);
+  });
+
+  it("carries where it was started from, and never more than a later turn that sent it words", () => {
+    const { service, journal, connection } = createHarness();
+    const device = { deviceId: ids.thread };
+    const start = (coordinatorScopeOrigin?: { readonly deviceId?: string }) => {
+      const accepted = service.requestRun({
+        command: requestCommand(),
+        parentAuthority,
+        confirmed: true,
+        coordinatorScopeOrigin,
+      });
+      if (accepted.kind !== "run-accepted") throw new Error("Admission failed");
+      return accepted.run;
+    };
+    const run = start({});
+    expect(service.scopeOriginOf(run.id)).toEqual({});
+    service.lowerScopeOrigin(run.id, {});
+    expect(service.scopeOriginOf(run.id)).toEqual({});
+    service.lowerScopeOrigin(run.id, device);
+    expect(service.scopeOriginOf(run.id)).toEqual(device);
+    service.lowerScopeOrigin(run.id, undefined);
+    service.lowerScopeOrigin(run.id, {});
+    expect(service.scopeOriginOf(run.id)).toBeUndefined();
+    // The run itself is what clients read: its version stays and it names no origin.
+    expect(service.getById(run.id)).toEqual(run);
+
+    const reopened = new AgentRunPersistenceService({
+      store: new AgentRunEventStore({ journal, uuid: () => ids.run, actor }),
+      projection: new AgentRunProjection(),
+      uuid: () => ids.run,
+      clock: () => later,
+      connection,
+      scopeOrigins: createCoordinatorScopeOrigins({ journal, connection }),
+    });
+    reopened.rebuildFromJournal();
+    expect(reopened.scopeOriginOf(run.id)).toBeUndefined();
   });
 
   it("tells the parent's surfaces how a finished result reached it, and nothing while delivery is owed", () => {

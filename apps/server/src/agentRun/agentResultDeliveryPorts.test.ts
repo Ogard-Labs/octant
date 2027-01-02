@@ -405,6 +405,26 @@ describe("steering a child's result into the parent's running turn", () => {
     await expect(steering([run])).resolves.toBe("steered");
   });
 
+  it("asks for every result whether its words may join, and hands over none when one may not", async () => {
+    const steer = vi.fn(() => Effect.succeed("steered" as const));
+    const second = { ...run, id: "second" } as unknown as typeof run;
+    for (const [refused, outcome] of [
+      [second, "not-steered"],
+      [undefined, "steered"],
+    ] as const) {
+      const joins = vi.fn((asked: typeof run) => asked !== refused);
+      const steering = createAgentResultSteering({
+        liveTurn: () => live(steer),
+        resultText: () => "The answer.",
+        joins,
+      });
+      steer.mockClear();
+      await expect(steering([run, second])).resolves.toBe(outcome);
+      expect(joins.mock.calls.map(([asked]) => asked)).toEqual([run, second]);
+      expect(steer).toHaveBeenCalledTimes(refused === undefined ? 1 : 0);
+    }
+  });
+
   it("leaves the result to its own turn when no turn runs, the turn opts out, or the runtime refuses it", async () => {
     const steer = vi.fn(() => Effect.succeed("steered" as const));
     const resultText = () => "The answer.";

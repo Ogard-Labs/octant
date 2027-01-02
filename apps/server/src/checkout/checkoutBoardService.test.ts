@@ -910,6 +910,30 @@ describe("CheckoutBoardService filters", () => {
     );
     expect(workers.cards.map((card) => card.threadId)).toEqual([ids.ready]);
   });
+
+  it("names who directs a thread a person put there and lists it with that coordinator's threads", async () => {
+    const directed = decodeThreadWithCheckout({
+      ...thread({ id: ids.ready }),
+      coordinatorDirection: {
+        directionId: "90000000-0000-4000-8000-000000000001",
+        coordinatorThreadId: ids.done,
+        since: now,
+      },
+    });
+    const board = service({
+      threads: [
+        boardThread({ thread: directed }),
+        boardThread({ thread: thread({ id: ids.executing }) }),
+      ],
+    });
+    const only = await board.query(
+      decodeCodeBoardQuery({ version: 1, coordinatorThreadId: ids.done }),
+    );
+    expect(only.cards.map((card) => card.threadId)).toEqual([ids.ready]);
+    expect(only.cards[0]?.directorThreadId).toBe(ids.done);
+    // Nobody started it, so what hides workers never hides it.
+    expect(only.cards[0]?.coordinatorThreadId).toBeUndefined();
+  });
 });
 
 describe("boardRuntimeActivityFromWorks", () => {

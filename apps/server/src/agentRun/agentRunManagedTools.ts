@@ -30,6 +30,7 @@ import {
   recordHelperWordsIngestion,
   budgetedAgentRunChildren,
   collectAgentRunResult,
+  holdHelperToCallingTurn,
   recordAgentRunResultConsumption,
   startAgentRunDelegation,
   steerAgentRunDelegation,
@@ -73,7 +74,10 @@ import {
 export type { AgentsToolTarget } from "./agentRunDelegation";
 export type { RemoteAgentRunDelegationPort } from "./agentRunRemoteDelegation";
 
-export interface AgentsManagedToolsOptions {
+export interface AgentsManagedToolsOptions extends Pick<
+  AgentRunDelegationOptions,
+  "coordinatorScopeOrigin"
+> {
   readonly admission: AgentRunControlAdmissionDependencies;
   readonly orchestration: Pick<AgentRunOrchestrationService, "start" | "cancelLeafFirst"> &
     Partial<Pick<AgentRunOrchestrationService, "resume" | "steer" | "waitsForProviderSlot">>;
@@ -81,7 +85,7 @@ export interface AgentsManagedToolsOptions {
     AgentRunPersistenceService,
     "parentRunFacts" | "getById" | "resultText"
   > &
-    Partial<Pick<AgentRunPersistenceService, "applyCommand">>;
+    Partial<Pick<AgentRunPersistenceService, "applyCommand" | "lowerScopeOrigin">>;
   readonly mode: ThreadRoute;
   readonly windowId: string;
   readonly parentThreadId: string;
@@ -1994,6 +1998,7 @@ export function createAgentsManagedTools(options: AgentsManagedToolsOptions): Ap
             requestId: input.requestId,
             message: `${steerRefusal.message === undefined ? "" : `${steerRefusal.message} `}The question still waits; the person answers it on its card.`,
           });
+        holdHelperToCallingTurn(options, run.id);
         const outcome = await options.answerChildQuestion(
           { run, requestId: input.requestId, answer: input.answer },
           signal,

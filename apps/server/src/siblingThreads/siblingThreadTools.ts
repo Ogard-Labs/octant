@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { WorkerTargets, type LinkedPlacement } from "../coordinator/linkedWorkers";
@@ -62,6 +63,7 @@ import {
 } from "@octant/contracts";
 import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
+  AGENT_MESSAGE_UNREACHABLE,
   SIBLING_THREAD_UNACTIONABLE,
   SIBLING_THREAD_UNREACHABLE,
   accessLevelName,
@@ -114,6 +116,7 @@ import {
   CHECKOUT_REQUIRED_MESSAGE,
   type CrossProjectLaunch,
   WORK_LAUNCH_LEVELS,
+  WORKER_MODEL_REFUSED,
   type ThreadLaunchLevel,
   type ThreadLaunchSpec,
   type ThreadLifecycleToolOutcome,
@@ -148,6 +151,7 @@ const WAIT_POLL_MS = 250;
 const REMOTE_WAIT_POLL_MS = 2_000;
 /** `SiblingThreadTitle` and a transcript entry's text bounds in the contract. */
 const MAX_TITLE_CHARACTERS = 400;
+/** Only a worker in the coordinator's own Project is closed past the ordinary rule. */
 const MAX_ENTRY_CHARACTERS = 4_000;
 /** The source label the reader's mark names; it says which channel, never which thread. */
 const SOURCE_LABEL = "sibling-thread";
@@ -180,6 +184,11 @@ export interface SiblingThreadSnapshot extends SiblingThreadFacts {
  */
 export interface SiblingThreadSource {
   thread(threadId: SiblingThreadId): SiblingThreadSnapshot | undefined;
+  /**
+   * Whether the thread is the caller's own worker or coordinator in another
+   * Project, which this turn alone may not reach. Another turn would.
+   */
+  scopeWithheldFrom?(threadId: SiblingThreadId): boolean;
   /**
    * The facts a launch into a folder or checkout Project decides on; absent where
    * the source knows only its own Project.
@@ -1100,7 +1109,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   move: "move suggests moving this thread: reason, optional member (id) or computerName (no @), suggestContinuation if requested. Finish your turn. The person confirms.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
-  start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
+  start: `start creates a worker thread in this Project, or in another one your roster lists (projectId), as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
   escalate: `escalate asks for a decision you cannot make yourself, from a worker thread: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters, written so it can be answered without reading this thread), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Your coordinator is woken with it. The person is asked too: at once for blocked and needs-decision, and for the others when the coordinator does not answer. The answer arrives as a message in this thread, so end your turn when nothing is left to do without it. It grants nothing: an approval still waits for the person.`,
 };
 
@@ -1298,7 +1307,16 @@ export function threadsToolDefinition(
                 format: "uuid",
                 description: "Computer id from list. For start, also give projectId.",
               },
-              projectId: { type: "string", format: "uuid" },
+              projectId: {
+                type: "string",
+                format: "uuid",
+                ...(mode === THREAD_ROUTE.checkout
+                  ? {
+                      description:
+                        "For start: with member, a Project there. Alone, a Project from the places your roster lists on this computer.",
+                    }
+                  : {}),
+              },
               targets: {
                 type: "array",
                 minItems: 1,
@@ -1365,6 +1383,10 @@ export function threadsToolDefinition(
                   type: "string",
                   maxLength: MAX_COORDINATOR_WORKER_PROMPT_LENGTH,
                   description: "For start: the worker's first message.",
+                },
+                workingFolderId: {
+                  type: "string",
+                  description: "For start: a folder your roster lists.",
                 },
                 task: {
                   type: "string",
@@ -1557,6 +1579,16 @@ const NOT_MESSAGING = "This thread cannot message other threads.";
 const PLAN_REFUSAL = "Plan access is read-only; this thread cannot send an agent message.";
 const NOT_PLANNER = "Only the thread chosen to survey this Project's board may read it.";
 const NOT_COORDINATOR = "Only a coordinator thread may start workers.";
+const TURN_WITHOUT_SCOPE =
+  "This turn works in this thread's own Project alone, because neither the person, at this computer or a device with Full access, nor work they set off started it. The person's next message in this thread, sent from this computer or from a device with Full access, lifts that.";
+const START_WITHOUT_SCOPE = `${TURN_WITHOUT_SCOPE} You can then start work in the Projects and folders the person chose.`;
+const THREAD_WITHOUT_SCOPE = `That thread cannot be reached now. ${TURN_WITHOUT_SCOPE} A Project that is closed to this coordinator stays closed after it.`;
+/** The refusals a missing scope can hide behind. */
+const UNREACHED: ReadonlySet<unknown> = new Set([
+  SIBLING_THREAD_UNREACHABLE,
+  SIBLING_THREAD_UNACTIONABLE,
+  AGENT_MESSAGE_UNREACHABLE,
+]);
 const PLAN_REFUSAL_MOVE = "Plan access is read-only; this thread cannot move into a worktree.";
 
 /**
@@ -1574,11 +1606,13 @@ export interface CoordinatorToolPort {
     readonly windowId: WindowId;
     readonly fields: Readonly<Record<string, unknown>>;
     readonly profileAllowsStart: boolean;
+    readonly scopeOrigin?: CoordinatorScopeOrigin | undefined;
     readonly signal?: AbortSignal;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
   escalate?(input: {
     readonly callerThreadId: string;
     readonly fields: Readonly<Record<string, unknown>>;
+    readonly scopeOrigin?: CoordinatorScopeOrigin | undefined;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
   /**
    * The caller's own `read` or `wait` told it what the thread at this
@@ -1713,10 +1747,21 @@ export function createThreadsTools(input: {
    * other mode always stands in another Project; an action on it goes there.
    */
   readonly otherModeLifecycle?: () => ThreadLifecycleToolPort | undefined;
+  /**
+   * Code's thread actions under the host's own scope, for a coordinator's own
+   * worker in another Project. The caller's window need not show that Project:
+   * the scope a person recorded stands in for it.
+   */
+  readonly workerLifecycle?: () =>
+    | { readonly windowId: WindowId; readonly port: ThreadLifecycleToolPort }
+    | undefined;
   /** Starts threads in another folder or checkout Project, for a `launch` naming one. */
   readonly launchAcross?: CrossProjectLaunch;
+  /** This turn's origin while it acts with its coordinator's scope; absent, it does not. */
+  readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
 }): AppManagedToolSet {
   const restricted = input.deviceRestricted === true;
+  const scopeOrigin = () => (restricted ? undefined : input.coordinatorScopeOrigin?.());
   const actions = restricted ? undefined : input.lifecycle;
   const workReads = restricted ? undefined : input.workReads;
   const codeReads = restricted ? undefined : input.codeReads;
@@ -1789,6 +1834,18 @@ export function createThreadsTools(input: {
             const caller = input.source.thread(callerThreadId);
             return caller?.projectId === undefined ? undefined : String(caller.projectId);
           },
+          coordinated: (threadId, projectId) => {
+            const target = input.source.thread(decodeSiblingThreadId(threadId));
+            return (
+              (target?.coordinatorReach === "directs" || target?.coordinatorReach === "answers") &&
+              String(target.projectId) === projectId
+            );
+          },
+          projectOf: (threadId) => {
+            const target = input.source.thread(decodeSiblingThreadId(threadId));
+            return target?.projectId === undefined ? undefined : String(target.projectId);
+          },
+          coordinatorScopeOrigin: scopeOrigin,
         });
   /** Why this turn may not message now, or `undefined` when it may. */
   const messagingRefusal = (): string | undefined => {
@@ -2181,8 +2238,17 @@ export function createThreadsTools(input: {
         }
         if (!read && !siblingThreadActionable(caller, target)) return "refused";
         if (!read && !heldMayChange(target)) return "refused";
+        if (target.coordinatorReach === "directs")
+          return actions === undefined ? undefined : input.workerLifecycle?.()?.port;
         return target.mode === input.mode ? actions : otherModeActions?.();
       };
+      /** The window an action on `ref` runs under: the host's own for a worker in another Project. */
+      const actingWindow = (ref: string | undefined): WindowId =>
+        ref !== undefined &&
+        !isSelfReference(ref) &&
+        actionTargetOf(ref)?.coordinatorReach === "directs"
+          ? (input.workerLifecycle?.()?.windowId ?? input.windowId)
+          : input.windowId;
       const admitSiblingContentRead = async (
         ref: string,
       ): Promise<
@@ -2509,7 +2575,7 @@ export function createThreadsTools(input: {
               heldMayChange(target)
             );
           },
-          windowId: input.windowId,
+          windowId: operation === "launch" ? input.windowId : actingWindow(lifecycleRef),
           callerThreadId: String(callerThreadId),
           mode: input.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
           posture,
@@ -2554,9 +2620,11 @@ export function createThreadsTools(input: {
           const sendPort = actionPortFor(fields.reference, false);
           if (sendPort === "refused") return unactionable();
           if (sendPort === undefined) return policy("send is unavailable for that thread.");
+          if (actionTargetOf(fields.reference)?.coordinatorReach === "closed")
+            return policy(WORKER_MODEL_REFUSED);
           return await sendPort.sendDirect(
             {
-              windowId: input.windowId,
+              windowId: actingWindow(fields.reference),
               callerThreadId: String(callerThreadId),
               strict: input.strict?.() ?? true,
               reference: fields.reference,
@@ -2602,7 +2670,24 @@ export function createThreadsTools(input: {
         }
         const { member, projectId, targets, ...worker } = fields;
         let linked: LinkedPlacement | undefined;
-        if (member !== undefined || projectId !== undefined || targets !== undefined) {
+        // A Project named alone is one on this computer, in the scope the
+        // person gave a Code coordinator.
+        const onThisComputer =
+          input.mode === THREAD_ROUTE.checkout &&
+          projectId !== undefined &&
+          member === undefined &&
+          targets === undefined;
+        const ownProject = callerOf(input.source, callerThreadId)?.projectId;
+        if (
+          scopeOrigin() === undefined &&
+          (worker.workingFolderId !== undefined ||
+            (onThisComputer && String(projectId) !== String(ownProject)))
+        )
+          return policy(START_WITHOUT_SCOPE);
+        if (
+          !onThisComputer &&
+          (member !== undefined || projectId !== undefined || targets !== undefined)
+        ) {
           const level = coordinatorLevel();
           const current = () =>
             !restricted &&
@@ -2643,9 +2728,10 @@ export function createThreadsTools(input: {
               }),
           callerThreadId: String(callerThreadId),
           windowId: input.windowId,
-          fields: worker,
+          fields: onThisComputer ? { ...worker, projectId } : worker,
           ...(linked === undefined ? {} : { linked }),
           profileAllowsStart: allows(THREADS_TOOL_START_ALLOWLIST_ENTRY),
+          scopeOrigin: scopeOrigin(),
           ...(signal === undefined ? {} : { signal }),
         });
       }
@@ -2663,6 +2749,7 @@ export function createThreadsTools(input: {
         return await input.coordinator.escalate({
           callerThreadId: String(callerThreadId),
           fields,
+          scopeOrigin: scopeOrigin(),
         });
       }
       if (operation === "move") {
@@ -3057,14 +3144,40 @@ export function createThreadsTools(input: {
       }
     },
   };
+  /** Whether this turn's missing scope, and nothing a next turn keeps, holds the thread back. */
+  const scopeWithheld = (reference: unknown): boolean => {
+    if (typeof reference !== "string") return false;
+    if (heldTo(input.source, callerThreadId) !== undefined) return false;
+    const named = parseSiblingThreadReference(reference);
+    try {
+      const threadId = named?.threadId ?? decodeSiblingThreadId(reference);
+      return input.source.scopeWithheldFrom?.(threadId) === true;
+    } catch {
+      return false;
+    }
+  };
+  /**
+   * A refusal of a thread this turn alone may not reach says so, and what
+   * lifts it. Every other thread keeps the sentence they all share, and the
+   * reason names no thread and no Project.
+   */
+  const withScopeReason = (result: unknown, fields: Readonly<Record<string, unknown>>): unknown => {
+    if (Array.isArray(result)) return result.map((one) => withScopeReason(one, fields));
+    if (typeof result !== "object" || result === null || !("message" in result)) return result;
+    if (!("status" in result) || result.status !== "refused" || !UNREACHED.has(result.message))
+      return result;
+    const named: unknown = "recipient" in result ? result.recipient : fields.reference;
+    return scopeWithheld(named) ? { ...result, message: THREAD_WITHOUT_SCOPE } : result;
+  };
   // What a call sent to other threads stays on the call's own row, refused
   // sends too, so the person sees in this thread what its agent said elsewhere.
   const withSentMessages: AppManagedToolSet = {
     ...tools,
     execute: async (call) => {
-      const outcome = await tools.execute(call);
+      const answer = await tools.execute(call);
       const fields = callFields(call.inputJson);
-      if (fields === undefined) return outcome;
+      if (fields === undefined) return answer;
+      const outcome = { ...answer, result: withScopeReason(answer.result, fields) };
       const sentMessages = sentMessagesOfThreadsCall({
         fields,
         result: outcome.result,

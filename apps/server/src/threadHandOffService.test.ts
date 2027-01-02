@@ -1,6 +1,7 @@
 import { THREAD_EXPORT_FORMAT, type ThreadExportBundle } from "@octant/contracts/thread-export";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadHandOffService } from "./threadHandOffService";
+import type { ThreadModelRule } from "./threadModelRule";
 
 const now = "2026-08-19T12:00:00.000Z";
 const windowId = "70000000-0000-4000-8000-000000000001" as never;
@@ -57,6 +58,7 @@ function bundle(overrides: Partial<ThreadExportBundle> = {}): ThreadExportBundle
 function setup(input: {
   readonly exported?: ThreadExportBundle;
   readonly readiness?: "ready" | "unavailable" | undefined;
+  readonly modelRule?: ThreadModelRule;
   readonly markdown?: string;
   readonly saveRefusal?: string;
 }) {
@@ -79,7 +81,11 @@ function setup(input: {
   );
   const service = new ThreadHandOffService({
     exports: { exportThread: exportThread as never },
-    provider: { readiness: () => ("readiness" in input ? input.readiness : "ready"), complete },
+    provider: {
+      modelRule: (...asked) => input.modelRule?.(...asked),
+      readiness: () => ("readiness" in input ? input.readiness : "ready"),
+      complete,
+    },
     documents: { save },
   });
   return { service, exportThread, complete, save };
@@ -154,6 +160,23 @@ describe("handing off a thread", () => {
       await unknown.service.handOff(windowId, "local-window", { mode: "code", threadId }),
     ).toMatchObject({ kind: "refused", reason: "provider-unavailable" });
     expect(unavailable.complete).not.toHaveBeenCalled();
+  });
+
+  it("sends the thread to no model its Project or its coordinator's Projects refuse", async () => {
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const modelRule = vi.fn<ThreadModelRule>(() => ({ message, assignment: message }));
+    const exported = bundle();
+    const { service, complete, save } = setup({ exported, modelRule });
+    expect(
+      await service.handOff(windowId, "local-window", { mode: "code", threadId }),
+    ).toMatchObject({
+      kind: "refused",
+      reason: "provider-unavailable",
+      message,
+    });
+    expect(modelRule).toHaveBeenCalledWith(threadId, exported.provenance, windowId);
+    expect(complete).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("refuses a thread the caller may not export, the same way export does", async () => {

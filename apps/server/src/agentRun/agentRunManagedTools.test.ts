@@ -147,6 +147,10 @@ function tool(
     answerChildQuestion?: Parameters<typeof createAgentsManagedTools>[0]["answerChildQuestion"];
     paused?: boolean;
     askMarkedDelegation?: () => Promise<boolean>;
+    /** Where the calling turn came from; absent, the host names none. */
+    coordinatorScopeOrigin?: Parameters<
+      typeof createAgentsManagedTools
+    >[0]["coordinatorScopeOrigin"];
   } = {},
 ) {
   const calls: string[] = [];
@@ -212,7 +216,13 @@ function tool(
         ...(options.resume === undefined ? {} : { resume: options.resume }),
         ...(options.steer === undefined ? {} : { steer: options.steer }),
       },
+      ...(options.coordinatorScopeOrigin === undefined
+        ? {}
+        : { coordinatorScopeOrigin: options.coordinatorScopeOrigin }),
       persistence: {
+        lowerScopeOrigin: (runId, origin) => {
+          calls.push(`lower ${String(runId)} ${JSON.stringify(origin)}`);
+        },
         parentRunFacts: () => options.summary ?? [],
         getById: (runId) => runs.find((run) => String(run.id) === String(runId)),
         applyCommand: (command) => {
@@ -2989,6 +2999,68 @@ describe("a parent agent answering its helper's question", () => {
     expect(session.asks).toEqual([]);
     expect(session.answers).toEqual([]);
   });
+});
+
+describe("where a helper's work came from", () => {
+  const device = { deviceId: String(ids.window) };
+
+  it.each([[{}], [device], [undefined]])(
+    "starts it with its turn's origin (%j)",
+    async (origin) => {
+      const { set, admitted } = tool({ coordinatorScopeOrigin: () => origin });
+      await call(set, { operation: "delegate", role: "research", task: "Check the docs" });
+      expect(admitted).toHaveLength(1);
+      expect(admitted[0]).toHaveProperty("coordinatorScopeOrigin", origin);
+    },
+  );
+
+  it.each(["steer", "follow-up", "answer"])(
+    "holds it to the turn that sends it words before they arrive (%s)",
+    async (operation) => {
+      const run = queuedRun({
+        lifecycleStatus: operation === "follow-up" ? "completed" : "running",
+        executionKind: "octant-managed",
+        role: "research",
+        authority: { ...authority, subagents: false },
+        routingReceipt: {
+          mode: "chat",
+          selectedProviderInstanceId: ids.provider,
+          selectedModelId: decodeProviderModelId("gpt-4o"),
+        } as never,
+      });
+      for (const origin of [undefined, device]) {
+        const made: ReturnType<typeof tool> = tool({
+          runs: [run],
+          coordinatorScopeOrigin: () => origin,
+          steer: async () => {
+            made.calls.push("words");
+            return { kind: "run-updated", run };
+          },
+          resume: async () => {
+            made.calls.push("words");
+            return { kind: "run-updated", run };
+          },
+          answerChildQuestion: async () => {
+            made.calls.push("words");
+            return "answered" as never;
+          },
+        });
+        await call(made.set, {
+          operation,
+          runId: String(run.id),
+          ...(operation === "answer"
+            ? { requestId: ids.run, answer: "main" }
+            : { message: "Go on." }),
+          ...(operation === "follow-up" ? { expectedVersion: run.version } : {}),
+        });
+        const lowered = `lower ${String(run.id)} ${JSON.stringify(origin)}`;
+        expect(made.calls.filter((entry) => entry === "words" || entry === lowered)).toEqual([
+          lowered,
+          "words",
+        ]);
+      }
+    },
+  );
 });
 
 describe("steering a running managed helper", () => {

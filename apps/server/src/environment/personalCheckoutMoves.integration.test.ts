@@ -529,7 +529,11 @@ it.each([
             ...target.options,
             ...right.moves,
             admitsCheckpoint: (id) => id === target.windowId,
-            threadHandOffProvider: { readiness: () => "ready", complete: returnSummary },
+            threadHandOffProvider: {
+              modelRule: () => undefined,
+              readiness: () => "ready",
+              complete: returnSummary,
+            },
             sourceName: right.direct.moveSourceName,
             permissionVersion: (id: string) =>
               right.direct.permissionVersion(id) + (grantReplaced ? 1 : 0),
@@ -621,7 +625,11 @@ it.each([
           const complete = vi.fn(async () => "Check the release notes.");
           const sender = () =>
             new PersonalThreadMoves({
-              threadHandOffProvider: { readiness: () => "ready", complete },
+              threadHandOffProvider: {
+                modelRule: () => undefined,
+                readiness: () => "ready",
+                complete,
+              },
               ...source.options,
               ...left.moves,
               permissionVersion: left.direct.permissionVersion,

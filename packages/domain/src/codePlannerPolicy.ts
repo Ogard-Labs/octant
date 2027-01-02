@@ -92,6 +92,8 @@ export function decideCodePlannerDesignation(input: {
    */
   readonly coordinatorFacts?: {
     readonly startedByCoordinator: boolean;
+    /** A person put it under a coordinator that still directs it. */
+    readonly directed?: boolean;
     /** Already a coordinator by its own record, so already counted. */
     readonly threadIsCoordinator: boolean;
     readonly otherCoordinators: number;
@@ -126,6 +128,12 @@ export function decideCodePlannerDesignation(input: {
     return refusal(
       "thread-is-worker",
       "A worker cannot survey the board. Its coordinator directs it.",
+    );
+  }
+  if (coordinatorFacts?.directed === true) {
+    return refusal(
+      "thread-is-worker",
+      "Hand this thread back first. A coordinator directs it, so it cannot survey the board.",
     );
   }
   const coordinatorLimit = coordinatorFacts?.coordinatorLimit ?? MAX_COORDINATORS_PER_PROJECT;

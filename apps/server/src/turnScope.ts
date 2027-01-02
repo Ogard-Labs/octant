@@ -1,4 +1,5 @@
-import type { WindowId } from "@octant/contracts";
+import { decodeWindowId, type WindowId } from "@octant/contracts";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { HTML_VISUAL_TOOL_NAME, SUBMIT_OUTPUT_TOOL_NAME } from "@octant/plugin-host/platform-tools";
 import { isRoutineHostScope } from "./routineHostScope";
 
@@ -39,6 +40,69 @@ export function turnScopeTools(
   return (toolName) =>
     turnScopeCurrent(scopeId, facts) ||
     (startedInWindow && toolName !== undefined && HOST_SCOPE_PLATFORM_TOOLS.has(toolName));
+}
+
+/**
+ * The origin a turn started under this scope is recorded with, or nothing when
+ * it does not hold the scope a person gave its coordinator. A device paired
+ * below Full, an unproved or revoked one and an outside agent on a grant, whose
+ * scope is no device's, never hold it. The host's own scope says nothing about
+ * who a turn is for, so whoever starts one there names its origin.
+ */
+export function coordinatorScopeOriginOf(
+  scopeId: WindowId,
+  facts: TurnScopeFacts,
+): CoordinatorScopeOrigin | undefined {
+  if (isRoutineHostScope(scopeId) || !turnScopeCurrent(scopeId, facts)) return undefined;
+  return facts.isPairedDeviceScope(scopeId) ? { deviceId: String(scopeId) } : {};
+}
+
+/**
+ * The origin of a turn that carries on what several others started, or that a
+ * scope repeats what another turn named. It holds no more than the least of
+ * them: nothing when one holds nothing, and a device's when one is a device's.
+ */
+export function sharedScopeOrigin(
+  origins: ReadonlyArray<CoordinatorScopeOrigin | undefined>,
+): CoordinatorScopeOrigin | undefined {
+  let shared: CoordinatorScopeOrigin | undefined;
+  for (const origin of origins) {
+    if (origin === undefined) return undefined;
+    if (shared?.deviceId === undefined) shared = origin;
+    else if (origin.deviceId !== undefined && origin.deviceId !== shared.deviceId) return undefined;
+  }
+  return shared;
+}
+
+/**
+ * The origin of what is done under a scope, where the host names whose doing it
+ * is. Its own scope says nothing without a name, and another scope lends what
+ * it names no more than it holds itself.
+ */
+export function scopeOriginUnder(
+  scopeId: WindowId,
+  named: { readonly origin: CoordinatorScopeOrigin | undefined } | undefined,
+  originOf: (scopeId: WindowId) => CoordinatorScopeOrigin | undefined,
+): CoordinatorScopeOrigin | undefined {
+  if (isRoutineHostScope(scopeId)) return named?.origin;
+  const own = originOf(scopeId);
+  return named === undefined ? own : sharedScopeOrigin([own, named.origin]);
+}
+
+/**
+ * Whether a turn acts with the scope a person gave its coordinator, by where it
+ * came from and never by the id it runs under. A turn started in a window keeps
+ * it when that window closes. A device's turn keeps it while the device stays
+ * paired at Full, also when the host runs that turn again.
+ */
+export function turnHoldsCoordinatorScope(
+  origin: CoordinatorScopeOrigin | undefined,
+  facts: TurnScopeFacts,
+): boolean {
+  if (origin === undefined) return false;
+  if (origin.deviceId === undefined) return true;
+  const device = decodeWindowId(origin.deviceId);
+  return facts.isPairedDeviceScope(device) && !facts.isRestrictedDeviceScope(device);
 }
 
 /**

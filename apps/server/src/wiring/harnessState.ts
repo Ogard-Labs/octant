@@ -37,7 +37,7 @@ export type HarnessStateDependencies = Pick<ServerStart, "options" | "persistenc
     AuthorityWiring,
     "agentRunParentAuthority" | "agentRunPersistence" | "agentRunRequestOwner" | "onThreadArchived"
   > &
-  Pick<FoundationsWiring, "folderThreadProjection">;
+  Pick<FoundationsWiring, "folderThreadProjection" | "threadModelRuleSlot">;
 
 /**
  * The native harness's session, question, and approval stores, and the
@@ -228,6 +228,9 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     supportsKeptKey: serverSshKeys !== undefined,
   });
   serverProjectStore.load();
+  deps.threadModelRuleSlot.isServerProject = (projectId) =>
+    serverProjectStore.codeProject(projectId) !== undefined ||
+    serverProjectStore.workProject(projectId) !== undefined;
   // No forward outlives the run that opened it.
   serverProjectStore.closeForwardsLeftOpen();
   const serverAttachmentCleanup = new ServerAttachmentCleanup({

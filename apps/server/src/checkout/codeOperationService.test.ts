@@ -37,6 +37,7 @@ import { SERVER_PROJECT_FILE_ATTACHMENT_REFUSAL } from "../attachments/attachedF
 import { turnBlocksInPlaceRestore } from "@octant/domain/checkout-thread-policy";
 import { STOPPED_BY_ANOTHER } from "@octant/domain/turn-outcome-words";
 import { describe, expect, it, vi } from "vitest";
+import { PROJECT_MODEL_REFUSAL } from "../threadModelRule";
 import {
   CodeOperationService,
   CodeOperationServiceError,
@@ -286,6 +287,7 @@ describe("CodeOperationService", () => {
     };
     const approvals = { validate: vi.fn(async () => approved) };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority,
       approvals,
       terminals,
@@ -984,6 +986,7 @@ describe("CodeOperationService", () => {
       }),
     );
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -1156,6 +1159,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1323,6 +1327,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1477,6 +1482,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1600,6 +1606,7 @@ describe("CodeOperationService", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) },
       terminals: {
@@ -1629,7 +1636,7 @@ describe("CodeOperationService", () => {
       evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
       events: events as never,
       // The Project's policy changed while the turn was open.
-      isProviderModelAllowed: () => false,
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -1661,6 +1668,7 @@ describe("CodeOperationService", () => {
       executionPolicy: "auto-accept-edits",
     });
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -1809,6 +1817,7 @@ describe("CodeOperationService", () => {
         }): "recorded" | "unrecorded" | "unreadable" => "recorded",
       );
       const service = new CodeOperationService({
+        coordinatorScopeOriginOfTurn: () => undefined,
         restorePointRecorded,
         authority: {
           readThread: vi.fn(
@@ -2761,6 +2770,32 @@ describe("CodeOperationService", () => {
     expect(confirmAgentMessagesDelivered).toHaveBeenCalledExactlyOnceWith(["message-1"]);
   });
 
+  it("says a coordinator heard its roster only when a provider accepted the turn", async () => {
+    const delivered = vi.fn();
+    const fixture = providerTurnFixture({
+      coordinatorContext: () => ({ text: "Coordinator roster.", delivered }),
+    });
+    fixture.turns.start.mockResolvedValueOnce({
+      state: "failed",
+      admission: "refused",
+      failure: { category: "unauthorized", message: "Turn admission is no longer current." },
+    });
+    await fixture.service.execute(ids.window, startProviderTurn);
+    expect(delivered).not.toHaveBeenCalled();
+
+    await fixture.service.execute(ids.window, {
+      ...startProviderTurn,
+      operationId: decodeCodeOperationId("56565656-5656-4565-8565-565656565656"),
+    });
+    const start = fixture.turns.start.mock.lastCall?.[0];
+    expect(start?.context).toEqual(
+      expect.arrayContaining([{ kind: "user-message", text: "Coordinator roster." }]),
+    );
+    expect(delivered).not.toHaveBeenCalled();
+    start?.onContextDelivered?.();
+    expect(delivered).toHaveBeenCalledOnce();
+  });
+
   it("starts the person's turn without agent messages when they cannot be read", async () => {
     const confirmAgentMessagesDelivered = vi.fn(async () => undefined);
     const fixture = providerTurnFixture({
@@ -3146,7 +3181,9 @@ describe("CodeOperationService", () => {
   });
 
   it("refuses a Code follow-up when its Project provider policy no longer accepts it", async () => {
-    const fixture = providerTurnFixture({ isProviderModelAllowed: () => false });
+    const fixture = providerTurnFixture({
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
+    });
 
     await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
       kind: "operation-failed",
@@ -3157,6 +3194,197 @@ describe("CodeOperationService", () => {
     });
     expect(fixture.turns.start).not.toHaveBeenCalled();
     expect(fixture.events.append).not.toHaveBeenCalled();
+  });
+
+  it("starts and resumes no turn on a model a coordinator's other Project refuses", async () => {
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const fixture = providerTurnFixture({
+      modelRule: () => ({ message, assignment: message }),
+    });
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized", message },
+    });
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+    expect(fixture.events.append).not.toHaveBeenCalled();
+  });
+
+  it("lets the refusal name a Project only to a person at their window, not to an agent", async () => {
+    const modelRule = vi.fn((_id: string, _model: unknown, shownIn?: unknown) => {
+      const message = shownIn === ids.window ? "Named." : "Not named.";
+      return { message, assignment: message };
+    });
+    const fixture = providerTurnFixture({ modelRule });
+    const agent = { kind: "thread", threadId: ids.thread, textAt: { start: 0, end: 1 } } as const;
+    for (const [options, message] of [
+      [undefined, "Named."],
+      [{ sender: agent }, "Not named."],
+      [{ coordinatorScopeOrigin: undefined, coordinatorHostTurn: true }, "Not named."],
+    ] as const)
+      await expect(
+        fixture.service.execute(ids.window, startProviderTurn, options as never),
+      ).resolves.toMatchObject({ failure: { message } });
+  });
+
+  it("does not take up a stale turn again on a model a coordinator's other Project refuses", async () => {
+    const message = "The provider rule of Project 2 does not allow this model.";
+    let refuses = false;
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      modelRule: () => (refuses ? { message, assignment: message } : undefined),
+    });
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      state: "running",
+    });
+    // The same start again takes the turn up when nothing stands in its way.
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      state: "running",
+    });
+    expect(fixture.turns.start).toHaveBeenCalledTimes(2);
+    refuses = true;
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized", message },
+    });
+    expect(fixture.turns.start).toHaveBeenCalledTimes(2);
+  });
+
+  describe("where a coordinator's turn came from", () => {
+    const device = { deviceId: String(ids.window) };
+    const coordinator = () => decodeThreadWithCheckout({ ...thread(), coordinator: true });
+    const originFixture = (
+      origin: { readonly deviceId?: string } | undefined,
+      options: Parameters<typeof providerTurnFixture>[0] = {},
+    ) => {
+      const roster = vi.fn(() => undefined);
+      const fixture: ReturnType<typeof providerTurnFixture> = providerTurnFixture({
+        recordEvents: true,
+        thread: coordinator(),
+        coordinatorScopeOriginOf: () => origin,
+        // As the host reads it: what the first start recorded.
+        coordinatorScopeOriginOfTurn: () => recorded(fixture),
+        coordinatorContext: roster,
+        ...options,
+      });
+      return { roster, ...fixture };
+    };
+    const recorded = (fixture: Pick<ReturnType<typeof providerTurnFixture>, "events">) =>
+      fixture.events.append.mock.calls
+        .map(([call]) => call.event)
+        .find((event) => event.kind === "conversation-turn-started")?.coordinatorScopeOrigin;
+
+    it("is recorded with the start, and told to the runtime and the roster", async () => {
+      for (const origin of [{}, device, undefined]) {
+        const fixture = originFixture(origin);
+        await fixture.service.execute(ids.window, startProviderTurn);
+        expect(recorded(fixture)).toEqual(origin);
+        expect(fixture.turns.start.mock.calls[0]?.[0].coordinatorScopeOrigin).toEqual(origin);
+        expect(fixture.roster).toHaveBeenCalledExactlyOnceWith(String(ids.thread), origin);
+      }
+    });
+
+    it("is nothing for a turn the host starts and names no origin for", async () => {
+      const unnamed = originFixture({});
+      await unnamed.service.execute(ROUTINE_HOST_SCOPE_ID, startProviderTurn, {
+        coordinatorHostTurn: true,
+      });
+      expect(unnamed.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(unnamed)).toBeUndefined();
+
+      const named = originFixture(undefined);
+      await named.service.execute(ROUTINE_HOST_SCOPE_ID, startProviderTurn, {
+        coordinatorHostTurn: true,
+        coordinatorScopeOrigin: device,
+      });
+      expect(recorded(named)).toEqual(device);
+    });
+
+    it("is never what a caller names under any scope but the host's", async () => {
+      const fixture = originFixture(undefined);
+      await fixture.service.execute(ids.window, startProviderTurn, { coordinatorScopeOrigin: {} });
+      expect(fixture.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("holds no more than the turn an agent sends it from, whatever its window holds", async () => {
+      for (const [own, sending, holds] of [
+        [{}, {}, {}],
+        [{}, undefined, undefined],
+        [{}, device, device],
+        [device, {}, device],
+        [undefined, {}, undefined],
+      ] as const) {
+        const fixture = originFixture(own);
+        await fixture.service.execute(ids.window, startProviderTurn, {
+          coordinatorScopeOrigin: sending,
+        });
+        expect(fixture.turns.start).toHaveBeenCalledOnce();
+        expect(recorded(fixture)).toEqual(holds);
+      }
+    });
+
+    it("is nothing for a routine's run, whoever pressed Run now", async () => {
+      const fixture = originFixture({});
+      await fixture.service.execute(ids.window, startProviderTurn, {
+        routineRun: { runId: "42424242-4242-4242-8242-424242424242" } as never,
+        coordinatorScopeOrigin: {},
+      });
+      expect(fixture.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("is not recorded for a thread with no coordinator of its own", async () => {
+      const fixture = originFixture({}, { thread: thread() });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(fixture.turns.start).toHaveBeenCalledOnce();
+      expect(recorded(fixture)).toBeUndefined();
+    });
+
+    it("is recorded for a thread the person put under a coordinator", async () => {
+      const directed = {
+        ...thread(),
+        coordinatorDirection: {
+          directionId: "42424242-4242-4242-8242-424242424241",
+          coordinatorThreadId: "42424242-4242-4242-8242-424242424240",
+          since: "2026-07-21T08:00:00.000Z",
+        },
+      } as never;
+      const fixture = originFixture({}, { thread: directed });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(recorded(fixture)).toEqual({});
+    });
+
+    it("is what the turn has left when it is taken up again", async () => {
+      const fixture = originFixture({}, { coordinatorScopeOriginOfTurn: () => undefined });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(fixture.turns.start.mock.calls[0]?.[0].coordinatorScopeOrigin).toEqual({});
+      expect(fixture.turns.start.mock.calls[1]?.[0].coordinatorScopeOrigin).toBeUndefined();
+    });
+
+    it("stays what the first start recorded when the turn is taken up again", async () => {
+      let origin: { readonly deviceId?: string } | undefined = undefined;
+      const fixture = originFixture(undefined, { coordinatorScopeOriginOf: () => origin });
+      await fixture.service.execute(ids.window, startProviderTurn);
+      // A person asks for the same start again: the turn stays the device's.
+      origin = {};
+      await fixture.service.execute(ids.window, startProviderTurn);
+      expect(fixture.turns.start).toHaveBeenCalledTimes(2);
+      expect(fixture.turns.start.mock.calls[1]?.[0].coordinatorScopeOrigin).toBeUndefined();
+
+      let holds = true;
+      const mine = originFixture(undefined, {
+        coordinatorScopeOriginOf: () => (holds ? {} : undefined),
+      });
+      await mine.service.execute(ids.window, startProviderTurn);
+      await mine.service.execute(ids.window, startProviderTurn);
+      expect(mine.turns.start.mock.calls[1]?.[0].coordinatorScopeOrigin).toEqual({});
+      // And a device that holds nothing takes the person's turn up without it.
+      holds = false;
+      await mine.service.execute(ids.window, startProviderTurn);
+      expect(mine.turns.start).toHaveBeenCalledTimes(3);
+      expect(mine.turns.start.mock.calls[2]?.[0].coordinatorScopeOrigin).toBeUndefined();
+    });
   });
 
   it("runs only a definition the server discovered for the checkout", async () => {
@@ -3194,6 +3422,7 @@ describe("CodeOperationService", () => {
       concerns: [],
     }));
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => thread()),
         readCheckout: vi.fn(() =>
@@ -5891,7 +6120,7 @@ function providerTurnFixture(
       | "runtimeScratch"
       | "describeImages"
       | "git"
-      | "isProviderModelAllowed"
+      | "modelRule"
       | "projectAccessLimit"
       | "agentRuns"
       | "onSideTaskReportAdmitted"
@@ -5902,6 +6131,8 @@ function providerTurnFixture(
       | "confirmAgentMessagesDelivered"
       | "isCoordinatorThread"
       | "coordinatorContext"
+      | "coordinatorScopeOriginOf"
+      | "coordinatorScopeOriginOfTurn"
       | "threadStrict"
       | "takeProductFeedbackForTurn"
       | "holdsServerThread"
@@ -5996,6 +6227,7 @@ function providerTurnFixture(
   const git = { checkpoint: vi.fn(async () => ({ status: "failed" as const })) };
   const evidence = { put: vi.fn(), read: vi.fn(async () => "does this still hold?") };
   const service = new CodeOperationService({
+    coordinatorScopeOriginOfTurn: () => undefined,
     authority: {
       readThread: vi.fn(() => activeThread),
       ...(effectiveThread === undefined ? {} : { effectiveThread }),
@@ -6136,6 +6368,7 @@ describe("CodeOperationService pull", () => {
     const pull = vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) }));
     const validate = vi.fn(async () => input.approved === true);
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -6315,6 +6548,7 @@ describe("CodeOperationService branch switch", () => {
     const append = vi.fn();
     const replay = vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 }));
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => activeThread),
         readCheckout: vi.fn(() =>
@@ -6661,6 +6895,7 @@ describe("CodeOperationService terminal readers", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) } as never,
       terminals: terminals as never,
@@ -7222,6 +7457,7 @@ describe("CodeOperationService terminal Browser grant", () => {
       })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: authority as never,
       approvals: { validate: vi.fn(async () => true) } as never,
       terminals: terminals as never,
@@ -7618,6 +7854,7 @@ describe("CodeOperationService live terminal output", () => {
       summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
     };
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() => thread()),
         readCheckout: vi.fn(() =>
@@ -8371,6 +8608,7 @@ describe("CodeOperationService provider terminal", () => {
       }),
     );
     const service = new CodeOperationService({
+      coordinatorScopeOriginOfTurn: () => undefined,
       authority: {
         readThread: vi.fn(() =>
           decodeThreadWithCheckout({

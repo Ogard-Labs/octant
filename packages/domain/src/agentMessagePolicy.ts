@@ -44,17 +44,21 @@ export interface AgentMessageEndpointScope {
  * Whether a sender may address a recipient at all: another thread of the
  * sender's own Project. A message is the sender acting on the recipient — it
  * taints that thread and enters its context — and a thread acts only inside
- * the Project it is bound to.
+ * the Project it is bound to. A coordinator and its own worker are the one
+ * exception: `coordinated` says that the scope a person recorded joins the
+ * two across Projects now.
  */
 export function agentMessageRecipientReachable(
   sender: AgentMessageEndpointScope,
   recipient: AgentMessageEndpointScope | undefined,
+  coordinated = false,
 ): boolean {
   return (
     recipient !== undefined &&
     recipient.threadId !== sender.threadId &&
     sender.projectId !== undefined &&
-    sender.projectId === recipient.projectId
+    recipient.projectId !== undefined &&
+    (coordinated || sender.projectId === recipient.projectId)
   );
 }
 
@@ -99,6 +103,8 @@ export function decideAgentMessageDelivery(input: {
   readonly recipient: AgentMessageRecipientFacts | undefined;
   readonly bodyByteLength: number;
   readonly recipientCount: number;
+  /** A coordinator and its own worker, joined across Projects by a person's scope. */
+  readonly coordinated?: boolean;
 }): AgentMessageDeliveryDecision {
   if (input.bodyByteLength < 1) {
     return refused("oversize", "An agent message must carry a non-empty body.");
@@ -135,7 +141,7 @@ export function decideAgentMessageDelivery(input: {
   // whether it has settled.
   if (
     input.recipient === undefined ||
-    !agentMessageRecipientReachable(input.sender.scope, input.recipient.scope)
+    !agentMessageRecipientReachable(input.sender.scope, input.recipient.scope, input.coordinated)
   ) {
     return refused("unauthorized", AGENT_MESSAGE_UNREACHABLE);
   }
@@ -172,6 +178,8 @@ export function decideAgentMessageDeliveryAtRecheck(input: {
   readonly recipientMode: ThreadRoute;
   readonly senderOpenModes: ReadonlySet<ThreadRoute>;
   readonly recipientTerminal: boolean;
+  /** Read again now, so a scope that changed in between refuses the message. */
+  readonly coordinated?: boolean;
 }): AgentMessageDeliveryDecision {
   if (!input.senderMessagingAdmitted) {
     return refused(
@@ -179,7 +187,7 @@ export function decideAgentMessageDeliveryAtRecheck(input: {
       "The sender's live grant no longer admits delivering this message.",
     );
   }
-  if (!agentMessageRecipientReachable(input.senderScope, input.recipientScope)) {
+  if (!agentMessageRecipientReachable(input.senderScope, input.recipientScope, input.coordinated)) {
     return refused("unauthorized", AGENT_MESSAGE_UNREACHABLE);
   }
   if (!input.senderOpenModes.has(input.recipientMode)) {

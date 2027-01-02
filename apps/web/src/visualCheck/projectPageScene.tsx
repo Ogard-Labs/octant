@@ -1,6 +1,8 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ComponentProps } from "react";
 import { CodeOverview } from "../checkout/CodeOverview";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { ProjectOverview } from "../projects/ProjectOverview";
 import { CODE_PROJECT, codeProjectClient } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY, PROJECT_PAGE_CONTROLLER } from "./projectPageFixtures";
@@ -20,15 +22,19 @@ export function ProjectPageScene(
   props: Pick<
     ComponentProps<typeof ProjectOverview>,
     "modelRoles" | "providerSnapshot" | "pullRequestReviewClient" | "reviewFlowsSettings"
-  >,
+  > & {
+    readonly controller?: CheckoutThreadController;
+    readonly projects?: ReadonlyArray<ProjectSummary>;
+  },
 ) {
+  const { controller = PROJECT_PAGE_CONTROLLER, projects, ...page } = props;
   if (CODE_PROJECT.type !== THREAD_ROUTE.checkout) return null;
   return (
     <ProjectOverview
       availability={PROJECT_PAGE_AVAILABILITY}
       codeOverview={
         <CodeOverview
-          controller={PROJECT_PAGE_CONTROLLER}
+          controller={controller}
           onNewThread={noop}
           onOpenModelRoles={noop}
           onOpenThread={noop}
@@ -36,6 +42,7 @@ export function ProjectPageScene(
           projectName={CODE_PROJECT.name}
           projectRoot={CODE_PROJECT.binding.canonicalRoot}
           showQuickStart={false}
+          {...(projects === undefined ? {} : { projects })}
         />
       }
       onAccessLimitChange={accepted}
@@ -54,7 +61,7 @@ export function ProjectPageScene(
       onRename={accepted}
       project={CODE_PROJECT}
       projectClient={PROJECT_CLIENT}
-      {...props}
+      {...page}
     />
   );
 }

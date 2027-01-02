@@ -65,7 +65,7 @@ import {
   type ThreadListActions,
 } from "./mergeThreadRowActions";
 import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
-import { threadRowFileDrop } from "./sidebarRowDrop";
+import { coordinatorDropTarget, threadRowFileDrop } from "./sidebarRowDrop";
 import { LazyPartBoundary } from "../shell/windowNotice";
 import { SidebarThreadTabsContext } from "../shell/sidebarThreadTabs";
 import { useSidebarRowLayout, useSidebarRowProperties } from "../shell/sidebarRowProperties";
@@ -865,6 +865,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...(props.thread.pinned === true ? { pinned: true } : {}),
         ...(props.thread.shelf === undefined ? {} : { shelf: props.thread.shelf }),
         ...(props.thread.projectConversation === true ? { pinOnly: true } : {}),
+        ...(props.thread.coordinatable === true ? { coordinatable: true } : {}),
       });
     },
     [drag, props.thread, rowId],
@@ -959,7 +960,10 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     : NO_THREAD_ROW_STATE;
   const rowTime = threadRowTime(rowState.state, rowAge, showsTimeAndStatus);
   const workerOwnerName =
-    props.showWorkerOwner === true && isWorker ? props.thread.coordinatorTitle : undefined;
+    props.showWorkerOwner === true && isWorker
+      ? props.thread.coordinatorTitle
+      : // It lies nowhere under that coordinator, so its row says who directs it.
+        props.thread.directorTitle;
   const row = (
     <OctantButton
       aria-current={props.activeThreadId === rowKey ? "page" : undefined}
@@ -1012,6 +1016,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
           ? `thread:${props.thread.mode}:${props.thread.threadId}`
           : undefined
       }
+      {...coordinatorDropTarget(props.thread)}
       data-unread={
         props.thread.unread === undefined ? undefined : props.thread.unread ? "true" : "false"
       }

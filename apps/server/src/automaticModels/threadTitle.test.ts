@@ -34,6 +34,8 @@ import type { CompatibleFetch } from "../providers/openAiCompatibleEndpoint";
 import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { SpendCeilingService } from "../spendCeilingService";
 import { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { isProviderAllowedByProjectPolicy } from "@octant/domain";
+import { createThreadModelRule, type ThreadModelRefusal } from "../threadModelRule";
 import { createThreadTitleGenerator, threadTitleSubscriptionCredentials } from "./threadTitle";
 
 const now = decodeUtcTimestamp("2026-11-23T12:00:00.000Z");
@@ -294,6 +296,7 @@ function fixture(
     clock: () => now,
     uuid: randomUUID,
   });
+  const assignment: { refusal?: ThreadModelRefusal } = {};
   const generate = createThreadTitleGenerator({
     persistence: {
       connection,
@@ -317,11 +320,20 @@ function fixture(
       id === provider.id ? makeDriver(requestFetch) : undefined,
     accountUnavailable: () => undefined,
     leavesNoTrace: () => false,
+    modelRule: (id, model) =>
+      assignment.refusal ??
+      createThreadModelRule({
+        readThread: () => readThread(connection, id as never),
+        readProject: (project) => (workProject?.id === project ? workProject : undefined),
+        projectAllows: (project) => isProviderAllowedByProjectPolicy(project, provider),
+        slot: {},
+      })(id, model),
     spendCeiling,
     scratchRoot: "/tmp",
   });
 
   return {
+    assignment,
     fetch,
     generate: (message = prompt) =>
       folderThread === undefined
@@ -491,6 +503,17 @@ describe("Model-backed thread titles", () => {
     expect(test.resolveCredentials).toHaveBeenCalledOnce();
     expect(test.fetch).not.toHaveBeenCalled();
     expect(test.readUsage()).toEqual([]);
+    expect(test.readTitle()).toBe(prompt);
+  });
+
+  it("keeps the first-message title when a Project in the coordinator's scope refuses the title model", async () => {
+    const test = fixture();
+    test.assignment.refusal = {
+      message: "Project 2 refuses it.",
+      assignment: "Project 2 refuses it.",
+    };
+    await test.generate();
+    expect(test.fetch).not.toHaveBeenCalled();
     expect(test.readTitle()).toBe(prompt);
   });
 

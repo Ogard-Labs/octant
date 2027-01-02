@@ -15,8 +15,11 @@ import {
   NativeHarnessSlotId,
   nativeHarnessSlotCandidateKey,
 } from "./nativeHarnessRouting";
+import { AggregateId, AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
+import { ThreadId } from "./threadId";
 import { ReviewFlowName } from "./reviewFlowNames";
+import { ProjectWorkingFolderId } from "./workingDirectory";
 
 /**
  * Coordinator threads (docs/design/coordinator-threads.md): the start
@@ -108,6 +111,224 @@ export const CoordinatorBounds = Schema.Struct({
   ),
 });
 export type CoordinatorBounds = typeof CoordinatorBounds.Type;
+
+/** At most this many Projects beside the home Project in one coordinator's scope. */
+export const MAX_COORDINATOR_SCOPE_PROJECTS = 16;
+/** The Projects a person removed that the record still names, newest kept. */
+export const MAX_COORDINATOR_SCOPE_REMOVED = 32;
+/** At most this many chosen folders in one coordinator's scope. */
+export const MAX_COORDINATOR_SCOPE_FOLDERS = 32;
+
+/** One Project beside the home Project that a coordinator may send work to. */
+export const CoordinatorScopeProject = Schema.Struct({
+  projectId: ProjectId,
+  /**
+   * New each time a person adds the Project. Work queued under an earlier
+   * entry does not count as approved under this one.
+   */
+  entryId: AggregateId,
+  addedAt: UtcTimestamp,
+});
+export type CoordinatorScopeProject = typeof CoordinatorScopeProject.Type;
+
+/** A Project a person took out of the scope while the coordinator goes on. */
+export const CoordinatorScopeRemovedProject = Schema.Struct({
+  projectId: ProjectId,
+  entryId: AggregateId,
+  removedAt: UtcTimestamp,
+});
+export type CoordinatorScopeRemovedProject = typeof CoordinatorScopeRemovedProject.Type;
+
+/** An approved extra folder, in the home Project or another in scope, where a worker may begin. */
+export const CoordinatorScopeFolder = Schema.Struct({
+  projectId: ProjectId,
+  folderId: ProjectWorkingFolderId,
+});
+export type CoordinatorScopeFolder = typeof CoordinatorScopeFolder.Type;
+
+/**
+ * A chosen folder on the coordinator's record. Its entry is new each time a
+ * person adds the folder, so work let into an earlier one never counts for it.
+ * A folder recorded before folders had entries has none.
+ */
+export const CoordinatorScopeFolderEntry = Schema.Struct({
+  ...CoordinatorScopeFolder.fields,
+  entryId: Schema.optional(AggregateId),
+  addedAt: Schema.optional(UtcTimestamp),
+});
+export type CoordinatorScopeFolderEntry = typeof CoordinatorScopeFolderEntry.Type;
+
+/**
+ * Where a person lets a coordinator send work beside its home Project's main
+ * folder. The home Project is implied and never listed. It names destinations
+ * and grants no access: the host checks each one again when it is used.
+ */
+export const CoordinatorScope = Schema.Struct({
+  projects: Schema.Array(CoordinatorScopeProject).check(
+    Schema.isMaxLength(MAX_COORDINATOR_SCOPE_PROJECTS),
+  ),
+  folders: Schema.optional(
+    Schema.Array(CoordinatorScopeFolderEntry).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_SCOPE_FOLDERS),
+      Schema.makeFilter(
+        (folders) => new Set(folders.map((entry) => entry.folderId)).size === folders.length,
+        { message: "A folder may stand in the scope once." },
+      ),
+    ),
+  ),
+  /**
+   * Projects a person removed. No new work starts there, and a worker already
+   * there still belongs to the coordinator. Newest last.
+   */
+  removed: Schema.optional(
+    Schema.Array(CoordinatorScopeRemovedProject).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_SCOPE_REMOVED),
+    ),
+  ),
+}).check(
+  Schema.makeFilter(
+    (scope) =>
+      scope.projects.length > 0 || scope.folders !== undefined || scope.removed !== undefined,
+    { message: "A scope with nothing in it is left out." },
+  ),
+  Schema.makeFilter(
+    (scope) => {
+      const entries = [...scope.projects, ...(scope.removed ?? [])];
+      return (
+        new Set(entries.map((entry) => entry.projectId)).size === entries.length &&
+        new Set(entries.map((entry) => entry.entryId)).size === entries.length
+      );
+    },
+    { message: "A Project may stand in the scope once." },
+  ),
+);
+export type CoordinatorScope = typeof CoordinatorScope.Type;
+
+/**
+ * Where the person wants a coordinator to work beside its home Project's main
+ * folder. The host writes the entry ids, the dates and the removed Projects.
+ */
+export const CoordinatorPlaces = Schema.Struct({
+  projectIds: Schema.Array(ProjectId).check(
+    Schema.isMaxLength(MAX_COORDINATOR_SCOPE_PROJECTS),
+    Schema.makeFilter((ids) => new Set(ids).size === ids.length, {
+      message: "A Project may be named once.",
+    }),
+  ),
+  folders: Schema.Array(CoordinatorScopeFolder).check(
+    Schema.isMaxLength(MAX_COORDINATOR_SCOPE_FOLDERS),
+    Schema.makeFilter(
+      (folders) => new Set(folders.map((entry) => entry.folderId)).size === folders.length,
+      { message: "A folder may be named once." },
+    ),
+  ),
+});
+export type CoordinatorPlaces = typeof CoordinatorPlaces.Type;
+
+/** A change to a coordinator that can reach work already given out. */
+export const CoordinatorChange = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("scope"), places: CoordinatorPlaces }),
+  Schema.Struct({ kind: Schema.Literal("stop") }),
+]);
+export type CoordinatorChange = typeof CoordinatorChange.Type;
+
+/**
+ * The coordinator a person put an existing thread under
+ * (docs/design/coordinator-threads.md, Directing an existing thread). It says
+ * who directs the thread and never who started it.
+ */
+export const CoordinatorDirection = Schema.Struct({
+  /** New each time a person coordinates the thread, so nothing sent under an earlier one counts. */
+  directionId: AggregateId,
+  coordinatorThreadId: ThreadId,
+  since: UtcTimestamp,
+  /** The person let the two wake each other. Absent, neither does because of this. */
+  wake: Schema.optional(Schema.Literal(true)),
+});
+export type CoordinatorDirection = typeof CoordinatorDirection.Type;
+
+/** At most this many threads in one Coordinate. */
+export const MAX_COORDINATOR_DIRECTION_THREADS = 50;
+
+/** Why a person cannot put a thread under a coordinator now. */
+export const CoordinatorDirectionRefusal = Schema.Literals([
+  /** Unknown, or in a Project the person's window does not show. */
+  "unavailable",
+  "other-project",
+  "archived",
+  "done",
+  "coordinator",
+  "project-conversation",
+  "planner",
+  /** A coordinator started it, whether or not that one still coordinates. */
+  "worker",
+  "directed",
+  "provider-rule",
+]);
+export type CoordinatorDirectionRefusal = typeof CoordinatorDirectionRefusal.Type;
+
+/** What Coordinate would do for each thread a person named. Nothing has changed. */
+export const CoordinatorDirectionPreviewed = Schema.Struct({
+  kind: Schema.Literal("thread-direction-previewed"),
+  /** The coordinator's version the person reviewed, which the save names. */
+  version: AggregateVersion,
+  /** The coordinator's own Wake when a message arrives is off, so no wake can be granted. */
+  wake: Schema.Literals(["available", "switched-off"]),
+  threads: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        status: Schema.Literal("eligible"),
+        threadId: ThreadId,
+        version: AggregateVersion,
+        state: Schema.Literals(["idle", "working", "waiting-for-person"]),
+      }),
+      Schema.Struct({
+        status: Schema.Literal("refused"),
+        threadId: ThreadId,
+        reason: CoordinatorDirectionRefusal,
+      }),
+    ]),
+  ),
+});
+export type CoordinatorDirectionPreviewed = typeof CoordinatorDirectionPreviewed.Type;
+
+/** SHA-256 of the change and what it reaches, so a save acts on what the person saw. */
+export const CoordinatorChangeDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+
+/** One piece of work a change reaches, and what happens to it. */
+export const CoordinatorChangeEffect = Schema.Struct({
+  kind: Schema.Literals([
+    /** A running worker goes on, outside the scope or without its coordinator. */
+    "worker-goes-on",
+    /** A start the person approved goes back to its proposal, on hold. */
+    "approval-held",
+    /** A proposal waiting for the person is put on hold. */
+    "proposal-held",
+    /** A start the coordinator queued on its own is cancelled. */
+    "start-cancelled",
+    /** A Done when item stays unmet while its worker is out of scope. */
+    "done-when-unmet",
+    /** The Done when condition goes with the role. */
+    "done-when-cleared",
+    /** A thread the person put under the coordinator goes on without it. */
+    "thread-released",
+  ]),
+  projectId: ProjectId,
+  /** The worker's thread, the proposal, the queued start or the coordinator. */
+  subjectId: AggregateId,
+  /** Left out where the viewer may not read that Project. */
+  title: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256))),
+});
+export type CoordinatorChangeEffect = typeof CoordinatorChangeEffect.Type;
+
+export const CoordinatorChangePreviewed = Schema.Struct({
+  kind: Schema.Literal("coordinator-change-previewed"),
+  digest: CoordinatorChangeDigest,
+  effects: Schema.Array(CoordinatorChangeEffect),
+});
+export type CoordinatorChangePreviewed = typeof CoordinatorChangePreviewed.Type;
 
 /**
  * One model role as a coordinator keeps it for itself: the role's models in
@@ -241,6 +462,10 @@ export type CoordinatorModelOptions = typeof CoordinatorModelOptions.Type;
 /** What a coordinator's agent passes to `start`; the host supplies everything else. */
 export const CoordinatorStartInput = Schema.Struct({
   operation: Schema.Literal("start"),
+  /** Another Project in the coordinator's scope; absent is its home Project. */
+  projectId: Schema.optional(ProjectId),
+  /** An extra folder the person chose in the scope, where the worker begins. */
+  workingFolderId: Schema.optional(ProjectWorkingFolderId),
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_COORDINATOR_WORKER_TITLE_LENGTH),

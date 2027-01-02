@@ -966,6 +966,7 @@ export type CheckoutThreadDependencies = Pick<ServerStart, "options" | "persiste
     | "codeRepository"
     | "externalLinkedWorktrees"
     | "isProjectPolicyTargetAllowed"
+    | "threadModelRule"
     | "resolveHostStrict"
     | "resolveProjectStrict"
     | "resolveThreadStrict"
@@ -1682,6 +1683,9 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
       workerRequestWait?: CheckoutThreadServiceOptions["workerRequestWait"],
       queuedCoordinatorStarts?: CheckoutThreadServiceOptions["queuedCoordinatorStarts"],
+      coordinatorChangePlan?: CheckoutThreadServiceOptions["coordinatorChangePlan"],
+      recordScopedAct?: CheckoutThreadServiceOptions["recordScopedAct"],
+      coordinatorDirectionRefusal?: CheckoutThreadServiceOptions["coordinatorDirectionRefusal"],
       threadsWithAgentsAtWork?: CheckoutThreadServiceOptions["threadsWithAgentsAtWork"],
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
@@ -1787,7 +1791,11 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
             codeOperationRuntime?.turnAsksEndOnArchive?.(threadId) === true,
           ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
           ...(queuedCoordinatorStarts === undefined ? {} : { queuedCoordinatorStarts }),
+          ...(coordinatorChangePlan === undefined ? {} : { coordinatorChangePlan }),
+          ...(coordinatorDirectionRefusal === undefined ? {} : { coordinatorDirectionRefusal }),
+          modelRule: deps.threadModelRule,
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
+          ...(recordScopedAct === undefined ? {} : { recordScopedAct }),
           putAwayWhenDone: () =>
             effectiveThreadSettleRules(
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),

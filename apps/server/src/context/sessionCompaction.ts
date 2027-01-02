@@ -27,7 +27,6 @@ import {
   type ContextInspectorSnapshot,
   type ContextSubjectRef,
   type KnownTokenMeasurement,
-  type ProjectProviderPolicy,
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderModel,
@@ -35,11 +34,7 @@ import {
   type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
-import {
-  addTurnUsage,
-  isProviderAllowedByProjectPolicy,
-  resolveModelContextWindow,
-} from "@octant/domain";
+import { addTurnUsage, resolveModelContextWindow } from "@octant/domain";
 import { unsupportedModelOptionValues } from "@octant/domain/folderless-thread-policy";
 import {
   decideReturnCompactionOffer,
@@ -53,6 +48,7 @@ import type {
   ProviderSessionCompaction,
   ProviderSessionResume,
 } from "@octant/provider-sdk/driver";
+import type { ThreadModelRule } from "../threadModelRule";
 import { heldTurnContext } from "../providers/heldTurnContext";
 import { decodeSpendCeilingReservationId, type SpendCeilingService } from "../spendCeilingService";
 import { FOLDER_TURN_SAFE_INPUT_TOKENS } from "../folder/folderTurnContext";
@@ -127,14 +123,6 @@ export interface SessionCompactionThread {
   readonly projectId?: string;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
-  /**
-   * The provider policy of the Project the thread's turns are admitted under.
-   * A folder or checkout Project carries one; a memory Project is a virtual container
-   * with none, so a text thread supplies none and its provider is never
-   * policy-refused. Absent on a Project that never set one, and read as
-   * allow-all there, as a turn reads it.
-   */
-  readonly providerPolicy?: ProjectProviderPolicy;
   /** The model options the thread's next turn would send. */
   readonly modelOptionValues?: ProviderModelOptionValues;
 }
@@ -259,17 +247,15 @@ export interface SessionCompactionOptions {
     providerInstanceId: ProviderInstanceId,
     mode: ThreadRoute,
   ) => RuntimeCompactionSupport | undefined;
+  /** Why the thread's text may not go to its model: the rule a turn passes before it sends. */
+  readonly modelRule: ThreadModelRule;
   /**
    * Whether the instance's sessions may not be opened now, as Octant Harness's
    * may not while it is off. A runtime opens the session it compacts, so it is
    * unavailable then. A summary the host writes opens none and is not held up.
    */
   readonly sessionsWithheld?: (providerInstanceId: ProviderInstanceId) => boolean;
-  /**
-   * The instance and model facts the Project's provider policy is judged on
-   * (their EU and zero-retention tags); undefined for an instance that no
-   * longer exists.
-   */
+  /** The instance and its model; undefined for an instance that no longer exists. */
   readonly providerFacts: (
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
@@ -1392,7 +1378,7 @@ export class SessionCompactionService {
     // The provider policy is judged before a driver is built for the provider:
     // a driver for a provider the Project excludes must never exist to be
     // asked, and the policy needs only stored facts.
-    const policyAllows = thread === undefined || this.#policyAllowsProvider(thread);
+    const policyAllows = thread === undefined || this.#modelAllowed(threadId, thread);
     const transient = decideSessionCompaction({
       ...facts,
       hasSession,
@@ -1556,19 +1542,14 @@ export class SessionCompactionService {
   }
 
   /**
-   * Whether the Project's provider policy lets this thread's provider and model
-   * see its conversation: the rule a turn passes before it sends, judged by the
-   * same function. A provider that no longer exists is not allowed.
+   * Whether this thread's provider and model may see its conversation, judged
+   * by the rule a turn passes before it sends. A provider that no longer
+   * exists is not allowed.
    */
-  #policyAllowsProvider(thread: SessionCompactionThread): boolean {
-    const facts = this.#options.providerFacts(thread.providerInstanceId, thread.modelId);
+  #modelAllowed(threadId: string, thread: SessionCompactionThread): boolean {
     return (
-      facts !== undefined &&
-      isProviderAllowedByProjectPolicy(
-        { providerPolicy: thread.providerPolicy },
-        facts.provider,
-        facts.model,
-      )
+      this.#options.providerFacts(thread.providerInstanceId, thread.modelId) !== undefined &&
+      this.#options.modelRule(threadId, thread) === undefined
     );
   }
 }

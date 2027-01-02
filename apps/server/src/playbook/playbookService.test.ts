@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createCoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_PROVIDER_TOOL_RESULT_BYTES } from "@octant/contracts";
 import { DEFAULT_PLAYBOOK_LIMITS } from "@octant/contracts/playbook";
@@ -85,6 +86,8 @@ function harness(
     [ids.helper, ids.coordinator],
     [ids.othersHelper, ids.otherCoordinator],
   ]);
+  /** Where each helper's work came from; one it does not hold came from nowhere. */
+  const helperOrigins = new Map<string, { readonly deviceId?: string }>();
   const service = new PlaybookService({
     store: new JournalPlaybookStore({ journal: opened.journal, uuid }),
     limits: () => limits,
@@ -100,11 +103,30 @@ function harness(
     redact,
     now: () => clock.now,
     uuid,
+    scopeOrigins: createCoordinatorScopeOrigins(opened),
+    helperOrigin: (helperRunId) => helperOrigins.get(helperRunId),
   });
   outputs.onAccepted((targetId, output) => service.onHelperOutputAccepted(targetId, output));
   const port = (threadId: string = ids.coordinator) =>
     service.portFor({ threadId, projectId: ids.project, stillCoordinator: () => true });
-  return { service, outputs, port, path, clock, connection: opened.connection };
+  /** The coordinator's port in a turn that came from there. */
+  const portFrom = (scopeOrigin: { readonly deviceId?: string } | undefined) =>
+    service.portFor({
+      threadId: ids.coordinator,
+      projectId: ids.project,
+      stillCoordinator: () => true,
+      scopeOrigin: () => scopeOrigin,
+    });
+  return {
+    service,
+    outputs,
+    port,
+    portFrom,
+    helperOrigins,
+    path,
+    clock,
+    connection: opened.connection,
+  };
 }
 
 function ok(outcome: PlatformPlaybookOutcome): Readonly<Record<string, unknown>> {
@@ -159,6 +181,60 @@ describe("PlaybookService", () => {
 
     coordinating.delete(ids.coordinator);
     expect(await port?.list()).toMatchObject({ status: "refused", error: "not-a-coordinator" });
+  });
+
+  describe("where the wake for a changed run comes from", () => {
+    const device = { deviceId: ids.project };
+    const steps = [reviewSteps[0], { title: "Two", instructions: "Two.", kind: "work" }];
+    const changedBy = async (
+      starts: { readonly deviceId?: string } | undefined,
+      act?: (h: ReturnType<typeof harness>, runId: string) => Promise<unknown>,
+      helper?: { readonly deviceId?: string },
+    ) => {
+      const h = harness();
+      if (helper !== undefined) h.helperOrigins.set(ids.helper, helper);
+      const runId = await startRun(h.portFrom(starts), steps);
+      h.outputs.expect(ids.helper, { type: "object" });
+      ok(
+        await h.portFrom(starts).begin({
+          playbookRunId: runId,
+          step: 1,
+          helperRunId: ids.helper,
+        }),
+      );
+      await act?.(h, runId);
+      h.outputs.submit(ids.helper, '{"verdict":"ship"}');
+      expect(h.service.changedThreads()).toEqual([ids.coordinator]);
+      return h.service.changeOrigin(ids.coordinator);
+    };
+
+    it("copies the turn that started the run", async () => {
+      expect(await changedBy({}, undefined, {})).toEqual({});
+      expect(await changedBy(device, undefined, device)).toEqual(device);
+      expect(await changedBy(undefined, undefined, {})).toBeUndefined();
+    });
+
+    it("holds no more than a later turn that drove it, or the helper that answered it", async () => {
+      const drivenBy = (origin: { readonly deviceId?: string } | undefined) =>
+        changedBy(
+          {},
+          async (h, playbookRunId) =>
+            ok(await h.portFrom(origin).begin({ playbookRunId, step: 2 })),
+          {},
+        );
+      expect(await drivenBy(device)).toEqual(device);
+      expect(await drivenBy(undefined)).toBeUndefined();
+      expect(await changedBy({}, undefined, device)).toEqual(device);
+      expect(await changedBy({}, undefined, undefined)).toBeUndefined();
+    });
+
+    it("holds no more than the least of the runs it tells of, also after a restart", async () => {
+      const first = harness();
+      await startRun(first.portFrom({}), steps);
+      expect(harness(first.path).service.changeOrigin(ids.coordinator)).toEqual({});
+      await startRun(first.portFrom(undefined), steps);
+      expect(harness(first.path).service.changeOrigin(ids.coordinator)).toBeUndefined();
+    });
   });
 
   it("refuses to save a step schema with a keyword it cannot check", async () => {

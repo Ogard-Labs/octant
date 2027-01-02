@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { threadRouteForStream } from "../persistence/threadIdentity";
 import { randomUUID } from "node:crypto";
@@ -35,6 +36,7 @@ import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import type { Journal } from "../persistence/journal";
 import { isRoutineHostScope } from "../routineHostScope";
+import { sharedScopeOrigin } from "../turnScope";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   MAX_THREAD_MESSAGE_QUEUE_PRIVATE_CONTEXT_BYTES,
@@ -73,6 +75,8 @@ export interface ThreadMessageQueueServiceOptions {
    * is journaled with `actor`.
    */
   readonly deviceActor?: (scopeId: WindowId) => EventActor | undefined;
+  /** Where a message queued under a scope comes from, when that holds a coordinator's scope. */
+  readonly coordinatorScopeOriginOf?: (scopeId: WindowId) => CoordinatorScopeOrigin | undefined;
   /**
    * Told that a message started or stopped waiting on a running turn's
    * runtime. That is host memory, not a journaled change, so without this a
@@ -105,6 +109,7 @@ export class ThreadMessageQueueService {
   readonly #clock: () => string;
   readonly #isRestrictedDevice: (scopeId: WindowId) => boolean;
   readonly #deviceActor: (scopeId: WindowId) => EventActor | undefined;
+  readonly #coordinatorScopeOriginOf: (scopeId: WindowId) => CoordinatorScopeOrigin | undefined;
   readonly #onSteeringChanged: () => void;
   readonly #admitPrompt: ComposerPromptAdmit | undefined;
   readonly #locks = new Map<string, Promise<void>>();
@@ -144,6 +149,7 @@ export class ThreadMessageQueueService {
     this.#questions = options.questions;
     this.#isRestrictedDevice = options.isRestrictedDevice ?? (() => false);
     this.#deviceActor = options.deviceActor ?? (() => undefined);
+    this.#coordinatorScopeOriginOf = options.coordinatorScopeOriginOf ?? (() => undefined);
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
     this.#admitPrompt = options.admitPrompt;
   }
@@ -265,6 +271,12 @@ export class ThreadMessageQueueService {
      * when the message is sent; no command carries it.
      */
     sentBy?: MessageSender,
+    /**
+     * The turn or the host that sends this in place of a person, with where it
+     * came from. Under a window or a device the message then holds no more than
+     * both. Absent, the person who has that window or device sends it.
+     */
+    actingTurn?: { readonly origin: CoordinatorScopeOrigin | undefined },
   ): Promise<ThreadMessageQueueResult> {
     let command: ThreadMessageQueueCommand;
     try {
@@ -297,6 +309,11 @@ export class ThreadMessageQueueService {
         ? recorded.sender
         : messageSenderAfterEdit(recorded.sender, promptOf(command), promptOf(admitted.command));
     command = admitted.command;
+    const origin = isRoutineHostScope(windowId)
+      ? actingTurn?.origin
+      : actingTurn === undefined && sentBy === undefined
+        ? this.#coordinatorScopeOriginOf(windowId)
+        : sharedScopeOrigin([this.#coordinatorScopeOriginOf(windowId), actingTurn?.origin]);
     return this.#serial(command.scope, async () => {
       const refused = (
         reason: ThreadMessageQueueRefusalReason,
@@ -419,6 +436,7 @@ export class ThreadMessageQueueService {
                 revision: decodeAggregateVersion(1),
                 createdAt: decodeTime(this.#clock()),
                 queuedBy: windowId,
+                ...(origin === undefined ? {} : { coordinatorScopeOrigin: origin }),
                 ...(command.timing === "next-turn" ? { waitsForNextTurn: true as const } : {}),
               },
             ],
@@ -492,11 +510,18 @@ export class ThreadMessageQueueService {
           const outcome = this.#store.write(
             {
               ...state,
-              items: state.items.map((value) =>
-                value === item
-                  ? { ...value, revision: decodeAggregateVersion(value.revision + 1) }
-                  : value,
-              ),
+              items: state.items.map((value) => {
+                if (value !== item) return value;
+                // The editor may have written the words, so the message holds
+                // no more than the lesser of them and who queued it.
+                const { coordinatorScopeOrigin: queuedWith, ...edited } = value;
+                const holds = sharedScopeOrigin([queuedWith, origin]);
+                return {
+                  ...edited,
+                  revision: decodeAggregateVersion(value.revision + 1),
+                  ...(holds === undefined ? {} : { coordinatorScopeOrigin: holds }),
+                };
+              }),
             },
             { command, ...actor, content: updated },
           );
@@ -619,10 +644,19 @@ export class ThreadMessageQueueService {
             ? { ...withoutHold, paused: false, continuedPast: CONTINUED_PAST_RESTART }
             : // A person looked: the queue may again pass one failure by itself,
               // and every message now waits under the window that resumed it.
+              // One press covers words the person did not write, so it raises
+              // no message's origin and holds each to the person's own.
               {
                 ...withoutHold,
                 paused: false,
-                items: state.items.map((item) => ({ ...item, queuedBy: windowId })),
+                items: state.items.map(({ coordinatorScopeOrigin: queuedWith, ...item }) => {
+                  const holds = sharedScopeOrigin([queuedWith, origin]);
+                  return {
+                    ...item,
+                    queuedBy: windowId,
+                    ...(holds === undefined ? {} : { coordinatorScopeOrigin: holds }),
+                  };
+                }),
               },
           { command, ...actor },
         );
@@ -886,8 +920,7 @@ export class ThreadMessageQueueService {
     if (inspection.status === "busy") {
       // A message the person chose to queue waits for the next turn; one
       // sent to steer behind it (⌘↩ under Queue) still goes into this one.
-      if (head.waitsForNextTurn !== true)
-        this.#steer(scope, head.messageId, content, auth.windowId);
+      if (head.waitsForNextTurn !== true) this.#steer(scope, head, content, auth.windowId);
       else await this.#steerFirstSteerable(scope, 0);
       return;
     }
@@ -916,6 +949,7 @@ export class ThreadMessageQueueService {
       admission = await this.#port.admit({
         ...content,
         ...(codeOperationId === undefined ? {} : { codeOperationId }),
+        coordinatorScopeOrigin: head.coordinatorScopeOrigin,
         windowId: auth.windowId,
         signal: controller.signal,
       });
@@ -996,7 +1030,7 @@ export class ThreadMessageQueueService {
     });
     if (this.#disposed || !this.#authorized.has(next.messageId)) return;
     if (inspection.status !== "busy" || inspection.binding !== content.binding) return;
-    this.#steer(scope, next.messageId, content, auth.windowId);
+    this.#steer(scope, next, content, auth.windowId);
   }
   /**
    * Hands one message to the turn already running, where its runtime steers.
@@ -1014,10 +1048,11 @@ export class ThreadMessageQueueService {
    */
   #steer(
     scope: ThreadMessageQueueScope,
-    messageId: ThreadQueueMessageId,
+    item: QueueState["items"][number],
     content: QueueContent,
     windowId: WindowId,
   ): void {
+    const { messageId, coordinatorScopeOrigin } = item;
     const steer = this.#port.steer;
     if (steer === undefined || this.#unsteerable.has(messageId) || this.#steering.has(messageId))
       return;
@@ -1036,6 +1071,7 @@ export class ThreadMessageQueueService {
           payload: content.payload,
           ...(content.sender === undefined ? {} : { sender: content.sender }),
           windowId,
+          coordinatorScopeOrigin,
           asking,
         });
       } catch {

@@ -20,6 +20,9 @@ export function checkoutThreadCoordinatorActions(
     ShellActions,
     | "setCheckoutThreadCoordinator"
     | "editCheckoutThreadCoordinatorBounds"
+    | "editCheckoutThreadCoordinatorPlaces"
+    | "reviewCheckoutThreadDirection"
+    | "handBackCheckoutThreads"
     | "setCheckoutThreadCoordinatorWake"
     | "setCheckoutThreadMessageWake"
     | "setCheckoutThreadRestartContinuation"
@@ -39,6 +42,15 @@ export function checkoutThreadCoordinatorActions(
         .then(noteRefusal(coordinator ? "make the thread a coordinator" : "stop coordinating")),
     onEditCoordinatorBounds: (threadId) =>
       actions.editCheckoutThreadCoordinatorBounds(decodeThreadId(threadId)),
+    onEditCoordinatorPlaces: (threadId) =>
+      actions.editCheckoutThreadCoordinatorPlaces(decodeThreadId(threadId)),
+    onCoordinateThreads: (threadIds, coordinatorId) =>
+      actions.reviewCheckoutThreadDirection({
+        threadIds: threadIds.map((id) => decodeThreadId(id)),
+        ...(coordinatorId === undefined ? {} : { coordinatorId: decodeThreadId(coordinatorId) }),
+      }),
+    onHandBackThreads: (threadIds) =>
+      actions.handBackCheckoutThreads(threadIds.map((id) => decodeThreadId(id))),
     onSetMessageWake: (threadId, wake) =>
       void actions
         .setCheckoutThreadMessageWake(decodeThreadId(threadId), wake)

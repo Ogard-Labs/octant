@@ -6,6 +6,7 @@ import {
 import { siblingThreadReference } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { sentMessagesOfThreadsCall } from "./sentMessages";
+import { withoutMessageRecords } from "./streamFrameRecords";
 
 const projectId = decodeProjectId("84000000-0000-4000-8000-000000000001");
 const first = decodeSiblingThreadId("84000000-0000-4000-8000-000000000002");
@@ -85,5 +86,19 @@ describe("what a call of the threads tool sent", () => {
     expect(
       receipts({ operation: "send", reference: "elsewhere", message: "Hello" }, {}, true),
     ).toBeUndefined();
+  });
+});
+
+describe("an operation frame as the stream sends it", () => {
+  it("names neither who sent a turn nor where it came from, to any reader", () => {
+    const frame = {
+      cursor: 1,
+      event: { kind: "conversation-turn-started", modelId: "model-a", coordinatorScopeOrigin: {} },
+    } as never;
+    for (const sentMessages of [true, false])
+      expect(withoutMessageRecords(frame, { sentMessages })).toEqual({
+        cursor: 1,
+        event: { kind: "conversation-turn-started", modelId: "model-a" },
+      });
   });
 });

@@ -117,7 +117,9 @@ import { ProjectCreateDialog } from "./deferredSurfaces";
 import {
   COORDINATOR_NOTE,
   COORDINATOR_PLACEHOLDER,
+  coordinatorNote,
   CoordinatorOption,
+  CoordinatorOptionDetails,
   type CoordinatorDraft,
 } from "./CoordinatorOption";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -1008,16 +1010,30 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const { onCoordinate } = props;
     // A coordinator is a checkout Project's thread on this host, so the choice
     // stands only where the window can start one there.
+    const coordinates =
+      selectedProject?.type === THREAD_ROUTE.checkout &&
+      props.onCreateCheckoutThread !== undefined &&
+      (coordinator !== undefined || onCoordinate !== undefined)
+        ? selectedProject
+        : undefined;
     const startOptions =
-      selectedProject?.type !== THREAD_ROUTE.checkout ||
-      props.onCreateCheckoutThread === undefined ||
-      (coordinator === undefined && onCoordinate === undefined) ? null : (
+      coordinates === undefined ? null : (
         <CoordinatorOption
+          disabled={props.creating === true}
+          on={coordinator !== undefined}
+          onChange={() =>
+            coordinator === undefined ? onCoordinate?.(coordinates.id) : coordinator.onCancel()
+          }
+        />
+      );
+    const startDetails =
+      coordinates === undefined || coordinator === undefined ? null : (
+        <CoordinatorOptionDetails
           coordinator={coordinator}
           disabled={props.creating === true}
           groups={props.providerGroups}
-          onStart={() => onCoordinate?.(selectedProject.id)}
-          project={selectedProject}
+          project={coordinates}
+          projects={props.projects ?? []}
         />
       );
     const projectAvailable = selectedProject !== undefined || selectedServerProject !== undefined;
@@ -1056,10 +1072,14 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : {})}
         foot={<NewThreadFoot />}
         projectQuestion={projectQuestion}
+        startDetails={startDetails}
         startOptions={startOptions}
         {...(coordinator === undefined
           ? {}
-          : { headingNote: COORDINATOR_NOTE, placeholder: COORDINATOR_PLACEHOLDER })}
+          : {
+              headingNote: coordinatorNote(coordinator, props.projects ?? []),
+              placeholder: COORDINATOR_PLACEHOLDER,
+            })}
         {...(promptRequest === undefined ? {} : { promptRequest })}
         {...hostSelectorBinding}
         {...(coordinator === undefined &&

@@ -6,6 +6,7 @@ import {
   ThreadSettledBy,
   ThreadTurnFailedFields,
 } from "@octant/contracts";
+import { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { Schema } from "effect";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { EventRegistry } from "../persistence/eventRegistry";
@@ -27,6 +28,8 @@ export const COORDINATOR_WAKE_EVENT_NAMES = {
   settled: "coordinator.wake-settled@1",
   doneWhenSatisfied: "coordinator.done-when-satisfied@1",
   doneWhenReset: "coordinator.done-when-reset@1",
+  takenBack: "coordinator.worker-taken-back@1",
+  takenBackTold: "coordinator.worker-taken-back-told@1",
 } as const;
 
 const Id = Schema.String.pipe(
@@ -66,6 +69,8 @@ export const CoordinatorWakeDecided = Schema.Struct({
       Schema.check(Schema.isMaxLength(MAX_COORDINATOR_DONE_WHEN_ITEMS)),
     ),
   ),
+  /** The origin of what caused the wake, which its turn copies, also after a restart. */
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
 });
 export type CoordinatorWakeDecided = typeof CoordinatorWakeDecided.Type;
 
@@ -89,12 +94,24 @@ export type CoordinatorDoneWhenSatisfied = typeof CoordinatorDoneWhenSatisfied.T
 export const CoordinatorDoneWhenReset = Schema.Struct({});
 export type CoordinatorDoneWhenReset = typeof CoordinatorDoneWhenReset.Type;
 
+/** A thread the person took back, which its former coordinator's next turn is still to be told of. */
+export const CoordinatorWorkerTakenBack = Schema.Struct({ workerThreadId: Id, projectId: Id });
+export type CoordinatorWorkerTakenBack = typeof CoordinatorWorkerTakenBack.Type;
+
+/** The coordinator was told, or directs the thread again, so there is nothing left to say. */
+export const CoordinatorWorkerTakenBackTold = Schema.Struct({
+  workerThreadIds: Schema.Array(Id).pipe(Schema.check(Schema.isMinLength(1))),
+});
+export type CoordinatorWorkerTakenBackTold = typeof CoordinatorWorkerTakenBackTold.Type;
+
 export function registerCoordinatorWakeEvents(registry: EventRegistry): EventRegistry {
   return registry
     .register(COORDINATOR_WAKE_EVENT_NAMES.decided, 1, CoordinatorWakeDecided)
     .register(COORDINATOR_WAKE_EVENT_NAMES.settled, 1, CoordinatorWakeSettled)
     .register(COORDINATOR_WAKE_EVENT_NAMES.doneWhenSatisfied, 1, CoordinatorDoneWhenSatisfied)
-    .register(COORDINATOR_WAKE_EVENT_NAMES.doneWhenReset, 1, CoordinatorDoneWhenReset);
+    .register(COORDINATOR_WAKE_EVENT_NAMES.doneWhenReset, 1, CoordinatorDoneWhenReset)
+    .register(COORDINATOR_WAKE_EVENT_NAMES.takenBack, 1, CoordinatorWorkerTakenBack)
+    .register(COORDINATOR_WAKE_EVENT_NAMES.takenBackTold, 1, CoordinatorWorkerTakenBackTold);
 }
 
 /** A decided wake whose turn never started and that was never dropped. */
@@ -112,6 +129,10 @@ export interface CoordinatorWakes {
   readonly resetDoneWhen?: (threadId: string) => void;
   /** Satisfied done-when condition fingerprint per coordinator thread from journal replay. */
   readonly satisfiedDoneWhen?: () => ReadonlyMap<string, string>;
+  readonly takenBack?: (threadId: string, worker: CoordinatorWorkerTakenBack) => void;
+  readonly takenBackTold?: (threadId: string, workerThreadIds: ReadonlyArray<string>) => void;
+  /** The threads taken back that each coordinator was not told of yet. */
+  readonly untoldTakenBack?: () => ReadonlyMap<string, ReadonlyArray<CoordinatorWorkerTakenBack>>;
 }
 
 const REPLAY_BATCH_SIZE = 1_000;
@@ -122,6 +143,13 @@ const decodeSettled = Schema.decodeUnknownSync(CoordinatorWakeSettled, {
   onExcessProperty: "error",
 });
 const decodeDoneWhenSatisfied = Schema.decodeUnknownSync(CoordinatorDoneWhenSatisfied, {
+  onExcessProperty: "error",
+});
+
+const decodeTakenBack = Schema.decodeUnknownSync(CoordinatorWorkerTakenBack, {
+  onExcessProperty: "error",
+});
+const decodeTakenBackTold = Schema.decodeUnknownSync(CoordinatorWorkerTakenBackTold, {
   onExcessProperty: "error",
 });
 
@@ -212,6 +240,41 @@ export function createCoordinatorWakeJournal(options: {
         if (batch.length < REPLAY_BATCH_SIZE) break;
       }
       return satisfied;
+    },
+    takenBack: (threadId, worker) =>
+      append(threadId, COORDINATOR_WAKE_EVENT_NAMES.takenBack, worker),
+    takenBackTold: (threadId, workerThreadIds) =>
+      append(threadId, COORDINATOR_WAKE_EVENT_NAMES.takenBackTold, { workerThreadIds }),
+    untoldTakenBack: () => {
+      const untold = new Map<string, ReadonlyArray<CoordinatorWorkerTakenBack>>();
+      let afterSequence = 0;
+      for (;;) {
+        const batch = options.journal.replayAggregateType({
+          aggregateType: COORDINATOR_WAKE_AGGREGATE_TYPE,
+          afterSequence,
+          limit: REPLAY_BATCH_SIZE,
+        });
+        for (const envelope of batch) {
+          afterSequence = envelope.globalSequence;
+          const threadId = String(envelope.aggregateId);
+          const kept = untold.get(threadId) ?? [];
+          try {
+            if (envelope.eventName === COORDINATOR_WAKE_EVENT_NAMES.takenBack) {
+              untold.set(threadId, [...kept, decodeTakenBack(envelope.payload)]);
+            } else if (envelope.eventName === COORDINATOR_WAKE_EVENT_NAMES.takenBackTold) {
+              const { workerThreadIds } = decodeTakenBackTold(envelope.payload);
+              untold.set(
+                threadId,
+                kept.filter(({ workerThreadId }) => !workerThreadIds.includes(workerThreadId)),
+              );
+            }
+          } catch {
+            // A frame this host cannot read says nothing it can act on.
+          }
+        }
+        if (batch.length < REPLAY_BATCH_SIZE) break;
+      }
+      return untold;
     },
   };
 }

@@ -184,6 +184,24 @@ describe("Code restart continuation and a workflow's turn", () => {
     expect(report).toBeUndefined();
   });
 
+  it("tells the start which turn the restart cut off, so the continuation keeps its origin", async () => {
+    const { ports } = recordingPorts({
+      cutOff: [ordinary],
+      latest: ordinary,
+      ownership: () => "not-owned",
+    });
+    const continued: string[] = [];
+    await continueCheckoutTurnsCutOffByRestart({
+      ...ports,
+      dispatch: async (_thread, continuation, _prompt, cutOffOperationId) => {
+        continued.push(cutOffOperationId);
+        expect(String(continuation)).not.toBe(cutOffOperationId);
+        return { kind: "dispatched" };
+      },
+    });
+    expect(continued).toEqual([ordinary]);
+  });
+
   it("an unowned cut-off turn is continued exactly as before", async () => {
     const { ports, calls } = recordingPorts({
       cutOff: [ordinary],

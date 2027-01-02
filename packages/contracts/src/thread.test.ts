@@ -76,6 +76,11 @@ it("round-trips every checkout field through the shared record and back to the c
       coordinator: true,
       coordinatorBounds: { wakesPerHour: 4, rounds: 2 },
       coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: workerId }] },
+      coordinatorScope: {
+        projects: [{ projectId: other, entryId: workerId, addedAt: now }],
+        folders: [{ projectId: other, folderId: "folder_" + "4".repeat(64) }],
+        removed: [{ projectId: checkout.id, entryId: other, removedAt: later }],
+      },
       coordinatorWorkerLevel: "auto-accept-edits",
       coordinatorChoices: { defaultFlow: "Changes" },
       messageWake: true,
@@ -87,6 +92,16 @@ it("round-trips every checkout field through the shared record and back to the c
       strict: true,
       autoApprove: true,
       autoSettle: "never",
+    },
+    {
+      ...checkout,
+      id: other,
+      coordinatorDirection: {
+        directionId: workerId,
+        coordinatorThreadId: checkout.id,
+        since: now,
+        wake: true,
+      },
     },
     {
       ...checkout,
