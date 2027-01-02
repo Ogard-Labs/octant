@@ -1,3 +1,4 @@
+import type { ThreadUsageLimitHandoff, UsageResumeThreadState } from "@octant/contracts";
 import type { FolderTurnState } from "@octant/contracts/folder-turns";
 import type { FolderlessAttempt, FolderlessThreadView } from "@octant/contracts/folderless-threads";
 import type { ThreadMessageQueueSnapshot } from "@octant/contracts/thread-message-queue";
@@ -6,10 +7,16 @@ import { standingAttemptOutcome } from "@octant/domain/folderless-thread-policy"
 import type { VoiceCallThread, VoiceCallTurnEnd } from "@octant/domain/voice-call-policy";
 import { useRef } from "react";
 import type { CheckoutConversationMessage } from "../checkout/checkoutThreadControllerState";
+import { stoppedPromptOf } from "../checkout/resumeStoppedPrompt";
 import { attemptReplyText } from "../folderless/folderlessReply";
 import { samePollingData } from "../polling/samePollingData";
 
-type Thread = Parameters<typeof parkedStopReleased>[0] | undefined;
+type Thread =
+  | (Parameters<typeof parkedStopReleased>[0] & {
+      readonly usageLimitHandoff?: ThreadUsageLimitHandoff | undefined;
+      readonly usageResume?: UsageResumeThreadState | undefined;
+    })
+  | undefined;
 type Queue = Pick<ThreadMessageQueueSnapshot, "items" | "taken"> | undefined;
 
 interface ThreadTurn {
@@ -24,6 +31,8 @@ interface ThreadTurn {
     | FolderlessAttempt["outcome"]
     | CheckoutConversationMessage["status"]
     | undefined;
+  /** What it was asked, where a stopped turn goes on as another one that is asked the same. */
+  readonly prompt?: () => string | undefined;
   /** Put together only when it is told, not each time another reply streams on. */
   readonly reply: () => string | undefined;
 }
@@ -33,12 +42,15 @@ function voiceThread(
   turns: ReadonlyArray<ThreadTurn>,
   queue: Queue,
 ): VoiceCallThread {
+  // The messages of a stopped turn, which the turn that takes it up answers.
+  let takenUp: ReadonlyArray<string> = [];
   return {
     turns: turns.map((turn, index) => {
       const steered = (turn.steeredMessages ?? []).map(({ messageId }) => String(messageId));
-      // The thread has gone on without what the turn waits for.
-      const givenUp = index < turns.length - 1 || parkedStopReleased(thread ?? {}, turn.id);
-      return { messageIds: [...turn.messageIds, ...steered], ended: endOf(turn, givenUp) };
+      const messageIds = [...turn.messageIds, ...steered, ...takenUp];
+      const waits = turn.status === "waiting" && !givenUp(thread ?? {}, turn, turns[index + 1]);
+      takenUp = waits ? messageIds : [];
+      return { messageIds, ended: waits ? undefined : endOf(turn) };
     }),
     awaitedMessageIds:
       queue === undefined
@@ -47,11 +59,36 @@ function voiceThread(
   };
 }
 
-/** How a turn ended. Undefined while it goes on, or waits for the person or a usage limit. */
-function endOf(
-  { id: key, status, reply }: ThreadTurn,
-  givenUp: boolean,
-): VoiceCallTurnEnd | undefined {
+/** Whether the thread has gone on without what a turn waits for, the person or a usage limit. */
+function givenUp(
+  thread: NonNullable<Thread>,
+  { id, prompt }: ThreadTurn,
+  next: ThreadTurn | undefined,
+): boolean {
+  if (next !== undefined) {
+    const asked = prompt?.();
+    return asked === undefined || next.prompt?.() !== asked;
+  }
+  return parkedStopReleased(thread, id) && !hostSendsAgain(thread, id);
+}
+
+/** Whether the host itself sends a stopped message again once the thread has moved on. */
+function hostSendsAgain(
+  { usageLimitHandoff: handoff, usageResume: resume }: NonNullable<Thread>,
+  stopId: string,
+): boolean {
+  const move = handoff?.last;
+  return (
+    (handoff?.continuesTurn === true &&
+      move?.kind === "handed-off" &&
+      move.stopId === stopId &&
+      move.continuation?.kind !== "not-continued") ||
+    (resume?.status === "scheduled" && (resume.record.attemptId ?? resume.record.turnId) === stopId)
+  );
+}
+
+/** How a turn ended. Undefined while it runs. */
+function endOf({ id: key, status, reply }: ThreadTurn): VoiceCallTurnEnd | undefined {
   switch (status) {
     case "completed":
       return {
@@ -63,7 +100,7 @@ function endOf(
     case "failed":
       return { key, failed: true };
     case "waiting":
-      return givenUp ? { key, failed: true } : undefined;
+      return { key, failed: true, givenUp: true };
     case "interrupted":
     case "cancelled":
       return { key };
@@ -110,6 +147,7 @@ export function folderVoiceThread(
       messageIds: [String(turn.requestId)],
       steeredMessages: turn.steeredMessages,
       status: turn.status,
+      prompt: () => turn.prompt,
       reply: () =>
         turn.response ?? turn.transcript.findLast(({ role }) => role === "assistant")?.text,
     })),
@@ -121,24 +159,26 @@ export function checkoutVoiceThread(
   thread: Thread,
   conversation: ReadonlyArray<CheckoutConversationMessage>,
   queue: Queue,
+  /** The newest turn reads as waiting, but it is over: its saved session was refused. */
+  sessionRefused = false,
 ): VoiceCallThread {
+  const replies = conversation.filter(({ role }) => role === "assistant");
   return voiceThread(
     thread,
-    conversation
-      .filter(({ role }) => role === "assistant")
-      .map((row) => {
-        // A reply streamed here has another id once it is read again.
-        const id = String(row.operationId ?? row.id);
-        // A turn that a queued message began does not name it. The queue does.
-        const queued = (queue?.taken ?? []).filter(({ operationId }) => String(operationId) === id);
-        return {
-          id,
-          messageIds: [id, ...queued.map(({ messageId }) => String(messageId))],
-          steeredMessages: row.steeredMessages,
-          status: row.status,
-          reply: () => row.text,
-        };
-      }),
+    replies.map((row) => {
+      // A reply streamed here has another id once it is read again.
+      const id = String(row.operationId ?? row.id);
+      // A turn that a queued message began does not name it. The queue does.
+      const queued = (queue?.taken ?? []).filter(({ operationId }) => String(operationId) === id);
+      return {
+        id,
+        messageIds: [id, ...queued.map(({ messageId }) => String(messageId))],
+        steeredMessages: row.steeredMessages,
+        status: sessionRefused && row === replies.at(-1) ? "failed" : row.status,
+        prompt: () => stoppedPromptOf(conversation, id),
+        reply: () => row.text,
+      };
+    }),
     queue,
   );
 }

@@ -1527,10 +1527,25 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const harnessAsk = useThreadHarnessAsk();
   const voiceQueueFollowUpRef = useRef(false);
   const voiceThread = view?.thread;
+  // The host stated that this thread's saved provider session cannot be
+  // resumed — the observed case is Mistral Vibe's "resume identity does not
+  // match this Project" — and the refused turn's operation has already ended.
+  // Keyed on the journaled failure category, not on the absence of a request
+  // or a limit, which a future provider could park without refusing a resume.
+  const parkedTurn =
+    props.controller.turnStatus === "waiting" &&
+    (props.controller.turnErrorCategory === "stale" ||
+      props.controller.turnErrorCategory === "tools-changed");
   const voiceCallThread = useVoiceCallThread(
     useMemo(
-      () => checkoutVoiceThread(voiceThread, props.controller.conversation, messageQueue.snapshot),
-      [voiceThread, props.controller.conversation, messageQueue.snapshot],
+      () =>
+        checkoutVoiceThread(
+          voiceThread,
+          props.controller.conversation,
+          messageQueue.snapshot,
+          parkedTurn,
+        ),
+      [voiceThread, props.controller.conversation, messageQueue.snapshot, parkedTurn],
     ),
   );
   const voiceThreadOpen =
@@ -1702,15 +1717,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
             threadId: String(thread.id),
             title: thread.title,
           });
-  // The host stated that this thread's saved provider session cannot be
-  // resumed — the observed case is Mistral Vibe's "resume identity does not
-  // match this Project" — and the refused turn's operation has already ended.
-  // Keyed on the journaled failure category, not on the absence of a request
-  // or a limit, which a future provider could park without refusing a resume.
-  const parkedTurn =
-    props.controller.turnStatus === "waiting" &&
-    (props.controller.turnErrorCategory === "stale" ||
-      props.controller.turnErrorCategory === "tools-changed");
   // A turn parked on a usage limit stops holding the composer once the thread
   // has moved off that account: the host records the released stop on the
   // move, and the queue reads the same record.

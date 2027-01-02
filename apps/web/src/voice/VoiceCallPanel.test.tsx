@@ -1523,7 +1523,7 @@ describe("a call told how the turns of its thread end", () => {
   }
 
   it.each([
-    { how: "failed", failed: true, words: "That turn failed. The thread says why." },
+    { how: "failed", failed: true, words: "That turn failed, and the thread says why." },
     { how: "was stopped", failed: false, words: "That turn ended without an answer." },
   ])("says so when a turn $how, and no longer that it works", async ({ failed, words }) => {
     const { say, show } = await startCall();
@@ -1540,7 +1540,7 @@ describe("a call told how the turns of its thread end", () => {
     await say("u-2", "And the logs.");
     await show({ turns: [turn(["u-1"], "All 42 tests passed."), turn(["u-2"])] });
     expect(
-      await screen.findByText("All 42 tests passed. That turn failed. The thread says why."),
+      await screen.findByText("All 42 tests passed. That turn failed, and the thread says why."),
     ).toBeVisible();
   });
 
@@ -1551,7 +1551,7 @@ describe("a call told how the turns of its thread end", () => {
     expect(status()).toHaveTextContent("Working");
     await show({ turns: [first] });
     await waitFor(() => expect(status()).toHaveTextContent("Listening"));
-    expect(told.mock.calls).toEqual([["u-1", "That turn failed. The thread says why."]]);
+    expect(told.mock.calls).toEqual([["u-1", "That turn failed, and the thread says why."]]);
 
     // All three wait behind a turn the person typed, whose answer is for none of them.
     await say("u-2", "Leave the database alone.");

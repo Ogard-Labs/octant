@@ -40,7 +40,7 @@ export async function sendLineNotesAsFollowUp(
   message: string,
 ): Promise<CodeLineNotesSendResult> {
   const outcome = await sendFollowUpFromOutside(controller, message);
-  return outcome.status === "sent" ? outcome : LINE_NOTES_REFUSED;
+  return outcome.status === "sent" ? { status: "sent" } : LINE_NOTES_REFUSED;
 }
 
 export default function ReviewModule(props: Props) {

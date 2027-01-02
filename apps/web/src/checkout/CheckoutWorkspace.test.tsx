@@ -1726,6 +1726,34 @@ describe("CheckoutWorkspace", () => {
     expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
   });
 
+  it("tells a call that a turn has failed once its saved session is refused", async () => {
+    const conversation = [
+      { id: "turn:user", role: "user", text: "Tidy up.", operationId: "turn" },
+      {
+        id: "turn:assistant",
+        role: "assistant",
+        text: "Opening the thread.",
+        status: "waiting",
+        operationId: "turn",
+      },
+    ] as never;
+    const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+    const workspace = (refused: Partial<CheckoutThreadController> = {}) => (
+      <CheckoutWorkspace
+        controller={controller({ conversation, turnStatus: "waiting", ...refused })}
+        threadId={threadId}
+      />
+    );
+    const { rerender } = render(workspace(), { wrapper: call.Window });
+    expect(call.target().thread?.turns).toEqual([{ messageIds: ["turn"] }]);
+    rerender(workspace({ turnErrorCategory: "stale" }));
+    await waitFor(() =>
+      expect(call.target().thread?.turns).toEqual([
+        { messageIds: ["turn"], ended: { key: "turn", failed: true } },
+      ]),
+    );
+  });
+
   describe("a thread whose endpoint waits for Octant Harness", () => {
     const off =
       "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";

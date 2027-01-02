@@ -211,7 +211,7 @@ describe("voiceCallPolicy core invariants", () => {
 });
 
 describe("what a call hears of its thread's turns", () => {
-  const failed = "That turn failed. The thread says why.";
+  const failed = "That turn failed, and the thread says why.";
 
   /** A turn that began with the message of its name. */
   const turn = (name: string, reply?: string, joined: ReadonlyArray<string> = []) => ({
@@ -272,6 +272,38 @@ describe("what a call hears of its thread's turns", () => {
     );
   });
 
+  it("tells nothing before the queue is read, which may say that an end is an answer", () => {
+    const requests = asked("waited");
+    const turns = [turn("one", "First."), turn("two", "Second.")];
+    expect(hear(requests, { turns })).toEqual({ answers: [], open: requests, heard: new Set() });
+
+    // This one was read before the first of the turns took the message.
+    const awaitedMessageIds = ["waited"];
+    const { update, open, heard } = hear(requests, { turns, awaitedMessageIds });
+    expect(update).toBe("Second.");
+    const known = [turn("one", "First.", ["waited"]), turn("two", "Second.")];
+    expect(
+      voiceCallNews({ requests: open, heard }, { turns: known, awaitedMessageIds }),
+    ).toMatchObject({
+      answers: [{ utteranceId: "said-waited", text: "First." }],
+      open: [],
+      update: "First.",
+    });
+  });
+
+  it("tells of a turn that the thread has gone on without only to the request it took", () => {
+    const ended = { key: "stopped", failed: true, givenUp: true };
+    const turns = [turn("old", "Old."), { messageIds: ["stopped"], ended }, running("next")];
+    const heard = new Set(["old"]);
+    expect(voiceCallNews({ requests: [], heard }, { turns }).update).toBeUndefined();
+    expect(voiceCallNews({ requests: asked("stopped"), heard }, { turns })).toMatchObject({
+      answers: [{ utteranceId: "said-stopped", text: failed }],
+      update: failed,
+    });
+    // It does not hide the answer before it either.
+    expect(hear([], { turns }).update).toBe("Old.");
+  });
+
   it("reads out an end once, and of those that no request waits for only the newest", () => {
     const typed = turn("typed", "Typed.");
     const { update, heard } = hear([], { turns: [typed, turn("next", "Next.")] });
@@ -291,6 +323,17 @@ describe("what a call hears of its thread's turns", () => {
     // What reads it aloud has limits of its own, which would cut a longer one.
     expect(briefSpokenReply(update)).toBe(update);
     expect(answers[1]?.text).toMatch(/^Two is done\. It took a while/);
+  });
+
+  it("reads the newest of more turns than one update can tell of", () => {
+    const read = (...replies: ReadonlyArray<string>) => {
+      const turns = replies.map((reply, index) => turn(`turn-${index}`, reply));
+      return hear(asked(...turns.map(({ ended }) => ended.key)), { turns }).update;
+    };
+    expect(read("One.", "Two.", "Three.", "Four.", "Five.")).toBe("Two. Three. Four. Five.");
+    // A reply that is all code takes two sentences to say so.
+    const code = "```ts\nrun();\n```";
+    expect(read(code, code, "Done.")).toBe(`${read(code)} Done.`);
   });
 
   it("takes the next turn that ends for the answer where the message is not known", () => {

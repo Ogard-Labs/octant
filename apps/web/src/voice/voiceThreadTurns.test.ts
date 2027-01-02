@@ -24,21 +24,49 @@ interface Turn {
   readonly id: string;
   readonly is: "answered" | "failed" | "stopped" | "waiting" | "running";
   readonly steered?: ReadonlyArray<string>;
+  /** Each turn is asked something else, unless a test says what. */
+  readonly asked?: string;
 }
 type Read = (
   turns: ReadonlyArray<Turn>,
   queue?: ThreadMessageQueueSnapshot,
   releasedStopId?: string,
+  /** What else the host has recorded on the thread. */
+  recorded?: object,
 ) => VoiceCallThread;
 
 const steeredMessages = ({ steered = [] }: Turn) =>
   steered.map((messageId) => ({ messageId, body: "And this.", steeredAt: "" }));
 
+const conversation = (turns: ReadonlyArray<Turn>) =>
+  turns.flatMap((turn) => [
+    {
+      id: `${turn.id}:user`,
+      role: "user",
+      text: turn.asked ?? `Ask ${turn.id}.`,
+      operationId: turn.id,
+    },
+    {
+      id: `${turn.id}:assistant`,
+      role: "assistant",
+      operationId: turn.id,
+      steeredMessages: steeredMessages(turn),
+      text: turn.is === "answered" ? answer : "The turn's own notice.",
+      status: {
+        answered: "completed",
+        failed: "failed",
+        stopped: "interrupted",
+        waiting: "waiting",
+        running: "incomplete",
+      }[turn.is],
+    },
+  ]) as never;
+
 const modes: Record<"Chat" | "Work" | "Code", Read> = {
-  Chat: (turns, queue, releasedStopId) =>
+  Chat: (turns, queue, releasedStopId, recorded) =>
     folderlessVoiceThread(
       {
-        thread: { releasedStopId },
+        thread: { releasedStopId, ...recorded },
         contents: [{ contentId: "answer", role: "assistant", body: answer, digest }],
         turns: turns.map((turn) => ({
           submissionId: turn.id,
@@ -61,12 +89,13 @@ const modes: Record<"Chat" | "Work" | "Code", Read> = {
       } as never,
       queue,
     ),
-  Work: (turns, queue, releasedStopId) =>
+  Work: (turns, queue, releasedStopId, recorded) =>
     folderVoiceThread(
-      { providerHandoff: { releasedStopId } },
+      { providerHandoff: { releasedStopId }, ...recorded },
       turns.map((turn) => ({
         requestId: turn.id,
         turnId: turn.id,
+        prompt: turn.asked ?? `Ask ${turn.id}.`,
         steeredMessages: steeredMessages(turn),
         status: {
           answered: "completed",
@@ -80,26 +109,10 @@ const modes: Record<"Chat" | "Work" | "Code", Read> = {
       })) as never,
       queue,
     ),
-  Code: (turns, queue, releasedStopId) =>
+  Code: (turns, queue, releasedStopId, recorded) =>
     checkoutVoiceThread(
-      { providerHandoff: { releasedStopId } },
-      turns.flatMap((turn) => [
-        { id: `${turn.id}:user`, role: "user", text: "Run the tests.", operationId: turn.id },
-        {
-          id: `${turn.id}:assistant`,
-          role: "assistant",
-          operationId: turn.id,
-          steeredMessages: steeredMessages(turn),
-          text: turn.is === "answered" ? answer : "The turn's own notice.",
-          status: {
-            answered: "completed",
-            failed: "failed",
-            stopped: "interrupted",
-            waiting: "waiting",
-            running: "incomplete",
-          }[turn.is],
-        },
-      ]) as never,
+      { providerHandoff: { releasedStopId }, ...recorded },
+      conversation(turns),
       queue,
     ),
 };
@@ -141,12 +154,36 @@ describe.each(Object.entries(modes))("what a call follows of a %s thread", (_mod
 
   it("takes a turn that waits as over once the thread has gone on without it", () => {
     const waits: Turn = { id: first, is: "waiting" };
-    const failed = { key: first, failed: true };
+    const over = { key: first, failed: true, givenUp: true };
     expect(read([waits]).turns[0]?.ended).toBeUndefined();
-    expect(read([waits, { id: second, is: "running" }]).turns[0]?.ended).toEqual(failed);
+    expect(read([waits, { id: second, is: "running" }]).turns[0]?.ended).toEqual(over);
     // The thread has moved off the account whose usage limit stopped it.
-    expect(read([waits], undefined, first).turns[0]?.ended).toEqual(failed);
+    expect(read([waits], undefined, first).turns[0]?.ended).toEqual(over);
     expect(read([waits], undefined, second).turns[0]?.ended).toBeUndefined();
+  });
+
+  it("lets a stopped turn wait on while the host is to send its message again", () => {
+    const end = (recorded: object) =>
+      read([{ id: first, is: "waiting" }], undefined, first, recorded).turns[0]?.ended;
+    const over = { key: first, failed: true, givenUp: true };
+
+    const moved = (last: object, continuesTurn?: true) =>
+      end({
+        usageLimitHandoff: { continuesTurn, last: { kind: "handed-off", stopId: first, ...last } },
+      });
+    expect(moved({}, true)).toBeUndefined();
+    expect(moved({ continuation: { kind: "continued" } }, true)).toBeUndefined();
+    expect(moved({ continuation: { kind: "not-continued" } }, true)).toEqual(over);
+    expect(moved({})).toEqual(over);
+    // The person moved the thread where the host could not, or after another stop.
+    expect(moved({ kind: "stopped" }, true)).toEqual(over);
+    expect(moved({ stopId: second }, true)).toEqual(over);
+
+    const resumed = (status: string, record: object) => end({ usageResume: { status, record } });
+    expect(resumed("scheduled", { turnId: first })).toBeUndefined();
+    expect(resumed("scheduled", { turnId: third, attemptId: first })).toBeUndefined();
+    expect(resumed("scheduled", { turnId: second })).toEqual(over);
+    expect(resumed("invalidated", { turnId: first })).toEqual(over);
   });
 
   it("awaits what the queue holds and what turns have taken from it, once it has been read", () => {
@@ -155,6 +192,38 @@ describe.each(Object.entries(modes))("what a call follows of a %s thread", (_mod
     expect(read([], queue).awaitedMessageIds).toEqual([second, first]);
     expect(read([], queueWith({})).awaitedMessageIds).toEqual([]);
   });
+});
+
+it.each([
+  ["Work", modes.Work],
+  ["Code", modes.Code],
+] as const)("answers a stopped %s turn by the one that sends its message again", (_mode, read) => {
+  const asked = "Run the tests.";
+  const again = (is: Turn["is"]) =>
+    read([
+      { id: first, is: "waiting", steered: [third], asked },
+      { id: second, is, asked },
+    ]).turns;
+  expect(again("running")).toEqual([
+    { messageIds: [first, third] },
+    { messageIds: [second, first, third] },
+  ]);
+  expect(again("answered")[0]?.ended).toBeUndefined();
+  expect(again("answered")[1]?.ended).toEqual({ key: second, reply: answer });
+});
+
+it("takes the newest Code turn for failed once its saved session was refused", () => {
+  const rows = conversation([
+    { id: first, is: "answered" },
+    { id: second, is: "waiting" },
+  ]);
+  const ends = (refused: boolean) =>
+    checkoutVoiceThread(undefined, rows, undefined, refused).turns.map(({ ended }) => ended);
+  expect(ends(false)).toEqual([{ key: first, reply: answer }, undefined]);
+  expect(ends(true)).toEqual([
+    { key: first, reply: answer },
+    { key: second, failed: true },
+  ]);
 });
 
 it("learns from the queue which of its messages began a Code turn", () => {
