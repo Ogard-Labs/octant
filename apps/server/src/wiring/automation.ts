@@ -227,6 +227,7 @@ import {
   permissionModeOf,
   folderThreadAccessOfPermissionMode,
   folderProjectNewThreadAccess,
+  folderTurnEnded,
   defaultShellSettings,
   effectiveInactiveSettleDays,
   isAutomationRunLifecycleActive,
@@ -1322,7 +1323,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         );
         if (turn === undefined) return "unknown";
         if (String(turn.threadId) !== String(run.threadId)) return "unknown";
-        if (!["completed", "failed", "cancelled"].includes(turn.status)) return "busy";
+        if (!folderTurnEnded(turn)) return "busy";
       } else if (run.definitionSnapshot.mode === THREAD_ROUTE.checkout) {
         const observed = readCodeRoutineTurn(run);
         if (observed === undefined) return "unknown";

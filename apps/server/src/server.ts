@@ -2465,7 +2465,7 @@ export function startOctantServer(
               ? checkoutThreadService.threadActivity(decodeThreadId(threadId)).executing === true
               : false;
           }
-          return folderTurnService.isTurnUnfinished(decodeThreadId(threadId));
+          return folderTurnService.isTurnActive(decodeThreadId(threadId));
         } catch {
           return false;
         }
@@ -4524,7 +4524,7 @@ export function startOctantServer(
     // check reads, plus an ask waiting on the person.
     const scratchThreadWork: ScratchThreadWorkPorts = {
       turn: (threadId) =>
-        folderTurnService.isTurnUnfinished(decodeThreadId(threadId)) ||
+        folderTurnService.isTurnActive(decodeThreadId(threadId)) ||
         folderTurnService.isTurnStarting(decodeThreadId(threadId)),
       liveTurn: (threadId) => liveTurns.read(threadId) !== undefined,
       waitingAsk: (threadId) => {

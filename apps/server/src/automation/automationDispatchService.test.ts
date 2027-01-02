@@ -751,6 +751,36 @@ describe("AutomationDispatchService", () => {
     },
   );
 
+  it("ends a Work run that stopped at a usage limit, so the routine runs again", async () => {
+    const { session, run, folderTurns, startCount } = await persistedWorkRoutine({
+      status: "waiting",
+      failure: {
+        category: "rate-limited",
+        message: "Usage limit reached.",
+        usageLimit: { kind: "exhausted" },
+      },
+    });
+    try {
+      const scheduler = new AutomationSchedulerService({
+        store: session.store,
+        projection: session.projection,
+        dispatch: { offer: () => undefined },
+        readFolderTurn: (id) => folderTurns.lookup(id),
+        now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
+      });
+      const result = scheduler.runPass();
+      expect(result.errors).toEqual([]);
+      expect(session.projection.getRun(run.id)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason: "runtime-failed" },
+      });
+      expect(result.claimedRunIds).toHaveLength(1);
+      expect(startCount()).toBe(1);
+    } finally {
+      session.connection.close();
+    }
+  });
+
   it.each(["paused", "archived"] as const)(
     "settles an already accepted run while its definition is %s",
     async (lifecycle) => {

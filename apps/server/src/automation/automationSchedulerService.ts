@@ -30,6 +30,7 @@ import {
   buildAutomationWeeklyResolution,
   buildScheduledAutomationOccurrenceKey,
   canExhaustOnceAutomation,
+  folderTurnEnded,
   isAutomationRunLifecycleActive,
   reconcileMissedAutomationOccurrences,
 } from "@octant/domain";
@@ -613,13 +614,16 @@ export class AutomationSchedulerService {
           String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)))
     )
       return;
+    // A usage limit ends the run. What continues its thread later is another
+    // turn, so a run that waited for this one would hold the routine for good.
+    const stoppedAtLimit = turn.status === "waiting" && folderTurnEnded(turn);
     const lifecycle =
       turn.status === "completed"
         ? "completed"
         : turn.status === "cancelled" ||
             (turn.status === "failed" && turn.failure?.category === "interrupted")
           ? "interrupted"
-          : turn.status === "failed"
+          : turn.status === "failed" || stoppedAtLimit
             ? "failed"
             : turn.status === "waiting"
               ? "waiting"

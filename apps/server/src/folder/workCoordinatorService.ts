@@ -171,6 +171,12 @@ export interface WorkCoordinatorServiceOptions {
   readonly threadState: (
     threadId: ThreadId,
   ) => "working" | "waiting-for-person" | "idle" | undefined;
+  /**
+   * Whether all the thread waits on is a usage limit that holds it no longer:
+   * the reset has passed, or the limit named none. Nothing is journaled when a
+   * reset passes, so a coordinator's wake asks for itself.
+   */
+  readonly usageLimitCleared?: (threadId: ThreadId) => boolean;
   readonly latestTurn: (threadId: ThreadId) => CoordinatorTurn | undefined;
   readonly resolveWorkingDirectory: (
     authoritativeRoot: string,
@@ -1159,7 +1165,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
           });
         }
         const linked =
-          this.#workerState(coordinator) === "idle"
+          this.#coordinatorState(coordinator) === "idle"
             ? await this.#options.linkedWorkers?.()?.refresh(coordinatorId)
             : undefined;
         for (const change of linked ?? []) {
@@ -1172,7 +1178,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
               state: change.state,
             });
         }
-        const state = this.#workerState(coordinator);
+        const state = this.#coordinatorState(coordinator);
         this.#owedWakes.follow(coordinatorId, state, this.#options.latestTurn(coordinator.id));
         if (state !== "idle") continue;
         for (const wake of this.#owedWakes.owedTo(coordinatorId)) {
@@ -1419,6 +1425,19 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     if (worker.completionConfirmed === true) return "done";
     if (worker.lifecycle !== "active" || worker.completedAt !== undefined) return "done";
     return this.#options.threadState(worker.id);
+  }
+
+  /**
+   * A coordinator's own state, for whether to wake it. A worker that stopped at
+   * a usage limit is still told as waiting once the limit has cleared: it has
+   * done nothing since, so there is no news to wake its coordinator with.
+   */
+  #coordinatorState(coordinator: ThreadWithFolderGrant): CoordinatorWorkerState | undefined {
+    const state = this.#workerState(coordinator);
+    return state === "waiting-for-person" &&
+      this.#options.usageLimitCleared?.(coordinator.id) === true
+      ? "idle"
+      : state;
   }
 
   #inheritedMarkFor(

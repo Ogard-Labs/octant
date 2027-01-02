@@ -50,6 +50,19 @@ export function currentUsageLimitStop(
 }
 
 /**
+ * Whether a current stop still keeps the turns a host starts by itself waiting:
+ * a resume is scheduled for it, or the reset it named lies ahead. One that named
+ * no reset keeps none of them waiting, since no clock would ever let them go.
+ */
+export function usageLimitStillHolds(stop: CurrentUsageLimitStop, nowMs: number): boolean {
+  const { resetsAt } = limitedThreadFact(stop.limit);
+  return (
+    stop.resume?.status === "scheduled" ||
+    (resetsAt !== undefined && Date.parse(resetsAt) > nowMs)
+  );
+}
+
+/**
  * What a navigation row is told about a current stop. A billing stop names no
  * reset: an account in arrears does not free up on a clock.
  */

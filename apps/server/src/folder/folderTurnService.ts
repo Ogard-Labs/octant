@@ -187,8 +187,9 @@ import {
   accumulateTurnUsage,
   decideConversationSession,
   decideFolderTurnAuthority,
+  currentUsageLimitStop,
   folderTurnEnded,
-  parkedStopReleased,
+  usageLimitStillHolds,
   describedImageText,
   assertProviderAllowedByProjectPolicy,
   ProjectProviderPolicyRejected,
@@ -1825,9 +1826,9 @@ export class FolderTurnService {
    * the compaction left. Answers false while a turn is starting or running.
    */
   async releaseSessionForCompaction(threadId: ThreadId): Promise<boolean> {
-    if (this.isTurnUnfinished(threadId) || this.isTurnStarting(threadId)) return false;
+    if (this.isTurnActive(threadId) || this.isTurnStarting(threadId)) return false;
     await this.#stopKeptSession?.(threadId);
-    return !(this.isTurnUnfinished(threadId) || this.isTurnStarting(threadId));
+    return !(this.isTurnActive(threadId) || this.isTurnStarting(threadId));
   }
 
   /**
@@ -3656,7 +3657,7 @@ export class FolderTurnService {
     }
     const journaled = this.#projection.rewind(String(command.rewindId));
     if (journaled !== undefined) return this.#rewindResult(command, journaled.removedRequestIds);
-    if (this.isTurnStarting(command.threadId) || this.isTurnUnfinished(command.threadId)) {
+    if (this.isTurnStarting(command.threadId) || this.isTurnActive(command.threadId)) {
       throw this.#failure("stale", WORK_REWIND_WHILE_TURN_RUNS);
     }
     const turns = this.#projection.listForThread(command.threadId);
@@ -5285,36 +5286,37 @@ export class FolderTurnService {
   }
 
   /**
-   * Whether the thread takes no turn the host starts on its own: one of its
-   * turns has yet to end, or the latest stopped at a usage limit, which the
-   * reset or the person continues. Once the thread has left the account it
-   * stopped on, that stop no longer holds it.
+   * Whether a turn on this thread has yet to end: accepted, running, or
+   * waiting on the person. One that stopped at a usage limit has ended; what
+   * the thread then still waits for is `waitsAtUsageLimit`.
    */
   isTurnActive(threadId: ThreadId): boolean {
-    if (this.isTurnUnfinished(threadId)) return true;
-    const latest = this.#projection.latestForThread(threadId);
+    if (this.#turns.active.has(threadId) || this.#runningAccess.has(threadId)) return true;
+    // A waiting turn keeps its historical status when a later one takes
+    // over. Only a wait on the latest turn still holds the thread.
+    const turns = this.#projection.listForThread(threadId);
+    const latest = turns.at(-1);
     return (
-      latest?.status === "waiting" &&
-      !parkedStopReleased(this.#threads.readForHostExport?.(threadId) ?? {}, String(latest.turnId))
+      (latest !== undefined && !folderTurnEnded(latest)) ||
+      turns.some((turn) => turn.status === "accepted" || turn.status === "running")
     );
   }
 
   /**
-   * Whether a turn on this thread has yet to end: accepted, running, or
-   * waiting on the person. A stop at a usage limit has ended, so what only
-   * needs a turn out of the way asks here.
+   * Whether the thread still waits for the usage limit its latest turn stopped
+   * at. A wake-up, a message's wake and a Project hook's follow-up ask here
+   * before they start a turn: it would stop at the limit again, and end a
+   * Resume at reset the person chose.
    */
-  isTurnUnfinished(threadId: ThreadId): boolean {
-    if (this.#turns.active.has(threadId) || this.#runningAccess.has(threadId)) return true;
-    // A waiting turn keeps its historical status when a later one takes
-    // over. Only a wait on the latest turn still holds the thread.
+  waitsAtUsageLimit(threadId: ThreadId): boolean {
     const latest = this.#projection.latestForThread(threadId);
-    return (
-      (latest !== undefined && !folderTurnEnded(latest)) ||
-      this.#projection
-        .listForThread(threadId)
-        .some((turn) => turn.status === "accepted" || turn.status === "running")
-    );
+    if (latest === undefined) return false;
+    const stop = currentUsageLimitStop(this.#threads.readForHostExport?.(threadId) ?? {}, {
+      state: latest.status,
+      limit: latest.failure?.usageLimit,
+      turnId: String(latest.turnId),
+    });
+    return stop !== undefined && usageLimitStillHolds(stop, Date.parse(this.#clock()));
   }
 
   async #sideChatReturnContributions(

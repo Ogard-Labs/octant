@@ -2454,14 +2454,27 @@ describe("FolderWorkspace", () => {
     );
   });
 
-  it("stops the running turn through the host", async () => {
+  it.each([
+    ["runs", { status: "running" }],
+    [
+      "waits at a usage limit",
+      {
+        status: "waiting",
+        failure: {
+          category: "rate-limited",
+          message: "Usage limit reached.",
+          usageLimit: { kind: "exhausted" },
+        },
+      },
+    ],
+  ])("stops a turn that %s through the host", async (_state, state) => {
     const user = userEvent.setup();
-    const running = folderTurn({ status: "running" });
+    const turn = folderTurn(state);
     const cancelFirstTurn = vi.fn(async () => ({
       kind: "turn-cancelled" as const,
-      requestId: running.requestId,
-      threadId: running.threadId,
-      turnId: running.turnId,
+      requestId: turn.requestId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
       status: "cancelled" as const,
     }));
     const threadClient = {
@@ -2469,7 +2482,7 @@ describe("FolderWorkspace", () => {
       execute: vi.fn(),
     } as unknown as FolderThreadClient;
     const turnClient = {
-      transcript: vi.fn(async () => ({ threadId, turns: [running], liveCursor: 0 })),
+      transcript: vi.fn(async () => ({ threadId, turns: [turn], liveCursor: 0 })),
       cancelFirstTurn,
     };
 
@@ -2485,9 +2498,9 @@ describe("FolderWorkspace", () => {
     await user.click(await screen.findByRole("button", { name: "Stop turn" }));
     expect(cancelFirstTurn).toHaveBeenCalledWith({
       kind: THREAD_COMMAND.folder.cancelTurn,
-      requestId: running.requestId,
-      threadId: running.threadId,
-      turnId: running.turnId,
+      requestId: turn.requestId,
+      threadId: turn.threadId,
+      turnId: turn.turnId,
     });
   });
 
@@ -5107,7 +5120,7 @@ describe("FolderWorkspace", () => {
   });
 
   it.each(["earlier", "latest"])(
-    "shows what the %s turn wrote before a usage limit stopped it, and offers Fork and Rewind",
+    "shows what the %s turn did and wrote before a usage limit stopped it, and offers Fork and Rewind",
     async (stopped) => {
       const user = userEvent.setup();
       const stop = {
@@ -5117,6 +5130,10 @@ describe("FolderWorkspace", () => {
           message: "Usage limit reached.",
           usageLimit: { kind: "exhausted" },
         },
+        toolSteps: [
+          { toolCallId: "call-1", toolName: "Read", state: "completed", summary: "brief.md" },
+          { toolCallId: "call-2", toolName: "Search", state: "started" },
+        ],
       };
       const first = folderTurn({
         transcript: [
@@ -5165,6 +5182,8 @@ describe("FolderWorkspace", () => {
 
       expect(await screen.findByText("Here is the summary.")).toBeVisible();
       expect(screen.getByText("Here is the short one.")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Read 1 file" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Search, unfinished" })).toBeVisible();
       const message = screen.getByText("Shorten it").closest("article");
       await user.click(
         within(message as HTMLElement).getByRole("button", { name: "More actions" }),

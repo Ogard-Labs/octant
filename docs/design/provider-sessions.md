@@ -38,11 +38,19 @@ billing stop gets no reset line at all. The fact is bound to the single
 affected turn: each later attempt transition, successful recovery, provider or
 account switch, and replacement error clears it. In Chat the fact rides the
 parked `waiting` attempt (which records no failure); in Work and Code it rides
-the journaled turn failure and parks the turn as `waiting`. A Work turn parked
-this way has ended: rewind, fork and compaction take it as a finished one. Turns
-the host starts by itself wait until the reset or the person continues it, or a
-change of account or model releases the stop. Drafts, queued input, and
-completed tool results are untouched.
+the journaled turn failure and parks the turn as `waiting`. Drafts, queued
+input, and completed tool results are untouched.
+
+A Work turn parked this way has ended: rewind, fork and compaction take it as a
+finished one, and a routine's run that met the limit has failed. Its thread
+still waits while the reset the provider named lies ahead or a resume is
+scheduled. Until then a wake-up and a worker's news for its coordinator are held
+back, a message wakes nothing and is carried by the next turn, and a Project
+hook's follow-up is refused: a turn they started would stop at the limit again,
+and end the resume. A stop that named no reset holds none of them, since no
+clock would let them go, and neither does one that a change of account or model
+released. A helper's result and a side task's report are delivered at once, as
+in Chat and Code.
 
 A refused resume is the other fact that parks a Code turn as `waiting`: the
 provider's `stale-resume` failure journals as Code's own `stale` failure
