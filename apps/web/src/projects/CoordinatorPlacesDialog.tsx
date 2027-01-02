@@ -380,7 +380,7 @@ export function CoordinatorPlacesDialog(props: {
       </div>
       {reach === undefined ? (
         <OctantDialogFooter key="list-answers">
-          <OctantButton onClick={props.onClose} type="button" variant="outline">
+          <OctantButton onClick={props.onClose} type="button" variant="secondary">
             Cancel
           </OctantButton>
           <OctantButton disabled={pending} onClick={save} ref={answer} type="button">
@@ -389,7 +389,7 @@ export function CoordinatorPlacesDialog(props: {
         </OctantDialogFooter>
       ) : (
         <OctantDialogFooter key="reach-answers">
-          <OctantButton onClick={back} type="button" variant="outline">
+          <OctantButton onClick={back} type="button" variant="secondary">
             Back
           </OctantButton>
           <OctantButton

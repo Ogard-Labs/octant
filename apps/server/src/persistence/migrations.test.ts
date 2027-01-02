@@ -1477,7 +1477,7 @@ describe("applyMigrations", () => {
       const historyBefore = history();
 
       expect(applyMigrations(db, MIGRATIONS, clock)).toEqual({
-        currentVersion: 157,
+        currentVersion: 169,
         appliedVersions: [169],
       });
       expect(proposals()).toEqual(proposalsBefore);

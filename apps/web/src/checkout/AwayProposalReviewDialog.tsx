@@ -84,7 +84,7 @@ export function AwayProposalReviewDialog(props: {
         </p>
       </div>
       <OctantDialogFooter {...(held === undefined ? {} : { reason: held, reasonId })}>
-        <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="outline">
+        <OctantButton onClick={props.onClose} ref={cancel} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton

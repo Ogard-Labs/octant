@@ -261,7 +261,7 @@ export function ThreadDirectionDialog(props: {
         </span>
       </label>
       <OctantDialogFooter>
-        <OctantButton disabled={pending} onClick={close} type="button" variant="outline">
+        <OctantButton disabled={pending} onClick={close} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton
