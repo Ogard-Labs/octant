@@ -148,10 +148,10 @@ theme, the scenery, the glass and the accent, then density and depth, then
   **Dark**, each in the colours its own preset paints, over the scenery in use
   and with as much glass as the window has. They show what every choice below
   them makes, so the page needs no sample of its own.
-- **Scenery** is a tile for each landscape, **Your photo** and **None**, each a
-  still drawn by the renderer the window uses. **More backgrounds** is a fold
-  with the rest, the drawn ones and the picture catalogue, and its closed row
-  names the one in use. **None** gives the plain page and keeps every other
+- **Background** is a tile for each background, a kind at a time: **Scenery**,
+  **Abstract** and **Photo**, which begins with **Add your own**. Each drawn one
+  is a still by the renderer the window uses. **None** stands at the end of the
+  row of kinds, gives the plain page and keeps every other
   choice, and picking a tile again brings back what it last drew ([Application
   ground](application-ground.md)). The rows under the tiles are only the ones
   the chosen background can use: **Dots**, **Strength**, **Motion**, **Show

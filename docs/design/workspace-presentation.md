@@ -2169,8 +2169,10 @@ space says **On desk**, and its row brings that window forward
 instead of pinning a second one. It names a thread's
 lifecycle only when it is not active. Asking the Navigator lives
 in the Navigator sheet, which shows the conversation as a thread and says in one line
-whether it can change the desk. The Appearance sheet lets a person dim the background, set the
-windows' opacity and choose the background, its fit and its effect. Escape closes the open sheet
+whether it can change the desk. The Appearance sheet has the picker from Settings, with every background Octant has
+([Zen, themes and other computers](application-ground.md#zen-themes-and-other-computers)).
+Under it a person dims the background, sets the windows' opacity and chooses a picture's
+fit and effect. Escape closes the open sheet
 and only leaves
 Zen when none is open. Pinning and adding a timer show no notice, because the card that arrives
 says the same thing. What a person does need to read stands where no window is, with its own
