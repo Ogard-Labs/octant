@@ -127,6 +127,9 @@ function checkoutRow(hostId: string, thread: ThreadWithCheckout): MobileInboxRow
     ...(thread.coordinatorThreadId === undefined
       ? {}
       : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+    ...(thread.coordinatorDirection === undefined
+      ? {}
+      : { directorThreadId: String(thread.coordinatorDirection.coordinatorThreadId) }),
   };
 }
 

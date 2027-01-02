@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
+import { threadCoordinatorMenuOffers } from "./ThreadRowMenu";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "./ThreadSnooze";
 import { sidebarThreadsWithWorkers } from "../checkout/coordinatorWorkerListing";
 import { describe, expect, it, vi } from "vitest";
@@ -2776,6 +2777,51 @@ describe("coordinator threads in a thread row's menu", () => {
     expect(onEditCoordinatorBounds).toHaveBeenCalledExactlyOnceWith("thread-one");
   });
 
+  it("offers Projects & folders with Make coordinator, on a coordinator, and never on a worker or a planner", async () => {
+    const onEditCoordinatorPlaces = vi.fn();
+    const actions = { onSetCoordinator: vi.fn(), onEditCoordinatorPlaces };
+    const { rerender } = render(
+      <ProjectThreadRows actions={actions} onSelectThread={vi.fn()} threads={[thread]} />,
+    );
+    const item = { name: "Projects & folders…" };
+    await openMenu(/Controller foundation/);
+    await openMore();
+    // On an ordinary thread it is part of making it a coordinator.
+    await screen.findByRole("menuitem", { name: "Make coordinator" });
+    expect(screen.queryByRole("menuitem", item)).toBeNull();
+    await userEvent.hover(screen.getByRole("menuitem", { name: "Make coordinator" }));
+    await userEvent.click(await screen.findByRole("menuitem", item));
+    expect(onEditCoordinatorPlaces).toHaveBeenCalledExactlyOnceWith("thread-one");
+
+    const show = (over: object) =>
+      rerender(
+        <ProjectThreadRows
+          actions={actions}
+          onSelectThread={vi.fn()}
+          threads={[{ ...thread, ...over }]}
+        />,
+      );
+    show({ coordinator: true });
+    await openMenu(/Controller foundation/);
+    await openMore();
+    await userEvent.click(await screen.findByRole("menuitem", item));
+    expect(onEditCoordinatorPlaces).toHaveBeenCalledTimes(2);
+    expect(actions.onSetCoordinator).not.toHaveBeenCalled();
+
+    expect(
+      threadCoordinatorMenuOffers(
+        { ...thread, coordinatorThreadId: "c" },
+        { onEditCoordinatorPlaces },
+      ),
+    ).toBe(false);
+    expect(
+      threadCoordinatorMenuOffers(
+        { ...thread, coordinator: true, planner: true },
+        { onEditCoordinatorPlaces },
+      ),
+    ).toBe(false);
+  });
+
   it("turns Wake when a message arrives on and off from its checked state", async () => {
     const onSetMessageWake = vi.fn();
     const { rerender } = render(
@@ -2835,6 +2881,45 @@ describe("coordinator threads in a thread row's menu", () => {
     expect(
       screen.queryByRole("menuitemcheckbox", { name: "Wake when a message arrives" }),
     ).toBeNull();
+  });
+
+  it("offers Coordinate on a thread a coordinator can take, and hands back a directed one", async () => {
+    const actions = {
+      onSetCoordinator: vi.fn(),
+      onEditCoordinatorPlaces: vi.fn(),
+      onCoordinateThreads: vi.fn(),
+      onHandBackThreads: vi.fn(),
+      onSetCoordinatorWake: vi.fn(),
+    };
+    const list = (row: Parameters<typeof ProjectThreadRows>[0]["threads"][number]) => (
+      <ProjectThreadRows actions={actions} onSelectThread={vi.fn()} threads={[row]} />
+    );
+    const { rerender } = render(list({ ...thread, coordinatable: true }));
+    await openMenu(/Controller foundation/);
+    await openMore();
+    expect(screen.queryByRole("menuitem", { name: "Hand back" })).toBeNull();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Coordinate…" }));
+    expect(actions.onCoordinateThreads).toHaveBeenCalledExactlyOnceWith(["thread-one"]);
+
+    rerender(list({ ...thread, directorThreadId: "lead", directorTitle: "Release train" }));
+    expect(
+      screen.getByRole("button", { name: /Controller foundation.*Coordinator: Release train/ }),
+    ).toBeVisible();
+    await openMenu(/Controller foundation/);
+    await openMore();
+    expect(screen.queryByRole("menuitem", { name: "Coordinate…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Make coordinator" })).toBeNull();
+    const wake = await screen.findByRole("menuitemcheckbox", { name: "Wake automatically" });
+    expect(wake).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Hand back" }));
+    expect(actions.onHandBackThreads).toHaveBeenCalledExactlyOnceWith(["thread-one"]);
+
+    // An ordinary thread without a coordinator in its Project gets no dead item.
+    rerender(list(thread));
+    await openMenu(/Controller foundation/);
+    await openMore();
+    await screen.findByRole("menuitem", { name: "Make coordinator" });
+    expect(screen.queryByRole("menuitem", { name: "Coordinate…" })).toBeNull();
   });
 
   it("offers a worker Wake for coordinator in place of the coordinator role", async () => {

@@ -1,4 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeThreadWithCheckout } from "@octant/contracts/checkout-threads";
@@ -85,6 +87,74 @@ describe("the coordinator's Workers panel", () => {
     row("d1", "settled"),
     row("d2", "settled"),
   ];
+
+  it("keeps a row handed back in its place, so a second press takes no other one", () => {
+    const onHandBack = vi.fn();
+    const all = ["one", "two", "three"].map((id) => row(id, "idle", { directed: true }));
+    const panel = (left: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{ rows: left, onOpenWorker: vi.fn(), onHandBack }}
+      />
+    );
+    const { rerender } = render(panel(all));
+    const places = () =>
+      screen.getAllByRole("listitem").map((item) => within(item).getAllByRole("button")[0]);
+    const button = (id: string) => screen.getByRole("button", { name: `Hand back Worker ${id}` });
+    const press = (id: string) => fireEvent.click(button(id), { detail: 1 });
+    press("one");
+    rerender(panel(all.slice(1)));
+    expect(places()).toHaveLength(3);
+    expect(places()[0]).toHaveTextContent("Handed back");
+    expect(button("one")).toBeDisabled();
+    press("one");
+    press("two");
+    rerender(panel(all.slice(2)));
+    expect(onHandBack.mock.calls).toEqual([["one"], ["two"]]);
+    expect(places()[1]).toHaveTextContent("Worker two");
+    // Once the pointer is elsewhere nothing can be hit by mistake.
+    fireEvent.pointerLeave(screen.getByRole("complementary", { name: "Workers of Backlog" }));
+    expect(places()).toHaveLength(1);
+  });
+
+  it("hands back only a thread a person put there, and combines no branch of it", async () => {
+    const onHandBack = vi.fn();
+    const shipped = { createdAt: "2026-11-15T10:01:00.000Z" };
+    const mine = row("mine", "in-review", { ...shipped, directed: true });
+    const started = row("started", "in-review", shipped);
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        onPreviewBranches={vi.fn()}
+        source={{ rows: [started, mine], onOpenWorker: vi.fn(), onHandBack }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /^Worker mine/ })).toHaveTextContent("Added by you");
+    expect(screen.getByRole("button", { name: /^Worker started/ })).not.toHaveTextContent(
+      "Added by you",
+    );
+    expect(screen.queryByRole("button", { name: "Preview branches" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Hand back/ }));
+    expect(onHandBack).toHaveBeenCalledExactlyOnceWith("mine");
+    // It has no place in the transcript either: no turn there started it.
+    const turns = [{ startedAt: "2026-11-15T10:00:00.000Z", endKey: "reply" }];
+    const groups = placeWorkerGroups(
+      { rows: [mine], onOpenWorker: vi.fn() },
+      turns,
+      new Set<string>(),
+    );
+    const { container } = render(
+      <>
+        {groups.afterRow("reply")}
+        {groups.atEnd}
+      </>,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
 
   it("puts decisions first and names the state once above each group's titles, models and times", async () => {
     const onOpenWorker = vi.fn();
@@ -273,6 +343,24 @@ describe("the coordinator's Workers panel", () => {
     expect(await within(dialog).findByRole("group", { name: "Builder" })).toBeVisible();
     expect(
       within(dialog).queryByRole("combobox", { name: /^Builder for this coordinator/ }),
+    ).toBeNull();
+  });
+
+  it("opens Projects & folders from the Coordinator menu, and not on a Project conversation", async () => {
+    const user = userEvent.setup();
+    const onEditCoordinatorPlaces = vi.fn();
+    const { rerender } = render(
+      <CoordinatorMenu {...menuProps} actions={{ onEditCoordinatorPlaces }} />,
+    );
+    const open = async () => {
+      await user.click(screen.getByRole("button", { name: "Coordinator" }));
+      return await screen.findByRole("menu", { name: "Coordinator" });
+    };
+    await user.click(within(await open()).getByRole("menuitem", { name: "Projects & folders…" }));
+    expect(onEditCoordinatorPlaces).toHaveBeenCalledExactlyOnceWith(menuProps.thread.threadId);
+    rerender(<CoordinatorMenu {...menuProps} actions={{ onEditCoordinatorPlaces }} routingOnly />);
+    expect(
+      within(await open()).queryByRole("menuitem", { name: "Projects & folders…" }),
     ).toBeNull();
   });
 
@@ -517,6 +605,12 @@ describe("a worker's pane header", () => {
     await userEvent.click(screen.getByRole("button", { name: "Back to coordinator" }));
     expect(onBack).toHaveBeenCalledOnce();
   });
+
+  it("calls a thread a person put there directed, not a worker", () => {
+    render(<WorkerOfStrip coordinatorTitle="Backlog" directed onBack={vi.fn()} />);
+    expect(screen.getByText("Directed by Backlog")).toBeVisible();
+    expect(screen.queryByRole("img", { name: /Worker of/ })).toBeNull();
+  });
 });
 
 describe("branch combination preview from Workers panel", () => {
@@ -732,6 +826,224 @@ describe("branch combination preview from Workers panel", () => {
       }),
     );
     expect(executeOperation.mock.calls[1]?.[0]).not.toHaveProperty("typedByPerson");
+  });
+
+  it("names the Project of a worker elsewhere, and combines branches of the home Project alone", () => {
+    const panelWith = (rows: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c-elsewhere"
+        coordinatorTitle="Release 2.0"
+        now={NOW}
+        onPreviewBranches={vi.fn()}
+        source={{ rows, homeProjectId: "home", onOpenWorker: vi.fn() }}
+      />
+    );
+    const home = row("w-home", "in-review");
+    const { rerender } = render(
+      panelWith([home, row("w-away", "in-review", { projectName: "Website" })]),
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Release 2.0" });
+    expect(within(panel).getByRole("button", { name: /Worker w-away/ })).toHaveTextContent(
+      "Works in Website",
+    );
+    expect(within(panel).getByRole("button", { name: /Worker w-home/ })).not.toHaveTextContent(
+      "Works in",
+    );
+    expect(within(panel).queryByRole("button", { name: "Preview branches" })).toBeNull();
+    rerender(panelWith([home, row("w-second", "in-review")]));
+    expect(within(panel).getByRole("button", { name: "Preview branches" })).toBeVisible();
+  });
+
+  it("offers no branch of a worker in another Project to combine", async () => {
+    const ts = "2026-11-15T12:00:00.000Z";
+    const HOME = "10000000-0000-4000-8000-000000000001";
+    const AWAY = "10000000-0000-4000-8000-000000000002";
+    const id = (group: number, index: number) =>
+      `${group}0000000-0000-4000-8000-00000000000${index}`;
+    const coordinatorId = id(2, 1);
+    const thread = (index: number, projectId: string, branch: string) =>
+      decodeThreadWithCheckout({
+        id: id(2, index),
+        projectId,
+        bindingRevisionId: id(4, 1),
+        repositoryId: `repo_${"a".repeat(64)}`,
+        checkoutId: id(3, index),
+        title: `Work ${branch}`,
+        lifecycle: "active",
+        providerInstanceId: id(5, 1),
+        modelId: "model-a",
+        executionPolicy: "approval-gated",
+        permissionPersistence: "current-session",
+        deliveryTarget: {
+          branchIntent: `octant/${branch}`,
+          remoteName: "origin",
+          proposedBaseRepository: "origin",
+          proposedBaseBranch: "main",
+          outcomeKind: "local-implementation",
+          confirmedAt: ts,
+        },
+        ...(index === 1 ? { coordinator: true } : { coordinatorThreadId: coordinatorId }),
+        version: 1,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    const coordinatorThread = thread(1, HOME, "coordinator");
+    const workers = [thread(2, HOME, "api"), thread(3, HOME, "ui"), thread(4, AWAY, "site")];
+    const panelWith = (shown: typeof workers) => (
+      <CoordinatorWorkersPanel
+        branchPreview={{
+          projectId: coordinatorThread.projectId,
+          projectName: "Octant",
+          coordinatorThread,
+          checkoutThreadClient: { previewBranches: vi.fn() } as never,
+          threads: [coordinatorThread, ...shown],
+          checkouts: shown.map((worker) => ({
+            id: worker.checkoutId,
+            repositoryId: worker.repositoryId,
+            kind: "managed-worktree" as const,
+            availability: "available" as const,
+            head: {
+              kind: "branch" as const,
+              name: worker.deliveryTarget.branchIntent as never,
+              oid: "2".repeat(40) as never,
+            },
+            ownershipReceiptId: "70000000-0000-4000-8000-000000000001" as never,
+            observedAt: ts as never,
+          })),
+        }}
+        coordinatorThreadId={coordinatorId}
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{
+          rows: shown.map((worker) =>
+            row(
+              String(worker.id),
+              "in-review",
+              String(worker.projectId) === AWAY ? { projectName: "Website" } : {},
+            ),
+          ),
+          homeProjectId: HOME,
+          onOpenWorker: vi.fn(),
+        }}
+      />
+    );
+    const { rerender } = render(panelWith([workers[0]!, workers[2]!]));
+    // One branch here and one elsewhere are nothing to combine.
+    expect(screen.queryByRole("button", { name: "Preview branches" })).toBeNull();
+    rerender(panelWith(workers));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Preview branches" }));
+    const dialog = await screen.findByRole("dialog", { name: "Preview branches" });
+    expect(within(dialog).getByLabelText("Select octant/api from Work api")).toBeChecked();
+    expect(within(dialog).getByLabelText("Select octant/ui from Work ui")).toBeChecked();
+    expect(dialog).not.toHaveTextContent("octant/site");
+  });
+
+  it("does not name a Project the window may not see on work that waits", async () => {
+    const queued = (id: string, projectId: string, extra: Record<string, unknown>) => ({
+      assignmentId: id,
+      kind: "queued",
+      status: "queued",
+      title: `Assignment ${id}`,
+      destination: { projectId, ...extra },
+      modelName: "Sonnet 5.6",
+      waitingReason: { kind: "capacity-wait", message: "Waiting for worker capacity." },
+    });
+    const coordinatorId = "20000000-0000-4000-8000-000000000001";
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId={coordinatorId}
+        coordinatorTitle="Release 2.0"
+        graphContext={{
+          coordinatorThreadId: coordinatorId as never,
+          client: {
+            readCoordinatorGraph: vi.fn(async () => ({
+              coordinatorThreadId: coordinatorId,
+              nodes: [
+                queued("closed", "p-closed", { projectName: "Secret merger", restricted: true }),
+                queued("open", "p-open", { projectName: "Website" }),
+                queued("home", "p-home", { projectName: "Octant" }),
+              ],
+              edges: [],
+              fallbackReviews: [],
+              doneWhen: [],
+              automaticRecords: [],
+            })),
+          } as never,
+        }}
+        now={NOW}
+        source={{ rows: [], homeProjectId: "p-home", onOpenWorker: vi.fn() }}
+      />,
+    );
+    const panel = screen.getByRole("complementary", { name: "Workers of Release 2.0" });
+    const row = (name: RegExp) => within(panel).findByRole("button", { name });
+    expect(await row(/Assignment closed/)).toHaveTextContent("Will work in another Project");
+    expect(await row(/Assignment open/)).toHaveTextContent("Will work in Website");
+    expect(await row(/Assignment home/)).not.toHaveTextContent("Will work in");
+    expect(document.body.innerHTML).not.toContain("Secret merger");
+  });
+
+  it("gives way whole from the end of a directed row, and keeps what it says of a handback", () => {
+    const rows = [
+      row("plain", "idle", { directed: true }),
+      row("reviewed", "idle", {
+        directed: true,
+        pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
+      }),
+    ];
+    const panel = (left: ReadonlyArray<CoordinatorWorkerRow>) => (
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c"
+        coordinatorTitle="Backlog"
+        now={NOW}
+        source={{ rows: left, onOpenWorker: vi.fn(), onHandBack: vi.fn() }}
+      />
+    );
+    /** The facts that always stand, then those that go when the line is short, last first. */
+    const facts = () =>
+      [...document.querySelectorAll(".coordinator-workers-panel__facts")].map((line) => {
+        const all = [...line.querySelectorAll<HTMLElement>("[data-fact]")];
+        const gives = (fact: HTMLElement) =>
+          fact.closest(".coordinator-workers-panel__gives") !== null;
+        const names = (of: ReadonlyArray<HTMLElement>) => of.map(({ dataset }) => dataset["fact"]);
+        return [names(all.filter((fact) => !gives(fact))), names(all.filter(gives))];
+      });
+    const { rerender } = render(panel(rows));
+    expect(facts()).toEqual([
+      [["model"], ["time", "added"]],
+      [["model"], ["time", "added"]],
+    ]);
+    for (const name of ["plain", "reviewed"])
+      fireEvent.click(screen.getByRole("button", { name: `Hand back Worker ${name}` }), {
+        detail: 1,
+      });
+    rerender(panel([]));
+    expect(facts()).toEqual([
+      [["handed-back"], ["model", "time"]],
+      [["handed-back"], ["model", "time"]],
+    ]);
+  });
+
+  it("shows the Project name whole beside the model", () => {
+    render(
+      <CoordinatorWorkersPanel
+        coordinatorThreadId="c-long"
+        coordinatorTitle="Release 2.0"
+        now={NOW}
+        source={{
+          rows: [row("w", "working", { projectName: "A Project with a very long name" })],
+          onOpenWorker: vi.fn(),
+        }}
+      />,
+    );
+    const model = document.querySelector('.coordinator-workers-panel__model[data-fact="model"]');
+    expect(model).toHaveTextContent(row("w", "working").modelLabel);
+    const css = readFileSync(join(process.cwd(), "src/checkout/coordinator-workers.css"), "utf8");
+    // A name longer than the line takes another one. It is never cut.
+    const rule = /\.coordinator-workers-panel__model\[data-fact="project"\],[^{]*\{([^}]*)\}/.exec(
+      css,
+    );
+    expect(rule?.[1]).toContain("white-space: normal;");
+    expect(rule?.[1]).toContain("text-overflow: clip;");
   });
 
   it("shows flat inline waiting reasons on worker list rows and omits the List/Graph toggle when graphContext is absent", () => {

@@ -5218,7 +5218,7 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-fg-strong);
 }
 /* What the new thread is, beside what it may do: Coordinator and, while that is
-   on, Limits. */
+   on, Projects & folders and Limits. */
 .composer-row .composer-option {
   flex: none;
 }

@@ -32,6 +32,7 @@ import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import { THREAD_RETENTION_AGGREGATE } from "../persistence/threadRetentionProjection";
+import { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type { ThreadMessageQueueResource } from "./threadMessageQueuePort";
 
 export const THREAD_MESSAGE_QUEUE_CHANGED = "thread.message-queue-changed@1";
@@ -44,6 +45,12 @@ const MetadataItem = Schema.Struct({
    * message queued before this was recorded, which never continues by itself.
    */
   queuedBy: Schema.optional(WindowId),
+  /**
+   * Where the message came from, when that lets a coordinator's turn hold its
+   * scope. The host may let the queue go under its own id after a restart, so
+   * the turn it starts reads this and not that id.
+   */
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
 });
 /** What the queue names as the thing it already continued past after a restart. */
 export const CONTINUED_PAST_RESTART = "host-restart";
@@ -419,7 +426,12 @@ export class ThreadMessageQueuePersistence {
       ...state,
       items: state.items.map((item) => {
         const content = this.content(item.messageId);
-        const { codeOperationId: _codeOperationId, queuedBy: _queuedBy, ...visible } = item;
+        const {
+          codeOperationId: _codeOperationId,
+          queuedBy: _queuedBy,
+          coordinatorScopeOrigin: _origin,
+          ...visible
+        } = item;
         return {
           ...visible,
           ...(content === undefined ? {} : { payload: content.payload }),

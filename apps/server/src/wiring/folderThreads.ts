@@ -31,7 +31,7 @@ import {
 } from "../scriptedWorkflows/scriptedWorkflowTools";
 import type { ScriptedWorkflowToolSource } from "../scriptedWorkflows/scriptedWorkflowTools";
 import { HTML_VISUAL_TOOL_NAME } from "@octant/plugin-host/platform-tools";
-import { turnScopeCurrent, turnScopeTools } from "../turnScope";
+import { coordinatorScopeOriginOf, turnScopeCurrent, turnScopeTools } from "../turnScope";
 import { lowerScriptedWorkflowLevel } from "@octant/domain/scripted-workflow-policy";
 import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
@@ -296,6 +296,7 @@ import {
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
+import { queuedSenderStands } from "./coordinatorWorkerAccess";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { IntegrationsWiring } from "./integrations";
 import type { ComputerUseWiring } from "./computerUse";
@@ -353,6 +354,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
     | "codeActiveTurns"
+    | "joinsRunningTurn"
     | "liveTurns"
     | "onWindowRevoked"
     | "routineProposalService"
@@ -364,6 +366,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
   Pick<
     AgentRunsWiring,
     | "agentRunOrchestration"
+    | "coordinatorWorkersHolder"
     | "agentsManagedToolsFor"
     | "externalContentIngestionStore"
     | "managedWorktreeReceipts"
@@ -495,6 +498,7 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     | "folderThreadProjection"
     | "folderTurnProjection"
     | "resolveThreadStrict"
+    | "threadModelRule"
     | "threadWakeups"
     | "usageLimitHandoffContinuation"
   > & {
@@ -573,6 +577,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     videoJobService,
     linearIssueContextService,
     codeActiveTurns,
+    joinsRunningTurn,
     liveTurns,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
@@ -3304,6 +3309,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           return undefined;
         return providerRuntimeRegistry.observedState(providerInstanceId)?.readiness;
       },
+      modelRule: deps.threadModelRule,
       complete: makeThreadHandOffCompletion({
         resolveDriver: (providerInstanceId) => {
           const instance = persistence.readProviderInstance(providerInstanceId);
@@ -4017,6 +4023,18 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     });
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
+      senderStands: (sender, threadId) =>
+        queuedSenderStands(
+          {
+            reach: (senderId, targetId) =>
+              deps.coordinatorWorkersHolder.reach?.(senderId, targetId),
+            readThread: (id) => persistence.readThreadWithCheckout(id),
+            readProject: (id) => persistence.readProject(id),
+            modelAllowed: deps.isProjectPolicyTargetAllowed,
+          },
+          sender,
+          threadId,
+        ),
       cleanedUpWorktree: cleanedUpWorktreeOf((id) => managedWorktreeReceipts.load(id)),
       journal: persistence.journal,
       [THREAD_ROUTE.text]: folderlessThreadService,
@@ -4089,6 +4107,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       attachments: queueAttachments,
       steering: {
         liveTurn: (threadId) => liveTurns.answeringConnection(threadId),
+        takesOrigin: joinsRunningTurn,
         admit: createPersonSteering({
           isLocalWindowLive: (windowId) => windowAuthorityStore.listWindowIds().includes(windowId),
           isPairedDevice: isPairedDeviceScope,
@@ -4159,6 +4178,12 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       // A device the host's own person paired manages the queue as a window
       // does; any other device keeps to its own messages.
       isRestrictedDevice: isRestrictedDeviceScope,
+      coordinatorScopeOriginOf: (scopeId) =>
+        coordinatorScopeOriginOf(scopeId, {
+          registeredWindowIds: () => windowAuthorityStore.listWindowIds(),
+          isPairedDeviceScope,
+          isRestrictedDeviceScope,
+        }),
       onSteeringChanged: () => machineChangeFeed.publish(["thread-message-queue"]),
       deviceActor: (scopeId) =>
         isPairedDeviceScope(scopeId)

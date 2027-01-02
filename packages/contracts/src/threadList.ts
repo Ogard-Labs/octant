@@ -58,6 +58,8 @@ export const ThreadListRow = Schema.Struct({
   pinned: Schema.optional(Schema.Literal(true)),
   coordinator: Schema.optional(Schema.Literal(true)),
   coordinatorThreadId: Schema.optional(Schema.String),
+  /** The coordinator a person put this thread under. Absent on a worker. */
+  directorThreadId: Schema.optional(Schema.String),
   executing: Schema.optional(Schema.Literal(true)),
   awaitingInput: Schema.optional(Schema.Literal(true)),
   awaitingKind: Schema.optional(Schema.Literals(["approval", "user-input"])),

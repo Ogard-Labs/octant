@@ -276,13 +276,23 @@ export function filterSidebarActivityView(
   if (normalizeSearchText(query) === "") return view;
   return {
     working: view.working.filter((thread) =>
-      matchesSidebarSearch(query, thread.title, thread.projectName),
+      matchesSidebarSearch(
+        query,
+        thread.title,
+        thread.projectName,
+        ...(thread.directorTitle === undefined ? [] : [thread.directorTitle]),
+      ),
     ),
     groups: view.groups
       .map((group) => ({
         ...group,
         threads: group.threads.filter((thread) =>
-          matchesSidebarSearch(query, thread.title, thread.projectName),
+          matchesSidebarSearch(
+            query,
+            thread.title,
+            thread.projectName,
+            ...(thread.directorTitle === undefined ? [] : [thread.directorTitle]),
+          ),
         ),
       }))
       .filter((group) => group.threads.length > 0),

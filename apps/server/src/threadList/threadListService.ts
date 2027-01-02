@@ -56,6 +56,7 @@ interface ListedThread {
   readonly pinned?: boolean | undefined;
   readonly coordinator?: true | undefined;
   readonly coordinatorThreadId?: string | undefined;
+  readonly coordinatorDirection?: { readonly coordinatorThreadId: string } | undefined;
 }
 
 interface RuntimeFacts {
@@ -499,6 +500,9 @@ function candidate(
     ...(thread.coordinatorThreadId === undefined
       ? {}
       : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+    ...(thread.coordinatorDirection === undefined
+      ? {}
+      : { directorThreadId: String(thread.coordinatorDirection.coordinatorThreadId) }),
   };
   const shelf = threadShelf(thread, { executing, awaitingInput, now });
   const facts: Partial<ThreadListRow> = {

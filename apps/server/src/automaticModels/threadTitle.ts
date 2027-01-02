@@ -28,6 +28,7 @@ import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-p
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { readSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
 import { Schema } from "effect";
+import type { ThreadModelRule } from "../threadModelRule";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
@@ -102,6 +103,8 @@ export function createThreadTitleGenerator(input: {
   ) => ProviderDriver | undefined;
   readonly accountUnavailable: (id: ProviderInstanceId) => string | undefined;
   readonly leavesNoTrace: (thread: TitleThread) => boolean;
+  /** Why the thread's text may not go to the title model. */
+  readonly modelRule: ThreadModelRule;
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly scratchRoot: string;
 }): ThreadTitleGenerator {
@@ -154,15 +157,10 @@ export function createThreadTitleGenerator(input: {
         .readProviderCatalog?.(instance.id)
         ?.models.find((item) => item.id === choice.modelId);
       if (model === undefined) return undefined;
-      if (projectId !== undefined) {
-        const project = persistence.readProject(projectId);
-        if (
-          project?.lifecycle !== "active" ||
-          (project.type !== THREAD_ROUTE.text &&
-            !isProviderAllowedByProjectPolicy(project, instance, model))
-        )
-          return undefined;
-      }
+      if (projectId !== undefined && persistence.readProject(projectId)?.lifecycle !== "active")
+        return undefined;
+      const target = { providerInstanceId: instance.id, modelId: model.id };
+      if (input.modelRule(threadId, target) !== undefined) return undefined;
       return instance;
     };
     const instance = eligibleEndpoint();

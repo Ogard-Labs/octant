@@ -1274,6 +1274,48 @@ describe("Code persistence contracts", () => {
     ).toThrow();
   });
 
+  it("carries a coordinator's scope, and replays journals written before it unchanged", () => {
+    const other = "10000000-0000-4000-8000-0000000000d1";
+    const entry = {
+      projectId: other,
+      entryId: "10000000-0000-4000-8000-0000000000e1",
+      addedAt: "2026-12-30T10:00:00.000Z",
+    };
+    const removed = {
+      projectId: other,
+      entryId: entry.entryId,
+      removedAt: "2026-12-30T11:00:00.000Z",
+    };
+    const folders = [{ projectId: ids.project, folderId: `folder_${"a".repeat(64)}` }];
+    const decode = codeContracts.decodeCheckoutThreadPersistenceEventPayload;
+    for (const coordinatorScope of [
+      { projects: [entry] },
+      { projects: [], folders },
+      { projects: [], removed: [removed] },
+    ]) {
+      const coordinator = { ...thread, coordinator: true, coordinatorScope };
+      expect(decode("thread.updated@1", { kind: "thread-updated", thread: coordinator })).toEqual({
+        kind: "thread-updated",
+        thread: coordinator,
+      });
+    }
+    expect(decodeThreadWithCheckout(thread)).not.toHaveProperty("coordinatorScope");
+    for (const refused of [
+      { projects: [] },
+      { projects: [entry, entry] },
+      { projects: [entry], removed: [removed] },
+      { projects: [entry], folders: [...folders, ...folders] },
+      { projects: [{ ...entry, folder: "docs" }] },
+    ]) {
+      expect(() =>
+        decode("thread.updated@1", {
+          kind: "thread-updated",
+          thread: { ...thread, coordinatorScope: refused },
+        }),
+      ).toThrow();
+    }
+  });
+
   it("refuses a managed thread creation command that carries a coordinator's own choices", () => {
     const managed = {
       kind: THREAD_COMMAND.checkout.createManaged,
@@ -1635,6 +1677,34 @@ describe("Code managed thread creation contracts", () => {
       threadId: ids.thread,
       expectedVersion: 2,
     });
+
+    const scopeCommand = (fields: object) =>
+      decodeCheckoutThreadCommand({
+        kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        ...fields,
+      });
+    const places = { projectIds: [ids.project], folders: [] };
+    expect(scopeCommand({ places })).toMatchObject({ places });
+    // The host writes entry ids and dates, so a client cannot name them.
+    expect(() => scopeCommand({ places: { ...places, removed: [] } })).toThrow();
+    expect(() => scopeCommand({ places: { projectIds: [ids.project, ids.project] } })).toThrow();
+    expect(() => scopeCommand({ places, previewDigest: "seen" })).toThrow();
+
+    const coordinate = (fields: object) =>
+      decodeCheckoutThreadCommand({
+        kind: THREAD_COMMAND.checkout.directThreads,
+        threadId: ids.project,
+        expectedVersion: 1,
+        ...fields,
+      });
+    const threads = [{ threadId: ids.thread, expectedVersion: 2 }];
+    expect(coordinate({ threads, wake: false })).toMatchObject({ threads, wake: false });
+    // The wake is a choice the person makes, so a client that leaves it out is refused.
+    expect(() => coordinate({ threads })).toThrow();
+    expect(() => coordinate({ threads: [], wake: false })).toThrow();
+    expect(() => coordinate({ threads: [...threads, ...threads], wake: false })).toThrow();
 
     expect(() => codeContracts.decodeCoordinatorDoneWhen({ items: [] })).toThrow();
     expect(() =>

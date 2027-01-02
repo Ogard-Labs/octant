@@ -93,9 +93,9 @@ unanswered request until the person answers it.
   `thread.updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
   `set-code-thread-coordinator-done-when`,
+  `set-code-thread-coordinator-scope`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
-  `set-code-thread-coordinator-wake`), a stale version is refused, and the checkout
-  commands route refuses all six from anything but a local window or a device
+  `set-code-thread-coordinator-wake`), a stale version is refused, and the checkout commands route refuses all of them from anything but a local window or a device
   the host's own person paired. A new thread's creation command may not carry
   the role, lineage, switches, bounds, done-when condition, workers' level, or
   [the coordinator's own choices](#a-coordinators-own-choices).
@@ -172,7 +172,7 @@ make changes itself.
 - **Its context is built for a long life.** Every coordinator turn carries a
   host-written roster of its workers. Each local row names the worker's
   reference, state, outcome facts and update time. Only workers of this
-  coordinator in its Project qualify. The host shows at most 32 rows with
+  coordinator in its Project or [its scope](#projects-and-folders) qualify. The host shows at most 32 rows with
   the most recently changed first and states when it truncates the list.
   The roster names no titles, since a title is text an
   agent wrote, so it does not mark the coordinator. The host writes it again at
@@ -212,6 +212,458 @@ also hold write authority over the checkout. Keeping its own actions read-only
 means every change happens in a worker that has its own worktree, branch and
 review, which the person already knows how to check and settle.
 
+## Projects and folders
+
+A named coordinator on a checkout thread has one home Project and may span other active checkout Projects on the same computer. Its home Project is where its thread lives and is
+never listed in the scope. A coordinator with no scope recorded works in its
+home Project alone.
+
+- **The record.** One field on the coordinator's own thread record,
+  `coordinatorScope`, holds up to 16 other Projects, up to 32 chosen folders and
+  the last 32 Projects a person removed. Each added Project and folder carries an entry id
+  that is new every time it is added. A new thread's creation command may not carry the
+  field, and an older client drops it when it reads the thread.
+- **Who changes it.** Only the host's person changes the scope, from a local
+  window or a device they paired at Full. An agent, a routine or a peer cannot.
+  The hard line is that only the person chooses where a coordinator's work
+  reaches, so this holds with Strict off. Whoever sends a change adds only what
+  they may see. A Project or folder they may not see is refused in the words used
+  for one that does not exist, and a refusal names no such Project and no model
+  of a worker there.
+- **Saving it.** `set-code-thread-coordinator-scope` names the whole scope and
+  replaces the stored one under the thread's expected version. The host writes
+  the entry ids, the dates and the list of removed Projects. A Project can be
+  added while it is an active checkout Project on this computer and lets agents in
+  other Projects in, a folder while it is approved in its Project. Every
+  Project in the new scope must allow the models of the coordinator and of its
+  open workers, home workers included. No Project is added while a worker is
+  being started. Only what is added is checked, so a Project that closed later
+  never keeps the person from taking another one out.
+- **What a change reaches.** `preview-code-thread-coordinator-change` lists the
+  work a scope change or **Stop coordinating** reaches and changes nothing. The
+  list includes a start whose worker the host is making at that moment. Such a
+  start makes no worker once the change is saved, except one of a coordinator in
+  one Project. That worker is still made, so the list names it among the workers
+  that go on. Each piece of work is listed once. A
+  save that reaches any work carries the digest of that list, and the host
+  refuses it when the list is different by then. Stop checks the digest a client
+  sends and works without one. A Project closed to reading keeps its workers'
+  titles out of the list.
+- **Taking a place out.** Removing a Project stops new starts there. Its running
+  workers go on and still belong to the coordinator, which may send them
+  revisions until they finish. Once a worker there is Done or archived, the
+  coordinator can no longer read, send to, reopen, stop or arrange it. The
+  roster still names it while that Project's provider rule admits the
+  coordinator's model. Work a person approved that has not started goes
+  back to its proposal, on hold, and so do proposals waiting for them. A start
+  the coordinator queued on its own is cancelled with a reason. The thread, the
+  queue and the proposals are saved in one step. Taking out a folder does the
+  same to work bound for it. Adding the place back approves nothing again: the
+  person resumes each proposal and approves it anew. That covers a proposal
+  whose approval was still reading the Project's checkout. The closed queue entry
+  stays closed, so the work starts once.
+- **What it grants.** Scope says where the coordinator may send work. It grants
+  no access.
+- **Which turns hold it.** A turn holds the scope by where it came from, never by
+  the id it runs under. A person who starts a turn at a local window, or from a
+  device paired at Full, gives it that person's standing. A turn the host starts
+  copies the origin of what caused it. An origin is only copied and never raised,
+  so a chain that began without the scope stays without it. The host records the
+  origin with the turn's start and checks a device's standing at each use, so a
+  device that loses Full access takes the scope from what it started.
+  - A wake for a message copies the origin of the turn that sent it, when that
+    thread is the coordinator or its own worker. Any other thread's message, turn
+    or queued message gives none.
+  - A wake for a worker's change of state or its request copies the origin of the
+    worker's turn behind it. When a person settles the worker, the wake has that
+    person's standing. When an agent settles it, the wake has the origin of that
+    agent's turn.
+  - A worker's first message copies the origin of the turn that started or queued
+    it. Work a person approved has the standing of the person who approved it. An
+    automatic review and a move to a fallback model copy the origin of the turn
+    they follow.
+  - A wake for a playbook run copies the least of the turns that started and drove
+    the run and the helpers that answered it. A wake for an unmet Done when item
+    has the standing of the person who set the condition.
+  - An approved plan is carried out with the standing of the person who approved
+    it. A helper's result or question copies the origin of the turn that started
+    the helper, or of a later turn that sent it words when that turn holds less. A
+    follow-up after a move to a worktree copies the origin of the turn that asked
+    for it.
+  - A turn the host runs again keeps the origin of the one it stands in for, which
+    covers a usage limit that resets, a restart and a queue let go after one.
+  - A person who presses Resume on a held queue raises no message in it. One
+    press covers words the person did not write, so each message holds the least
+    of its own origin and that person's.
+  - A person who edits a queued message, or steers, retries or resumes a helper, can only
+    lower the origin it had. The words are then from both, so it holds the least
+    of the two.
+  - A worker a person moves to a fallback model starts again with the standing
+    of the person who approved the move.
+- **Joining a running turn.** Words that join a running turn act with all the turn
+  has. That covers a queued message, a helper's result, its question and a note to
+  a thread on the built-in harness. A turn keeps its origin only while every word
+  in it has one that stood when it joined. So a person can steer from a phone with
+  Full access what they started at a window.
+  - In a coordinator with a scope and in the threads it directs, words with no
+    origin, or from a device that no longer has Full access, wait and get a turn of
+    their own.
+  - With no scope yet, such words join at once, and the turn loses its origin for
+    good. If an agent wrote into the turn that is running when you add a Project,
+    the coordinator can use that Project from its next turn.
+  - The host writes the loss before it hands over the words. If it cannot write it,
+    the words wait. A restart keeps the loss, and whatever copies the turn's origin
+    copies what is left of it.
+  - A note can outlast the turn it was written in. A coordinator and the threads it
+    directs therefore refuse an agent's note and ask for a message instead.
+
+  Without this rule any thread could take the scope from a coordinator in the
+  middle of its work. The hard line is that only the person chooses where a
+  coordinator's work reaches, so this holds with Strict off. In other threads no
+  act depends on the origin, and steering works as before.
+
+- **When a device loses Full access.** The host asks whether the origin still
+  stands before it makes anything in another Project or in an extra folder of
+  the scope, also one at home, and again after the worktree is made. A start the coordinator queued on its own is cancelled with
+  the reason. Work a person approved from that device goes back on hold with the
+  reason, for the person to decide again. No automatic review starts in another
+  Project after a change whose origin no longer stands.
+- **Which turns never hold it.** Work with no recorded origin holds no scope. That
+  covers a turn from a device below Full, from a revoked or unproved device, from
+  an outside agent on a grant or from another computer's agent. It covers a
+  routine's run whoever presses Run now, since an agent can write a routine. It
+  covers the report of a side task that is a thread of its own, which names no
+  turn that started it, and a Done when condition or a playbook run recorded
+  before the host kept origins.
+- **What the origin does not stop.** Anyone who may write in the coordinator's
+  thread can leave text there, and a later turn that holds the scope reads it. A
+  device paired below Full that reaches the coordinator's home Project can do
+  that, and it can read the reports the coordinator already holds. The origin
+  stops a chain that no person with that standing began. It does not clean the
+  thread's history.
+- **What a turn without it gets.** Through the scope such a turn reads, messages
+  and starts nothing in another Project, and a worker's request made in one goes
+  to the person. The mailbox itself refuses its message between two Projects,
+  and it refuses every message whose reference names another Project than the
+  recipient's own. The roster names no worker, queued start, news or Done when
+  item of another Project to it, gives no count of them and leaves them out of
+  its track record of models. A change it could not be told of wakes nobody. News
+  it was not told waits for the next turn that holds the scope. A worker of
+  another Project that it names in `after`, `retries` or `reviews` is answered
+  exactly like an id that does not exist. The hard line for these rules is
+  that only the person chooses where a coordinator's work reaches, so they hold
+  with Strict off.
+- **Who reads the name of a refusing Project.** When a Project in the assignment
+  refuses a model, a person at a window that may see that Project reads its name.
+  An agent, or a turn without the scope, reads only that a Project this
+  coordinator works in does not allow the model. The draft of a commit or pull
+  request follows the same model rule as a turn.
+- **Which workers belong to it.** A worker the coordinator started belongs to it
+  in the home Project, in a Project in scope, and in a Project removed while the
+  worker was there. A worker a person moved to any other Project does not, and the
+  ordinary rule between Projects decides what the two may do. A coordinator with
+  a scope cannot name that worker in `reviews` or `retries`, because the scope
+  says which Projects its work draws on. A coordinator in one Project still may.
+  The hard line is that nothing leaves unless the person sent it or chose where
+  it goes, so this holds with Strict off.
+- **A closed Project.** Another Project is closed to the coordinator while it is
+  archived, while its person keeps agents in other Projects out, and while the
+  provider rule of any Project in the assignment refuses the model of the
+  coordinator or of the worker there. The hard line is that nothing leaves
+  unless the person sent it or chose where it goes, so this holds with Strict
+  off. A closed Project shows no worker facts to the coordinator. The roster
+  says only how many workers it cannot show, no change there wakes it, and what
+  changed meanwhile is told in the first turn after the Project opens. The
+  workers go on. The home Project is never closed to its own coordinator.
+- **Who reads its workers.** The host's person may read facts about the
+  coordinator's own workers and queued starts in any active Project on this
+  computer from the coordinator's window, also where that window does not show
+  the Project. A device that already reaches those Projects reads them too. The
+  recorded scope is what widens the read, and it covers nothing else in the
+  Project. It is a read only. Answering a worker's request or approving a
+  replacement model for it still needs a window that shows its Project, so the person
+  is offered to open the worker there. An agent turn gains nothing. Archiving the Project
+  hides the worker's details and its graph at the next read.
+- **What it does with them.** Between two threads in different Projects the host
+  asks for the wider view and a window that shows the other Project. For a
+  coordinator and its own workers, the scope the person recorded stands in for
+  both. The coordinator may read, wait on, send to, stop and arrange its own
+  worker there, and the work runs under the host. The worker may message its
+  coordinator and nothing more. Every other thread in that Project keeps the
+  ordinary rule ([Agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+  The host checks the pair as a message is sent and again as it is delivered,
+  so an instruction that waited while the Project closed is held in the worker's
+  queue and never goes out by itself. A message, an attached file, an answer or
+  an edit of a queued message that a person is asked about first is checked
+  again after they answer. The coordinator cannot fork a worker there or merge a
+  fork back, because a new thread in that Project comes only through `start`.
+  The hard line is that only the person chooses where a coordinator's work
+  reaches, so this holds with Strict off.
+- **One set of models.** In an assignment that spans Projects, the provider rule
+  of every Project in it must admit the coordinator's model and the worker's,
+  home workers included, before the coordinator may send that worker anything.
+  The hard line is that nothing leaves unless the person sent it or chose where
+  it goes, and what one worker learns can reach another through their
+  coordinator. It holds with Strict off. The host reads the rule as a worker is
+  started, at home too, and again as its thread is recorded. Every turn of the
+  coordinator and of its workers passes the same rule before it starts, because
+  a thread's history goes to its new model with the next turn. That holds
+  whoever chose the model, and for the model a helper runs on. One host check
+  joins this rule with the provider rule of the thread's own Project, and every
+  path that sends a thread's text to a model asks it. Those are compaction, the
+  title, image descriptions, repository lessons, the person's memory, the guess
+  at the next message, the review of a decision, a hand-off document, the summary
+  of a thread that moves to another computer, the reviewer and the guide of a
+  thread's pull request, the advisor, Octant Shield's Judge and the model a
+  harness turn falls back to. A path that is refused does
+  what it does when the thread's own Project refuses the model. It sends nothing
+  and the thread goes on. A thread whose own model is refused can neither take a
+  turn nor compact until its model changes. Shield then leaves the
+  decision to the person and says why. The advisor, Shield and the fallback of a
+  harness turn use models chosen for the host, so the thread's own Project's rule
+  does not hold there. A change to a
+  model that one of these Projects refuses is refused at once and names that
+  Project. Where roles are
+  chosen, a model that any of these Projects refuses is said to be not allowed. A coordinator in one
+  Project keeps that Project's rule alone. The shared rule ends with the
+  assignment. That is after **Stop coordinating**, once a person moves a worker
+  to a Project outside the scope, once a person hands a directed thread back,
+  and once the workers of a Project taken out of the scope are done. A thread
+  still holds what it read from the other
+  Projects, and only its own Project's rule decides which models see it.
+- **Where new work may go.** `start` takes a Project and a folder only from the
+  scope. The roster lists them, and names no closed Project. Work goes there
+  unasked only while the home Project and the destination both start workers
+  without asking. Both Projects' spend ceilings must have room. The worker
+  follows the destination's model roles, review flow switch, highest level and
+  Strict, and never starts above the coordinator's level. Its base branch and
+  remote come from the destination's own checkout, and the host refuses either
+  one from the caller. A review, and a branch taken from another worker, stay in
+  that worker's Project, also when the call names a queued start or a proposal.
+- **Proposals elsewhere.** A proposal belongs to the Project its work goes to and
+  shows that Project's base branch and the chosen folder. The host's person may
+  approve, queue, edit, hold and resume a coordinator's own proposal, or choose
+  **Use Builder instead**, from a local window, or a device paired at Full, that
+  reaches the coordinator's home Project while the proposal's destination stands
+  in the scope. They may decline it from there whatever the destination, also
+  after **Stop coordinating**, because declining starts nothing. When the person approves, the host then
+  sends the worker its first message, and the answer says whether it was sent.
+  It says not sent only when no turn began. A worker the host made and could not
+  start, or whose first message the host never got to before it stopped, shows
+  as blocked with the reason until a turn begins. The host never sends that
+  message later on its own, so the person decides. A coordinator with a scope
+  gets the same for its home workers when the host stopped before it recorded
+  the approval. A window that shows the destination sends that message itself,
+  and a host that stops between the confirmation and that message leaves no
+  notice, as in one Project. An agent turn, a restricted device and a
+  grant gain nothing from this. Any other window needs to show the destination
+  Project. The host asks again whether the work may go there. It then takes
+  the remote from the Project and starts from the base branch the proposal showed,
+  also when that Project's checkout has moved to another branch since. When that
+  branch is gone, nothing is made and the reason says so. The host names the
+  worker's branch by that Project's own prefix past the names taken there, and takes
+  a folder only from the proposal. When it could not read those names and Git
+  refuses the branch, the work goes back to the person with that reason. It ignores what the approving client sent for any of them. The
+  worker always gets a worktree of its own there. At home the person may choose
+  another folder in the review, and one outside the scope is refused. An
+  approval the host refuses leaves the proposal undecided.
+  Whoever reads the coordinator's Project sees the undecided and queued
+  proposals its coordinators made for other Projects there too, also after Stop,
+  Done or archive, because they count toward the limit and can be declined there.
+- **An approval that makes no worker.** When the creation of an approved worker
+  fails and no thread is on record, the proposal goes back to the person with the
+  reason. It never stays as being created. The host does the same as it starts
+  for every approval it was making when it stopped, whatever became of the
+  coordinator since. The proposal is on hold when the
+  coordinator was stopped, marked Done or archived meanwhile, or the place was
+  taken out, also when the person undid that since. The host reads that from what is
+  on record, so a restart changes nothing. When it could not read or settle one of
+  them, it tries again on its next look. Such a repair is recorded as the host's own
+  act, whoever happens to read the list. An approval that ended before the
+  host began to make anything is recorded as failed too. This holds for every
+  coordinator's proposal. A planner's
+  proposal still waits for a person to look.
+- **Deciding again after a refusal.** The host says with a refused approval when
+  it is sure that no worker exists and none is on its way, such as at the worker
+  limit, for an unfinished prerequisite or after the proposal changed. The window
+  may then decide again at once. It keeps the approval as unresolved in every other
+  case, such as a lost answer, an approval already under way, or a thread
+  the host did not confirm, so nobody starts the same work twice. A request the host
+  turns away as invalid or not allowed wrote nothing, so it unlocks the window as well.
+- **What a person is told before they approve.** The proposal names the Project
+  the work goes to, its folder and its base branch, in the coordinator's thread
+  and in the Project overview. The window prepares nothing in another Project, so
+  **Review and approve** shows what the coordinator asked for there and offers no
+  other checkout. The approval closes when the proposal changes under it. Whenever
+  it cannot be approved, the proposal says why, in the review too. A proposal on hold
+  gives its reason and offers **Resume**. Holding one that is on hold changes
+  nothing and keeps the reason it had. One left by a thread that no longer
+  coordinates, or whose place was taken out, can only be declined, and says so.
+  The reason is for a reader who may see both the coordinator's Project and the
+  one the work goes to. Any other reader hears only that it can't be approved now.
+  A refusal is saved without the name of the Project whose provider rule it came
+  from, and only a reader who may see that Project is told the name.
+  After **Stop coordinating** the thread keeps the proposals it left, without a
+  Delegation preview. The Project overview lists them also when that thread is Done
+  or archived.
+- **Which window sends the first message.** The answer to an approval says when
+  the host sent it. A window that reads that it was sent sends nothing. Any other
+  answer to a confirmed approval leaves the message to that window, which sends it
+  once. When it cannot, it says so and offers to open the worker.
+- **What the request carries.** The host says on each undecided proposal whether it
+  places the work. For work in another Project the request names the worker's id, that
+  Project, the title, the model with its options and the level, and nothing about a
+  checkout, a branch, a remote or a folder. The host drops those when a client names
+  them, and refuses a request without them for work at home, where the person
+  reviews them. The model shown before an approval is the one the request names.
+- **Work that waits.** A start may name `after` workers in any of its
+  coordinator's Projects. A worker in a closed Project reads as unfinished, so
+  nothing starts on what happened there until the Project opens. That holds when
+  a person approves the start directly too. A queued start
+  whose own Project is closed waits, says why and goes out once it opens. Each
+  queued start keeps the entry id its Project or folder had in the scope. When that entry
+  is gone, a start the coordinator queued on its own ends with a reason, and a
+  start a person approved is held for them. Work queued behind held work waits
+  for that proposal, and starts once the person approves it again and it
+  settles. Marking the coordinator Done or archiving it puts approved work that
+  has not started on hold too. Only a person's act drops work a person approved.
+- **A last look.** The host checks the destination again just before it makes the
+  worktree, and again in the step that records the worker. If the person removed
+  the Project or folder, removed and added it again, closed it or stopped the coordinator
+  meanwhile, the host takes the worktree back and records no worker. Work a
+  person approved goes back to its proposal, on hold when they stopped the
+  coordinator, marked it Done, archived it or took the place out. The look is the
+  same for a worker that starts in a checkout the Project already has. This look is for a
+  coordinator with a scope, at home too. A coordinator in one Project that is
+  stopped while a start is under way still gets that worker. A
+  destination that fails is never swapped for another. The hard line is that
+  nothing leaves unless the person sent it or chose where it goes, so this holds
+  with Strict off.
+- **Stopping it.** **Stop coordinating** clears the role, the scope, the queue,
+  the wakes the host still owed and the Done when condition in one step.
+  Approved work that had not started goes back to its proposal, on hold.
+  Workers go on, and **Wake when a message arrives** stays as it is. Making the
+  thread a coordinator again brings none of it back.
+- **After Stop coordinating.** What ends is the coordinator's own allowance: its
+  messages to and from workers in other Projects through the mailbox, and its
+  work there under the host. The ordinary rule for two threads in different
+  Projects then decides what a former worker and its former coordinator may do,
+  as it does once the coordinator is Done or archived. A request the worker left
+  open goes to the person.
+- **Folders.** An extra folder approved in the home Project or in a Project in
+  scope can be chosen as a place where workers may begin. The worker still gets
+  its own worktree. The folder is its working folder and is shared, as it is for
+  every thread ([Workspace: Projects with several folders](workspace.md#projects-with-several-folders)). A chosen folder that
+  is no longer approved refuses the start and is never swapped for another.
+  Extra folders in the home Project keep the coordinator in one Project.
+
+A Project conversation stays with its own Project, and so does a coordinator on a folder thread.
+
+## Directing an existing thread
+
+A person may put an ordinary checkout thread under one coordinator in the same
+Project and take it back. The coordinator is a named one or the Project
+conversation. Direction is separate from who started the thread. The starter is
+history and never changes.
+
+- **The record.** `coordinatorDirection` on the directed thread's own record
+  names the coordinator, the moment it began, an id that is new every time and
+  whether the person let the two wake each other. It changes nothing else: the
+  thread keeps its transcript, checkout, model, access level, review choices and
+  open questions. A new thread's creation command may not carry the field.
+- **Who chooses.** Only a person coordinates a thread or hands it back, at a
+  window on this computer or on a device they paired at Full. An agent, a
+  routine and the host's own scope are refused. The hard line is that only the
+  person says who directs a thread, so this holds with Strict off.
+- **Which threads.** A thread has at most one director. A coordinator, a
+  planner, a Project conversation and a worker cannot be directed. A worker
+  whose coordinator stopped is still a worker. Neither can a thread that is
+  archived, marked Done or in another Project. While it is directed, a thread
+  cannot become a coordinator or survey the board. The hard line is that no
+  thread has two directors and no two threads direct each other, so this holds
+  with Strict off. A thread in another Project is refused because direction
+  opens no path between Projects. The hard line there is that nothing leaves
+  unless the person sent it or chose where it goes. A planner is refused because
+  it answers to the person alone and its proposals wait for them. The hard line
+  there is that only the person decides what it may start.
+- **The provider rule.** What the thread says reaches the coordinator's model,
+  and what the coordinator sends reaches the thread's. For a coordinator that
+  spans Projects, every Project in its scope must allow the thread's model, as
+  for its workers. A Project joins the scope only when it allows the models of
+  the directed threads too, archived ones and ones marked Done included. The rule
+  ends for a directed thread when its direction does.
+- **Review and save.** A review takes at most 50 threads. It lists each thread as
+  eligible or says why it is not, and it changes nothing. A save names the
+  version of each thread and of the coordinator that the person saw. The host
+  reads all of them again in the same step as the write, refuses a changed
+  version, and takes all or none. A refusal names the threads it was for, and the
+  review marks them. The review stays open until the host answers, and when the
+  last coordinator goes meanwhile it says so.
+- **How a person chooses it.** **Coordinate…** takes one thread or several, and
+  so does dropping a thread on a coordinator, one at a time. Each opens the same
+  review and grants nothing by itself. A drop never saves. Before the person
+  confirms, the review names the coordinator, the threads that will be coordinated
+  and the ones that stay as they are with the reason, and says what follows. It
+  offers **Wake automatically**, off each time it opens
+  ([Workspace: Coordinators](workspace.md#coordinators)).
+- **Waking.** Direction never wakes either side unless the person chose **Wake
+  automatically**. The one choice covers both ways, and it can be granted only
+  while the coordinator's **Wake when a message arrives** is on. The hard line is
+  that no turn starts by itself without the person's consent, so this holds with
+  Strict off.
+- **What the coordinator learns.** Its roster lists the thread with its state,
+  outcome, open requests and pull request, marked as one the person put there
+  with work under way. These are the host's own facts. No turn starts to collect
+  them and no task is given twice. What the thread did before the direction
+  began is no news. **Done when** reads its pull request as it reads a worker's.
+- **What counts from before.** A turn that began before the direction lends its
+  origin to nothing: not to a wake, a message or a request. When it ends it
+  wakes the coordinator only if the person started that turn. A turn that
+  another coordinator, a thread or the host started is told in the roster alone.
+  The hard line is that no coordinator acts with a scope another one was given,
+  so this holds with Strict off.
+- **Requests.** The thread may ask its coordinator as a worker does. Without the
+  person's choice about waking, a request for the coordinator goes to the person
+  at once. Approvals and the provider's own questions stay on the thread and stay
+  the person's.
+- **Messages.** Whatever either side sends the other carries the direction's id.
+  The host asks again as it is delivered, in a queue, in a running turn and in
+  the mailbox. If that direction no longer stands, the message is refused, also
+  when the person has since begun another. The hard line is that nothing acts
+  through a relationship the person ended, so this holds with Strict off.
+- **What stays with the starter.** Model roles, review flows, automatic review,
+  moves to another model, secrets, start counts and the limit on open workers
+  read who started a thread. A direction changes none of them.
+- **Handing back.** Handing back ends direction, its wake permission and any
+  instruction still waiting. The coordinator's next turn says the thread was
+  taken back, once, also when the host restarted in between. A turn that never
+  reached its model does not count. A request that waited for the coordinator asks the person. The
+  running turn goes on. Handing back does not
+  change what threads in one Project may already do with each other. An Undo of it
+  is a new direction with a new id and every check again, at the version the
+  thread had when it was handed back. A thread that changed since stays as it
+  is. The Undo of a handback that follows another covers both while the
+  first can still be undone. A refused handback says why until the person closes
+  it. After a handback with the pointer, a second press in the same place never
+  hands back another thread. The wake permission returns only if the review still allows it, and the
+  person is told when it does not. The Undo of **Coordinate** hands back the
+  directions that save made and no later one.
+- **When the coordinator ends.** **Stop coordinating**, Archive and Done on the
+  coordinator release every thread it directs in the same write, and so does
+  moving it to another Project or deleting it. The review of **Stop
+  coordinating** names them. A request that waited for the coordinator then asks
+  the person.
+  Only the person ends a direction this way. An agent, a routine and the host
+  are refused when they would stop, archive, mark Done or move a coordinator that
+  directs threads, and the refusal says to ask the person to hand those threads
+  back first. The refusal comes before any approval is asked. The hourly archive
+  skips such a coordinator. The hard line is that only the person says who directs
+  a thread, so this holds with Strict on and off. A met
+  **Done when** condition ends no direction, because it only stops the checks and
+  leaves the role as it is.
+  Making it a coordinator again restores none. A directed thread that moves to
+  another Project leaves its direction behind.
+
 ## Starting workers
 
 A coordinator starts a worker with the `start` operation of `octant_threads`.
@@ -237,10 +689,11 @@ checkout choices below apply to local workers.
   ([Choosing the worker's model](#choosing-the-workers-model)). With no roles
   set up, the call may name a provider and model as before, and `role` and
   `model` are refused. A call for work that changes files may also name
-  `flow`, a [review flow](#a-workers-review-flow) by its name. The model
-  supplies no Project, path, checkout, or window.
-- **What it creates.** An ordinary checkout thread in the coordinator's own
-  Project, through the ordinary checkout creation command, on a new managed worktree
+  `flow`, a [review flow](#a-workers-review-flow) by its name. A coordinator
+  whose person gave it more places may name a Project and an extra folder from
+  [its scope](#projects-and-folders). The model supplies no path, checkout, or
+  window.
+- **What it creates.** An ordinary checkout thread in the coordinator's own Project, or in the Project in scope the call names, through the ordinary checkout creation command, on a new managed worktree
   from the Project's main directory at its committed revision. The worker's
   opening prompt is its first message, sent through the normal first-message
   path. Its first turn has the `agent` initiator with the kind
@@ -603,10 +1056,17 @@ on). The person's fallback list is their consent (maintainer decision,
   inactivity, a quiet routine or a merged pull request. This matters for a
   Project conversation that proposes work, which is not a marked coordinator
   and so is within reach of those rules. The hard line is that approved work
-  is dropped only by a person's act. A person's Mark done still cancels it.
-  Archiving a thread cancels its queue as settling does. An agent's settle or
-  archive of a thread with approved work queued is therefore refused when no
-  person was asked about it. Under Strict the person approves that very
+  is dropped only by a person's act. When a person marks the coordinator Done or
+  archives it, a start the coordinator queued on its own is cancelled. Work a
+  person approved leaves the queue too, and its proposal goes back to the person
+  on hold with the reason. Approved work that cannot start, because the checkout
+  cannot be read, its model is at a limit or what it waited for ended, goes back
+  on hold the same way, and the person resumes it. Nothing reads as queued
+  without a place in the queue. A start the host cannot settle stays queued and
+  is tried again on each sweep. It never holds up the work after it.
+  An agent's settle or
+  archive of a thread with approved work queued, or with an approved worker
+  being made, is therefore refused when no person was asked about it. Under Strict the person approves that very
   action first, so it goes through as theirs. Starts a thread queued by
   itself, which no person approved, are its own to drop either way. The same
   refusal meets an outside agent that archives under a grant. The person
@@ -631,6 +1091,10 @@ on). The person's fallback list is their consent (maintainer decision,
   first** is offered with the choice in both places and opens Model roles
   (2026-12-28). A Project with a Builder of its own starts the review with that
   one, so its overview leaves the link out. When
+  the reviewed worker is in another Project, the review runs in that Project
+  under its choice, its model roles and its actions, and it starts only when
+  both Projects start workers without asking. It waits while that Project is
+  closed, and a Project out of scope gets none. When
   the Project configures named Project actions, the auto-review prompt notes
   their names for verification (host execution gates remain under explicit
   Review flows / Project actions per [Review flows](review-flows.md)).
@@ -663,7 +1127,7 @@ restrict that can do it for the whole host or for one Project.
   on the requested provider and model when the window can select them, starts
   its mode at the requested level, and offers no mode above it. A paired browser
   or phone reviews and answers the same proposals as a window does (maintainer
-  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer".
+  decision, 2026-11-12). Built: the proposal routes take an answer from a local window or a device the host's own person paired, and the paired browser's coordinator thread and the phone's thread screen show each pending worker (title, intent, requested level) with **Approve and start** and **Decline**. A paired client has no creation review, so approving makes the worker as the coordinator's own start would have (a new managed worktree from the coordinator's base branch, on the provider and model the proposal names or else the coordinator's, at the requested level) and then sends the proposal's request as its first message; choosing another provider, checkout or lower level stays with the review at a window. A paired client has no graph either, so it cannot tell whether the work a proposed worker waits for is done. For a worker that names such work the button reads **Approve** in the paired browser and on the phone, and approving queues it on the host, which starts it once that work settles, on its next sweep when it already has. **Approve all** queues every such worker the same way and then says how many started, how many wait for earlier work and how many need opening to start. A session the host's person did not pair still sees them read-only with "Approve at a window on this computer". Work for another Project names that Project, its folder and its base branch there too, or says only that it is another Project when the device cannot see it. Approving it prepares no checkout, and the client sends the first message unless the host says it already did. A proposal on hold gives its reason and offers **Resume**. One a stopped coordinator left gives the reason and offers only **Decline**. **Approve all** counts only what can be approved.
 
 Rationale: the person who enables a coordinator asked for work to happen without
 a click per thread, and a worker can do nothing a person could not have started
@@ -826,7 +1290,8 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
   first, and pass on to the person when the coordinator's turn ends without an
   answer, a restart or a usage limit included, or it cannot be woken: it is
   busy, past its hourly wakes or its rounds, has its wake turned off, no longer
-  coordinates, or its mailbox refused the message. Rationale: a stopped worker costs time from the first
+  coordinates, its mailbox refused the message, or the worker's Project is
+  closed to it. Rationale: a stopped worker costs time from the first
   minute, while a wording question is what a coordinator is for.
 - **The coordinator.** It is woken as for a state notice, under the same
   bounds. The summary and options travel through the ordinary
@@ -909,11 +1374,19 @@ workers itself.
 - **Closed set of conditions.** One coordinator holds at most 16 unique items,
   each from a closed set: a pull request merged (`pull-request-merged`), a pull
   request's required checks green (`pull-request-checks-green`), or an active
-  non-coordinator checkout thread in the coordinator's own Project settled or
-  carrying a legacy manual mark (`thread-done`). A turn result or Git state
+  non-coordinator checkout thread settled or carrying a legacy manual mark (`thread-done`). That thread stands in the
+  coordinator's own Project, or is the coordinator's own worker in a Project
+  in [its scope](#projects-and-folders). A turn result or Git state
   cannot satisfy this condition. Unknown kinds, duplicate
-  items, empty lists, self-references, and threads from other Projects are
-  refused.
+  items, empty lists, self-references, and any other thread in another Project
+  are refused.
+- **Work in other Projects.** A worker in a closed Project, or in one the person
+  took out of scope, never counts as done, and neither does its pull request.
+  The item stays unmet and says which of the two it is, without the worker's
+  title or pending request. The hard line is that nothing leaves unless the
+  person sent it or chose where it goes, so this holds with Strict off. The host
+  reads a pull request through the Project of the worker it belongs to, and
+  through the home Project when no worker of the coordinator has it.
 - **Not on GitLab yet.** A pull-request item on a Project hosted on GitLab is
   refused with "A done-when condition cannot wait on a GitLab merge request
   yet." and journals nothing. A thread can link a GitLab merge request,
@@ -1321,8 +1794,10 @@ first-turn replacement model requires consent.
   the proposal reads as confirmed with it, the same as one approved to start
   at once. A worker that exists was started, also when its first turn was
   refused and when the host stopped before it recorded the start. The worker
-  of a queued assignment takes the proposal's id, so the host finds it by
-  that id. On its next sweep the host records such a worker before it looks
+  of a queued assignment takes the proposal's id. When the assignment went back
+  to the person and was queued again, its worker takes the id of that queued
+  start, because the earlier try may have left a worktree behind. The host finds
+  the worker by either id. On its next sweep the host records such a worker before it looks
   at the roster, the spend ceiling or the proposal record, by whether its
   first turn began. A first turn that did not begin blocks the start and
   tells the coordinator. A decline that arrives before that sweep is

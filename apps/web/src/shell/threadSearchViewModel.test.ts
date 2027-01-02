@@ -59,6 +59,45 @@ it("merges authorized search records by route and keeps the latest turn and arch
   ]);
 });
 
+it("names who directs a thread and finds the thread by that name", () => {
+  const lead = "lead" as never;
+  const talk = "talk" as never;
+  const updatedAt = decodeUtcTimestamp("2026-08-01T10:00:00.000Z");
+  const record = (id: never, title: string, director?: string) => ({
+    id,
+    title,
+    lifecycle: "active" as const,
+    updatedAt,
+    ...(director === undefined ? {} : { coordinatorDirection: { coordinatorThreadId: director } }),
+  });
+  const threads = listedSearchThreads({
+    mode: "code",
+    current: [
+      record(lead, "Release train"),
+      record("a" as never, "Login", "lead"),
+      record("b" as never, "Docs", "talk"),
+      record("c" as never, "Site", "gone"),
+    ],
+    archived: [],
+    projectConversationIds: new Set([talk]),
+  });
+  expect(threads.map(({ directedBy }) => directedBy)).toEqual([
+    undefined,
+    "Release train",
+    "Project conversation",
+    "its coordinator",
+  ]);
+  const found = (query: string) =>
+    flattenThreadSearchHits(buildThreadSearchResults({ query, threads, projects: [] }));
+  expect(found("release").map(({ title }) => title)).toEqual(["Login", "Release train"]);
+  expect(found("login")).toMatchObject([{ directedBy: "Release train" }]);
+  expect(
+    buildSidebarSearchResults({ query: "release train", threads, projects: [] }).live.map(
+      (row) => row.opens.title,
+    ),
+  ).toEqual(["Login", "Release train"]);
+});
+
 describe("buildThreadSearchResults", () => {
   it("shows the most recent authorized threads before the query has content", () => {
     const results = buildThreadSearchResults({

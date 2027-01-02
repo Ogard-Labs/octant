@@ -27,7 +27,14 @@ import { BindingReceiptId, BindingRevisionId, ProjectFolderPath, ProjectId } fro
 import {
   CoordinatorAutoReviewByProject,
   CoordinatorBounds,
+  CoordinatorChange,
+  CoordinatorChangeDigest,
+  CoordinatorChangePreviewed,
   CoordinatorChoices,
+  CoordinatorDirection,
+  CoordinatorDirectionPreviewed,
+  CoordinatorPlaces,
+  CoordinatorScope,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
   CoordinatorWorkerListing,
@@ -35,6 +42,7 @@ import {
   CoordinatorStartingChoice,
   CoordinatorWorkerChoice,
   CoordinatorWorkerLevel,
+  MAX_COORDINATOR_DIRECTION_THREADS,
   MAX_COORDINATOR_START_AFTER,
 } from "./coordinator";
 import { ReviewFlowName, ReviewFlowsByProject } from "./reviewFlowNames";
@@ -488,6 +496,19 @@ export const ThreadCheckoutFields = {
    * Only a person sets it, and Stop coordinating drops it with the role.
    */
   coordinatorChoices: Schema.optional(CoordinatorChoices),
+  /**
+   * The Projects and folders beside its home Project's main folder that a
+   * person lets this coordinator send work to; see {@link CoordinatorScope}.
+   * Absent, it works in its home Project alone. Only a person sets it, and
+   * Stop coordinating drops it with the role.
+   */
+  coordinatorScope: Schema.optional(CoordinatorScope),
+  /**
+   * The coordinator a person put this thread under, though it did not start
+   * it; see {@link CoordinatorDirection}. A worker has its lineage instead,
+   * so the two never stand together. Only a person's command sets it.
+   */
+  coordinatorDirection: Schema.optional(CoordinatorDirection),
   /**
    * How the host chose this worker's model from the model roles, recorded at
    * creation (and again only when its first request failed before any work
@@ -1498,6 +1519,59 @@ export const CheckoutThreadCommand = Schema.Union([
     coordinator: Schema.Boolean,
     /** Fixes every worker's level; accepted only while making the coordinator. */
     workerLevel: Schema.optional(CoordinatorWorkerLevel),
+    /** From the preview of Stop coordinating; the host refuses a Stop that would reach other work. */
+    previewDigest: Schema.optional(CoordinatorChangeDigest),
+  }) /**
+   * The other Projects and the folders a coordinator may send work to; only a
+   * person sets them. They replace the stored ones. A change that reaches work
+   * already given out needs the digest of its preview.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.setCoordinatorScope),
+    ...CheckoutThreadCommandFields,
+    places: CoordinatorPlaces,
+    previewDigest: Schema.optional(CoordinatorChangeDigest),
+  }) /** Lists the work a scope change or Stop coordinating reaches. Changes nothing. */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.previewCoordinatorChange),
+    ...CheckoutThreadCommandFields,
+    change: CoordinatorChange,
+  }) /**
+   * What putting the named threads under this coordinator would do. The
+   * command names the coordinator's own thread. Changes nothing.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.previewDirection),
+    ...CheckoutThreadCommandFields,
+    threadIds: Schema.Array(ThreadId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_DIRECTION_THREADS),
+      Schema.makeFilter((ids) => new Set(ids).size === ids.length, {
+        message: "A thread may be named once.",
+      }),
+    ),
+  }) /**
+   * Coordinate: puts existing threads under this coordinator, all of them or
+   * none. Only a person sends it. Each names the version they reviewed.
+   */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.directThreads),
+    ...CheckoutThreadCommandFields,
+    threads: Schema.Array(
+      Schema.Struct({ threadId: ThreadId, expectedVersion: AggregateVersion }),
+    ).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_DIRECTION_THREADS),
+      Schema.makeFilter(
+        (threads) => new Set(threads.map((entry) => entry.threadId)).size === threads.length,
+        { message: "A thread may be named once." },
+      ),
+    ),
+    wake: Schema.Boolean,
+  }) /** Hand back: ends the direction of this thread. Only a person sends it. */,
+  Schema.Struct({
+    kind: threadCommandKind(THREAD_COMMAND.checkout.handBack),
+    ...CheckoutThreadCommandFields,
   }) /**
    * A coordinator's wake, round and start bounds; only a person at a local
    * window. The bounds replace the stored ones, so a field left out returns
@@ -1802,6 +1876,10 @@ export const CheckoutThreadFailure = Schema.Struct({
    * reads as one.
    */
   cause: Schema.optional(Schema.Literals(["restart", "spend-ceiling"])),
+  /** The threads a save of several was refused for, so the person sees which. */
+  threadIds: Schema.optional(
+    Schema.Array(ThreadId).check(Schema.isMaxLength(MAX_COORDINATOR_DIRECTION_THREADS)),
+  ),
 });
 export type CheckoutThreadFailure = typeof CheckoutThreadFailure.Type;
 
@@ -2488,6 +2566,12 @@ export const CodeProjectReportPage = Schema.Struct({
 export type CodeProjectReportPage = typeof CodeProjectReportPage.Type;
 
 export const CheckoutThreadCommandResult = Schema.Union([
+  CoordinatorChangePreviewed,
+  CoordinatorDirectionPreviewed,
+  Schema.Struct({
+    kind: Schema.Literal("threads-directed"),
+    threads: Schema.Array(ThreadWithCheckout),
+  }),
   ThreadRepositoryResult,
   CodeProjectReportPage,
   Schema.Struct({
@@ -2692,6 +2776,13 @@ export type CheckoutThreadNavigationRuntime = typeof CheckoutThreadNavigationRun
 const CheckoutPlannerThreadIds = Schema.optional(Schema.Array(ThreadId));
 
 /**
+ * The visible threads that stopped coordinating and left proposals nobody has
+ * declined, so a client shows those on the thread. Absent with none and from
+ * an older host.
+ */
+const LeftProposalThreadIds = Schema.optional(Schema.Array(ThreadId));
+
+/**
  * Whether this window may link a pull request to a thread by hand. Said once
  * for the whole list, as it holds for every thread in it; absent for a window
  * that may not, and from a host that cannot.
@@ -2726,6 +2817,7 @@ export const CheckoutThreadBootstrap = Schema.Struct({
   ),
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
+  leftProposalThreadIds: LeftProposalThreadIds,
   pullRequestLinkSupported: PullRequestLinkSupported,
 });
 export type CheckoutThreadBootstrap = typeof CheckoutThreadBootstrap.Type;
@@ -2747,6 +2839,7 @@ export const CheckoutThreadNavigation = Schema.Struct({
   ),
   plannerThreadIds: CheckoutPlannerThreadIds,
   projectConversationIds: Schema.optional(Schema.Array(ThreadId)),
+  leftProposalThreadIds: LeftProposalThreadIds,
   pullRequestLinkSupported: PullRequestLinkSupported,
 });
 export type CheckoutThreadNavigation = typeof CheckoutThreadNavigation.Type;

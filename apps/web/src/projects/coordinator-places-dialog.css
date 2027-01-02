@@ -1,0 +1,155 @@
+/* Where a coordinator may start workers: one list of Projects, each with its
+   approved folders under it. The folders are always listed, so ticking a
+   Project moves nothing. */
+.coordinator-places-dialog {
+  --octant-dialog-width: var(--oct-dialog-md);
+  --octant-dialog-part-margin: 0px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
+.coordinator-places-dialog > * {
+  flex: none;
+}
+
+/* A long title gives way, and the sentence around it stays whole. */
+.coordinator-places-dialog__about {
+  display: flex;
+  white-space: pre;
+}
+
+.coordinator-places-dialog__about > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* Both steps lie in one cell. The list's height is the cell's in both, and
+   what a change reaches scrolls in it. */
+.coordinator-places-dialog > .coordinator-places-dialog__steps {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: calc(var(--oct-space-6) * 6);
+}
+
+.coordinator-places-dialog__step {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  min-height: 0;
+  max-height: 100%;
+}
+
+.coordinator-places-dialog__step > * {
+  flex: none;
+  margin-block: 0;
+}
+
+.coordinator-places-dialog__step[inert] {
+  visibility: hidden;
+}
+
+.coordinator-places-dialog__step[data-reach] {
+  contain: size;
+}
+
+.coordinator-places-dialog__level {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--oct-space-6) * 9);
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.coordinator-places-dialog__list,
+.coordinator-places-dialog__list ul,
+.coordinator-places-dialog__reach ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The list is what gives way in a low window and to a long refusal. The rows' own washes and rings
+   reach its edge, so it holds them a step in. */
+.coordinator-places-dialog__step > .coordinator-places-dialog__list {
+  flex: 0 99 auto;
+  min-height: calc(var(--oct-space-6) * 4);
+  max-height: calc(var(--oct-space-6) * 14);
+  overflow-y: auto;
+}
+
+/* A list that is searched keeps its height while its rows come and go. */
+.coordinator-places-dialog__step > .coordinator-places-dialog__list[data-searched] {
+  flex-basis: calc(var(--oct-space-6) * 14);
+}
+
+.coordinator-places-dialog__list ul {
+  padding-left: var(--oct-space-6);
+}
+
+.coordinator-places-dialog__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-base);
+}
+
+.coordinator-places-dialog__row > input {
+  margin-top: var(--oct-space-1);
+}
+
+/* A place that cannot be ticked now reads quieter than one that can. */
+.coordinator-places-dialog__row:has(> input:disabled:not(:checked)) {
+  color: var(--oct-muted);
+}
+
+.coordinator-places-dialog__name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The room is the same for a line and for most refusals. A longer one takes
+   what it needs from the list, up to twice that, and then scrolls. */
+.coordinator-places-dialog__step > .coordinator-places-dialog__status {
+  display: grid;
+  flex: 0 1 auto;
+  align-content: safe center;
+  min-height: calc(var(--oct-space-6) * 4 + var(--oct-space-1));
+  max-height: calc(var(--oct-space-6) * 4 + var(--oct-space-1));
+  overflow-y: auto;
+}
+
+.coordinator-places-dialog__step > .coordinator-places-dialog__status[data-refused] {
+  max-height: calc(var(--oct-space-6) * 8 + var(--oct-space-1));
+}
+
+.coordinator-places-dialog__status p {
+  margin: 0;
+}
+
+.coordinator-places-dialog__step > .coordinator-places-dialog__reach {
+  display: grid;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: var(--oct-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+}
+
+.coordinator-places-dialog__reach li {
+  padding-top: var(--oct-space-1);
+  color: var(--oct-muted);
+}
+
+@media (max-width: 480px) {
+  .coordinator-places-dialog__level {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

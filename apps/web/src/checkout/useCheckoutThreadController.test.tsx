@@ -81,6 +81,179 @@ describe("useCheckoutThreadController", () => {
     expect(result.current.execute).toBe(execute);
   });
 
+  it("asks the host what a coordinator's places change, and saves them on the version they were shown at", async () => {
+    const places = { projectIds: [], folders: [] };
+    const sent: CheckoutThreadCommand[] = [];
+    const client = fakeClient({
+      execute: vi.fn(
+        async (command: CheckoutThreadCommand): Promise<CheckoutThreadCommandResult> => {
+          sent.push(command);
+          if (command.kind === THREAD_COMMAND.checkout.previewCoordinatorChange) {
+            return {
+              kind: "coordinator-change-previewed",
+              threadId: command.threadId,
+              digest: "a".repeat(64),
+              effects: [],
+            } as CheckoutThreadCommandResult;
+          }
+          throw { category: "stale", message: "State changed. Reload and try again." };
+        },
+      ),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+    const threadId = result.current.bootstrap!.threads[0]!.id;
+    await act(async () => {
+      expect(
+        await result.current.previewThreadCoordinatorChange(threadId, { kind: "scope", places }),
+      ).toEqual({ status: "ready", digest: "a".repeat(64), effects: [] });
+      // An older version than the list holds now: the host refuses it, not this window.
+      expect(
+        await result.current.setThreadCoordinatorScope(
+          threadId,
+          places,
+          "a".repeat(64),
+          77 as never,
+        ),
+      ).toEqual({ status: "refused", message: "State changed. Reload and try again." });
+    });
+    expect(sent).toMatchObject([
+      { kind: THREAD_COMMAND.checkout.previewCoordinatorChange, expectedVersion: 1 },
+      {
+        kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+        expectedVersion: 77,
+        previewDigest: "a".repeat(64),
+        places,
+      },
+    ]);
+  });
+
+  it("puts reviewed threads under a coordinator and hands one back, at the versions they stand at", async () => {
+    const lead = {
+      ...bootstrap(1).threads[0]!,
+      id: "40000000-0000-4000-8000-0000000000c1" as never,
+      title: "Release train",
+      coordinator: true as const,
+    };
+    const started = bootstrap(1);
+    const direction = {
+      directionId: "90000000-0000-4000-8000-000000000001",
+      coordinatorThreadId: lead.id,
+      since: "2026-12-29T10:00:00.000Z",
+      wake: true,
+    };
+    const directed = (version: number, directionId = direction.directionId, wake = true) => ({
+      ...started.threads[0]!,
+      version: version as never,
+      coordinatorDirection: { ...direction, directionId, wake } as never,
+    });
+    const sent: CheckoutThreadCommand[] = [];
+    let listed: ReadonlyArray<unknown> = [started.threads[0]!, lead];
+    let refuseHandBacks = 0;
+    let nextVersion = 2;
+    let nextDirection = direction.directionId;
+    let wakeAtRetry = true;
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({ ...started, threads: listed }) as never),
+      execute: vi.fn(
+        async (command: CheckoutThreadCommand): Promise<CheckoutThreadCommandResult> => {
+          sent.push(command);
+          if (command.kind === THREAD_COMMAND.checkout.previewDirection) {
+            return {
+              kind: "thread-direction-previewed",
+              threadId: lead.id,
+              version: 41,
+              wake: "available",
+              threads: [{ status: "eligible", threadId: ids.thread, version: 1, state: "working" }],
+            } as unknown as CheckoutThreadCommandResult;
+          }
+          if (command.kind === THREAD_COMMAND.checkout.directThreads) {
+            return {
+              kind: "threads-directed",
+              threadId: lead.id,
+              threads: [directed(nextVersion)],
+            } as unknown as CheckoutThreadCommandResult;
+          }
+          if (refuseHandBacks > 0) {
+            refuseHandBacks -= 1;
+            listed = [directed(nextVersion + 3, nextDirection, wakeAtRetry), lead];
+            throw { category: "stale", message: "State changed. Reload and try again." };
+          }
+          const { coordinatorDirection: _ended, ...own } = directed(6);
+          return { kind: "thread-updated", thread: own } as unknown as CheckoutThreadCommandResult;
+        },
+      ),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.bootstrap).toBeDefined());
+    const row = () => result.current.navigation.find((thread) => thread.threadId === ids.thread);
+    expect(row()).toMatchObject({ coordinatable: true });
+    const leads = () =>
+      result.current.navigation.filter((thread) => thread.takesThreads).map((t) => t.threadId);
+    expect(leads()).toEqual([lead.id]);
+
+    await act(async () => {
+      expect(await result.current.previewThreadDirection(lead.id, [ids.thread])).toEqual({
+        status: "ready",
+        version: 41,
+        wake: "available",
+        threads: [{ status: "eligible", threadId: ids.thread, version: 1, state: "working" }],
+      });
+    });
+    // A review grants nothing.
+    expect(row()?.directorThreadId).toBeUndefined();
+    await act(async () => {
+      const outcome = await result.current.directThreads(
+        { id: lead.id, version: 41 as never },
+        [{ threadId: ids.thread, expectedVersion: 1 as never }],
+        true,
+      );
+      expect(outcome.status).toBe("ok");
+    });
+    // The version the person reviewed, though the list holds another.
+    expect(sent.at(-1)).toMatchObject({ threadId: lead.id, expectedVersion: 41 });
+    expect(row()).toMatchObject({ directorThreadId: lead.id, directionWake: true });
+    expect(row()?.coordinatable).toBeUndefined();
+
+    // Another direction than the one the person saw is never ended for them.
+    await act(async () => {
+      expect(await result.current.handBackThread(ids.thread, "another")).toEqual({
+        status: "refused",
+        message: "That coordinator no longer directs this thread.",
+      });
+    });
+    expect(sent).toHaveLength(2);
+    // The thread worked on and another window switched its waking off, so the same
+    // hand back goes again, and tells the direction as that send ended it.
+    refuseHandBacks = 1;
+    wakeAtRetry = false;
+    await act(async () => {
+      expect(await result.current.handBackThread(ids.thread)).toMatchObject({
+        status: "ok",
+        version: 6,
+        direction: { directionId: direction.directionId, wake: false },
+      });
+    });
+    expect(sent.slice(2)).toMatchObject([
+      { kind: THREAD_COMMAND.checkout.handBack, threadId: ids.thread, expectedVersion: 2 },
+      { kind: THREAD_COMMAND.checkout.handBack, threadId: ids.thread, expectedVersion: 5 },
+    ]);
+    await waitFor(() => expect(row()?.directorThreadId).toBeUndefined());
+
+    // Directed anew while the hand back was on its way: that is another decision.
+    nextVersion = 7;
+    await act(async () => {
+      await result.current.directThreads({ id: lead.id, version: 41 as never }, [], false);
+    });
+    refuseHandBacks = 1;
+    nextDirection = "90000000-0000-4000-8000-000000000002";
+    const before = sent.length;
+    await act(async () => {
+      expect((await result.current.handBackThread(ids.thread)).status).toBe("refused");
+    });
+    expect(sent).toHaveLength(before + 1);
+  });
+
   it("preserves bootstrap after retrieving worktree remote facts", async () => {
     const client = fakeClient({
       execute: vi.fn(
@@ -8292,6 +8465,46 @@ describe("useCheckoutThreadController moveThread choices", () => {
     rerender({ activeThreadId: ids.thread });
     await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
     expect(result.current.pendingDraft).toBe("keep my draft");
+  });
+
+  it("names the other Projects on a coordinator's record, and nothing for one Project", async () => {
+    const awayId = "00000000-0000-4000-8000-0000000009a1";
+    const homeId = decodeThreadId("00000000-0000-4000-8000-000000000905");
+    const scope = (projects: ReadonlyArray<unknown>) => ({ projects }) as never;
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({
+        ...bootstrap(),
+        threads: [
+          {
+            ...thread(1),
+            coordinator: true as const,
+            coordinatorScope: scope([
+              { projectId: awayId, entryId: awayId, addedAt: "2026-12-29T08:00:00.000Z" },
+            ]),
+          },
+          { ...thread(1), id: homeId, coordinator: true as const, coordinatorScope: scope([]) },
+        ],
+      })),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation.map((row) => row.coordinatorScopeProjectIds)).toEqual([
+      [awayId],
+      undefined,
+    ]);
+  });
+
+  it("marks the threads that stopped coordinating and left proposals", async () => {
+    const client = fakeClient({
+      bootstrap: vi.fn(async () => ({
+        ...bootstrap(),
+        threads: [thread(1)],
+        leftProposalThreadIds: [thread(1).id],
+      })),
+    });
+    const { result } = renderHook(() => useCheckoutThreadController({ client }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation.map((row) => row.leftProposals)).toEqual([true]);
   });
 
   it("preserves explicit cross-mode coordinatorMode and defaults same-mode Code workers to code", async () => {

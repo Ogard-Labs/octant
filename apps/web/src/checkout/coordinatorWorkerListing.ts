@@ -181,7 +181,8 @@ export function sidebarThreadsWithWorkers(
 
 /**
  * The rows the coordinator filter lists, out of those the sidebar lists: each
- * coordinator, and each worker a coordinator started. Whether a worker is
+ * coordinator, each worker a coordinator started and each thread a person put
+ * under one. Whether a worker is
  * among the sidebar's rows at all is Show workers' business, decided before
  * this, so a hidden worker still counts on its coordinator's row.
  */
@@ -192,7 +193,8 @@ export function coordinatorThreads(
     (thread) =>
       thread.coordinator === true ||
       thread.projectConversation === true ||
-      thread.coordinatorThreadId !== undefined,
+      thread.coordinatorThreadId !== undefined ||
+      thread.directorThreadId !== undefined,
   );
 }
 
@@ -224,7 +226,13 @@ export function filterSidebarCoordinatorThreads(
       thread.coordinatorThreadId !== undefined && !isProjectConversation && !isNamedCoordinator;
     if (isProjectConversation && !showProjectConversations) return false;
     if (isNamedCoordinator && !showNamedCoordinators) return false;
-    if (onlyCoordinators && !isProjectConversation && !isNamedCoordinator && !isWorker) {
+    if (
+      onlyCoordinators &&
+      !isProjectConversation &&
+      !isNamedCoordinator &&
+      !isWorker &&
+      thread.directorThreadId === undefined
+    ) {
       return false;
     }
     return true;

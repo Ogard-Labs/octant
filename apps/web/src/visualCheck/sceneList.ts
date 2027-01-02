@@ -126,9 +126,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "qa-device-self-full", narrow: true },
   // New thread, from its own component; Home is a page of its own.
   { id: "new-thread", narrow: true },
-  // The same page with Coordinator on: a line under the question, Limits beside
-  // the pressed option, and the composer where it was.
+  // The same page with Coordinator on: a line under the question, Projects &
+  // folders and Limits beside the pressed option, and the composer where it was.
   { id: "new-thread-coordinator", narrow: true },
+  // Where a new coordinator's workers may start, over the draft it belongs to.
+  {
+    id: "new-thread-coordinator-places",
+    open: ".composer-option[title^='Workers may start in']",
+    waitFor: ".coordinator-places-dialog",
+  },
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   // The same menu with Octant's artifact commands, narrowed to two of them.
@@ -217,11 +223,49 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "coordinator-thread-offers", narrow: true, scrollTo: ".worker-offers" },
   // The Workers panel beside it, with how far a worker is under its title.
   { id: "coordinator-thread-panel" },
+  // Work it proposed for another Project: the card above the composer, its review,
+  // one on hold, and one a stopped coordinator left.
+  { id: "coordinator-away-proposal", narrow: true },
+  {
+    id: "coordinator-away-proposal-review",
+    narrow: true,
+    open: "[aria-label^='Proposed worker'] [data-ask-answer='proceed']",
+    waitFor: ".code-project-planner__review",
+  },
+  { id: "coordinator-away-proposal-held", narrow: true },
+  // The plan of two proposed workers, where the one on hold keeps its reason.
+  { id: "coordinator-away-plan-held", narrow: true },
+  { id: "coordinator-left-proposal", narrow: true },
+  // The same proposals in the Project overview, and workers named by their Project.
+  {
+    id: "coordinator-overview-proposals",
+    narrow: true,
+    open: ".project-overview__waiting button",
+    scrollTo: ".code-project-planner__proposals",
+  },
+  { id: "coordinator-away-workers", narrow: true },
+  // And on a paired browser: one to approve, one on hold, one only to decline.
+  { id: "coordinator-paired-proposals", narrow: true },
+  // Putting threads a person started under a coordinator: the review with three to
+  // direct and one that stays, its two other answers, and where the thread then says so.
+  { id: "coordinator-direct-review", narrow: true },
+  { id: "coordinator-direct-review-no-wake" },
+  { id: "coordinator-direct-review-refused", narrow: true },
+  { id: "coordinator-direct-panel", narrow: true },
+  { id: "coordinator-direct-sidebar" },
+  { id: "coordinator-direct-search", narrow: true },
+  { id: "coordinator-direct-board", narrow: true },
   // A coordinator's Model routing dialog scrolled to its end: a role on the
   // Project's list, a role on the coordinator's own, and its two flows choices.
   { id: "coordinator-model-routing", narrow: true, waitFor: ".coordinator-model-routing__row" },
   // The same dialog as the Project conversation's own, which keeps no choices.
   { id: "coordinator-model-routing-read-only", waitFor: ".coordinator-model-routing__row" },
+  // Projects & folders of a running coordinator: three Projects and a folder, and
+  // the home Project alone.
+  { id: "coordinator-places", narrow: true },
+  { id: "coordinator-places-home" },
+  // The same after the host refused a save, with the longest reason it gives.
+  { id: "coordinator-places-refused" },
   { id: "settings-appearance", narrow: true },
   {
     id: "settings-disabled-switches",

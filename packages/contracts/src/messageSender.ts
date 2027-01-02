@@ -105,6 +105,12 @@ export const MessageSender = Schema.Struct({
   confirmedByPerson: Schema.optional(Schema.Literal(true)),
   /** The message came through the mailbox, whose text Octant deletes at delivery. */
   textNotKept: Schema.optional(Schema.Literal(true)),
+  /**
+   * The direction the message was sent under (docs/design/coordinator-threads.md,
+   * Directing an existing thread). The host asks at delivery whether it still
+   * joins the two threads, so this only ever holds a message back.
+   */
+  directionId: Schema.optional(GuidString),
   /** Only on a wake: the worker of the coordinator this thread is, and what it did. */
   worker: Schema.optional(WorkerWake),
   /** Journal only; absent when the prompt is the sender's words and nothing more. */

@@ -29,6 +29,7 @@ import {
   WorkerOfStrip,
   type CoordinatorModelRoutingSource,
 } from "../checkout/CoordinatorWorkersPanel";
+import { directsThread } from "../checkout/coordinatorWorkerPanel";
 import {
   modelRolePickerGroups,
   modelRoleProviderOptions,
@@ -109,6 +110,9 @@ export interface ThreadPaneContainerProps {
       | "pinCheckoutThread"
       | "setCheckoutThreadCoordinator"
       | "editCheckoutThreadCoordinatorBounds"
+      | "editCheckoutThreadCoordinatorPlaces"
+      | "reviewCheckoutThreadDirection"
+      | "handBackCheckoutThreads"
       | "setCheckoutThreadCoordinatorWake"
       | "setCheckoutThreadMessageWake"
       | "setCheckoutThreadRestartContinuation"
@@ -699,9 +703,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         : undefined;
       if (conversation === undefined) return undefined;
       const project = allProjects.find((item) => String(item.id) === conversation.projectId);
-      const workers = rows.filter(
-        (thread) => thread.coordinatorThreadId === String(conversation.id),
-      );
+      const workers = rows.filter((thread) => directsThread(String(conversation.id), thread));
       return (
         <span className="coordinator-header-controls">
           <CoordinatorWorkersToggle
@@ -736,7 +738,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       );
     }
     if (row.coordinator === true) {
-      const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
+      const workers = rows.filter((thread) => directsThread(row.threadId, thread));
       const thread = checkoutThreadController.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(row.threadId),
       );
@@ -769,22 +771,23 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         </span>
       );
     }
+    const directorId = row.coordinatorThreadId ?? row.directorThreadId;
+    const directed = row.coordinatorThreadId === undefined;
     const coordinator =
-      row.coordinatorThreadId === undefined
-        ? undefined
-        : rows.find((thread) => thread.threadId === row.coordinatorThreadId);
+      directorId === undefined ? undefined : rows.find((thread) => thread.threadId === directorId);
     const project = allProjects.find((item) => String(item.id) === row.projectId);
     if (
-      row.coordinatorThreadId !== undefined &&
+      directorId !== undefined &&
       project !== undefined &&
       checkoutThreadController.bootstrap?.projectConversationIds?.some(
-        (id) => String(id) === row.coordinatorThreadId,
+        (id) => String(id) === directorId,
       )
     ) {
       return (
         <WorkerOfStrip
           backLabel="Back to Project"
           coordinatorTitle={project.name}
+          directed={directed}
           onBack={() => void actions.openSelectedProject(project, "conversation")}
         />
       );
@@ -799,6 +802,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           ? { onOpenProject: () => void actions.openSelectedProject(project, "conversation") }
           : {})}
         coordinatorTitle={coordinator.title}
+        directed={directed}
         onBack={() =>
           void openThread(THREAD_ROUTE.checkout, {
             id: decodeThreadId(coordinator.threadId),
@@ -1249,6 +1253,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       }}
                       onArchiveProject={askToArchiveProject}
                       onPinCheckoutThread={actions.pinCheckoutThread}
+                      onHandBackCheckoutThreads={actions.handBackCheckoutThreads}
                       onOpenCheckoutThread={(threadId, title, projectId) =>
                         void openThread(THREAD_ROUTE.checkout, { id: threadId, title, projectId })
                       }

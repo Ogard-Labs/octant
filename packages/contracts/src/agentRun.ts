@@ -13,6 +13,7 @@ import {
   ConversationInputPolicy,
   MAX_CONVERSATION_INPUT_SELECTIONS,
 } from "./conversationInputs";
+import { CoordinatorScopeOrigin } from "./coordinatorScopeOrigin";
 import { ThreadId } from "./threadId";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ThreadRoute } from "./threadRoute";
@@ -799,6 +800,12 @@ export type AgentRunCommandResult = typeof AgentRunCommandResult.Type;
 
 export const AgentRunRequested = Schema.Struct({
   run: AgentRun,
+  /**
+   * Copied from the turn, or the person, that started the run, for the turn
+   * that later brings its result to a coordinator. Kept beside the run, which
+   * clients read, and never in it.
+   */
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
 });
 export type AgentRunRequested = typeof AgentRunRequested.Type;
 

@@ -30,6 +30,7 @@ export type CoordinatorWorkerSource = Pick<
   | "providerInstanceId"
   | "lifecycle"
   | "coordinatorThreadId"
+  | "directorThreadId"
   | "completedAt"
   | "markedDone"
   | "executing"
@@ -58,6 +59,10 @@ export interface CoordinatorWorkerRow {
   readonly threadId: string;
   readonly title: string;
   readonly projectId: CoordinatorWorkerSource["projectId"];
+  /** A person put this thread here. The coordinator did not start it. */
+  readonly directed?: true;
+  /** The Project's name, for a worker outside its coordinator's own Project alone. */
+  readonly projectName?: string;
   readonly state: CoordinatorWorkerState;
   readonly modelLabel: string;
   /**
@@ -115,8 +120,16 @@ export function coordinatorWorkerProgress(
   };
 }
 
+/** Whether the coordinator directs this thread: it started it, or a person put it there. */
+export function directsThread(
+  coordinatorThreadId: string,
+  thread: { readonly coordinatorThreadId?: string; readonly directorThreadId?: string },
+): boolean {
+  return String(thread.coordinatorThreadId ?? thread.directorThreadId) === coordinatorThreadId;
+}
+
 /**
- * The coordinator's workers from the window's checkout thread list, newest change
+ * The threads a coordinator directs from the window's checkout thread list, newest change
  * first. The Agents tool's Workers section reads the same list; a worker this
  * window cannot see is never listed.
  */
@@ -126,11 +139,7 @@ export function coordinatorWorkerRows(
   modelLabel: (thread: CoordinatorWorkerSource) => string,
 ): ReadonlyArray<CoordinatorWorkerRow> {
   return threads
-    .filter(
-      (thread) =>
-        thread.coordinatorThreadId !== undefined &&
-        String(thread.coordinatorThreadId) === coordinatorThreadId,
-    )
+    .filter((thread) => directsThread(coordinatorThreadId, thread))
     .map((thread): CoordinatorWorkerRow => {
       const pullRequests = thread.pullRequestSummaries?.items ?? [];
       const [pullRequest] = pullRequests;
@@ -142,6 +151,7 @@ export function coordinatorWorkerRows(
         threadId: String(thread.threadId),
         title: thread.title,
         projectId: thread.projectId,
+        ...(thread.coordinatorThreadId === undefined ? { directed: true as const } : {}),
         state,
         // A fallback or an override says why beside the model, as the Agents
         // dock's worker row does.

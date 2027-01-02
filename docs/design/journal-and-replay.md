@@ -1381,10 +1381,19 @@ flowchart LR
   coordinator is not working on to the person
   ([Worker escalation](coordinator-threads.md#worker-escalation)).
 
+  Where a coordinator's wake comes from is read when the wake is decided, so what
+  has no turn of its own to read is journaled on the `coordinator-scope-origin`
+  aggregate of the thread that owns the work: a queued start, a worker's request,
+  a playbook run, a helper that a later turn sent words to, and who settled a
+  worker or set a Done when condition. A missing or unreadable record means no
+  origin. Purging the thread takes its records
+  ([Projects and folders](coordinator-threads.md#projects-and-folders)).
+
   Coordinator wake restart recovery starts the wakes the previous host decided
   but never started a turn for. Each wake is journaled on the woken thread's
   `coordinator-wake` aggregate when it is decided (its id, cause, sender, hop,
-  and for a state notice only the worker change it was decided on) and again
+  the origin its turn copies, and for a state notice only the worker change it was
+  decided on) and again
   when its turn starts or it is dropped or held, so a wake with no second frame
   is open; purging the thread takes its wakes. The other pending notices stay
   in memory, since the woken turn's roster reads every worker's state again.

@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type {
   MessageSender,
   ThreadMessageQueueCommand,
@@ -99,6 +100,8 @@ export interface ThreadMessageQueueModePort {
     readonly payload: ThreadMessageQueuePayload;
     /** Passed on to the turn, which records it. */
     readonly sender?: MessageSender;
+    /** Where the message came from, which a turn under the host's own id reads. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
     readonly binding: string;
     readonly windowId: WindowId;
     readonly privateContextJson?: string;
@@ -126,6 +129,8 @@ export interface ThreadMessageQueueModePort {
     /** Passed on to the record of the steered message. */
     readonly sender?: MessageSender;
     readonly windowId: WindowId;
+    /** What the message holds of a coordinator's scope. Absent when it holds nothing. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin | undefined;
     /**
      * Called once every check passed and the running turn's runtime is about
      * to be asked, so the queue shows the message as being sent only then,

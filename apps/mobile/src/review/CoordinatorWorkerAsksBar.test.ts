@@ -70,6 +70,9 @@ const worker2: MobileInboxRow = {
   waitingAsk: { label: "Question", text: "Include preview notes?", question: true },
 };
 
+const directedRow: MobileInboxRow = { ...worker1, directorThreadId: COORD_ID };
+delete (directedRow as { coordinatorThreadId?: string }).coordinatorThreadId;
+
 const mounted: Array<{ root: Root; container: HTMLDivElement }> = [];
 
 function renderNode(node: ReturnType<typeof createElement>) {
@@ -98,6 +101,30 @@ afterEach(() => {
 });
 
 describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
+  it("lists the waiting question of a thread a person put there, and names the coordinator on it", () => {
+    const coordinator = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, directedRow],
+        onOpenThread: vi.fn(),
+      }),
+    );
+    expect(
+      coordinator.container.querySelector(
+        `[data-testid="mobile-coordinator-worker-row-${WORKER_1_ID}"]`,
+      ),
+    ).not.toBeNull();
+    const own = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: directedRow,
+        rows: [coordinatorRow, directedRow],
+        onOpenThread: vi.fn(),
+      }),
+    );
+    expect(own.container.textContent).toContain("Directed by Release coordinator");
+    expect(own.container.textContent).not.toContain("Worker of");
+  });
+
   it("presents one waiting worker at a time with pager controls and advances when resolved", async () => {
     const onOpenThread = vi.fn();
     const { container, root } = renderNode(

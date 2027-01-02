@@ -144,7 +144,7 @@ function folderThreadClients(
   };
 }
 
-function coordinatorFixture() {
+function coordinatorFixture(workProjectId?: string) {
   const projectId = "30000000-0000-4000-8000-000000000009";
   const checkoutId = "31000000-0000-4000-8000-000000000009";
   const coordinator = decodeThreadWithCheckout({
@@ -182,7 +182,7 @@ function coordinatorFixture() {
   };
   const proposal = {
     id: "70000000-0000-4000-8000-000000000109",
-    projectId,
+    projectId: workProjectId ?? projectId,
     plannerThreadId: coordinator.id,
     fromCoordinator: true,
     title: "Fix the flaky test",
@@ -996,6 +996,30 @@ describe("RemoteWorkspace", () => {
     );
     // The coordinator stays idle: nothing offers to stop it, and its composer sends.
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull());
+  });
+
+  it("names the Project a coordinator proposed work for when it is not its own", async () => {
+    const website = "30000000-0000-4000-8000-0000000000a9";
+    const { clients } = coordinatorFixture(website);
+    const project = {
+      ...clients.project,
+      bootstrap: async () =>
+        ({
+          active: [{ id: website, name: "Website" }],
+          archived: [],
+          availability: [],
+          memory: [],
+        }) as never,
+    };
+    render(
+      <RemoteWorkspace actsAsHostPerson clients={{ ...clients, project }} connected mode="code" />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const card = await screen.findByRole("article", {
+      name: "Proposed worker: Fix the flaky test",
+    });
+    expect(await within(card).findByText(/^Works in Website/)).toBeVisible();
   });
 
   it("holds Send while Octant Harness is off on that computer, and lets go once it is turned on there", async () => {

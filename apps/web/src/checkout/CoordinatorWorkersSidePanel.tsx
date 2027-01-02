@@ -60,6 +60,8 @@ function workerBranchChoices(
   for (const thread of context.threads) {
     if (
       String(thread.coordinatorThreadId) !== coordinatorThreadId ||
+      // Branches of two Projects never combine.
+      String(thread.projectId) !== String(context.projectId) ||
       thread.lifecycle !== "active"
     ) {
       continue;
@@ -110,15 +112,102 @@ function formatIntegrationPlanPrompt(plan: BranchIntegrationPlan): string {
  * is first opened, so it costs the window's first load nothing.
  */
 
+/**
+ * The line of facts under a title. A fact shows whole or not at all. On a
+ * thread the person put here the line stays one line and gives way from its
+ * end; on a worker it takes another line, since each fact there says something
+ * no other place does.
+ */
+function WorkerFacts(props: {
+  readonly row: CoordinatorWorkerRow;
+  readonly now: number;
+  readonly handedBack: boolean;
+}) {
+  const { row } = props;
+  const model = (
+    <span className="coordinator-workers-panel__model" data-fact="model" title={row.modelLabel}>
+      {row.modelLabel}
+    </span>
+  );
+  const flow =
+    row.flow === undefined ? null : (
+      <span
+        className="coordinator-workers-panel__model"
+        data-fact="flow"
+        title={`Review flow: ${row.flow}`}
+      >
+        <span className="sr-only">Review flow: </span>
+        {row.flow}
+      </span>
+    );
+  const time =
+    row.updatedAt === undefined ? null : (
+      <span className="coordinator-workers-panel__model" data-fact="time" title={row.updatedAt}>
+        {relativeTimeLabel(row.updatedAt, props.now)}
+      </span>
+    );
+  if (row.directed !== true)
+    return (
+      <span className="coordinator-workers-panel__facts">
+        {row.projectName === undefined ? null : (
+          <span
+            className="coordinator-workers-panel__model"
+            data-fact="project"
+            title={`Works in ${row.projectName}`}
+          >
+            <span className="sr-only">Works in </span>
+            {row.projectName}
+          </span>
+        )}
+        {model}
+        {flow}
+        {time}
+      </span>
+    );
+  // Beside a pull request the line has no room for the model too, so the label
+  // comes first there instead of standing after an empty place.
+  const short = row.pullRequest !== undefined;
+  if (props.handedBack)
+    return (
+      <span className="coordinator-workers-panel__facts" data-directed="">
+        {short ? null : <span className="coordinator-workers-panel__gives">{model}</span>}
+        <span className="coordinator-workers-panel__model" data-fact="handed-back">
+          Handed back
+        </span>
+        <span className="coordinator-workers-panel__gives" data-first="">
+          {short ? model : null}
+          {flow}
+          {time}
+        </span>
+      </span>
+    );
+  return (
+    <span className="coordinator-workers-panel__facts" data-directed="">
+      {model}
+      <span className="coordinator-workers-panel__gives" data-first="">
+        {flow}
+        {time}
+        <span className="coordinator-workers-panel__model" data-fact="added">
+          Added by you
+        </span>
+      </span>
+    </span>
+  );
+}
+
 function WorkerRow(props: {
   readonly row: CoordinatorWorkerRow;
   readonly headingId: string;
   readonly now: number;
   readonly waitingReason?: string | undefined;
+  /** It was handed back here a moment ago and only keeps its place. */
+  readonly handedBack: boolean;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
+  readonly onHandBack?: ((threadId: string, byPointer: boolean) => void) | undefined;
 }) {
   const { row } = props;
+  const handBack = row.directed === true ? props.onHandBack : undefined;
   const select = props.onSelectPullRequest;
   const waitingReason = row.waitingReason ?? props.waitingReason;
   return (
@@ -148,26 +237,7 @@ function WorkerRow(props: {
             {waitingReason}
           </span>
         )}
-        <span className="coordinator-workers-panel__facts">
-          <span className="coordinator-workers-panel__model" title={row.modelLabel}>
-            {row.modelLabel}
-          </span>
-          {/* The flow the worker was started with: one more fact on the line,
-              shortened like the model beside it. */}
-          {row.flow === undefined ? null : (
-            <span
-              className="coordinator-workers-panel__model"
-              data-fact="flow"
-              title={`Review flow: ${row.flow}`}
-            >
-              <span className="sr-only">Review flow: </span>
-              {row.flow}
-            </span>
-          )}
-          {row.updatedAt === undefined ? null : (
-            <span title={row.updatedAt}>{relativeTimeLabel(row.updatedAt, props.now)}</span>
-          )}
-        </span>
+        <WorkerFacts handedBack={props.handedBack} now={props.now} row={row} />
       </OctantButton>
       {row.pullRequest === undefined ? null : (
         <PullRequestChip
@@ -178,22 +248,55 @@ function WorkerRow(props: {
           {...(select === undefined ? {} : { onOpen: () => select(row) })}
         />
       )}
+      {handBack === undefined ? null : (
+        <OctantButton
+          aria-label={`Hand back ${row.title}`}
+          disabled={props.handedBack}
+          onClick={(event) => handBack(row.threadId, event.detail > 0)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          Hand back
+        </OctantButton>
+      )}
     </li>
   );
+}
+
+/** A row the person handed back with the pointer, and where it stood. */
+interface HeldRow {
+  readonly row: CoordinatorWorkerRow;
+  readonly index: number;
+}
+
+/** The section's rows, with those just handed back still in their places. */
+function withHeld(
+  rows: ReadonlyArray<CoordinatorWorkerRow>,
+  held: ReadonlyArray<HeldRow>,
+): ReadonlyArray<CoordinatorWorkerRow> {
+  const placed = [...rows];
+  for (const { index, row } of [...held].sort((a, b) => a.index - b.index)) {
+    placed.splice(index, 0, row);
+  }
+  return placed;
 }
 
 function Section(props: {
   readonly state: CoordinatorWorkerState;
   readonly rows: ReadonlyArray<CoordinatorWorkerRow>;
+  readonly held: ReadonlyArray<HeldRow>;
   readonly now: number;
   readonly waitingByThreadId?: ReadonlyMap<string, string> | undefined;
   readonly onOpen: (threadId: string) => void;
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
+  readonly onHandBack?: ((threadId: string, byPointer: boolean) => void) | undefined;
 }) {
   const headingId = useId();
   const folded = props.state === "settled";
   const [shown, setShown] = useState(!folded);
-  if (props.rows.length === 0) return null;
+  const drawn = withHeld(props.rows, props.held);
+  if (drawn.length === 0) return null;
   const presentation = WORKER_STATE_PRESENTATION[props.state];
   return (
     <section aria-label={presentation.label} className="coordinator-workers-panel__section">
@@ -206,12 +309,14 @@ function Section(props: {
       </div>
       {shown ? (
         <ul>
-          {props.rows.map((row) => (
+          {drawn.map((row) => (
             <WorkerRow
+              handedBack={props.held.some((item) => item.row === row)}
               headingId={headingId}
               key={row.threadId}
               now={props.now}
               onOpen={props.onOpen}
+              onHandBack={props.onHandBack}
               onSelectPullRequest={props.onSelectPullRequest}
               row={row}
               waitingReason={props.waitingByThreadId?.get(row.threadId)}
@@ -258,7 +363,28 @@ export default function CoordinatorWorkersPanel(props: {
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const now = props.now ?? Date.now();
+  // A row handed back keeps its place until the pointer leaves the panel. The
+  // one below would move up under it and take the next press.
+  const [handedBack, setHandedBack] = useState<ReadonlyArray<HeldRow>>([]);
+  const held = handedBack.filter(
+    (item) => !props.source.rows.some(({ threadId }) => threadId === item.row.threadId),
+  );
+  const handBack = (threadId: string, byPointer: boolean) => {
+    const row = props.source.rows.find((candidate) => candidate.threadId === threadId);
+    if (byPointer && row !== undefined) {
+      const index = withHeld(
+        props.source.rows.filter(({ state: of }) => of === row.state),
+        held.filter((item) => item.row.state === row.state),
+      ).indexOf(row);
+      setHandedBack((current) => [
+        ...current.filter((item) => item.row.threadId !== threadId),
+        { row, index },
+      ]);
+    }
+    props.source.onHandBack?.(threadId);
+  };
   const hasGraph = props.graphContext !== undefined;
+  const { homeProjectId } = props.source;
   const activeView = hasGraph ? state.view : "list";
   const graph = useCoordinatorWorkspaceGraph({
     client: props.graphContext?.client,
@@ -272,6 +398,7 @@ export default function CoordinatorWorkersPanel(props: {
       readonly title: string;
       readonly waitingReason: string;
       readonly modelLabel?: string;
+      readonly projectName?: string;
     }> = [];
     const nodes = graph.snapshot?.nodes;
     if (nodes === undefined) return { waitingByThreadId: map, pendingWaitingNodes: pendingNodes };
@@ -307,13 +434,24 @@ export default function CoordinatorWorkersPanel(props: {
           title: node.title,
           waitingReason: text,
           ...(node.modelName === undefined ? {} : { modelLabel: node.modelName }),
+          ...(homeProjectId === undefined || String(node.destination.projectId) === homeProjectId
+            ? {}
+            : {
+                projectName:
+                  node.destination.restricted === true
+                    ? "another Project"
+                    : node.destination.projectName,
+              }),
         });
       }
     }
     return { waitingByThreadId: map, pendingWaitingNodes: pendingNodes };
-  }, [graph.snapshot]);
+  }, [graph.snapshot, homeProjectId]);
   const combinableCount = props.source.rows.filter(
-    (row) => row.state === "in-review" || row.state === "settled",
+    (row) =>
+      row.directed !== true &&
+      row.projectName === undefined &&
+      (row.state === "in-review" || row.state === "settled"),
   ).length;
   const branchChoices = useMemo(
     () => workerBranchChoices(props.coordinatorThreadId, props.branchPreview, props.source.rows),
@@ -331,6 +469,7 @@ export default function CoordinatorWorkersPanel(props: {
       className="coordinator-workers-panel"
       data-full-pane={hasGraph && state.fullPane ? "true" : undefined}
       data-view={activeView}
+      onPointerLeave={() => setHandedBack([])}
     >
       <header className="coordinator-workers-panel__header">
         {hasGraph ? (
@@ -489,7 +628,9 @@ export default function CoordinatorWorkersPanel(props: {
         />
       ) : (
         <>
-          {props.source.rows.length === 0 && pendingWaitingNodes.length === 0 ? (
+          {props.source.rows.length === 0 &&
+          held.length === 0 &&
+          pendingWaitingNodes.length === 0 ? (
             <p className="coordinator-workers-panel__empty">
               No workers yet. Ask the coordinator to start some.
             </p>
@@ -518,14 +659,27 @@ export default function CoordinatorWorkersPanel(props: {
                       >
                         {node.waitingReason}
                       </span>
-                      {node.modelLabel === undefined ? null : (
+                      {node.modelLabel === undefined && node.projectName === undefined ? null : (
                         <span className="coordinator-workers-panel__facts">
-                          <span
-                            className="coordinator-workers-panel__model"
-                            title={node.modelLabel}
-                          >
-                            {node.modelLabel}
-                          </span>
+                          {node.projectName === undefined ? null : (
+                            <span
+                              className="coordinator-workers-panel__model"
+                              data-fact="project"
+                              title={`Will work in ${node.projectName}`}
+                            >
+                              <span className="sr-only">Will work in </span>
+                              {node.projectName}
+                            </span>
+                          )}
+                          {node.modelLabel === undefined ? null : (
+                            <span
+                              className="coordinator-workers-panel__model"
+                              data-fact="model"
+                              title={node.modelLabel}
+                            >
+                              {node.modelLabel}
+                            </span>
+                          )}
                         </span>
                       )}
                     </OctantButton>
@@ -538,6 +692,8 @@ export default function CoordinatorWorkersPanel(props: {
             <Section
               key={sectionState}
               now={now}
+              held={held.filter(({ row }) => row.state === sectionState)}
+              onHandBack={props.source.onHandBack === undefined ? undefined : handBack}
               onOpen={props.source.onOpenWorker}
               onSelectPullRequest={props.onSelectPullRequest}
               rows={props.source.rows.filter((row) => row.state === sectionState)}

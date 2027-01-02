@@ -1399,6 +1399,44 @@ describe("mobileInboxClient", () => {
     );
   });
 
+  it("keeps who directs a thread on its row, from a list and from the threads themselves", () => {
+    const lead = "00000000-0000-4000-8000-000000000050";
+    const listed = mobileRowsFromThreadList(
+      hostId,
+      decodeThreadListPage({
+        version: 1,
+        shelf: "current",
+        rows: [
+          {
+            mode: "code",
+            threadId: "directed",
+            title: "Login",
+            lifecycle: "active",
+            updatedAt: now,
+            version: 2,
+            directorThreadId: lead,
+          },
+        ],
+      }),
+    );
+    expect(listed[0]).toMatchObject({ directorThreadId: lead });
+    expect(listed[0]).not.toHaveProperty("coordinatorThreadId");
+    const [own] = normalizeMobileInbox({
+      hostId,
+      threads: [
+        decodeThreadWithCheckout({
+          ...checkoutThread,
+          coordinatorDirection: {
+            directionId: "90000000-0000-4000-8000-000000000001",
+            coordinatorThreadId: lead,
+            since: now,
+          },
+        }),
+      ],
+    });
+    expect(own).toMatchObject({ directorThreadId: lead });
+  });
+
   it("preserves coordinator and worker metadata on Code and Work inbox rows", () => {
     const workCoord = decodeThreadWithFolderGrant({
       id: "00000000-0000-4000-8000-000000000050",

@@ -495,8 +495,9 @@ resolve is refused rather than given an assumed scope.
 **Hand off** ([route](host-reads-and-commands.md#hand-off)) starts from the
 thread export cut, asks the thread's own provider for a six-section hand-off
 document in one tool-free request, keeps it as an artifact of the thread, and
-opens that artifact in the dock; a running turn, an unready provider, or a
-thread outside a Project is refused as an ordinary answer. The provider's
+opens that artifact in the dock; a running turn, an unready provider, a
+model the thread's provider rules refuse, or a thread outside a Project is
+refused as an ordinary answer. The provider's
 Markdown keeps its shape in the document: each fenced block is a code excerpt
 with its lines and indentation, a list or numbered steps stay one item per line
 in the rich text between headings, and the provider's top heading level sits one

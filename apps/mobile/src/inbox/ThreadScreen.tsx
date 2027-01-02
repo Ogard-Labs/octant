@@ -3168,14 +3168,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
     );
   }
 
+  const directorId = selected.coordinatorThreadId ?? selected.directorThreadId;
   const coordinatorRow =
-    selected.coordinatorThreadId === undefined
+    directorId === undefined
       ? undefined
       : allThreadRows.find(
           (row) =>
             row.hostId === selected.hostId &&
             row.mode === selected.mode &&
-            row.threadId === selected.coordinatorThreadId &&
+            row.threadId === directorId &&
             row.restored !== true,
         );
   const routineScope = {
@@ -4346,6 +4347,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         scope={routineScope}
                         actsAsHostPerson={standing.actsAsHostPerson}
                         mode={THREAD_ROUTE.checkout}
+                        projectNameOf={(projectId) => projectFor(selected.hostId, projectId)?.name}
                         thread={checkoutState.thread}
                         transport={transport}
                       />
@@ -4811,9 +4813,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 label={playbooks.summaryLabel}
               />
             )}
-            {selected.coordinator === true ||
-            isCoordinator ||
-            selected.coordinatorThreadId !== undefined ? (
+            {selected.coordinator === true || isCoordinator || directorId !== undefined ? (
               <View
                 style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
               >

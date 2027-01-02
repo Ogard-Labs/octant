@@ -8,7 +8,11 @@ import {
 } from "@octant/contracts";
 import { AGENT_MESSAGE_UNREACHABLE } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
-import { createThreadsTools, type SiblingThreadSource } from "../siblingThreads/siblingThreadTools";
+import {
+  createThreadsTools,
+  type SiblingThreadSnapshot,
+  type SiblingThreadSource,
+} from "../siblingThreads/siblingThreadTools";
 import type { AgentMessageService } from "./agentMessageService";
 import { MAX_JOURNALED_REFUSALS_PER_TURN } from "./agentMessageTools";
 
@@ -17,6 +21,7 @@ const projectId = decodeProjectId("a0000000-0000-4000-8000-000000000001");
 const otherProjectId = "b0000000-0000-4000-8000-000000000001";
 const senderThreadId = "c0000000-0000-4000-8000-00000000000a";
 const recipientThreadId = "c0000000-0000-4000-8000-00000000000b";
+const awayThreadId = "c0000000-0000-4000-8000-00000000000c";
 const recipient = `${recipientThreadId}@${String(projectId)}`;
 const send = (overrides: Record<string, unknown> = {}) => ({
   name: SIBLING_THREADS_TOOL_NAME,
@@ -28,19 +33,18 @@ const send = (overrides: Record<string, unknown> = {}) => ({
   }),
 });
 
+const threadFacts = {
+  mode: "code",
+  closed: false,
+  title: "Thread",
+  state: "working",
+  stateChangedAt: "2026-11-02T10:00:00.000Z",
+} as const;
 /** The sender as the host holds it: an open checkout thread of the Project. */
 const source: SiblingThreadSource = {
   thread: (threadId) =>
     String(threadId) === senderThreadId
-      ? {
-          threadId: decodeSiblingThreadId(senderThreadId),
-          projectId,
-          mode: "code",
-          closed: false,
-          title: "Sender",
-          state: "working",
-          stateChangedAt: "2026-11-02T10:00:00.000Z",
-        }
+      ? { ...threadFacts, threadId: decodeSiblingThreadId(senderThreadId), projectId }
       : undefined,
   projectThreads: () => [],
   readTranscript: async () => undefined,
@@ -51,6 +55,9 @@ function fixture(
     readonly posture?: ProviderExecutionPolicy;
     readonly toolConstraints?: ReadonlyArray<string>;
     readonly mode?: "work" | "code";
+    /** What joins the sender to a thread in another Project. */
+    readonly reach?: SiblingThreadSnapshot["coordinatorReach"];
+    readonly holdsCoordinatorScope?: boolean;
   } = {},
 ) {
   let posture: ProviderExecutionPolicy = options.posture ?? "approval-gated";
@@ -73,8 +80,20 @@ function fixture(
     mode: options.mode ?? "code",
     windowId,
     service: { answer: async () => Promise.reject(new Error("unused")) },
-    source,
+    source: {
+      ...source,
+      thread: (threadId) =>
+        options.reach !== undefined && String(threadId) === awayThreadId
+          ? {
+              ...threadFacts,
+              threadId: decodeSiblingThreadId(awayThreadId),
+              projectId: decodeProjectId(otherProjectId),
+              coordinatorReach: options.reach,
+            }
+          : source.thread(threadId),
+    },
     callerThreadId: senderThreadId,
+    ...(options.holdsCoordinatorScope === false ? {} : { coordinatorScopeOrigin: () => ({}) }),
     toolConstraints: options.toolConstraints ?? [],
     profileDisplayName: "Reviewer",
     readPosture: () => posture,
@@ -98,6 +117,38 @@ function fixture(
     },
   };
 }
+
+describe("messaging a coordinator or worker in another Project", () => {
+  const away = `${awayThreadId}@${otherProjectId}`;
+  it.each(["directs", "answers"] as const)("sends to one the scope joins: %s", async (reach) => {
+    const { tools, sendMessage } = fixture({ reach });
+    expect((await tools.execute(send({ recipients: [away] }))).isError).not.toBe(true);
+    expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
+      recipients: [{ threadId: awayThreadId, projectId: otherProjectId }],
+      coordinatorScopeOrigin: {},
+    });
+  });
+
+  it("tells the mailbox when the turn does not hold the scope", async () => {
+    const { tools, sendMessage } = fixture({ holdsCoordinatorScope: false });
+    await tools.execute(send());
+    expect(sendMessage.mock.calls[0]?.[0].coordinatorScopeOrigin).toBeUndefined();
+  });
+
+  it("refuses one the scope does not join, and one named with the wrong Project", async () => {
+    for (const [reach, named] of [
+      [undefined, away],
+      ["closed", away],
+      ["directs", `${awayThreadId}@d0000000-0000-4000-8000-000000000001`],
+      ["directs", `${awayThreadId}@${String(projectId)}`],
+    ] as const) {
+      const { tools, sendMessage } = fixture(reach === undefined ? {} : { reach });
+      const answer = await tools.execute(send({ recipients: [named] }));
+      expect(JSON.stringify(answer.result)).toContain(AGENT_MESSAGE_UNREACHABLE);
+      expect(sendMessage).not.toHaveBeenCalled();
+    }
+  });
+});
 
 describe("messaging through the threads tool", () => {
   it.each(["posture", "cancel", "journal"])(
@@ -235,8 +286,9 @@ describe("messaging through the threads tool", () => {
     expect(outcome.result).toEqual([expect.objectContaining({ status: "sent", recipient })]);
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
       senderThreadId,
-      recipients: [{ threadId: recipientThreadId }],
+      recipients: [{ threadId: recipientThreadId, projectId: String(projectId) }],
       body: "Handoff.",
+      coordinatorScopeOrigin: {},
       refusalBudget: expect.anything(),
     });
   });

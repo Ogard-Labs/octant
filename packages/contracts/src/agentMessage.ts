@@ -1,6 +1,7 @@
 import { Schema } from "effect";
+import { CoordinatorScopeOrigin } from "./coordinatorScopeOrigin";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CorrelationId, UtcTimestamp } from "./events";
+import { AggregateId, CorrelationId, UtcTimestamp } from "./events";
 
 /**
  * Structured agent-to-agent messages.
@@ -90,6 +91,14 @@ export const AgentMessageSent = Schema.Struct({
   recipientThreadId: AgentMessageEndpointId,
   recipientRunId: Schema.optional(AgentMessageEndpointId),
   bodyReference: AgentMessageBodyReference,
+  /**
+   * Where the turn that sent it came from, when it held the scope a person gave
+   * its coordinator. The message may then stand between two Projects that scope
+   * joins, and the turn it wakes copies it. Absent, neither.
+   */
+  coordinatorScopeOrigin: Schema.optional(CoordinatorScopeOrigin),
+  /** The direction it was sent under. It is refused at delivery once that ended. */
+  directionId: Schema.optional(AggregateId),
   occurredAt: Schema.String,
 });
 export type AgentMessageSent = typeof AgentMessageSent.Type;

@@ -894,6 +894,7 @@ export type ProvidersDependencies = Pick<
     | "folderThreadProjection"
     | "resolveThreadStrict"
     | "resolveHostStrict"
+    | "threadModelRule"
   > &
   Partial<Pick<FoundationsWiring, "folderTurnProjection">> & {
     readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered" | "forTurn">;
@@ -3350,6 +3351,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // only run once a turn is under way.
     const nativeHarnessLeadFallback = new NativeHarnessLeadFallbackService({
       router: nativeHarnessRouter,
+      modelRule: deps.threadModelRule,
       sessions: nativeHarnessSessions,
       hostId: String(LOCAL_HOST_ID),
       // Building the driver is what registers its endpoint, so a fallback onto an

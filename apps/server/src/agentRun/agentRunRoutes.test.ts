@@ -1,4 +1,8 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  createCoordinatorScopeOrigins,
+  registerCoordinatorScopeOriginEvents,
+} from "../coordinator/coordinatorScopeOrigins";
 import { decodeProviderRuntimeEvent } from "@octant/contracts";
 import { AGENT_RUN_MAX_ACTIVE_GLOBAL } from "@octant/domain";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -199,8 +203,10 @@ function createHandler(
     readonly snapshotCanvas?: AgentRunRouteDependencies["snapshotCanvas"];
     readonly resolveCenterContext?: AgentRunRouteDependencies["resolveCenterContext"];
     readonly coordinatorWorkers?: AgentRunRouteDependencies["coordinatorWorkers"];
+    readonly coordinatorWorkerReadable?: AgentRunRouteDependencies["coordinatorWorkerReadable"];
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
+    readonly scopeOriginOfWindow?: AgentRunRouteDependencies["scopeOriginOfWindow"];
     readonly drainRefusal?: () => string | undefined;
     readonly shieldReviewsHelper?: AgentRunRouteDependencies["shieldReviewsHelper"];
     /** The parent's live grant and whether it runs at Auto, read on every check. */
@@ -220,6 +226,7 @@ function createHandler(
     .register(AGENT_RUN_RESULT_ACKNOWLEDGED, 1, AgentRunResultAcknowledged)
     .register(AGENT_RUN_RESULT_DELIVERY_SETTLED, 1, AgentRunResultDeliverySettled)
     .register(AGENT_RUN_SETTINGS_UPDATED, 1, AgentRunPolicySettings);
+  registerCoordinatorScopeOriginEvents(registry);
   const projections = new ProjectionRegistry().register(new AggregateHeadsProjection());
   const journal = new Journal({ connection, registry, projections, clock: () => now });
   const store = new AgentRunEventStore({
@@ -246,6 +253,7 @@ function createHandler(
     },
     clock: () => now,
     connection,
+    scopeOrigins: createCoordinatorScopeOrigins({ journal, connection }),
   });
   const windowAuthorityStore = new WindowAuthorityStore();
   const token = capability();
@@ -413,12 +421,18 @@ function createHandler(
     ...(options.readObservations === undefined
       ? {}
       : { readObservations: options.readObservations }),
+    ...(options.scopeOriginOfWindow === undefined
+      ? {}
+      : { scopeOriginOfWindow: options.scopeOriginOfWindow }),
     ...(options.liveTurnConnection === undefined
       ? {}
       : { liveTurnConnection: options.liveTurnConnection }),
     ...(options.coordinatorWorkers === undefined
       ? {}
       : { coordinatorWorkers: options.coordinatorWorkers }),
+    ...(options.coordinatorWorkerReadable === undefined
+      ? {}
+      : { coordinatorWorkerReadable: options.coordinatorWorkerReadable }),
     now: () => 0,
   });
   /**
@@ -1441,6 +1455,29 @@ describe("agentRunRoutes", () => {
         expect(run).not.toHaveProperty("requestId");
       }
       expect(readReplies).not.toHaveBeenCalled();
+    });
+
+    it("leaves out a worker in a Project the window may not read, without reading its runs", async () => {
+      const coordinatorWorkerReadable = vi.fn(() => false);
+      const { handler, persistence, token } = createHandler({
+        coordinatorWorkers: () => ({ workers: [ids.thread] as never, truncated: false }),
+        coordinatorWorkerReadable,
+      });
+      workerWithRuns(persistence);
+      const readRuns = vi.spyOn(persistence, "parentRunFacts");
+
+      const response = await handler(
+        new Request(graphUrl, { headers: { "x-octant-window-capability": token } }),
+      );
+
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toMatchObject({ workers: [] });
+      expect(coordinatorWorkerReadable).toHaveBeenCalledWith({
+        coordinatorThreadId: coordinator,
+        workerThreadId: String(ids.thread),
+        windowId: String(windowId),
+      });
+      expect(readRuns).not.toHaveBeenCalled();
     });
 
     it("refuses a window that does not hold the coordinator before asking who its workers are", async () => {
@@ -2774,6 +2811,100 @@ describe("agentRunRoutes", () => {
     );
     expect(stale?.status).toBe(409);
     expect(persistence.getById(run.id)?.lifecycleStatus).toBe("running");
+  });
+
+  it.each([
+    ["the person", {}],
+    ["a device at Full", { deviceId: "10000000-0000-4000-8000-0000000000d1" }],
+    ["a device below Full", undefined],
+  ])(
+    "holds a helper to what %s holds before their words reach it, by steer and by resume",
+    async (_name, origin) => {
+      const order: string[] = [];
+      const scopeOriginOfWindow = vi.fn(() => origin);
+      const { handler, token, persistence, create } = createHandler({
+        scopeOriginOfWindow,
+        processes: {
+          start: () => undefined,
+          stop: async () => undefined,
+          steer: async () => {
+            order.push("steer");
+            return "steered";
+          },
+          resume: () => void order.push("resume"),
+        } as never,
+      });
+      const lower = vi
+        .spyOn(persistence, "lowerScopeOrigin")
+        .mockImplementation(() => void order.push("lower"));
+      const send = async (action: string, run: AgentRun) =>
+        await handler(
+          new Request(`http://127.0.0.1/api/agent-runs/${action}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-octant-window-capability": token },
+            body: JSON.stringify({ runId: run.id, expectedVersion: run.version, message: "Go." }),
+          }),
+        );
+      const run = await startedRun(create);
+      const running = persistence.applyCommand({
+        kind: "mark-agent-run-running",
+        runId: run.id,
+        expectedVersion: run.version,
+      });
+      if (running.kind !== "run-updated") throw new Error("Expected a running child");
+      await send("steer", running.run);
+      expect(order).toEqual(["lower", "steer"]);
+      expect(lower).toHaveBeenLastCalledWith(run.id, origin);
+
+      order.length = 0;
+      const waiting = persistence.applyCommand({
+        kind: "wait-agent-run",
+        runId: run.id,
+        expectedVersion: persistence.getById(run.id)!.version,
+        recoveryReason: "provider-unavailable",
+      });
+      if (waiting.kind !== "run-updated") throw new Error("Expected a waiting child");
+      await send("resume", waiting.run);
+      expect(order).toEqual(["lower", "resume"]);
+      expect(lower).toHaveBeenLastCalledWith(run.id, origin);
+      expect(scopeOriginOfWindow).toHaveBeenCalledWith(windowId);
+    },
+  );
+
+  it.each([
+    ["the person", {}, {}],
+    ["a device below Full", undefined, undefined],
+  ])("holds a helper retried by %s to what they hold", async (_name, origin, kept) => {
+    let sender: { readonly deviceId?: string } | undefined = {};
+    const { handler, token, persistence, create } = createHandler({
+      scopeOriginOfWindow: () => sender,
+    });
+    // An agent's turn that holds the scope started it.
+    const { requestRun } = persistence;
+    vi.spyOn(persistence, "requestRun").mockImplementation((input) =>
+      requestRun.call(persistence, { ...input, coordinatorScopeOrigin: {} }),
+    );
+    const run = await startedRun(create);
+    expect(persistence.scopeOriginOf(run.id)).toEqual({});
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: run.id,
+      expectedVersion: run.version,
+      recoveryReason: "provider-unavailable",
+    });
+    sender = origin;
+    const response = await handler(
+      new Request("http://127.0.0.1/api/agent-runs/retry", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": token },
+        body: JSON.stringify({
+          runId: run.id,
+          expectedVersion: persistence.getById(run.id)?.version,
+        }),
+      }),
+    );
+    expect(response?.status).toBe(200);
+    expect(persistence.scopeOriginOf(run.id)).toEqual(kept);
   });
 
   it("retries a failed child at the expected version", async () => {

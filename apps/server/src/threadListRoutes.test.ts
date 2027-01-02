@@ -57,6 +57,7 @@ interface Seed {
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
   readonly coordinator?: boolean;
+  readonly directorThreadId?: string;
   readonly routineBackgroundOnly?: true;
   readonly notableLastSequence?: number;
   readonly toolsOff?: true;
@@ -168,6 +169,9 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
       : { snooze: { until: seed.snoozeUntil, at: seed.updatedAt } }),
     ...(seed.quietUpdate === undefined ? {} : { quietUpdate: seed.quietUpdate }),
     ...(seed.settledFrom === undefined ? {} : { settledFrom: seed.settledFrom }),
+    ...(seed.directorThreadId === undefined
+      ? {}
+      : { coordinatorDirection: { coordinatorThreadId: seed.directorThreadId } }),
   });
   const runtime = (seed: Seed) => ({
     threadId: seed.id,
@@ -313,6 +317,19 @@ async function read(response: Response | undefined): Promise<ThreadListPage> {
 const keys = (page: ThreadListPage) => page.rows.map((row) => `${row.mode}:${row.threadId}`);
 
 describe("thread list", () => {
+  it("names the coordinator a person put a thread under, and calls the thread no worker", async () => {
+    const row = { mode: "code", lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const page = await read(
+      await route([
+        { ...row, id: "lead", coordinator: true },
+        { ...row, id: "put", directorThreadId: "lead" },
+      ])(localRequest()),
+    );
+    const put = page.rows.find(({ threadId }) => threadId === "put");
+    expect(put?.directorThreadId).toBe("lead");
+    expect(put).not.toHaveProperty("coordinatorThreadId");
+  });
+
   it("sends one changed row, with a complete replacement across restarts and scopes", async () => {
     const row = { mode: "code", lifecycle: "active", updatedAt: iso(NOW) } as const;
     const changed = { ...row, id: "one", title: "Earlier" };
