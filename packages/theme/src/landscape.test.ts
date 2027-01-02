@@ -8,6 +8,7 @@ import {
   type QuietPlace,
 } from "./landscape";
 import { filling, landOf } from "./landscapeFrame";
+import { ORBIT, orbit } from "./landscapeOrbit";
 
 const KINDS = [
   "ridges",
@@ -500,6 +501,24 @@ describe("openLandscape", () => {
     // Told the same beat again, it draws them where they were.
     for (let again = 0; again < 30; again += 1) picture.step(60);
     expect(samePicture(picture.rgba, openLandscape(print, 60).rgba)).toBe(true);
+  });
+
+  it.each(KINDS)("has nothing in a still picture of %s that only comes and goes", (kind) => {
+    const large = { width: 2560, height: 1440, composed: 792, sky: 648 };
+    for (const frame of [{}, large])
+      expect(openLandscape({ ...START, ...frame, kind }).rest()).toEqual([]);
+  });
+
+  it("lets a glint along Orbit's limb run out before the next, however large the picture is", () => {
+    const frame = { columns: 40, rows: 40, middle: 20, above: 10, aside: 1, day: false };
+    for (const unit of [60, 124, 300, 480]) {
+      const { parts } = orbit({ ...frame, unit, waits: false }, ORBIT.whole);
+      const passing = parts.filter((part) => part.away !== undefined);
+      expect(passing).toHaveLength(2);
+      for (const { away, pose } of passing)
+        for (let beat = 1; beat <= 3000; beat += 1)
+          if (pose(beat) < pose(beat - 1)) expect(pose(beat)).toBe(away);
+    }
   });
 
   it.each(KINDS)("draws %s at a beat as it would have come to it", (kind) => {

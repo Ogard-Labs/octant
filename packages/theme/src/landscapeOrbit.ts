@@ -295,14 +295,19 @@ const NOWHERE: Cells = { left: 0, top: 0, right: 0, bottom: 0 };
 /** How far a glint reaches, in cells. */
 const GLINT = 9;
 
-/** A glint that sets out from the dawn every `turn` beats, runs along the limb and is gone. */
+/**
+ * A glint that sets out from the dawn, runs along the limb and is gone. The first
+ * waits `after` beats, so a picture that stands still has none, and then there is
+ * one every `turn` beats, or fewer where a large picture makes its way longer.
+ */
 function passing(grid: Grid, limb: Limb, side: number, turn: number, after: number): Part {
   const { above, columns, day, middle, unit } = grid;
   const run = Math.ceil(1.7 * unit);
+  const apart = Math.max(turn, run + after);
   return {
     away: -1,
     pose: (beat) => {
-      const at = (beat + turn - after) % turn;
+      const at = beat < after ? run : (beat - after) % apart;
       return at < run ? at : -1;
     },
     cells: (pose) => {
