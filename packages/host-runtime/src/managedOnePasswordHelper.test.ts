@@ -930,7 +930,7 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
         return secret;
       },
       delete: async (id) => {
-        if (lockedDeletes) throw new CredentialStoreFailure("locked");
+        if (lockedDeletes) throw new CredentialStoreFailure("unavailable");
         tokens.delete(id);
       },
     };
