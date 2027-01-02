@@ -113,7 +113,7 @@ export function expressiveRealtimeSocketUrlFor(
 export async function synthesizeExpressiveRealtime(
   options: ExpressiveRealtimeOptions,
 ): Promise<SpeechSynthesisResult> {
-  if (options.signal?.aborted === true) {
+  if (isSignalAborted(options.signal)) {
     return {
       status: "failed",
       providerFailure: { category: "interrupted", message: "Expressive playback was cancelled." },
@@ -199,7 +199,7 @@ export async function synthesizeExpressiveRealtime(
     };
   }
 
-  if (options.signal?.aborted === true) {
+  if (isSignalAborted(options.signal)) {
     return {
       status: "failed",
       providerFailure: { category: "interrupted", message: "Expressive playback was cancelled." },
@@ -747,4 +747,8 @@ function classifyRealtimeErrorPayload(payload: unknown): ProviderFailure {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isSignalAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }

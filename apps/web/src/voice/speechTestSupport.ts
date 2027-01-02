@@ -97,7 +97,9 @@ export function fakeSpeechClient(
     },
     transcribe: transcribe as unknown as SpeechClient["transcribe"],
     synthesize: synthesize as unknown as SpeechClient["synthesize"],
-    synthesizeExpressive: synthesizeExpressive as unknown as SpeechClient["synthesizeExpressive"],
+    synthesizeExpressive: synthesizeExpressive as unknown as NonNullable<
+      SpeechClient["synthesizeExpressive"]
+    >,
     localEngine: async () => ({ status: "unsupported", reason: "Not a Mac." }),
     downloadLocalModel: async () => ({ status: "unsupported", reason: "Not a Mac." }),
   };

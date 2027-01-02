@@ -810,8 +810,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("expressive-playback"),
           label: "Expressive playback (may paraphrase)",
           scope: "app",
-          keywords:
-            "voice speech expressive playback realtime openai gpt-realtime-2.1-mini paraphrase",
+          keywords: "voice speech expressive playback realtime paraphrase",
         },
         {
           id: settingId("system-voice"),

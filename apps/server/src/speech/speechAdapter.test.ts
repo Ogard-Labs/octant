@@ -772,8 +772,11 @@ function makeFakeRealtimeSocketFactory() {
     const listeners = new Map<string, Array<(event: { readonly data?: unknown }) => void>>();
     const sent: Array<string> = [];
     const closeCalls: Array<{ readonly code?: number; readonly reason?: string }> = [];
+    let readyState = 0;
     const socket: FakeRealtimeSocket = {
-      readyState: 0,
+      get readyState() {
+        return readyState;
+      },
       sent,
       closeCalls,
       addEventListener(type, listener) {
@@ -783,14 +786,14 @@ function makeFakeRealtimeSocketFactory() {
         sent.push(typeof data === "string" ? data : Buffer.from(data).toString("utf8"));
       },
       close(code, reason) {
-        socket.readyState = 3;
+        readyState = 3;
         closeCalls.push({
           ...(code === undefined ? {} : { code }),
           ...(reason === undefined ? {} : { reason }),
         });
       },
       emitOpen() {
-        socket.readyState = 1;
+        readyState = 1;
         for (const listener of listeners.get("open") ?? []) listener({});
       },
       emitMessage(payload) {
@@ -804,7 +807,7 @@ function makeFakeRealtimeSocketFactory() {
         for (const listener of listeners.get("error") ?? []) listener({});
       },
       emitClose() {
-        socket.readyState = 3;
+        readyState = 3;
         for (const listener of listeners.get("close") ?? []) listener({});
       },
     };
@@ -916,7 +919,7 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     expect(new DataView(result.bytes.buffer, result.bytes.byteOffset).getUint32(24, true)).toBe(
       24_000,
     );
-    expect([...result.bytes.slice(44)]).toEqual([...pcm1, ...pcm2]);
+    expect(Array.from(result.bytes.slice(44))).toEqual([...pcm1, ...pcm2]);
     expect(entry.socket.closeCalls).toHaveLength(1);
     expect(created).toHaveLength(1);
   });

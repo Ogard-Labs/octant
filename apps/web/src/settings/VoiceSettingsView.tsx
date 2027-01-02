@@ -1325,14 +1325,6 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         : modelPresets.length > 0
           ? `Suggested models: ${modelPresets.join(", ")}. Choose a voice supported by your model.`
           : "Enter a text-to-speech model ID and voice supported by your provider.";
-  const voicePresetOptions = OPENAI_EXPRESSIVE_VOICE_PRESETS.map((preset) => ({
-    id: preset,
-    label: preset,
-  }));
-  const voiceOptions =
-    selectedVoice.length > 0 && !voicePresetOptions.some((option) => option.id === selectedVoice)
-      ? [...voicePresetOptions, { id: selectedVoice, label: selectedVoice }]
-      : voicePresetOptions;
   const canSave = props.eligible.length > 0;
   const close = () => {
     setProblem(undefined);
@@ -1621,11 +1613,15 @@ function ExpressivePlaybackDialog(props: ExpressivePlaybackDialogProps) {
         const submittedInstance = props.instances.find(
           (instance) => String(instance.id) === providerInstanceId,
         );
-        if (submittedInstance === undefined || !isOpenAiApiSpeechEndpoint(submittedInstance)) {
-          const authProblem =
-            submittedInstance !== undefined && submittedInstance.driverKind === "openai-compatible"
-              ? openAiSpeechAuthenticationProblem(submittedInstance)
-              : undefined;
+        if (submittedInstance === undefined || submittedInstance.driverKind !== "openai-compatible") {
+          setProblem({
+            field: "provider",
+            text: "Expressive playback requires an OpenAI API key endpoint.",
+          });
+          return;
+        }
+        const authProblem = openAiSpeechAuthenticationProblem(submittedInstance);
+        if (authProblem !== undefined || !isOpenAiApiSpeechEndpoint(submittedInstance)) {
           setProblem({
             field: "provider",
             text: authProblem ?? "Expressive playback requires an OpenAI API key endpoint.",
