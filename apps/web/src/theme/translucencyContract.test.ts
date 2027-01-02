@@ -886,11 +886,14 @@ describe("the ground behind the whole window", () => {
   });
 
   it("hides what scrolls under a part that stays with a piece of the panel's own sheet, and with its solid colour where there is none", () => {
+    // An artifact's tables have a name of their own for it, as unset as the
+    // panel's is where there is no glass.
     const covers = everyRule().flatMap(({ file, body }) =>
-      [...body.matchAll(/var\(--octant-pane-(?:cover|tone)([,)])/g)].map(([, after]) => ({
-        file,
-        fallback: after === ",",
-      })),
+      [
+        ...body
+          .replaceAll("--canvas-cover: var(--octant-pane-cover);", "")
+          .matchAll(/var\(--(?:octant-pane-(?:cover|tone)|canvas-cover)([,)])/g),
+      ].map(([, after]) => ({ file, fallback: after === "," })),
     );
     expect(covers.length).toBeGreaterThan(8);
     expect(covers.filter(({ fallback }) => !fallback)).toEqual([]);
