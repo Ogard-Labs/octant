@@ -21,6 +21,7 @@ import {
   analyzeTranscriptionDictionary,
   applyTranscriptionLanguages,
   effectiveTranscriptionLanguages,
+  isElevenLabsApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
   isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
@@ -28,6 +29,8 @@ import {
   LOCAL_SPEECH_PAIRED_REASON,
   localSpeechProblem,
   MAX_TRANSCRIPTION_PROMPT_CHARACTERS,
+  MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL,
+  mistralVoxtralRetirementFor,
   OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
   OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_AT_MS,
@@ -41,7 +44,7 @@ import {
   type SpeechEndpointResolution,
   type TranscriptionDictionaryMode,
 } from "@octant/domain";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
@@ -51,6 +54,11 @@ import { X } from "../ui/icons";
 import { MicrophonePicker } from "../voice/MicrophonePicker";
 import { MicrophoneTest } from "../voice/MicrophoneTest";
 import { useSpeechCapability, useSpeechPolicyNow } from "../voice/SpeechCapabilityContext";
+import { SystemVoiceSettings } from "../voice/SystemVoiceSettings";
+
+const LazyVoiceSetupGuide = lazy(() =>
+  import("../voice/VoiceSetupGuide").then((module) => ({ default: module.VoiceSetupGuide })),
+);
 import {
   suggestedSynthesisModelsFor,
   suggestedTranscriptionModelsFor,
@@ -86,6 +94,18 @@ const SPEECH_SETTINGS: ReadonlySet<string> = new Set([
 export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const instances = props.providerSnapshot?.instances ?? [];
   const observedStates = props.providerSnapshot?.observedStates ?? [];
+  const speech = useSpeechCapability();
+  const codexSignedIn = instances.some((instance) => {
+    if (instance.driverKind !== "codex" || !instance.enabled) return false;
+    const observed = observedStates.find(
+      (state) => String(state.instanceId) === String(instance.id),
+    );
+    return (
+      observed?.readiness === "ready" ||
+      observed?.credentialStatus === "stored" ||
+      observed?.accountAuthentication !== undefined
+    );
+  });
   const eligible = listSpeechEligibleInstances(instances);
   const choices = transcriptionChoices(instances, observedStates);
   const hasOpenAiInstance = instances.some((instance) => isOpenAiApiSpeechEndpoint(instance));
@@ -135,14 +155,27 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
     instances,
     policyNow,
   );
+  const mistralTranscriptionRetirement = mistralVoxtralRetirementFor(
+    props.settings.transcription,
+    instances,
+    policyNow,
+  );
+  const mistralSynthesisRetirement = mistralVoxtralRetirementFor(
+    props.settings.synthesis,
+    instances,
+    policyNow,
+  );
   const synthesisNeedsChange =
     props.settings.synthesis !== undefined &&
-    (synthesisResolution.status === "unavailable" || synthesisRetirement !== undefined);
+    (synthesisResolution.status === "unavailable" ||
+      synthesisRetirement !== undefined ||
+      mistralSynthesisRetirement !== undefined);
   const dictionaryMode = transcriptionDictionaryModeOf(props.settings, instances);
   const chosenLanguages = effectiveTranscriptionLanguages(props.settings);
 
   const apply = (next: VoiceSettings) => props.onSettingsChange({ voice: next });
   const [speechOpen, setSpeechOpen] = useState(false);
+  const [setupGuideOpen, setSetupGuideOpen] = useState(false);
   const hasConfiguredEndpoint =
     props.settings.transcription !== undefined || props.settings.synthesis !== undefined;
   const showEndpoints = eligible.length > 0 || hasConfiguredEndpoint;
@@ -150,23 +183,32 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const localOffered =
     props.settings.transcriptionEngine !== undefined ||
     (local.status !== undefined && local.status.status !== "unsupported");
+  const systemSpeechAvailable = typeof window !== "undefined" && "speechSynthesis" in window;
   const endpointNeeded = (sentence: string) => (
     <div className="setgroup">
       <SettingsEmptyRow
-        {...(props.onOpenModelEndpoints === undefined
-          ? {}
-          : {
-              action: (
-                <OctantButton
-                  onClick={props.onOpenModelEndpoints}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Open Model endpoints
-                </OctantButton>
-              ),
-            })}
+        action={
+          <div className="voice-settings__test-controls">
+            <OctantButton
+              onClick={() => setSetupGuideOpen(true)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Guided voice setup
+            </OctantButton>
+            {props.onOpenModelEndpoints === undefined ? null : (
+              <OctantButton
+                onClick={props.onOpenModelEndpoints}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Open Model endpoints
+              </OctantButton>
+            )}
+          </div>
+        }
       >
         {sentence}
       </SettingsEmptyRow>
@@ -176,21 +218,45 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   return (
     <section aria-label="Voice" id="settings-voice">
       {!showEndpoints && !localOffered ? (
-        <SettingsSection title="Speech">
-          {/* Every row of speech stands behind this one, so a link to any of
-              them lands here. */}
-          <SettingAnchor
-            focused={SPEECH_SETTINGS.has(String(props.focusedSetting))}
-            settingId="transcription"
-          >
-            {endpointNeeded(
-              "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
-            )}
-          </SettingAnchor>
-        </SettingsSection>
+        <>
+          <SettingsSection title="Speech">
+            {/* Every row of speech stands behind this one, so a link to any of
+                them lands here. */}
+            <SettingAnchor
+              focused={SPEECH_SETTINGS.has(String(props.focusedSetting))}
+              settingId="transcription"
+            >
+              {endpointNeeded(
+                "Add a Mistral API key or another compatible endpoint for dictation and provider voices, or an OpenAI API key for dictation.",
+              )}
+            </SettingAnchor>
+          </SettingsSection>
+          {systemSpeechAvailable ? (
+            <SettingsSection title="Text to speech">
+              <div className="setgroup">
+                <SystemVoiceSettings
+                  preferredLanguage={props.settings.language}
+                  usingSystemVoice={props.settings.synthesis === undefined}
+                />
+              </div>
+            </SettingsSection>
+          ) : null}
+        </>
       ) : (
         <>
-          <SettingsSection title="Speech to text">
+          <SettingsSection
+            actions={
+              <OctantButton
+                onClick={() => setSetupGuideOpen((open) => !open)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {setupGuideOpen ? "Hide guided setup" : "Guided setup"}
+              </OctantButton>
+            }
+            title="Speech to text"
+          >
             <div className="setgroup">
               <SettingRow
                 // The row says what the choice does now in one sentence; how
@@ -291,6 +357,15 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   }}
                 />
               </SettingRow>
+              {mistralTranscriptionRetirement === undefined ? null : (
+                <OctantAlert
+                  layout="row"
+                  tone={mistralTranscriptionRetirement.status === "retired" ? "danger" : "warning"}
+                >
+                  {mistralTranscriptionRetirement.reason} ({MISTRAL_VOXTRAL_2_RETIREMENT_DATE_LABEL}
+                  )
+                </OctantAlert>
+              )}
             </div>
           </SettingsSection>
           {!showEndpoints ? (
@@ -303,6 +378,14 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   "Add a Mistral API key or another compatible speech endpoint to choose a provider's voice.",
                 )}
               </SettingAnchor>
+              {systemSpeechAvailable ? (
+                <div className="setgroup">
+                  <SystemVoiceSettings
+                    preferredLanguage={props.settings.language}
+                    usingSystemVoice={props.settings.synthesis === undefined}
+                  />
+                </div>
+              ) : null}
             </SettingsSection>
           ) : (
             <SettingsSection title="Text to speech">
@@ -364,11 +447,44 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                       : `OpenAI is retiring ${String(synthesisRetirement.modelId)} on ${OPENAI_TTS_RETIREMENT_DATE_LABEL}. Octant will not switch voice or billing automatically — choose another speech provider or switch to this computer's voices before it stops.`}
                   </OctantAlert>
                 )}
+                {mistralSynthesisRetirement === undefined ? null : (
+                  <OctantAlert
+                    layout="row"
+                    tone={mistralSynthesisRetirement.status === "retired" ? "danger" : "warning"}
+                  >
+                    {mistralSynthesisRetirement.reason}
+                  </OctantAlert>
+                )}
+                <SystemVoiceSettings
+                  preferredLanguage={props.settings.language}
+                  usingSystemVoice={props.settings.synthesis === undefined}
+                />
               </div>
             </SettingsSection>
           )}
         </>
       )}
+      {setupGuideOpen ? (
+        <SettingsSection title="Guided voice setup">
+          <div className="setgroup">
+            <Suspense fallback={null}>
+              <LazyVoiceSetupGuide
+                codexSignedIn={codexSignedIn}
+                instances={instances}
+                localEngine={local.status}
+                onApplySettings={(next) => apply(next)}
+                onClose={() => setSetupGuideOpen(false)}
+                onDownloadLocalModel={local.download}
+                {...(props.onOpenModelEndpoints === undefined
+                  ? {}
+                  : { onOpenModelEndpoints: props.onOpenModelEndpoints })}
+                settings={props.settings}
+                speechClient={speech.client}
+              />
+            </Suspense>
+          </div>
+        </SettingsSection>
+      ) : null}
       <SettingsSection title="Microphone">
         <div className="setgroup">
           <MicrophonePicker
@@ -1047,15 +1163,52 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
   const [typedModelId, setTypedModelId] = useState(
     props.current?.modelId === undefined ? "" : String(props.current.modelId),
   );
+  const speech = useSpeechCapability();
+  const [discoveredVoices, setDiscoveredVoices] = useState<
+    ReadonlyArray<{ readonly id: string; readonly label: string }>
+  >([]);
+  const currentVoice =
+    props.direction === "synthesis" && props.current?.voice !== undefined
+      ? String(props.current.voice)
+      : "";
+  const [typedVoiceId, setTypedVoiceId] = useState(currentVoice);
   useEffect(() => {
     if (props.open) {
       setSelectedProviderId(initialProviderId);
       setTypedModelId(props.current?.modelId === undefined ? "" : String(props.current.modelId));
+      setTypedVoiceId(currentVoice);
     }
-  }, [props.open, initialProviderId, props.current?.modelId]);
+  }, [props.open, initialProviderId, props.current?.modelId, currentVoice]);
   const selectedInstance = props.instances.find(
     (instance) => String(instance.id) === selectedProviderId,
   );
+  const selectedIsElevenLabs =
+    props.direction === "synthesis" &&
+    selectedInstance !== undefined &&
+    selectedInstance.driverKind === "openai-compatible" &&
+    isElevenLabsApiBaseUrl(selectedInstance.configuration.baseUrl);
+  useEffect(() => {
+    if (!props.open || !selectedIsElevenLabs || speech.client?.listProviderVoices === undefined) {
+      setDiscoveredVoices([]);
+      return;
+    }
+    const controller = new AbortController();
+    void speech.client.listProviderVoices(selectedProviderId, controller.signal).then(
+      (entries) => {
+        if (controller.signal.aborted) return;
+        setDiscoveredVoices(
+          entries.map((entry) => ({
+            id: entry.id,
+            label: `${entry.name} (${entry.language}, ${entry.accent})`,
+          })),
+        );
+      },
+      () => {
+        if (!controller.signal.aborted) setDiscoveredVoices([]);
+      },
+    );
+    return () => controller.abort();
+  }, [props.open, selectedIsElevenLabs, selectedProviderId, speech.client]);
   const selectedIsOpenAi =
     selectedInstance !== undefined && isOpenAiApiSpeechEndpoint(selectedInstance);
   const modelPresets =
@@ -1233,17 +1386,41 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
       {props.direction === "synthesis" ? (
         <OctantField>
           <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
-          <OctantInput
-            aria-label="Voice"
-            className="window-no-drag"
-            defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
-            {...invalid("voice")}
-            id={`${fieldId}-voice`}
-            name="voice"
-            onChange={() => clear("voice")}
-            placeholder={SPEECH_SYNTHESIS_VOICE_PRESETS[0]}
-            spellCheck={false}
-          />
+          {discoveredVoices.length > 0 ? (
+            <OctantSelectField
+              aria-label="Voice"
+              className="settings-view__select window-no-drag"
+              id={`${fieldId}-voice`}
+              name="voice"
+              onValueChange={(value) => {
+                setTypedVoiceId(value);
+                clear("voice");
+              }}
+              options={discoveredVoices}
+              value={
+                discoveredVoices.some((entry) => entry.id === typedVoiceId)
+                  ? typedVoiceId
+                  : (discoveredVoices[0]?.id ?? "")
+              }
+            />
+          ) : (
+            <OctantInput
+              aria-label="Voice"
+              className="window-no-drag"
+              defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
+              {...invalid("voice")}
+              id={`${fieldId}-voice`}
+              name="voice"
+              onChange={(event) => {
+                setTypedVoiceId(event.currentTarget.value);
+                clear("voice");
+              }}
+              placeholder={
+                selectedIsElevenLabs ? "ElevenLabs voice ID" : SPEECH_SYNTHESIS_VOICE_PRESETS[0]
+              }
+              spellCheck={false}
+            />
+          )}
           {fieldError("voice")}
         </OctantField>
       ) : null}

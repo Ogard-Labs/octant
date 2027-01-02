@@ -36,7 +36,7 @@
   The reviewed model manifest is read from GitHub only on a host started with
   `OCTANT_REVIEWED_MODEL_MANIFEST=1`.
   Provider installs can fetch the maker's installer from claude.ai,
-  chatgpt.com or antigravity.google, which then downloads the release. The host preference and
+  chatgpt.com, antigravity.google, or x.ai, which then downloads the release. The host preference and
   outbound disclosure both say **Package downloads**. The switch controls
   provider version checks, CLI installer and ACP agent downloads, and
   [pinned Connector packages](connectors.md#connectors-and-user-added-mcp-servers).
@@ -90,9 +90,10 @@
   The calls from here to the Git traffic start only from what the person set up or
   asked for. A model,
   picture, video or speech account is called at the address it names or its
-  maker's own. An enabled Devin, OpenCode Go or Mistral Vibe account is also
-  asked for its plan usage when the host starts and every five minutes; turning
-  the account off ends that
+  maker's own. An enabled Devin, OpenCode Go, Mistral Vibe, Google Antigravity,
+  or Grok Build account is also asked for its plan usage when the host starts
+  and every five minutes (or via the CLI's official `usage --json` command);
+  turning the account off ends that
   ([Account usage](provider-registry.md#provider-sign-in-and-account-usage)).
   Web search has no service until the person adds one
   ([Web search](web-search-backends.md#web-search)), and an agent's `web-fetch`

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeWindowId } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { CredentialRequests } from "./credentialRequests";
 import { createCredentialRequestRoutes } from "./credentialRequestRoutes";
@@ -217,5 +218,111 @@ describe("paired-device one-use credential routes", () => {
       )?.status,
     ).toBe(401);
     expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it("lets a directly person-paired Full device view and approve an owner-visible local card via allow-managed while blocking restricted viewers", async () => {
+    const store = new WindowAuthorityStore();
+    const localWindowId = decodeWindowId("00000000-0000-4000-8000-000000000011");
+    store.register({
+      windowId: localWindowId,
+      capability: randomBytes(32).toString("base64url"),
+      now: Date.now(),
+    });
+    const deviceScope = decodeWindowId(deviceId);
+    const bindingId = "00000000-0000-4000-8000-0000000000bb";
+    const receipts: Array<{ receipt: unknown; actor: unknown }> = [];
+    const fetch = vi.fn(
+      async (_request: Request) => new Response('{"data":{"viewer":{"id":"account"}}}'),
+    );
+    const service = new CredentialRequests({
+      fetch,
+      hostLabel: "Office Mac",
+      listManagedBindings: async () => [
+        { bindingId, displayName: "Work account", bindingRevision: "rev-7" },
+      ],
+      resolveManaged: async () => ({ status: "read", value: "managed-phone-approved-token" }),
+      verifyManagedBindingCurrent: async () => true,
+      recordReceipt: (receipt, actor) => receipts.push({ receipt, actor }),
+    });
+    services.push(service);
+    const pending = service.request({
+      windowId: String(localWindowId),
+      threadId: "thread-cross-device",
+      threadRoute: THREAD_ROUTE.text,
+      ownerVisible: true,
+      operation: linearCredentialOperation,
+      current: () => store.listWindowIds().includes(localWindowId),
+      signal: new AbortController().signal,
+    });
+    const route = createCredentialRequestRoutes(service, store, { sessionCurrent: () => true });
+    const fullPrincipal = createRemoteDevicePrincipal({
+      deviceId: Schema.decodeUnknownSync(DeviceId)(deviceId),
+      hostId: Schema.decodeUnknownSync(StableHostId)(hostId),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(sessionId),
+      credentialGeneration: 1,
+      origin: "https://paired.example",
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      admittedBy: "host-person",
+    });
+    const restrictedPrincipal = createRemoteDevicePrincipal({
+      ...fullPrincipal,
+      accessLevel: "approve-and-steer",
+    });
+    const makeReq = (principal: typeof fullPrincipal, body?: unknown) => {
+      const req = new Request(
+        `http://127.0.0.1/api/credential-requests${body === undefined ? "?threadId=thread-cross-device" : ""}`,
+        {
+          method: body === undefined ? "GET" : "POST",
+          ...(body === undefined
+            ? {}
+            : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+        },
+      );
+      bindPrincipalRouteContext(req, { principal, scopeId: deviceScope });
+      return req;
+    };
+
+    // Restricted device cannot discover the card or its managed bindings.
+    expect((await route(makeReq(restrictedPrincipal)))?.status).toBe(403);
+
+    // Directly paired Full device sees the local owner-visible card with opaque bindings.
+    const listed = await route(makeReq(fullPrincipal));
+    expect(listed?.status).toBe(200);
+    const view = (await listed?.json()) as {
+      requests: Array<{ id: string; managedBindings?: Array<{ bindingId: string }> }>;
+    };
+    expect(view.requests).toHaveLength(1);
+    expect(view.requests[0]?.managedBindings).toEqual([
+      {
+        bindingId,
+        displayName: "Work account",
+        bindingRevision: "rev-7",
+        hostLabel: "Office Mac",
+      },
+    ]);
+
+    const approved = await route(
+      makeReq(fullPrincipal, {
+        id: view.requests[0]?.id,
+        action: "allow-managed",
+        bindingId,
+        bindingRevision: "rev-7",
+      }),
+    );
+    expect(approved?.status).toBe(200);
+    expect(await approved?.json()).toEqual({ status: "accepted" });
+    expect(await pending).toEqual({ status: "used" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[0].headers.get("authorization")).toBe(
+      "managed-phone-approved-token",
+    );
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]?.actor).toEqual({
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+    expect(JSON.stringify(receipts)).not.toContain("managed-phone-approved-token");
   });
 });

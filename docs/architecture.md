@@ -972,6 +972,10 @@ under bounded grants and redacts their values everywhere.
 
 A linked external secret store (built for the 1Password CLI) holds only a
 pointer in the credential broker; values are fetched at use and never stored.
+An optional managed 1Password Service Account connects the broker's isolated,
+read-only `@1password/sdk` helper over HTTPS exclusively to `*.1password.{com,eu,ca}`
+for one dedicated custom vault, storing its token in a dedicated broker-only OS
+credential namespace and requiring fresh in-thread approval before every read.
 
 [Linked secret stores](design/credentials.md#linked-secret-stores).
 

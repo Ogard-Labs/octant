@@ -413,8 +413,12 @@ function baseCapabilities(
     },
     nativeChildAgents: "unavailable",
     // Only an agent whose own mode answers its prompts (Mistral Vibe's
-    // auto-approve) can be Reviewed's reviewer.
-    harnessAutoReview: profile.ownReviewer === true ? "supported" : "unsupported",
+    // auto-approve, or Grok Build 2.0's autoMode) can be Reviewed's reviewer.
+    harnessAutoReview:
+      profile.ownReviewer === true &&
+      (profile.ownReviewerVersions === undefined || claims(profile.ownReviewerVersions))
+        ? "supported"
+        : "unsupported",
     ...unsupportedThreadCapabilities,
     appManagedTools,
     acpClientCapabilities: "supported",
@@ -674,12 +678,17 @@ function normalizeModels(
       .map((choice) => choice.value.trim())
       .filter((value) => value.length > 0);
     const configuration = profile.modelConfiguration?.(item);
-    // An agent may publish a model's levels in the model's own session
-    // metadata rather than a session config option, one set per model. Grok
-    // Build sends no config options at all, so reading only the option read
-    // every one of its models as unable to reason.
+    const meta = modelMeta.get(item.value);
+    // An agent may publish each model's own reasoning levels in the model's
+    // session metadata (Grok Build 1.x sends no configOptions; 2.0 sends a
+    // session-wide `reasoning_effort` for the active model only, alongside
+    // per-model `_meta.reasoningEfforts`). Prefer the model's own metadata
+    // whenever present so non-reasoning models do not inherit the active
+    // model's effort levels.
     const declaredLevels =
-      profile.sessionMetaReasoning?.levelsOf(modelMeta.get(item.value) ?? {}) ?? [];
+      meta === undefined || profile.sessionMetaReasoning === undefined
+        ? undefined
+        : profile.sessionMetaReasoning.levelsOf(meta);
     // Vibe's session-wide thinking selector describes only the active model.
     // An explicitly empty per-model list means this model has no levels.
     const advertised =
@@ -689,15 +698,24 @@ function normalizeModels(
           typeof level === "string" && level.trim().length > 0 ? [level.trim()] : [],
         )
       : undefined;
-    const levels = perModel ?? (reasoningValues.length > 0 ? reasoningValues : declaredLevels);
+    const levels = perModel ?? declaredLevels ?? reasoningValues;
+    const rawContextTokens = meta?.["totalContextTokens"];
+    const contextLimit =
+      typeof rawContextTokens === "number" &&
+      Number.isSafeInteger(rawContextTokens) &&
+      rawContextTokens > 0
+        ? rawContextTokens
+        : undefined;
     return {
       id: decodeProviderModelId(item.value),
       displayName: item.name,
+      ...(contextLimit === undefined ? {} : { contextLimit }),
       ...(configuration === undefined ? {} : { configuration }),
       source: "discovered" as const,
       verification: "verified" as const,
       reasoning:
-        (perModel === undefined && reasoning !== undefined) || levels.length > 0
+        (perModel === undefined && declaredLevels === undefined && reasoning !== undefined) ||
+        levels.length > 0
           ? ("supported" as const)
           : ("unavailable" as const),
       inputModalities: promptInputModalities(
@@ -868,6 +886,9 @@ function unverifiedFeatures(
       : []),
     ...(hasVerifiedFileReview(profile) && unverified(profile.fileReviewVersions)
       ? ["file review"]
+      : []),
+    ...(capabilities.harnessAutoReview === "supported" && unverified(profile.ownReviewerVersions)
+      ? ["auto-review"]
       : []),
     ...(profile.retainsSessions !== true && unverified(profile.retainedSessionVersions)
       ? ["its process open between turns"]
@@ -2490,19 +2511,40 @@ function makeConnection(
               );
             }
             const mcpServers = managedTools === undefined ? [] : [managedTools.bridge.server];
-            // A level the agent takes in the session metadata is applied with the
-            // session that selects the model: the agent's own model call resets a
-            // level it did not set, so applying the two separately would drop it.
-            // Nothing else changes shape: a session whose thread carries no level
-            // is opened exactly as the standard path opens it.
-            const requestedLevel = input.modelOptionValues?.[profile.reasoningOptionId];
+            // A level or permission mode the agent takes in session metadata is
+            // applied with the session that selects the model: the agent's own
+            // model call resets a level it did not set, and Grok Build 2.0
+            // takes `yoloMode` / `autoMode` in `_meta`.
+            const requestedLevel =
+              profile.kind === "grok"
+                ? (input.modelOptionValues?.["reasoning_effort"] ??
+                  input.modelOptionValues?.[profile.reasoningOptionId])
+                : (input.modelOptionValues?.[profile.reasoningOptionId] ??
+                  input.modelOptionValues?.["reasoning_effort"]);
+            const trimmedLevel =
+              requestedLevel !== undefined && requestedLevel.trim().length > 0
+                ? requestedLevel.trim()
+                : undefined;
+            const autoReview =
+              profile.ownReviewer === true &&
+              input.autoApprove === true &&
+              (profile.ownReviewerVersions === undefined ||
+                acpReleaseClaim(profile.ownReviewerVersions, connection.version) !== "absent");
             const sessionMeta =
-              requestedLevel === undefined || requestedLevel.trim().length === 0
+              profile.sessionMeta?.({
+                modelId: input.modelId,
+                level: trimmedLevel,
+                mode,
+                executionPolicy: input.executionPolicy,
+                autoReview,
+                version: connection.version,
+              }) ??
+              (trimmedLevel === undefined
                 ? undefined
                 : profile.sessionMetaReasoning?.meta({
                     modelId: input.modelId,
-                    level: requestedLevel,
-                  });
+                    level: trimmedLevel,
+                  }));
             const sourceSessionId = input.sourceSessionId;
             // new/load can send their baseline before replying. Listen before
             // opening the session, then keep only its exact native identity.
@@ -2597,7 +2639,7 @@ function makeConnection(
                     method: "session/set_model",
                     params: { sessionId: source.sessionId, modelId: input.modelId },
                   }
-                : profile.setModelCall?.(source.sessionId, input.modelId);
+                : profile.setModelCall?.(source.sessionId, input.modelId, connection.version);
             // The agent's config options can change with the model selection, so
             // the reply to each standard call carries the current set; keep the
             // newest one rather than the session's original list.
@@ -2630,7 +2672,8 @@ function makeConnection(
             const modeValue = profile.sessionMode(
               mode,
               input.executionPolicy,
-              profile.ownReviewer === true && input.autoApprove === true,
+              autoReview,
+              connection.version,
             );
             if (
               profile.acceptsUnknownModeIds === true &&
@@ -2659,11 +2702,30 @@ function makeConnection(
             }
             // Turns carry only the prompt. Restore model settings against the
             // selected session's fresh choices before it can send; apply effort
-            // first because dependent controls can change with it.
+            // first because dependent controls can change with it. For Grok
+            // Build, canonicalize legacy `thinking` <-> `reasoning_effort` keys
+            // (dropping any obsolete alias when the active key is explicitly set).
             const reasoningId = resolveReasoningOption(profile, configOptions)?.id;
             const confirmSettings =
               profile.discoverModelOptions === true || (canSwitch && sourceSessionId !== undefined);
-            const requestedSettings = Object.entries(input.modelOptionValues ?? {}).sort(
+            const rawSettings = input.modelOptionValues ?? {};
+            const normalizedSettings = new Map<string, string>();
+            for (const [id, value] of Object.entries(rawSettings)) {
+              const isGrokReasoningAlias =
+                profile.kind === "grok" &&
+                reasoningId !== undefined &&
+                id !== reasoningId &&
+                (id === profile.reasoningOptionId ||
+                  id === "thinking" ||
+                  id === "reasoning_effort");
+              if (isGrokReasoningAlias) {
+                if (reasoningId in rawSettings) continue;
+                normalizedSettings.set(reasoningId, value);
+                continue;
+              }
+              normalizedSettings.set(id, value);
+            }
+            const requestedSettings = [...normalizedSettings.entries()].sort(
               ([left], [right]) => Number(right === reasoningId) - Number(left === reasoningId),
             );
             for (const [id, value] of requestedSettings) {
@@ -2702,6 +2764,7 @@ function makeConnection(
             }
             if (
               canSwitch &&
+              sessionHasModelOption &&
               configOptions.find((option) => option.id === "model")?.currentValue !== input.modelId
             )
               throw failure("invalid-configuration", `${name} did not retain the selected model.`);
@@ -2803,7 +2866,7 @@ function makeConnection(
                 // A request still closes it because no turn can answer.
                 const removeNotification = client.onNotification((message) => {
                   if (
-                    profile.kind === "antigravity" &&
+                    (profile.kind === "antigravity" || profile.kind === "grok") &&
                     runtime?.reported &&
                     message.params.sessionId === source.sessionId &&
                     message.params.update.sessionUpdate === "usage_update"
@@ -2811,10 +2874,10 @@ function makeConnection(
                     observeAcpContext(runtime.reported, message.params.update);
                     return;
                   }
-                  // Vibe finishes title generation after the turn. It may deliver
-                  // the title while the checkpoint is on screen.
+                  // Vibe and Grok Build finish title/session metadata updates
+                  // after the turn. Keep the parked process warm across them.
                   if (
-                    profile.kind === "mistral-vibe" &&
+                    (profile.kind === "mistral-vibe" || profile.kind === "grok") &&
                     message.params.sessionId === source.sessionId &&
                     message.params.update.sessionUpdate === "session_info_update"
                   )
@@ -2914,18 +2977,21 @@ function makeConnection(
         if (result.stopReason === "cancelled") cancelPendingTools(state);
         // The reply settles the session's cumulative cost even
         // when the turn already failed, so the next turn is
-        // charged only its own share.
+        // charged only its own share. Grok Build 2.0 carries turn usage in
+        // `result._meta.usage` rather than top-level `result.usage`.
+        const usageReceipt =
+          result.usage ?? (profile.kind === "grok" ? result._meta?.["usage"] : undefined);
         const reported =
           state.runtime.reported === undefined
             ? undefined
             : finishAcpReportedTurn(
                 state.runtime.reported,
-                result.usage,
+                usageReceipt,
                 profile.turnUsageWithoutTotal,
               );
         if (state.closed || state.context.terminal) return;
         if (state.runtime.usage !== undefined) {
-          const usage = finishAcpUsageTurn(state.runtime.usage, result.usage);
+          const usage = finishAcpUsageTurn(state.runtime.usage, usageReceipt);
           if (usage !== undefined) offer(eventFor(state, factories.clock, usage));
         } else if (reported !== undefined) {
           offer(eventFor(state, factories.clock, reported));

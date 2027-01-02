@@ -18,6 +18,12 @@ export interface CredentialOperation {
   );
   /** Status checks cancel the response body; otherwise bounded JSON reaches accepted. */
   readonly response?: "status-only";
+  /**
+   * True only for fixed, read-only operations that have no side effects at the
+   * destination. Text threads (Chat) admit only registered operations that
+   * declare `readOnly: true`; omitted defaults to false.
+   */
+  readonly readOnly?: boolean;
   /** Only a non-sensitive status is returned to the agent in this first slice. */
   readonly accepted: (body: unknown) => boolean;
 }

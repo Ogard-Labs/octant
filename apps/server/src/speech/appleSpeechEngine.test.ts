@@ -338,3 +338,96 @@ describe("on-device speech model", () => {
     expect(helper(1).kill).toHaveBeenCalledWith("SIGKILL");
   });
 });
+
+describe("on-device streaming dictation (protocolVersion 2)", () => {
+  it("establishes before forwarding PCM frames, streams partials and finals, and completes cleanly", async () => {
+    const { engine, helper } = setup();
+    const starting = engine.startStream!({
+      language: "nb-NO" as never,
+      dictionary: ["Octant" as never],
+    });
+    expect(helper(0).request.header).toMatchObject({
+      protocolVersion: 2,
+      operation: "transcribe-stream",
+      language: "nb-NO",
+      contextualStrings: ["Octant"],
+    });
+    helper(0).say({ event: "ready", language: "nb-NO" });
+    const started = await starting;
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    const events: Array<string> = [];
+    started.session.subscribe((event) => {
+      events.push(`${event.kind}:${"text" in event ? event.text : ""}`);
+    });
+
+    // Odd-byte truncated frame is rejected before touching stdin.
+    expect(await started.session.sendFrame(new Uint8Array(3))).toMatchObject({
+      status: "rejected",
+      category: "invalid",
+    });
+
+    // Valid mono PCM frame is accepted.
+    expect(await started.session.sendFrame(new Uint8Array(640))).toEqual({ status: "accepted" });
+
+    helper(0).say({ event: "partial", segmentId: "apple-1", revision: 1, text: "Sjekk git" });
+    helper(0).say({
+      event: "final",
+      segmentId: "apple-1",
+      revision: 2,
+      text: "Sjekk git status i Octant.",
+    });
+
+    const finishing = started.session.finish();
+    helper(0).say({ event: "completed", text: "Sjekk git status i Octant." });
+    expect(await finishing).toEqual({ status: "completed", text: "Sjekk git status i Octant." });
+    expect(events).toEqual([
+      "partial:Sjekk git",
+      "final:Sjekk git status i Octant.",
+      "completed:Sjekk git status i Octant.",
+    ]);
+    expect(helper(0).kill).toHaveBeenCalledWith("SIGKILL");
+  });
+
+  it("refuses incompatible helper versions and kills active helpers on cancel or host dispose", async () => {
+    const { engine, helper } = setup();
+    const unsupported = engine.startStream!({});
+    helper(0).say({ event: "refused", code: "unsupported-version" });
+    const refused = await unsupported;
+    expect(refused).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "unsupported" },
+    });
+
+    const second = engine.startStream!({});
+    helper(1).say({ event: "ready", language: "en-US" });
+    const ready = await second;
+    expect(ready.status).toBe("ready");
+    engine.dispose();
+    expect(helper(1).kill).toHaveBeenCalledWith("SIGKILL");
+  });
+
+  it("treats helper close during finish without an explicit completed event as interrupted failure", async () => {
+    const { engine, helper } = setup();
+    const starting = engine.startStream!({ language: "nb-NO" });
+    helper(0).say({ event: "ready", language: "nb-NO" });
+    const started = await starting;
+    expect(started.status).toBe("ready");
+    if (started.status !== "ready") return;
+
+    const events: Array<string> = [];
+    started.session.subscribe((event) => {
+      events.push(event.kind === "interrupted" ? `interrupted:${event.confirmedText}` : event.kind);
+    });
+    helper(0).say({ event: "final", segmentId: "apple-1", revision: 1, text: "Første setning." });
+
+    const finishing = started.session.finish();
+    helper(0).emit("close");
+    expect(await finishing).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "provider-failed" },
+    });
+    expect(events).toContain("interrupted:Første setning.");
+  });
+});

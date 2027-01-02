@@ -566,7 +566,7 @@ from the dialog's main button. An organization's sign-in starts on the endpoint'
 once it is added ([above](#organization-sign-in-azure-ai-foundry)).
 
 A preset is a named service added with a pasted key (OpenAI API, OpenRouter API,
-OpenCode Go, OpenCode Zen, Mistral, Requesty). Choosing it opens Connect with
+OpenCode Go, OpenCode Zen, Mistral, xAI API, Requesty). Choosing it opens Connect with
 the name, address and protocol filled in and the key hint naming the page where
 the key is made, as a link; the address stays editable, and the result is an
 ordinary endpoint of its kind. The custom kinds are Azure AI Foundry, Amazon

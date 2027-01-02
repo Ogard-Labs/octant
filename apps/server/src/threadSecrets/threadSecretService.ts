@@ -1301,8 +1301,18 @@ export class ThreadSecretService {
     const read = await this.#options
       .readReference(reference, AbortSignal.any([signal, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)]))
       .catch(() => ({ status: "unavailable" as const }));
-    if (read.status !== "read")
-      return { failure: read.status === "changed" ? "unavailable" : read.status };
+    if (read.status !== "read") {
+      switch (read.status) {
+        case "locked":
+        case "missing":
+        case "not-linked":
+        case "invalid-reference":
+        case "unavailable":
+          return { failure: read.status };
+        default:
+          return { failure: "unavailable" };
+      }
+    }
     return read.value.trim() === "" || read.value.includes("\u0000")
       ? { failure: "invalid-reference" }
       : read.value;

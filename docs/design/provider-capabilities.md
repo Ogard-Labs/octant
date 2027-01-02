@@ -137,6 +137,14 @@
     model and thinking controls, verified message forks and requested compaction
     as the CLI permits. Native goal command and subagent activity describe
     what the parent session reports. Gemini adds video with embedded context.
+  - **[Grok Build](runtime-acp.md#grok-build)** stays on the shared ACP bridge
+    and supports both legacy 1.x releases and unified 2.0+ releases. From
+    verified 2.0.31, it offers session model switching, warm retained sessions
+    with `session/resume`, session import (`session/list` + `session/load`),
+    per-model reasoning levels and discovered context windows, built-in
+    Auto-review (`_meta.autoMode`), per-turn `_meta.usage` reporting, and
+    account plan limits via `grok usage --json`. Standard ACP fork and
+    compaction receipts remain unsupported on 2.0.31.
   - **ACP agents** report ACP's standard usage: the prompt reply's tokens,
     a `usage_update`'s context and a US-dollar cost's growth
     ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
@@ -179,10 +187,11 @@
     It has no reviewer of
     its own, so Reviewed uses [Octant Shield](shield.md#octant-shield-1).
   - **Pi and Oh My Pi** offer their shell outside Plan. Reviewed uses Octant Shield.
-  - **ACP agents**, Mistral Vibe included, get their `execute` requests sent
-    to the person at Guarded instead of refused; Reviewed uses the
-    agent's own auto-approve mode where it has one (Mistral Vibe) and Octant Shield
-    otherwise. An agent whose shell runs in-process without a protocol
+  - **ACP agents**, Mistral Vibe and Grok Build included, get their `execute`
+    requests sent to the person at Guarded instead of refused; Reviewed uses the
+    agent's own auto-approve or auto-review mode where it has one (Mistral Vibe;
+    Grok Build 2.0.31+) and Octant Shield otherwise. An agent whose shell runs
+    in-process without a protocol
     request cannot be asked per command, so at Guarded and Reviewed it
     reports `unsupported` with that reason, in Work and Code alike; at
     Full access it runs.

@@ -3155,7 +3155,10 @@ export class FolderThreadService {
       throw error;
     }
     const validateOptions = (model: ProviderModel | undefined) => {
-      if (unsupportedModelOptionValues(modelOptionValues, model?.options ?? []).length > 0) {
+      if (
+        unsupportedModelOptionValues(modelOptionValues, model?.options ?? [], provider?.driverKind)
+          .length > 0
+      ) {
         throw this.#failure("invalid", "Selected model does not offer those model options.");
       }
     };

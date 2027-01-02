@@ -45,6 +45,7 @@ export interface AccountAt {
   readonly email: string;
 }
 export interface UnusedAccount extends AccountAt {
+  readonly listedAt: number;
   readonly usedAt: number;
 }
 export interface ToldAccount extends AccountAt {
@@ -65,6 +66,12 @@ export function monthsFrom(at: number, months: number): number {
 const LISTED = "accounts JOIN listed_addresses USING (email)";
 /** What somebody was mailed when nobody had used the account for long. */
 const UNUSED = "unused";
+/** The person must have been able to sign in throughout the warning period. */
+const DUE_UNUSED = `SELECT accounts.account_id AS accountId, email
+  FROM ${LISTED} JOIN account_use USING (account_id)
+  JOIN told ON told.account_id = accounts.account_id AND told.what = ?
+  WHERE account_use.at <= ? AND told.at <= ?
+    AND told.at > account_use.at AND told.at > listed_addresses.added_at`;
 /** And when there were terms of that day to accept. */
 const ofTerms = (from: string) => `terms:${from}`;
 
@@ -284,34 +291,46 @@ export class Departures {
       .run(this.#clock());
   }
 
-  /** Not used since then, and not told since it was last used. */
+  /** An old warning counts only while its person could sign in to keep the account. */
   unusedToTell(since: number, most: number): ReadonlyArray<UnusedAccount> {
     return this.#db
-      .query<UnusedAccount, [string, number, number]>(
-        `SELECT accounts.account_id AS accountId, email, account_use.at AS usedAt
+      .query<UnusedAccount, [string, number, number, number]>(
+        `SELECT accounts.account_id AS accountId, email, account_use.at AS usedAt,
+           listed_addresses.added_at AS listedAt
          FROM ${LISTED} JOIN account_use USING (account_id)
          LEFT JOIN told ON told.account_id = accounts.account_id AND told.what = ?
-         WHERE account_use.at <= ? AND (told.at IS NULL OR told.at <= account_use.at)
+         WHERE account_use.at <= ? AND listed_addresses.added_at < ?
+           AND (told.at IS NULL OR told.at <= account_use.at OR told.at <= listed_addresses.added_at)
          ORDER BY account_use.at LIMIT ?`,
       )
-      .all(UNUSED, since, most);
+      .all(UNUSED, since, this.#clock(), most);
   }
 
-  /**
-   * Not used since then either, and told long enough ago. One whose address was
-   * taken off the list goes without that, since its person can do nothing to
-   * keep it.
-   */
-  unusedToGo(since: number): ReadonlyArray<AccountAt> {
-    return this.#db
-      .query<AccountAt, [string, number, number]>(
-        `SELECT accounts.account_id AS accountId, email
-         FROM accounts JOIN account_use USING (account_id)
-         LEFT JOIN told ON told.account_id = accounts.account_id AND told.what = ?
-         WHERE account_use.at <= ? AND (email NOT IN (SELECT email FROM listed_addresses)
-           OR (told.at > account_use.at AND told.at <= ?))`,
-      )
-      .all(UNUSED, since, this.#clock() - UNUSED_TOLD_MS);
+  /** Both the full period without use and the full notice must have elapsed. */
+  #dueUnused(): readonly [string, number, number] | undefined {
+    const rule = this.#unused();
+    if (rule === undefined) return undefined;
+    const now = this.#clock();
+    const since = monthsFrom(now, -rule.months);
+    return rule.setAt > since ? undefined : [UNUSED, since, now - UNUSED_TOLD_MS];
+  }
+
+  unusedToGo(): ReadonlyArray<AccountAt> {
+    const due = this.#dueUnused();
+    return due === undefined
+      ? []
+      : this.#db.query<AccountAt, [string, number, number]>(DUE_UNUSED).all(...due);
+  }
+
+  /** Check again inside the deletion transaction, since an operator can change access. */
+  stillUnused(accountId: string, email: string): boolean {
+    const due = this.#dueUnused();
+    return (
+      due !== undefined &&
+      this.#db
+        .query(`${DUE_UNUSED} AND accounts.account_id = ? AND email = ?`)
+        .get(...due, accountId, email) !== null
+    );
   }
 
   // What was mailed.
@@ -326,8 +345,23 @@ export class Departures {
       .run(what, this.#clock(), accountId);
   }
 
-  toldUnused(accountId: string): void {
-    this.#told(accountId, UNUSED);
+  /** Access, use and the rule can all change while another mail is on its way. */
+  mayWarnUnused(account: UnusedAccount, setAt: number): boolean {
+    return (
+      this.#unused()?.setAt === setAt &&
+      this.#db
+        .query(
+          `SELECT 1 FROM ${LISTED} JOIN account_use USING (account_id)
+         WHERE accounts.account_id = ? AND listed_addresses.added_at = ? AND account_use.at = ?`,
+        )
+        .get(account.accountId, account.listedAt, account.usedAt) !== null
+    );
+  }
+
+  toldUnused(account: UnusedAccount, setAt: number): void {
+    this.#db.transaction(() => {
+      if (this.mayWarnUnused(account, setAt)) this.#told(account.accountId, UNUSED);
+    })();
   }
 
   toldTerms(accountId: string, from: string): void {

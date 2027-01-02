@@ -1107,4 +1107,44 @@ describe("Apple Speech in Voice settings", () => {
     expect(said()).toMatch(/no on-device model/);
     expect(screen.queryByRole("button", { name: "Download model" })).toBeNull();
   });
+
+  it("passes real signed-in Codex provider state into the guided setup view", async () => {
+    const user = userEvent.setup();
+    const base = providerSnapshot();
+    const codexId = "00000000-0000-4000-8000-00000000cd01";
+    const withCodex = {
+      ...base,
+      instances: [
+        ...base.instances,
+        {
+          id: codexId,
+          driverKind: "codex",
+          displayName: "Codex",
+          enabled: true,
+          environmentPolicy: "inherit-host",
+          version: 1,
+          createdAt: "2026-12-30T00:00:00.000Z",
+          updatedAt: "2026-12-30T00:00:00.000Z",
+          configuration: { kind: "codex-cli" },
+        },
+      ],
+      observedStates: [
+        ...base.observedStates,
+        {
+          instanceId: codexId,
+          readiness: "ready",
+          processState: "idle",
+          credentialStatus: "stored",
+          models: [],
+          capabilities: {} as never,
+        },
+      ],
+    } as unknown as ProviderRegistrySnapshot;
+
+    render(
+      <VoiceSettingsView onSettingsChange={vi.fn()} providerSnapshot={withCodex} settings={{}} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Guided setup" }));
+    expect(await screen.findByText(/Codex sign-in native voice/)).toBeVisible();
+  });
 });

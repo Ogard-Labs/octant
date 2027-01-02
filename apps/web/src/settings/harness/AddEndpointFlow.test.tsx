@@ -1304,4 +1304,17 @@ describe("voice models on a new endpoint", () => {
     await user.click(screen.getByRole("button", { name: "Skip for now" }));
     expect(screen.queryByTestId("voice-tip")).not.toBeInTheDocument();
   });
+
+  it("offers an xAI API preset targeting https://api.x.ai/v1 with chat-completions", () => {
+    const preset = endpointPreset("xai-api");
+    expect(preset).toMatchObject({
+      id: "xai-api",
+      kind: "openai-compatible",
+      displayName: "xAI API",
+      glyph: "grok",
+      baseUrl: "https://api.x.ai/v1",
+      protocol: "chat-completions",
+      keyPage: { label: "the xAI Console", url: "https://console.x.ai" },
+    });
+  });
 });

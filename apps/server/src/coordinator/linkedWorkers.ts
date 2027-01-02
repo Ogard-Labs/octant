@@ -9,7 +9,11 @@ import {
   type ThreadMemberActionSentPayload,
   type FolderThreadAccess,
 } from "@octant/contracts";
-import { accessLevelName, parseRemoteSiblingThreadReference } from "@octant/domain";
+import {
+  accessLevelName,
+  parseRemoteSiblingThreadReference,
+  type CoordinatorVoiceEvidenceItem,
+} from "@octant/domain";
 import { Schema } from "effect";
 import type { PeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import type { RemoteThreadsPort } from "../hub/remoteThreadsClient";
@@ -80,7 +84,9 @@ export interface LinkedWorkerChange {
 export type LinkedWorkerPort = Pick<
   LinkedWorkers,
   "start" | "replay" | "openCount" | "roster" | "refresh" | "saw" | "hasComputers"
->;
+> & {
+  readonly voiceEvidence?: LinkedWorkers["voiceEvidence"];
+};
 
 /** The coordinator host owns each assignment. The selected computer owns its thread and transcript. */
 export class LinkedWorkers {
@@ -131,6 +137,60 @@ export class LinkedWorkers {
         ),
       ...(rows.length > 32 ? [`Showing the newest 32 of ${rows.length} linked workers.`] : []),
     ];
+  }
+
+  /**
+   * Authoritative cross-computer/cross-Project linked worker facts for voice
+   * briefings, reporting actual member reachability rather than assuming online.
+   */
+  voiceEvidence(
+    caller: string,
+    mode: "checkout" | "folder",
+  ): ReadonlyArray<CoordinatorVoiceEvidenceItem> {
+    const connectedMembers = new Map(
+      this.#remote.members().map((member) => [member.memberId, member.name]),
+    );
+    return this.#journal
+      .workers(caller)
+      .filter((row) => row.targetThreadId !== undefined)
+      .slice(0, 32)
+      .map((row) => {
+        const memberName = connectedMembers.get(row.memberId);
+        const reachable = memberName !== undefined;
+        const workerState = row.worker?.state;
+        const status: CoordinatorVoiceEvidenceItem["status"] =
+          workerState === "waiting-for-person"
+            ? "needs-approval"
+            : workerState === "working"
+              ? "running"
+              : workerState === "unavailable"
+                ? "failed"
+                : workerState === "done"
+                  ? "done"
+                  : "completed";
+        const updatedAtMs = Date.parse(row.occurredAt);
+        const safeUpdatedAt = Number.isFinite(updatedAtMs) ? updatedAtMs : this.#now();
+        const workerId = String(row.targetThreadId);
+        return {
+          workerId,
+          workerTitle: `${workerId} (${memberName ?? row.memberId})`,
+          projectId: String(row.projectId),
+          projectName:
+            memberName !== undefined ? `${row.projectId} @ ${memberName}` : String(row.projectId),
+          mode,
+          linked: true,
+          // Live reachability and non-refused grant required; never claim active
+          // authority for disconnected or refused remote workers.
+          grantActive: reachable && row.outcome !== "refused",
+          visibleToCaller: reachable && row.outcome !== "refused",
+          hostReachable: reachable,
+          status,
+          summary: reachable ? (workerState ?? "linked") : "Linked computer is offline.",
+          updatedAtMs: safeUpdatedAt,
+          stale: !reachable,
+          evidenceKey: `linked:${row.memberId}:${workerId}:${status}:${String(safeUpdatedAt)}`,
+        };
+      });
   }
 
   async start(input: LinkedStart): Promise<Answer> {

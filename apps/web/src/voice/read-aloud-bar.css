@@ -1,0 +1,103 @@
+/* Compact foreground playback controls shown in `.toast-stack` only while a
+   reply is loading, speaking, or paused. Flat, calm surface matching DESIGN.md
+   so it never covers the composer or decision cards above it. */
+.read-aloud-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-part-line);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  box-shadow: var(--oct-shadow-float);
+  pointer-events: auto;
+}
+
+.read-aloud-bar__origin {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1 1 140px;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.read-aloud-bar__origin-icon {
+  flex: none;
+  color: var(--oct-muted);
+}
+
+.read-aloud-bar__meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.read-aloud-bar__title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.read-aloud-bar__return {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.read-aloud-bar__source-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.read-aloud-bar__source {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--oct-fg);
+}
+
+.read-aloud-bar__status {
+  flex: none;
+  color: var(--oct-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.read-aloud-bar__notice {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.read-aloud-bar__controls {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.read-aloud-bar__speed {
+  min-width: 68px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .read-aloud-bar,
+  .read-aloud-bar * {
+    transition: none;
+    animation: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"] .read-aloud-bar,
+html[data-octant-reduced-motion="true"] .read-aloud-bar * {
+  transition: none;
+  animation: none;
+}
