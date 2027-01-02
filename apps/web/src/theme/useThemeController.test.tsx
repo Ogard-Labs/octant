@@ -428,7 +428,8 @@ describe("useThemeController", () => {
     async (_, chosen) => {
       const { client, sent } = refusingClient(
         ({ appBackground }) =>
-          appBackground.scene === "aurora" || appBackground.presetId === "tide",
+          appBackground.scene === "aurora" ||
+          (appBackground.kind === "builtin" && appBackground.presetId === "tide"),
       );
       const view = mount(client);
       await waitFor(() => expect(view.result.current.status).toBe("ready"));
