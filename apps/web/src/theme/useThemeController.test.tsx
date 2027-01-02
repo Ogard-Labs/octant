@@ -483,14 +483,39 @@ describe("useThemeController", () => {
       const saved = { ...DEFAULT_THEME_SETTINGS, ...expected };
       expect(view.result.current.settings).toEqual(saved);
       expect(view.result.current.draft).toEqual(saved);
-      expect(view.result.current.error).toBeUndefined();
+      // The scenery went back, and why stays to be read until the next press.
+      expect(view.result.current.error).toMatch(/is older and does not have this background/);
 
       await act(async () => {
         expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
       });
       expect(view.result.current.settings).toEqual({ ...saved, mode: "dark" });
+      expect(view.result.current.error).toBeUndefined();
     },
   );
+
+  it("says nothing more of a change that failed once a later save holds it too", async () => {
+    let asked = 0;
+    const client = {
+      bootstrap: async () => ({ settings: DEFAULT_THEME_SETTINGS, version: 1 }),
+      execute: async (command: { readonly settings: ThemeSettings }) => {
+        asked += 1;
+        if (asked === 1)
+          throw new ThemeClientFailure({ category: "unavailable", message: "Not reachable." });
+        return { settings: command.settings, version: 1 + asked };
+      },
+    } as unknown as ThemeClient;
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+    await act(async () => {
+      const first = view.result.current.applyPatch({ density: "compact" });
+      const second = view.result.current.applyPatch({ mode: "dark" });
+      expect(await Promise.all([first, second])).toEqual([false, true]);
+    });
+    expect(view.result.current.settings).toMatchObject({ density: "compact", mode: "dark" });
+    expect(view.result.current.error).toBeUndefined();
+  });
 
   it("does not call the host older when it is a colour that it refuses", async () => {
     const { client } = refusingClient(({ semanticOverrides }) => semanticOverrides.length > 0);

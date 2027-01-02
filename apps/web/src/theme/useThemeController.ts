@@ -115,6 +115,9 @@ export function useThemeController(options: {
   // choice refused. A change made before that, queued or still a draft, is put
   // onto what is saved before it goes out.
   const readings = useRef(0);
+  // Whether the error is about a choice that was put back. No later save holds that
+  // choice, so its reason stays until the next change is made.
+  const putBack = useRef(false);
 
   const accept = useCallback((saved: ThemeSettings, savedVersion: number) => {
     setSettings(saved);
@@ -194,7 +197,7 @@ export function useThemeController(options: {
           // not visually roll that newer choice back while its own write waits.
           if (draftRef.current === next) showDraft(result.settings, result.settings);
           setStatus("ready");
-          setError(undefined);
+          if (!putBack.current) setError(undefined);
           return true;
         } catch (cause) {
           if (!mounted.current) return false;
@@ -208,6 +211,7 @@ export function useThemeController(options: {
               putOnNewest();
               if (attempt < SAVE_ATTEMPTS) continue;
             }
+            putBack.current = false;
             setStatus("conflict");
             setError(
               "This change is shown here but not saved, because another window changed these settings at the same time. Make it again to save it.",
@@ -224,11 +228,10 @@ export function useThemeController(options: {
             mayBeLaterBackground(next.appBackground) &&
             !sameValue(next.appBackground, saved?.appBackground) &&
             !overridesDroppedInAnyShownMode(next);
-          if (
-            (later ||
-              (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next))) &&
-            saved !== undefined
-          ) {
+          const refused =
+            saved !== undefined &&
+            (later || (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next)));
+          if (refused) {
             readings.current += 1;
             if (draftRef.current === next) {
               unsaved.current = [];
@@ -237,6 +240,7 @@ export function useThemeController(options: {
               unsaved.current = unsaved.current.filter((waiting) => waiting !== write);
             }
           }
+          putBack.current = refused;
           setStatus("unavailable");
           setError(
             later
@@ -259,6 +263,7 @@ export function useThemeController(options: {
       const write: ThemeWrite = { ...from, next, whole };
       unsaved.current = [...unsaved.current, write];
       draftFrom.current = { ...from, before: next };
+      putBack.current = false;
       // Queued behind whatever is already in flight, so this write expects the
       // version that one produced rather than the version this render saw.
       const started = queue.current;
