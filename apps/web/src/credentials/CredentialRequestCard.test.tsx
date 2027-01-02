@@ -370,7 +370,9 @@ describe("managed 1Password cards, Broadcast masking, and person-initiated threa
     // Written manual input still submits on Enter.
     const manualAnswer = vi.fn(async () => true);
     const manualView = render(<CredentialRequestCard card={card} answer={manualAnswer} />);
-    const input = within(manualView.container).getByLabelText("Linear API token");
+    const input = within(manualView.container).getByLabelText("Linear API token", {
+      selector: "input",
+    });
     await user.type(input, "manual-token{Enter}");
     expect(manualAnswer).toHaveBeenCalledWith({
       id: card.id,

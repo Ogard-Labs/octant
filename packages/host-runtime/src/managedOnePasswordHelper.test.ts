@@ -834,7 +834,6 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
 
     const tokens = new Map<string, string>();
     const tokenStore: CredentialStore = {
-      available: async () => true,
       has: async (id) => tokens.has(id),
       set: async (id, secret) => {
         tokens.set(id, secret);
