@@ -245,12 +245,11 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
             );
           }
           if (expressiveConfigured) {
-            const nextStatus: SpeechCapabilityStatus =
-              status.expressivePlayback ?? {
-                status: "unavailable",
-                reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
-                settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
-              };
+            const nextStatus: SpeechCapabilityStatus = status.expressivePlayback ?? {
+              status: "unavailable",
+              reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+              settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+            };
             setHostExpressive((prev) =>
               prev !== undefined &&
               prev.client === client &&

@@ -19,10 +19,7 @@ import {
   useReadAloudController,
   type ReadAloudControllerHandle,
 } from "./ReadAloudContext";
-import {
-  EXPRESSIVE_PLAYBACK_PENDING_REASON,
-  useSpeechCapability,
-} from "./SpeechCapabilityContext";
+import { EXPRESSIVE_PLAYBACK_PENDING_REASON, useSpeechCapability } from "./SpeechCapabilityContext";
 
 export type { ReadAloudPhase, ReadAloudSnapshot, ReadAloudVoice } from "./readAloudController";
 

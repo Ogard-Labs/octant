@@ -216,8 +216,8 @@ export function TurnActions(props: TurnActionsProps) {
         {text.length === 0 ||
         readAloud.active ||
         readAloud.expressiveVoice === "unconfigured" ||
-        (readAloud.expressiveVoice === "unavailable" && !readAloud.expressiveRepairable) ? null : readAloud.expressiveVoice ===
-          "unavailable" ? (
+        (readAloud.expressiveVoice === "unavailable" &&
+          !readAloud.expressiveRepairable) ? null : readAloud.expressiveVoice === "unavailable" ? (
           <OctantIconButton
             disabled={readAloud.openExpressiveSettings === undefined}
             label={`Change expressive playback — ${readAloud.expressiveUnavailableReason ?? "Expressive playback unavailable."}`}
@@ -261,12 +261,7 @@ export function TurnActions(props: TurnActionsProps) {
       {readAloud.error === undefined ? null : (
         <OctantAlert
           action={
-            <OctantButton
-              onClick={readAloud.clearError}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
+            <OctantButton onClick={readAloud.clearError} size="sm" type="button" variant="ghost">
               Dismiss
             </OctantButton>
           }

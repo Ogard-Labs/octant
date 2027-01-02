@@ -5,10 +5,7 @@ import type {
   SpeechStatusResponse,
   SpeechSynthesisVoice,
 } from "@octant/contracts";
-import {
-  EXPRESSIVE_PLAYBACK_PAIRED_REASON,
-  LOCAL_SPEECH_DOWNLOADING_REASON,
-} from "@octant/domain";
+import { EXPRESSIVE_PLAYBACK_PAIRED_REASON, LOCAL_SPEECH_DOWNLOADING_REASON } from "@octant/domain";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { memo } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -366,13 +363,19 @@ describe("speech capability", () => {
       return (
         <>
           <output data-testid="expr-top">{speech.expressivePlayback.status}</output>
-          <output data-testid="expr-status">{speech.status.expressivePlayback?.status ?? "none"}</output>
+          <output data-testid="expr-status">
+            {speech.status.expressivePlayback?.status ?? "none"}
+          </output>
         </>
       );
     }
 
     const view = render(
-      <SpeechCapabilityProvider client={firstClient} instances={[openAiInstance]} settings={settings}>
+      <SpeechCapabilityProvider
+        client={firstClient}
+        instances={[openAiInstance]}
+        settings={settings}
+      >
         <ExpressiveProbe />
       </SpeechCapabilityProvider>,
     );
@@ -383,7 +386,11 @@ describe("speech capability", () => {
 
     // Switching to a paired client invalidates the pending first request and adopts paired denial cleanly.
     view.rerender(
-      <SpeechCapabilityProvider client={secondClient} instances={[openAiInstance]} settings={settings}>
+      <SpeechCapabilityProvider
+        client={secondClient}
+        instances={[openAiInstance]}
+        settings={settings}
+      >
         <ExpressiveProbe />
       </SpeechCapabilityProvider>,
     );
@@ -431,7 +438,11 @@ describe("speech capability", () => {
     }));
     const localClient = { ...fakeSpeechClient().client, status: localReadyStatus };
     view.rerender(
-      <SpeechCapabilityProvider client={localClient} instances={[openAiInstance]} settings={settings}>
+      <SpeechCapabilityProvider
+        client={localClient}
+        instances={[openAiInstance]}
+        settings={settings}
+      >
         <ExpressiveProbe />
       </SpeechCapabilityProvider>,
     );

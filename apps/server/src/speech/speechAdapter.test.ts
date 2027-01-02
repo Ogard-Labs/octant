@@ -936,19 +936,35 @@ describe("OpenAI expressive Realtime playback adapter", () => {
   it("refuses tool calls, MCP lifecycle events, non-audio text, malformed terminal responses, mismatched IDs, binary frames, malformed PCM, and oversized output without retrying or leaking audio", async () => {
     const badEvents: ReadonlyArray<unknown> = [
       { type: "response.function_call_arguments.delta", delta: '{"cmd":"rm -rf /"}' },
-      { type: "response.output_item.added", response_id: "resp_bad_1", item: { type: "function_call", name: "shell" } },
-      { type: "response.output_item.added", response_id: "resp_bad_1", item: { type: "mcp_call", name: "browser" } },
+      {
+        type: "response.output_item.added",
+        response_id: "resp_bad_1",
+        item: { type: "function_call", name: "shell" },
+      },
+      {
+        type: "response.output_item.added",
+        response_id: "resp_bad_1",
+        item: { type: "mcp_call", name: "browser" },
+      },
       { type: "response.mcp_call.in_progress", item_id: "item_1" },
       { type: "response.mcp_call.completed", item_id: "item_1" },
       { type: "mcp_list_tools.in_progress" },
       { type: "response.output_text.delta", delta: "I ran your tool" },
       { type: "response.output_text.done", text: "I ran your tool" },
-      { type: "response.content_part.added", response_id: "resp_bad_1", part: { type: "output_text", text: "hi" } },
+      {
+        type: "response.content_part.added",
+        response_id: "resp_bad_1",
+        part: { type: "output_text", text: "hi" },
+      },
       {
         type: "session.updated",
         session: { audio: { output: { format: { type: "audio/pcmu", rate: 8_000 } } } },
       },
-      { type: "response.output_audio.delta", response_id: "resp_other", delta: Buffer.from([1, 2, 3, 4]).toString("base64") },
+      {
+        type: "response.output_audio.delta",
+        response_id: "resp_other",
+        delta: Buffer.from([1, 2, 3, 4]).toString("base64"),
+      },
       { type: "response.output_audio.delta", response_id: "resp_bad_1", delta: "not!valid!base64" },
       {
         type: "response.output_audio.delta",
@@ -1008,7 +1024,10 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     binFactory.created[0]!.socket.emitOpen();
     binFactory.created[0]!.socket.emitRawMessage(
       new TextEncoder().encode(
-        JSON.stringify({ type: "response.created", response: { id: "resp_bin", status: "in_progress" } }),
+        JSON.stringify({
+          type: "response.created",
+          response: { id: "resp_bin", status: "in_progress" },
+        }),
       ),
     );
     expect(await binPending).toMatchObject({
@@ -1016,7 +1035,9 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       providerFailure: { category: "protocol", message: expect.stringMatching(/binary frame/i) },
     });
     expect(
-      binFactory.created[0]!.socket.sent.some((frame) => JSON.parse(frame).type === "response.cancel"),
+      binFactory.created[0]!.socket.sent.some(
+        (frame) => JSON.parse(frame).type === "response.cancel",
+      ),
     ).toBe(false);
 
     // Missing response.status or mismatched response.id on response.done fails closed.
@@ -1172,7 +1193,10 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     });
     expect(stalledTimeoutResult).toMatchObject({
       status: "failed",
-      providerFailure: { category: "unavailable", message: expect.stringMatching(/maximum duration/i) },
+      providerFailure: {
+        category: "unavailable",
+        message: expect.stringMatching(/maximum duration/i),
+      },
     });
     expect(stalledTimeoutFactory.created).toHaveLength(0);
 
