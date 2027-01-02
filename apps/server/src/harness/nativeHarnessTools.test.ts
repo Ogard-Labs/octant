@@ -92,6 +92,19 @@ async function fixture(
 const call = (tools: ReturnType<typeof createNativeHarnessTools>, name: string, input: unknown) =>
   tools.execute({ name, inputJson: JSON.stringify(input) });
 
+/** The person's queue as the session store keeps it: it gives the oldest notes that fit. */
+const notesQueue = (notes: string[]) => (roomBytes: number) => {
+  const taken: string[] = [];
+  let room = roomBytes;
+  for (const note of [...notes]) {
+    room -= Buffer.byteLength(JSON.stringify(note), "utf8") + 1;
+    if (room < 0) break;
+    taken.push(note);
+    notes.shift();
+  }
+  return taken;
+};
+
 describe("the command limits the person set", () => {
   it("applies each change to the next command, and leaves a time the model named alone", async () => {
     const timeouts: number[] = [];
@@ -176,6 +189,38 @@ describe("the command limits the person set", () => {
     expect(encoded).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_RESULT_BYTES);
     // As much as fits, not merely something that does.
     expect(encoded).toBeGreaterThan(MAX_PROVIDER_TOOL_RESULT_BYTES - 8 * 1_024);
+  });
+
+  it.each([
+    ["in Japanese", ["最後の行を先に見てください。".repeat(400).slice(0, 4_096)]],
+    ["of full length, two at once", ["a".repeat(4_096), "b".repeat(4_096)]],
+  ])("cuts a command's output for notes %s and loses nothing of either", async (_name, notes) => {
+    const queue = [...notes];
+    const output = [
+      ...Array.from({ length: 6_000 }, (_, index) => JSON.stringify({ id: index, ok: true })),
+      "the end",
+    ].join("\n");
+    const { tools } = await fixture(
+      {},
+      {
+        shell: { run: async () => ({ status: "ran", exitCode: 1, output, truncated: false }) },
+        steering: notesQueue(queue),
+      },
+      "code",
+      undefined,
+      () => ({ commandSeconds: 120, commandOutputKilobytes: 48 }),
+    );
+
+    const { result } = await call(tools, "bash", { command: "cat log" });
+
+    expect(result).toMatchObject({
+      note_from_person: notes,
+      output: expect.stringMatching(/the end$/),
+    });
+    expect(queue).toEqual([]);
+    expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
   });
 
   it("never starts the output in the middle of a character", async () => {
@@ -690,6 +735,28 @@ describe("native harness tools", () => {
     expect((await call(steered.tools, "read", { path: "a.ts" })).result).not.toHaveProperty(
       "note_from_person",
     );
+  });
+
+  it("leaves a note queued that an answer has no room for, and hands it over with the next", async () => {
+    const queue = ["Skip the docs. ".repeat(200).trim()];
+    const steered = await fixture(
+      {},
+      {
+        webFetch: async ({ url }) =>
+          ({ url, text: "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES - 2_000) }) as never,
+        steering: notesQueue(queue),
+      },
+    );
+
+    const full = await call(steered.tools, "web-fetch", { url: "https://example.test/" });
+    expect(full.result).not.toHaveProperty("note_from_person");
+    expect(queue).toHaveLength(1);
+
+    const [note] = queue;
+    expect((await call(steered.tools, "read", { path: "a.ts" })).result).toMatchObject({
+      note_from_person: [note],
+    });
+    expect(queue).toEqual([]);
   });
 
   describe("goals", () => {

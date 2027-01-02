@@ -280,8 +280,11 @@ export interface NativeHarnessToolPorts {
   readonly goal?: NativeHarnessGoalPort;
   /** The skills effective for the thread, when the host can resolve them. */
   readonly skills?: NativeHarnessSkillPort;
-  /** Queued notes from the person, handed to the lead inside the next tool result. */
-  readonly steering?: () => ReadonlyArray<string>;
+  /**
+   * Queued notes from the person, handed to the lead inside the next tool
+   * result: the oldest that `roomBytes` holds as JSON. The rest stay queued.
+   */
+  readonly steering?: (roomBytes: number) => ReadonlyArray<string>;
   /** Told when an authorized call has finished, whether or not it ran a command. */
   readonly callEnded?: (callId: string) => void;
   /** Asks the person and waits; resolves with the answer or how the wait ended. */
@@ -443,7 +446,7 @@ export function createNativeHarnessTools(
     }
     if (name === "diagnostics") {
       try {
-        return withSteering(
+        return withNotes(
           await runNativeHarnessDiagnostics(
             args as NativeHarnessDiagnosticsArguments,
             options,
@@ -498,10 +501,10 @@ export function createNativeHarnessTools(
       // left for the command is let go here rather than when a shell starts.
       options.ports.callEnded?.(String(request.actionId));
     }
-    return withSteering(outcome);
+    return withNotes(outcome);
   }
 
-  function withSteering<
+  function withNotes<
     T extends {
       readonly result: unknown;
       readonly isError?: boolean;
@@ -511,13 +514,34 @@ export function createNativeHarnessTools(
       readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
     },
   >(outcome: T): T {
-    const notes = options.ports.steering?.() ?? [];
-    if (notes.length === 0 || typeof outcome.result !== "object" || outcome.result === null) {
+    const result: unknown = outcome.result;
+    // A command's result took its notes before its output was cut.
+    if (typeof result !== "object" || result === null || "note_from_person" in result) {
       return outcome;
     }
-    // The person's note rides inside the tool result so it lands mid-turn.
-    return { ...outcome, result: { ...(outcome.result as object), note_from_person: notes } };
+    const notes = notesFromPerson(
+      options.ports,
+      MAX_PROVIDER_TOOL_RESULT_BYTES -
+        REMARK_ROOM_BYTES -
+        Buffer.byteLength(JSON.stringify({ ...result, note_from_person: [] }), "utf8"),
+    );
+    return notes.note_from_person === undefined
+      ? outcome
+      : { ...outcome, result: { ...result, ...notes } };
   }
+}
+
+/**
+ * The person's queued notes as they ride inside a tool result, so they land
+ * mid-turn. Only what fits is asked for: a result that grows too large is
+ * replaced, and a note in it would be lost with the answer.
+ */
+function notesFromPerson(
+  ports: NativeHarnessToolPorts,
+  roomBytes: number,
+): { readonly note_from_person?: ReadonlyArray<string> } {
+  const notes = ports.steering?.(roomBytes) ?? [];
+  return notes.length === 0 ? {} : { note_from_person: notes };
 }
 
 function isOffered(
@@ -659,8 +683,13 @@ async function execute(
         status: run.status,
         ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
       };
+      const notes = notesFromPerson(ports, COMMAND_NOTES_BYTES);
       return {
-        result: { ...ended, ...commandOutput(run.output, call.limits, ended) },
+        result: {
+          ...ended,
+          ...commandOutput(run.output, call.limits, { ...ended, ...notes }),
+          ...notes,
+        },
         isError: run.status === "timed-out" || (run.exitCode !== undefined && run.exitCode !== 0),
       };
     }
@@ -1015,11 +1044,14 @@ async function checkGoalCriterion(
     outcome: met ? "met" : "unmet",
     ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
   };
-  const current = { goal: nativeHarnessGoalSummary(changed.goal) };
+  const after = {
+    goal: nativeHarnessGoalSummary(changed.goal),
+    ...notesFromPerson(ports, COMMAND_NOTES_BYTES),
+  };
   return ok({
     ...checked,
-    ...commandOutput(run.output, limits, { ...checked, ...current }),
-    ...current,
+    ...commandOutput(run.output, limits, { ...checked, ...after }),
+    ...after,
   });
 }
 
@@ -1140,17 +1172,20 @@ function intentFor(name: NativeHarnessToolName, args: unknown): string {
   return detail.length === 0 ? name : `${label}: ${detail}`;
 }
 
+/** What a result leaves free for Octant's remark that the same call keeps coming back. */
+const REMARK_ROOM_BYTES = 1_024;
+
 /**
- * What a command's result leaves free, for what joins it after this: a note
- * from the person, or Octant's remark that the same call keeps coming back.
+ * The most the person's notes take of a command's result, whose output is cut
+ * to leave them room. One note of any length fits, in any script.
  */
-const COMMAND_RESULT_ROOM_BYTES = 8 * 1_024;
+const COMMAND_NOTES_BYTES = 25 * 1_024;
 
 /**
  * The end of a command's output, which usually carries the answer: as much as
- * the person lets the model read, and no more than the result can carry. A
- * quote or a line break takes twice its size there, and a result that is too
- * large is replaced, its end first.
+ * the person lets the model read, and no more than the result can carry beside
+ * the `rest` of it. A quote or a line break takes twice its size there, and a
+ * result that is too large is replaced, its end first.
  */
 function commandOutput(
   output: string,
@@ -1177,7 +1212,7 @@ function commandOutput(
       JSON.stringify({ ...rest, output: bytes.subarray(startOfCharacter(start)).toString("utf8") }),
       "utf8",
     ) <=
-    MAX_PROVIDER_TOOL_RESULT_BYTES - COMMAND_RESULT_ROOM_BYTES;
+    MAX_PROVIDER_TOOL_RESULT_BYTES - REMARK_ROOM_BYTES;
   let from = Math.max(0, bytes.length - limits.commandOutputKilobytes * 1_024);
   if (!fits(from)) {
     let fitting = bytes.length;

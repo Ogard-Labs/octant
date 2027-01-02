@@ -125,7 +125,8 @@ turn that is already running.
 - **Command output the model reads** (`commandOutputKilobytes`) keeps the end of
   a command's output, where its errors and result are. A tool result holds 64 KB
   as it is encoded, where a quote or a line break takes twice its size, so
-  output full of them is cut shorter than the number rather than lost.
+  output full of them is cut shorter than the number rather than lost. So is
+  output that shares its result with notes the person typed while it ran.
 
 ### Tools the person blocks
 
@@ -933,6 +934,7 @@ the model at another size.
   calls for another provider. The store also keeps routing decisions, turn records, context reductions, advisor interventions,
   the steering notes a person typed (queued, handed to the lead inside a tool
   result, dropped at the turn's end — so a restart keeps an undelivered one).
+  A result takes the oldest notes it has room for, and the others stay queued.
   A client mints each note's id, and a queue of an id among the thread's
   last 64 notes — even one delivered or taken since — lands nothing new, so a
   retried steer is not a second note. Notes left when the turn ends become

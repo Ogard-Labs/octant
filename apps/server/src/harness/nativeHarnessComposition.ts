@@ -935,7 +935,10 @@ export function createNativeHarnessComposition(
         }),
     ...(options.activity === undefined
       ? {}
-      : { steering: () => options.activity!.deliverSteering(scope.parentThreadId) }),
+      : {
+          steering: (roomBytes) =>
+            options.activity!.deliverSteering(scope.parentThreadId, roomBytes),
+        }),
   });
   const unavailableShell: NativeHarnessShellPort = {
     run: async () => ({ status: "unavailable", output: "", truncated: false, launched: false }),

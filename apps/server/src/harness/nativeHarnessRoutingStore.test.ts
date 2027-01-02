@@ -1379,11 +1379,45 @@ describe("native harness session store", () => {
     expect(store.read(threadId)?.steering).toMatchObject([
       { text: "Use sqlite.", status: "queued" },
     ]);
-    expect(store.deliverSteering(threadId)).toEqual(["Use sqlite."]);
-    expect(store.deliverSteering(threadId)).toEqual([]);
+    expect(store.deliverSteering(threadId, 8_192)).toEqual(["Use sqlite."]);
+    expect(store.deliverSteering(threadId, 8_192)).toEqual([]);
     expect(store.read(threadId)?.steering).toMatchObject([{ status: "delivered" }]);
     store.clearSteering(threadId, "delivered");
     expect(store.read(threadId)?.steering).toEqual([]);
+  });
+
+  it("hands over the oldest notes a tool result has room for, in order, and keeps the rest queued", () => {
+    const threadId = "00000000-0000-4000-8000-000000000027";
+    const store = new NativeHarnessSessionStore({
+      journal: journalFor(openConnection()),
+      uuid: uuidFactory(),
+      actor,
+      clock: () => now,
+    });
+    store.ensure({
+      threadId,
+      mode: "code",
+      leadSlotId: "default" as never,
+      lead: candidate("big") as never,
+    });
+    // A note counts as it is sent: three bytes a character here, and quotes around it.
+    const texts = ["First.", "最".repeat(1_000), "Last."];
+    for (const [index, text] of texts.entries())
+      store.queueSteering(threadId, {
+        id: `00000000-0000-4000-8000-00000000008${index}`,
+        text,
+        status: "queued",
+        at: now,
+      } as never);
+
+    expect(store.deliverSteering(threadId, 3_000)).toEqual(["First."]);
+    expect(store.read(threadId)?.steering?.map((note) => note.status)).toEqual([
+      "delivered",
+      "queued",
+      "queued",
+    ]);
+    expect(store.deliverSteering(threadId, 3_002)).toEqual([]);
+    expect(store.deliverSteering(threadId, 8_192)).toEqual(texts.slice(1));
   });
 
   it("keeps a steering note typed before a restart and hands it to the lead on the next turn", () => {
@@ -1412,7 +1446,7 @@ describe("native harness session store", () => {
       lead: candidate("big") as never,
     });
     before.queueSteering(threadId, note(1, "Use sqlite."));
-    expect(before.deliverSteering(threadId)).toEqual(["Use sqlite."]);
+    expect(before.deliverSteering(threadId, 8_192)).toEqual(["Use sqlite."]);
     // Typed after the last tool step of a turn the process never finished.
     before.queueSteering(threadId, note(2, "Skip the docs."));
 
@@ -1422,7 +1456,7 @@ describe("native harness session store", () => {
       { text: "Skip the docs.", status: "queued" },
     ]);
     after.clearSteering(threadId, "delivered");
-    expect(after.deliverSteering(threadId)).toEqual(["Skip the docs."]);
+    expect(after.deliverSteering(threadId, 8_192)).toEqual(["Skip the docs."]);
     after.clearSteering(threadId, "delivered");
     expect(open().read(threadId)?.steering).toEqual([]);
   });
