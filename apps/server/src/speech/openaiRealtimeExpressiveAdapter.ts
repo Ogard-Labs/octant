@@ -151,10 +151,7 @@ export async function synthesizeExpressiveRealtime(
   }
 
   const trimmedText = options.text.trim();
-  if (
-    trimmedText.length === 0 ||
-    trimmedText.length > SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS
-  ) {
+  if (trimmedText.length === 0 || trimmedText.length > SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS) {
     return {
       status: "failed",
       providerFailure: {
@@ -270,11 +267,7 @@ export async function synthesizeExpressiveRealtime(
       }
     };
 
-    const finish = (
-      result: SpeechSynthesisResult,
-      closeReason: string,
-      sendCancel = false,
-    ) => {
+    const finish = (result: SpeechSynthesisResult, closeReason: string, sendCancel = false) => {
       if (settled) return;
       settled = true;
       clearTimers();
@@ -482,10 +475,7 @@ export async function synthesizeExpressiveRealtime(
         }
         if (Array.isArray(item?.content)) {
           for (const part of item.content) {
-            if (
-              isRecord(part) &&
-              (part.type === "output_text" || part.type === "text")
-            ) {
+            if (isRecord(part) && (part.type === "output_text" || part.type === "text")) {
               fail(
                 {
                   category: "protocol",
@@ -582,8 +572,7 @@ export async function synthesizeExpressiveRealtime(
               fail(
                 {
                   category: "protocol",
-                  message:
-                    "Expressive playback refused an unexpected tool request from the model.",
+                  message: "Expressive playback refused an unexpected tool request from the model.",
                 },
                 "tool-call-refused",
               );
@@ -591,10 +580,7 @@ export async function synthesizeExpressiveRealtime(
             }
             if (Array.isArray(item.content)) {
               for (const part of item.content) {
-                if (
-                  isRecord(part) &&
-                  (part.type === "output_text" || part.type === "text")
-                ) {
+                if (isRecord(part) && (part.type === "output_text" || part.type === "text")) {
                   fail(
                     {
                       category: "protocol",

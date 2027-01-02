@@ -1197,7 +1197,9 @@ describe("Apple Speech in Voice settings", () => {
         }}
       />,
     );
-    expect(screen.getByText(/Opt-in expressive playback uses gpt-realtime-2\.1-mini/)).toBeVisible();
+    expect(
+      screen.getByText(/Opt-in expressive playback uses gpt-realtime-2\.1-mini/),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Turn off" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({
       voice: { synthesis: existingSynthesis },

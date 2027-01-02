@@ -835,7 +835,10 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       expressiveRealtimeSocketUrlFor("https://api.openai.com:8443/v1", "gpt-realtime-2.1-mini"),
     ).toBeUndefined();
     expect(
-      expressiveRealtimeSocketUrlFor("https://user:pass@api.openai.com/v1", "gpt-realtime-2.1-mini"),
+      expressiveRealtimeSocketUrlFor(
+        "https://user:pass@api.openai.com/v1",
+        "gpt-realtime-2.1-mini",
+      ),
     ).toBeUndefined();
   });
 
@@ -1037,7 +1040,9 @@ describe("OpenAI expressive Realtime playback adapter", () => {
     });
     expect(midFactory.created[0]!.socket.closeCalls).toHaveLength(1);
     expect(
-      midFactory.created[0]!.socket.sent.some((frame) => JSON.parse(frame).type === "response.cancel"),
+      midFactory.created[0]!.socket.sent.some(
+        (frame) => JSON.parse(frame).type === "response.cancel",
+      ),
     ).toBe(true);
 
     // Connect, idle, and total timeouts each close the socket and never retry.
@@ -1083,7 +1088,10 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       modelId: "gpt-realtime-2.1-mini" as never,
       voice: "marin" as never,
       text: "Auth error",
-      credentialResolver: { has: async () => true, resolve: async () => "sk-live-secret-value-999" },
+      credentialResolver: {
+        has: async () => true,
+        resolve: async () => "sk-live-secret-value-999",
+      },
       createWebSocket: errFactory.factory,
     });
     await vi.waitFor(() => expect(errFactory.created).toHaveLength(1));

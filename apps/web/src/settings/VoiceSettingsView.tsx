@@ -1613,7 +1613,10 @@ function ExpressivePlaybackDialog(props: ExpressivePlaybackDialogProps) {
         const submittedInstance = props.instances.find(
           (instance) => String(instance.id) === providerInstanceId,
         );
-        if (submittedInstance === undefined || submittedInstance.driverKind !== "openai-compatible") {
+        if (
+          submittedInstance === undefined ||
+          submittedInstance.driverKind !== "openai-compatible"
+        ) {
           setProblem({
             field: "provider",
             text: "Expressive playback requires an OpenAI API key endpoint.",
@@ -1698,9 +1701,7 @@ function ExpressivePlaybackDialog(props: ExpressivePlaybackDialogProps) {
         <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
         <OctantSelectField
           aria-label="Expressive playback voice"
-          {...(problem?.field === "voice"
-            ? { "aria-describedby": `${fieldId}-voice-error` }
-            : {})}
+          {...(problem?.field === "voice" ? { "aria-describedby": `${fieldId}-voice-error` } : {})}
           className="settings-view__select window-no-drag"
           id={`${fieldId}-voice`}
           name="voice"

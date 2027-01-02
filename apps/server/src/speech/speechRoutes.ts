@@ -1630,10 +1630,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     }
   }
 
-  async function synthesizeExpressive(
-    request: Request,
-    origin: string | null,
-  ): Promise<Response> {
+  async function synthesizeExpressive(request: Request, origin: string | null): Promise<Response> {
     const resolution = resolveExpressivePlaybackEndpoint(
       dependencies.readVoiceSettings().expressivePlayback,
       dependencies.listInstances(),

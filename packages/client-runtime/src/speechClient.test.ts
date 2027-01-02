@@ -128,7 +128,10 @@ describe("createSpeechClient", () => {
       expect(url).toBe("http://127.0.0.1:3100/api/speech/expressive");
       const body = JSON.parse(String(init?.body)) as { text: string };
       if (body.text === "bad-type") {
-        return new Response("not-audio", { status: 200, headers: { "content-type": "text/plain" } });
+        return new Response("not-audio", {
+          status: 200,
+          headers: { "content-type": "text/plain" },
+        });
       }
       if (body.text === "abort-me") {
         controller.abort();

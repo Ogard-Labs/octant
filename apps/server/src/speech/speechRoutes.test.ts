@@ -20,7 +20,11 @@ import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { AppleSpeechEngine } from "./appleSpeechEngine";
-import type { ExpressiveRealtimeOptions, SpeechAdapter, SpeechSynthesisResult } from "./speechAdapter";
+import type {
+  ExpressiveRealtimeOptions,
+  SpeechAdapter,
+  SpeechSynthesisResult,
+} from "./speechAdapter";
 import { createSpeechRouteHandler } from "./speechRoutes";
 
 const nowMs = Date.parse("2026-09-05T10:00:00.000Z");
