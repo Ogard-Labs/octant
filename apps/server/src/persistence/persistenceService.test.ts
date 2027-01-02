@@ -699,11 +699,11 @@ describe("PersistenceLive", () => {
     },
   );
 
-  it("erases at the first startup the old Code text only a purged thread's leftover record mentioned", async () => {
+  it("erases at the first startup the old checkout text only a purged thread's leftover record mentioned", async () => {
     const directory = temporaryDirectory();
     const purged = "00000000-0000-4000-8000-000000000941";
     const mentioned = "00000000-0000-4000-8000-000000000942";
-    const seeded = storeWithPurgedCodeThread(directory, purged);
+    const seeded = storeWithPurgedCheckoutThread(directory, purged);
     // The record goes first, so the text it mentioned is then mentioned nowhere.
     const request = randomUUID();
     seeded
@@ -763,9 +763,9 @@ describe("PersistenceLive", () => {
     expect(status).toMatchObject({ state: "current", integrity: "ok" });
   });
 
-  it("erases old Code text no record mentions on a host whose earlier purges were already cleaned up", async () => {
+  it("erases old checkout text no record mentions on a host whose earlier purges were already cleaned up", async () => {
     const directory = temporaryDirectory();
-    const seeded = storeWithPurgedCodeThread(directory, "00000000-0000-4000-8000-000000000951");
+    const seeded = storeWithPurgedCheckoutThread(directory, "00000000-0000-4000-8000-000000000951");
     seeded.exec(`DELETE FROM pending_session_sweep WHERE sweep = 'purge-leftovers'`);
     seeded
       .prepare(`INSERT INTO checkout_evidence_content_store VALUES (?, 'Private answer', ?, 14, ?)`)
@@ -1874,8 +1874,8 @@ function startupResult(directory: string, buildIdentity?: () => string | undefin
   );
 }
 
-/** A store of the newest version whose journal says this Code thread was purged. */
-function storeWithPurgedCodeThread(directory: string, purged: string): SqliteConnection {
+/** A store of the newest version whose journal says this checkout thread was purged. */
+function storeWithPurgedCheckoutThread(directory: string, purged: string): SqliteConnection {
   const seeded = openSqlite(join(directory, "octant.sqlite3"));
   applyMigrations(seeded, MIGRATIONS, () => now);
   const { events, projections } = createPhase1RuntimeRegistries();

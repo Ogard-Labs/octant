@@ -10,7 +10,7 @@ memory ([Person memory](memory.md#person-memory)); Coordinator threads
 owns the coordinator role ([Coordinator threads](coordinator-threads.md)).
 
 Status: built. The contracts and journal events; your instructions as a
-`person-instructions` block in Chat, Work, and Code on every provider and in
+`person-instructions` block in every thread on every provider and in
 Octant Harness's system prompt; Project instructions as a
 `project-instructions` block and a field beside Project memory; orchestration
 as an `orchestration-instructions` block for coordinator threads and a
@@ -35,7 +35,7 @@ so it cannot carry a rule the person wants followed.
 
 | Text                 | Written where                                 | Reaches                                                                              | Limit       |
 | -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ | ----------- |
-| Your instructions    | Settings › Threads › Instructions             | Every new turn in Chat, Work, and Code, on every provider, in every Project          | 8,000 chars |
+| Your instructions    | Settings › Threads › Instructions             | Every new turn in every thread, on every provider, in every Project                  | 8,000 chars |
 | Octant Harness       | Settings › Models › Octant Harness            | Every new turn that runs on Octant Harness, and no other, after your instructions    | 4,000 chars |
 | Project instructions | The Project's settings, beside Project memory | Every turn in that Project's threads, after your instructions                        | 4,000 chars |
 | Orchestration        | Settings › Threads › Instructions             | Coordinator threads only (and a Project's designated planner), after the texts above | 4,000 chars |
@@ -103,19 +103,19 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   worker), because they are rules the person wrote for all work in Octant. A
   provider's own subagent sees them only if its provider passes the lead's
   context to it; Octant does not inject them into a subagent.
-- **Who orchestrates.** The Work and Code turn runners ask whether the thread reads as
+- **Who orchestrates.** The folder and checkout turn runners ask whether the thread reads as
   a coordinator (its own role, or its Project's designated planner) on every
   turn, so Stop coordinating takes the orchestration block away at the next
   turn, which the held standing context sends as a restatement without it.
-  A thread with no folder is never a coordinator, so a Chat turn never gets it.
-- **Plan and Chat.** Plan and Chat get them too. They change nothing about
-  what Plan or Chat may do: Plan stays read-only and Chat keeps no folder and
+  A thread with no folder is never a coordinator, so a text turn never gets it.
+- **Plan and text threads.** Plan and text threads get them too. They change nothing about
+  what Plan or text threads may do: Plan stays read-only and a text thread keeps no folder and
   no shell.
 - **Inspector.** The context inspector lists each block by name (Your
   instructions, Project instructions, Orchestration) with its size in
-  Chat and Work. Octant Harness's own text has its own row there, and its size
+  text and folder threads. Octant Harness's own text has its own row there, and its size
   is counted as Your instructions, in Usage too: the person wrote both, and a
-  client refuses a whole answer that names a category it does not know. A Code
+  client refuses a whole answer that names a category it does not know. A checkout
   window, which is counted by part, counts them with Octant's
   instructions, as it counts person memory: the runtime's part list is a
   closed set, and a part per text would widen it for a few small blocks.
@@ -131,9 +131,9 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   wrote in words, and before person memory. It follows the same rules as the
   texts above: standing under one fixed key, added to Octant Harness's system
   prompt after them, sent on the turns Octant starts, listed in the inspector
-  as Review flows, and counted with Octant's instructions in a Code window.
+  as Review flows, and counted with Octant's instructions in a checkout window.
   No other thread gets it: a worker started without a flow, a helper, and a
-  Chat or Work thread.
+  text or folder thread.
 
 ## Authority
 
@@ -174,7 +174,7 @@ it. Limiting the texts to what only Octant knows keeps Octant a supplement.
   `review-flows` page with the whole record (the flows, the other checks, the
   bounds and Use flows in), with anything in a name, a "when" line or a note
   that looks like a secret redacted as it is everywhere in the export. A
-  Project's own Review flows choice is a Code setting and is not in the page.
+  Project's own Review flows choice is a checkout setting and is not in the page.
   Octant Harness's text is named only while there is one: a window older than
   the field refuses such an export rather than save one without the text.
 - Deleting a Project deletes its Project instructions. A Project is archived
@@ -206,7 +206,7 @@ field rereads the current text.
 Each slice lands on its own:
 
 1. Contracts, the journal events, and the `person-instructions` block in context
-   assembly for every mode and provider, with Octant Harness.
+   assembly for every thread and provider, with Octant Harness.
 2. Settings › Threads › Instructions: Your instructions.
 3. Project instructions: the Project field and its block.
 4. Orchestration: the field and its block for coordinator threads and a
@@ -224,7 +224,7 @@ Each slice lands on its own:
 
 - Domain and contracts: the events decode, stale versions are refused, and the
   limits hold.
-- Server: each block reaches a new session in Chat, Work, and Code on a
+- Server: each block reaches a new session in every thread on a
   provider that keeps its own conversation and on Octant Harness, in the order
   above, and Octant Harness's own text reaches no other provider; a held session is not sent a block
   again; an edit reaches a running
@@ -237,7 +237,7 @@ Each slice lands on its own:
 
 ## Project status files
 
-A Work Project may opt into a **status file**: `STATUS.md` at the top of its
+A folder Project may opt into a **status file**: `STATUS.md` at the top of its
 folder, where the work stands, with dated follow-ups and deadlines. The setting
 lives on the Project record as `statusFile` and is journaled as
 `project.work-status-file-changed@1`; absent reads as disabled, so every
@@ -245,7 +245,7 @@ Project, including one created before the setting existed or whose folder
 already holds a `STATUS.md`, starts off. The default-folder Project refuses it
 on the server: it holds what nobody gave a home, so there is no single piece of
 work for a status to describe. Enabling seeds `STATUS.md` if it is missing.
-While enabled, the file is read into every Work turn ahead of the thread's
+While enabled, the file is read into every folder turn ahead of the thread's
 transcript with a standing instruction to update it when the turn changes where
 the work stands and to leave it unchanged for questions and conversation; a
 completed turn that changed files without touching it gets a `Recent changes`
@@ -258,27 +258,27 @@ greeting. The file reaches the model as keyed standing context, so a runtime
 that keeps its own conversation receives it again only when it changed; the
 take-stock request is a one-turn instruction on the task's first turn, so the
 standing rule's text never changes (see
-[Held standing context](provider-sessions.md#held-standing-context)). The Work Project page, the
-Work board's follow-up mark, and the inbox's `follow-up-due` attention signal
+[Held standing context](provider-sessions.md#held-standing-context)). The folder Project page, the
+folder board's follow-up mark, and the inbox's `follow-up-due` attention signal
 read the same file on demand; nothing about its content is journaled. While
 disabled, Octant reads nothing from the folder for this purpose, adds no
 instruction, and writes nothing there; turning the setting off leaves an
 existing file untouched. Octant writes an agent brief in a user folder only
 when the person asks for an agent edit or applies a [repository lesson](#repository-lessons). Claude Code reads the
-person's global and the Project's `CLAUDE.md` in Work and Code: it loads them
+person's global and the Project's `CLAUDE.md` in folder and checkout threads: it loads them
 itself where its `user` and `project` setting sources are on, and Octant reads
 them as text with no authority only where those sources are off, while the
 Project's settings and code still follow trust (maintainer decision,
 2026-11-14; [Approval policies](approvals.md#approval-policies)).
-Codex Work threads read the Project's `AGENTS.md` as Code threads do, by
+Codex folder threads read the Project's `AGENTS.md` as checkout threads do, by
 Codex's own discovery from the repository root down to the Project root
 (maintainer decision, 2026-11-14, replacing the zero `project_doc_max_bytes`
-budget Work threads had). This narrows the always-on behavior the status file
+budget folder threads had). This narrows the always-on behavior the status file
 had at first.
 
 ## Repository lessons
 
-A local window can choose **Teach the repo** on a Work or Code assistant message,
+A local window can choose **Teach the repo** on a folder or checkout assistant message,
 or add a correction note when resolving a local Code review finding. The host
 asks the configured [summary job](model-endpoints.md#model-roles) once
 with the correction, at most 2,000 characters of the message or finding, and
@@ -290,8 +290,7 @@ What the person typed in **Teach the repo** is kept for that message while the w
 open when Escape or an outside press closes the dialog; **Cancel** and a proposal that was
 made forget it.
 
-The proposal appears in the thread and in Needs you. It targets the bound Work
-folder or Code checkout, including its branch when applicable. It chooses
+The proposal appears in the thread and in Needs you. It targets the bound folder or checkout, including its branch when applicable. It chooses
 `AGENTS.md`, falls back to an existing `CLAUDE.md` when `AGENTS.md` is absent,
 or creates a new `AGENTS.md` with `# Agent instructions` and `## Lessons`. The
 card says what the current runtime is known to read. The rule is instruction

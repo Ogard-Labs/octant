@@ -258,7 +258,7 @@ The card shows:
   example "Stop ends the wait; xAI may still finish and bill the clip".
 
 "Don't ask again" is offered as for images and kept the same way: journaled
-per Project, or for a Chat thread outside a Project in host memory.
+per Project, or for a text thread outside a Project in host memory.
 
 At Full access the card is skipped as it is for images: where the Project
 holds that choice or exactly one video profile is ready, and with several
@@ -408,7 +408,7 @@ which the person sets, like any turn.
 - A paired browser or phone can watch and download clips from threads it can
   open, and answer its own video cards in the thread, as it answers image
   cards. A client that cannot show the card's price cannot approve it. A
-  paired client does not stop jobs. A paired browser or a desktop Code pane
+  paired client does not stop jobs. A paired browser or a desktop checkout pane
   showing a paired computer reads clips through that computer's session in
   byte ranges, up to 512 MB, and plays them from memory.
   Leaving the thread stops requesting clip ranges and frees its playback copy.
@@ -482,7 +482,7 @@ At startup the host reconciles every video job the journal left unfinished:
   them.
 - Reference images follow the image rule. They are named on the card and need
   that card's confirmation, and a model that cannot take them is not offered.
-- Delivering a completed clip marks a Chat, Work or Code thread as having
+- Delivering a completed clip marks a thread as having
   read outside content. Pending and declined replies contain only host status.
 - Nothing goes to an Octant-operated service. No telemetry is added.
 
@@ -757,11 +757,11 @@ media tool port (`@octant/plugin-api/media-tools`). It has `generate` and
 `save` operations, and the same host-owned boundaries as
 `octant_create_image`: confinement, bytes, credentials, spend, consent and the
 access level stay in the host. Workspace references must pass protected-file
-checks both when offered and when read. A Work or Code turn can save a
+checks both when offered and when read. A folder or checkout turn can save a
 completed clip by its clip ID or by the job ID returned while generation
 was still running. The save refuses protected paths and existing files.
 
-It is offered in Chat, Work and Code only while an enabled profile has a
+It is offered in every thread only while an enabled profile has a
 video model. It is never offered in Plan or a Side Chat, and in an unattended
 turn only where the Project keeps a choice. The tool's schema lists only the
 options the selected model declares. Its host line tells every provider to

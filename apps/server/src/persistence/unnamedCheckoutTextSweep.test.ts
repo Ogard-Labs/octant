@@ -13,7 +13,7 @@ import {
   THREAD_RETENTION_AGGREGATE,
   THREAD_RETENTION_AGGREGATE_ID,
 } from "./threadRetentionProjection";
-import { sweepUnnamedCodeText } from "./unnamedCodeTextSweep";
+import { sweepUnnamedCheckoutText } from "./unnamedCheckoutTextSweep";
 
 const directories: Array<string> = [];
 const before = "2026-10-26T11:00:00.000Z";
@@ -26,7 +26,7 @@ afterEach(() => {
   }
 });
 
-describe("unnamed Code text sweep", () => {
+describe("unnamed checkout text sweep", () => {
   it("erases the old text no record mentions, and keeps what one names or was sent for a thread", () => {
     const store = openStore();
     purge(store.connection, randomUUID());
@@ -37,7 +37,10 @@ describe("unnamed Code text sweep", () => {
     });
     const sent = store.put("yes", { sentFor: decodeThreadId(randomUUID()) });
 
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 2 });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 2,
+    });
     for (const id of unnamed) expect(store.has(id)).toBe(false);
     expect(store.has(named)).toBe(true);
     expect(store.has(sent)).toBe(true);
@@ -90,7 +93,10 @@ describe("unnamed Code text sweep", () => {
     purge(store.connection, randomUUID());
     const mentioned = store.put("in doubt");
     mention(store.connection, mentioned);
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 0 });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 0,
+    });
     expect(store.has(mentioned)).toBe(true);
   });
 
@@ -100,7 +106,10 @@ describe("unnamed Code text sweep", () => {
     purge(store.connection, gone);
     const counted = store.put("a message the ledger counted");
     ledger(store.connection, gone, counted);
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 1 });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 1,
+    });
     expect(store.has(counted)).toBe(false);
   });
 
@@ -114,7 +123,10 @@ describe("unnamed Code text sweep", () => {
       expect(store.has(id)).toBe(true);
     }
     const unnamed = store.put("named nowhere");
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 1 });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 1,
+    });
     expect(store.has(unnamed)).toBe(false);
   });
 
@@ -128,23 +140,32 @@ describe("unnamed Code text sweep", () => {
         insertEvent(store.connection, "thread-goal", randomUUID(), { goal: {} });
       insertEvent(store.connection, "thread-goal", randomUUID(), { goal: { text: mentioned } });
     })();
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 1 });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 1,
+    });
     expect(store.has(mentioned)).toBe(true);
     expect(store.has(unnamed)).toBe(false);
   });
 
-  it("keeps text from after the last purge of a Code thread, and all of it where none was purged", () => {
+  it("keeps text from after the last purge of a checkout thread, and all of it where none was purged", () => {
     const purged = openStore();
     purge(purged.connection, randomUUID());
     const newer = purged.put("typed after the purge", undefined, after);
-    expect(sweepUnnamedCodeText(purged.connection)).toEqual({ status: "swept", textsRemoved: 0 });
+    expect(sweepUnnamedCheckoutText(purged.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 0,
+    });
     expect(purged.has(newer)).toBe(true);
 
     for (const mode of [undefined, "chat", "work"] as const) {
       const store = openStore();
       if (mode !== undefined) purge(store.connection, randomUUID(), mode);
       const typed = store.put("an answer in a thread still here");
-      expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 0 });
+      expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+        status: "swept",
+        textsRemoved: 0,
+      });
       expect(store.has(typed)).toBe(true);
     }
   });
@@ -158,14 +179,17 @@ describe("unnamed Code text sweep", () => {
       `CREATE TRIGGER refuse_second BEFORE DELETE ON checkout_evidence_content_store
        WHEN old.body_text = 'second' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
     );
-    expect(() => sweepUnnamedCodeText(store.connection)).toThrow("refused");
+    expect(() => sweepUnnamedCheckoutText(store.connection)).toThrow("refused");
     expect(store.has(first)).toBe(true);
     store.connection.exec(`DROP TRIGGER refuse_second`);
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "swept", textsRemoved: 2 });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({
+      status: "swept",
+      textsRemoved: 2,
+    });
     expect(store.has(second)).toBe(false);
 
     const later = store.put("left unnamed afterwards");
-    expect(sweepUnnamedCodeText(store.connection)).toEqual({ status: "not-pending" });
+    expect(sweepUnnamedCheckoutText(store.connection)).toEqual({ status: "not-pending" });
     expect(store.has(later)).toBe(true);
   });
 });

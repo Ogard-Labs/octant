@@ -16,7 +16,7 @@
   Reviewed, and off at Full access, where the mark is recorded and shown
   but never prompts or blocks;
   a person turns it down for one thread by setting its level, or for a
-  Project's new threads by setting the Project's level, in Work and Code
+  Project's new threads by setting the Project's level, in folder and checkout threads
   alike, and back up the same way (`outsideContentRecordedOnly`). No
   switch turns it down for the harness's own tools at a level below Full
   access: the gate is what keeps a marked thread's irreversible calls asking
@@ -42,10 +42,10 @@
     content ([Debugger](debugger.md)). Browser and `web-search` do not ask
     because of it either.
 
-  At Full access in Work and Code the taint is recorded only (see
-  [modes](../architecture.md#modes-chat-work-and-code)). A contract test refuses a catalog entry in a
+  At Full access in folder and checkout threads the taint is recorded only (see
+  [thread bindings](../architecture.md#one-thread-and-its-bindings)). A contract test refuses a catalog entry in a
   destructive, credential, outside-Project, or privilege-expansion class
-  without that flag. A Code Git action a person takes from a window is that
+  without that flag. A checkout Git action a person takes from a window is that
   person's own per-action act, and no agent tool issues one.
   The prompt that asks says why. A harness approval asked for the thread's
   own call (`singleUse`), an MCP tool prompt, and a Computer use approval on
@@ -79,7 +79,7 @@
   runtime gave one. A call that later fails, is denied, or is cancelled may
   already have returned a page, so the start marks. A driver may report it
   whether or not it reports tool activity.
-  - Chat, Work, and Code turn runners mark the thread. A child run's runner
+  - Turn runners mark the thread. A child run's runner
     marks the run's own id, which is where its harness tools read the mark.
     Each runner marks before it looks at its event budget or a Stop, since
     the read reached the model either way.
@@ -94,7 +94,7 @@
     same reason, so retrying cannot resume the provider session that read it
     while the thread is unmarked. A host restart forgets what is owed.
   - Marking does not gate a tool the runtime executes itself. Under Strict a
-    Code turn whose approvals the runtime's own reviewer answers (harness
+    checkout turn whose approvals the runtime's own reviewer answers (harness
     auto-review) is stopped at the mark and tells the person why, because the
     reviewer was chosen for the session while the thread was unmarked; the
     next turn starts without it, as auto-review is off on a marked thread
@@ -141,10 +141,10 @@
     ingestion refuses it as `stale`; an untainted thread answers
     `already-clear` and journals nothing. It is refused while the thread's
     turn is running or queued, when its last turn ended without the host
-    learning how (Code's `ambiguous`), and when the thread's own mode cannot
+    learning how (a checkout thread's `ambiguous`), and when the thread's own binding cannot
     be read for that window. A message still in the thread's message queue
     counts as a queued turn, whether the queue is moving, paused, or held.
-    The message queue answers all of this for every mode, and the check and
+    The message queue answers all of this for every thread, and the check and
     the append run under its per-thread ordering, so a send through the queue
     cannot land between them.
   - Only the person's `POST /api/thread-external-content` clears, from a local window or a device the host's own person paired (maintainer decision, 2026-11-12). Its `read`
@@ -152,17 +152,16 @@
     version a clear must name. The handler refuses every other device session, and it refuses the host's own scope. No tool, command, model output,
     structured reference, agent message, or host-run turn (routine, goal
     loop, usage-limit resume, child-run delivery) can clear.
-  - The mark is keyed by the bare thread id, and Chat, Work, and Code
-    threads share one id space: the journal refuses to start a thread under an
-    id another mode's thread already holds, so a client-chosen id cannot share
-    another mode's mark or, by being purged, erase it. A mark that threads of
+  - The mark is keyed by the bare thread id, and all threads share one id space: the journal refuses to start a thread under an
+    id another binding's thread already holds, so a client-chosen id cannot share
+    another binding's mark or, by being purged, erase it. A mark that threads of
     two modes already share (history from before that check) cannot be told
     apart, so a clear of it is refused as `thread-unavailable`.
   - One clear covers that thread and only it. A child run and a fork keep
-    their own taint; a Code fork, a Chat branch or restore, a follow-up, a
+    their own taint; a checkout fork, a text branch or restore, a follow-up, a
     thread a side task started, and a thread confirmed from a planner proposal
     start with their source's mark when they are made, and a mention or Side Chat of a marked
-    thread marks the thread reading it (see the Code fork rule under Modes).
+    thread marks the thread reading it (see the checkout fork rule under Modes).
     A Canvas written while its writer was marked keeps that mark after the
     writer is cleared, and marks the next thread that reads it.
   - Measured deterministic Auto/Shield scenario (2026-11-06): research ingestion,
@@ -182,7 +181,7 @@
     untainted thread: Full access, remembered harness approval classes,
     remembered MCP tool grants, computer-use grants, auto-review, and helper
     starts.
-  - It covers every mode and provider because it changes only Octant's own
+  - It covers every thread and provider because it changes only Octant's own
     gate. It cannot cover a provider runtime's own tools: those run under the
     runtime's approvals and sandbox, and a clear changes nothing about them.
   - On replay a clear deletes the thread's ingestion rows and zeroes its taint
@@ -215,7 +214,7 @@
 
 ## Data lifecycle
 
-- **Code check snoozes.** The host writes an indefinite Code snooze and
+- **Check snoozes.** The host writes an indefinite checkout snooze and
   `thread.checkout.check-wait-recorded@1` in one journal transaction. The snooze's
   optional `checkWaitGeneration` is a fresh identifier for that choice,
   even for two choices at the same clock time. It selects the
@@ -255,16 +254,16 @@
   stores, the thread's provider runtime scratch folder, harness sessions, the Octant Harness transcript (with its
   compaction summaries), Ollama session history, and Claude resume identity
   of every provider session
-  the thread's own Chat attempts, Work turns, or Code operations first
+  the thread's own text attempts, folder turns, or checkout operations first
   recorded or its child runs' session records name (each is keyed by that
-  provider session, not by the harness session record, and a session a Chat
+  provider session, not by the harness session record, and a session a text
   branch copied from its source stays with the source), and a
   managed worktree only when no other
   thread still references it, and only at a path inside that repository's
   managed worktree directory: a receipt that names any other path, or one
   the sweep cannot read, leaves every owned worktree in place and keeps
   its file so the leftover is visible. It then records a tombstone so a
-  rebuild cannot resurrect the transcript. Code text (messages, answers,
+  rebuild cannot resurrect the transcript. Checkout text (messages, answers,
   reasoning, diffs, terminal and test output) is stored once however many
   threads hold the same text. The host keeps which threads a text was sent
   for, because no record names a typed answer, or a message that was reworded
@@ -273,22 +272,22 @@
   thread is purged too. Purges made before this rule left more behind, so the
   first startup after the upgrade erases it once, before anything else runs
   (maintainer decision, 2027-01-01): the comments, notes, runtime work, goals,
-  plans, to-dos and requests that name only purged threads, and the Code text
+  plans, to-dos and requests that name only purged threads, and the checkout text
   those records or the thread's kept context ledger name, when no other thread
   uses it. A thread whose own records are still here is left alone, and so is
   any record or text in doubt. It asks nobody, because it finishes purges that
-  were already confirmed. Most of the Code text that purges before this rule
+  were already confirmed. Most of the checkout text that purges before this rule
   left behind is named by none of those records. Nothing ties it to its thread
   and nothing in Octant can open it, so it is also erased once at that startup,
   right after them (maintainer decision, 2027-01-01): text stored before the
-  last purge of a Code thread, sent for no thread the host kept, whose id is
+  last purge of a checkout thread, sent for no thread the host kept, whose id is
   mentioned in no event, agent run result or background task list. A little of
   it can come from a thread that is still here, such as an answer typed before
   the host kept whose it was. Only the context ledger of a purged thread does
-  not count as a mention. A host that purged no Code thread loses nothing. An
-  import from Octant erases what the first of these covers from its own copies
-  of both stores and brings no text of the second kind, so what Octant's purges
-  left does not reach Nightly. Usage records are de-linked,
+  not count as a mention. A host that purged no checkout thread loses nothing.
+  An import from Octant erases what the first of these covers from its own
+  copies of both stores and brings no text of the second kind, so what Octant's
+  purges left does not reach Nightly. Usage records are de-linked,
   not erased: their token and cost aggregates stay for host accounting, the
   thread's identity leaves them (`subject_id` becomes NULL, modelled as a
   `deLinked` usage subject), and replay never re-links a purged thread.
@@ -364,7 +363,7 @@
   whose last update is older than their effective window; purging an
   already-purged thread succeeds idempotently. A device the host's own person paired sets a window and purges as a local window does (maintainer decision, 2026-11-12); a peer host and an
   agent grant can do neither. A purge erases by the bare thread id, so a thread
-  whose id another mode's thread also holds (history from before the journal
+  whose id another binding's thread also holds (history from before the journal
   refused that, below) is never purged: a thread-scoped purge refuses it as
   `invalid`, and a Project- or host-scoped purge passes over it. The one self-applying
   exception is startup journal compaction, which removes a
@@ -413,8 +412,8 @@
   journal are listed as omissions. The thread's generated images and retained
   Browser captures appear as attachment records without bytes. A local owner
   can also take one `octant.host-export/1` cut of what this host holds: a thread bundle for
-  every thread of every mode, Projects, Project memory, every Canvas (one a
-  Chat thread owns outside every Project names no Project), a
+  every thread whatever its binding, Projects, Project memory, every Canvas (one a
+  text thread owns outside every Project names no Project), a
   non-secret settings summary, usage export rows, and retention windows
   with purge tombstones. That call is a host-control read on the loopback
   route chain and intentionally stays local-host only (maintainer decision,
@@ -438,7 +437,7 @@
 
 ## Drafts and accepted messages
 
-- **Unsent composer drafts.** Each Chat, Work, and Code thread keeps one unsent
+- **Unsent composer drafts.** Each thread keeps one unsent
   composer draft in ordinary renderer storage on the client that typed it.
   Drafts are not journaled, not included in diagnostics, and not sent to a
   provider until the user sends the message. Mentions that live in the typed
@@ -473,12 +472,10 @@
   timestamps order the list. Recovery waits for host acceptance before
   clearing a submitted draft.
 
-- **Interrupted first messages.** Ordinary New thread and Project starts in
-  Chat, Work and Code move the submitted revision into private draft recovery
+- **Interrupted first messages.** Ordinary New thread and Project starts for text, folder and checkout threads move the submitted revision into private draft recovery
   before creating a thread, scratch folder or managed worktree. The receipt
   contains only the revision, computer, mode, provider account when known,
-  Project or scratch destination, requested thread, Work binding or Code
-  checkout when known, dispatch phase and exact submission identifiers.
+  Project or scratch destination, requested thread, folder binding or checkout when known, dispatch phase and exact submission identifiers.
   Prompt and files stay in the existing client draft store. The receipt
   adds no journal event, sync, diagnostics, permissions or retention period.
   At most 16 unresolved starts share the profile. If the record cannot be
@@ -492,10 +489,10 @@
 
   Record the transition to sending after staging attachments and evidence,
   before requesting a turn. On relaunch or reconnect, check the original
-  authorized computer and thread. Match Chat by submission ID, Work by
-  request and turn IDs through `lookupFirstTurn`, and Code by operation ID
-  through an anchored `conversationWindow`. A missing Work request can
-  still be in flight, and a missing Code anchor can follow a rewind.
+  authorized computer and thread. Match text threads by submission ID, folder threads by
+  request and turn IDs through `lookupFirstTurn`, and checkout threads by operation ID
+  through an anchored `conversationWindow`. A missing folder request can
+  still be in flight, and a missing checkout anchor can follow a rewind.
   A failed read, changed authority or incomplete history cannot prove
   non-delivery. Never infer acceptance from text, title or timing.
   [Recovery actions](start-screen.md#interrupted-first-messages) consume
@@ -503,7 +500,7 @@
   purge remove its recovery. Older drafts and Tools off keep their existing
   handling.
 
-- **Accepted message queue.** Chat, Work, and Code share a host-owned ordered
+- **Accepted message queue.** Text, folder and checkout threads share a host-owned ordered
   queue for messages the user submits while a turn runs. A successful enqueue
   acknowledges durable storage; the renderer then relinquishes the submitted
   draft and attachment ownership without clearing newer edits. Queue metadata,
@@ -519,13 +516,13 @@
   enqueue once more without it, as an older client would.
   Stable submission identities prevent an acknowledgement retry from adding
   another message.
-  Code dispatch records a distinct operation identity for each attempt before
+  Checkout dispatch records a distinct operation identity for each attempt before
   admission begins. A durable pre-launch refusal keeps the queued message and
   attachments; explicit resume creates a fresh attempt instead of replaying a
   cached refusal. Recovery reconciles the recorded attempt before any retry,
   while genuine failures after admission remain terminal for that attempt.
   Beside the queue a window also reads which messages turns have taken lately,
-  each with the operation of the Code turn it began (the optional `taken`, kept
+  each with the operation of the checkout turn it began (the optional `taken`, kept
   in the host's memory and never journaled). A voice call goes by it to know
   whether an answer is still to come or the message was removed.
   Before sending a queue command, the client saves a bounded local retry receipt
@@ -539,17 +536,17 @@
   regardless of harness. Every dispatch checks the current Project, provider,
   model, checkout, access and context policy. Normal turn completion
   advances the queue automatically. The person's own cancel, changed authority,
-  unavailable attachments, uncertain delivery and a Work thread's Done mark
+  unavailable attachments, uncertain delivery and a folder thread's Done mark
   hold it with a visible reason. After an ordinary provider failure or a
   clean restart the queue continues by itself once, with no review of the
   queued messages first; a second failure in a row holds it (maintainer
   request, 2026-11-12). Built: an ordinary failure is a turn its mode itself
-  recorded as failed: a Chat attempt whose outcome is `failed`, a Work turn
-  whose status is `failed` without the `interrupted` category, or Code
+  recorded as failed: a text attempt whose outcome is `failed`, a folder turn
+  whose status is `failed` without the `interrupted` category, or checkout
   runtime work whose state is `failed`. A turn that was interrupted, stopped,
   cancelled or cut off by a restart, one whose end is unconfirmed, and a
   message whose delivery is unknown are not ordinary failures and hold the
-  queue. A Code turn parked because the provider refused to resume the
+  queue. A checkout turn parked because the provider refused to resume the
   thread's saved session (its journaled failure category is `stale` or
   `tools-changed`) has ended although its runtime work stays `waiting` for
   the person's choice: the queue reads it as a failed turn that is not an
@@ -567,12 +564,12 @@
   The queue records the failure or restart it continued past, so a second
   one in a row holds; a completed turn or a person's resume restores the one
   continuation. Recovery never restores a temporary grant or guesses that an ambiguous
-  send failed. A Chat, Work or Code thread the host
+  send failed. A thread the host
   continues after the restart cut its turn off is released sooner: the host lifts that queue's restart hold under its
   own scope, so its messages follow the continuation through the same
   dispatch checks. That release is no review: it records the restart as
   continued past, so a failed continuation or another restart before a turn
-  completes holds the queue (see Code restart recovery under Persistence). Closing a composer cannot delete an accepted queued attachment.
+  completes holds the queue (see checkout restart recovery under Persistence). Closing a composer cannot delete an accepted queued attachment.
   Thread purge removes queued private content and retained attachments.
   A queued message remains bound to the provider, model and authority settings
   present at enqueue. After changing those settings, restore them before
@@ -587,10 +584,10 @@
   waits under the device's own scope, so its turn keeps every limit a turn
   the device sends directly has. Each mutation and each dispatch asks again
   that the device is still paired, its current access level allows the mode's
-  send action, and the thread's Project is one the mode serves (for Code, an
+  send action, and the thread's Project is one the mode serves (for checkout threads, an
   active one). Changing the device to Read only holds its queued messages
   and still lets it read the queue for that thread.
-  A Code dispatch has no request to be admitted by, so it is admitted as that
+  A checkout dispatch has no request to be admitted by, so it is admitted as that
   device for the dispatch alone and holds nothing afterwards. The phone offers
   the queue above its composer ([Message queue and
   Stop](thread-view.md#message-queue-and-stop)).
@@ -602,9 +599,9 @@
   discovery only, so a queue still waiting on a slow admission never stops a
   later pass from advancing the others. Per-thread ordering
   and current-authority checks still precede admission.
-  A Chat, Work or Code message sent while the thread's turn runs steers that
-  turn where its runtime steers (maintainer decision, 2026-11-21; Chat since
-  maintainer decision, 2026-12-13, which replaced the earlier rule that Chat takes no steering). The dispatcher,
+  A text, folder or checkout message sent while the thread's turn runs steers that
+  turn where its runtime steers (maintainer decision, 2026-11-21; text threads since
+  maintainer decision, 2026-12-13, which replaced the earlier rule that a text thread takes no steering). The dispatcher,
   once its next message has passed every dispatch check and found the thread
   busy, offers it to the running turn's provider connection (`steer`, as the
   person's note, `source: "person"`), only when the turn runs on the thread's
@@ -619,12 +616,12 @@
   A device at Full acts as the host's person, yet a turn it sends lacks four
   things a window's turn may have, and steering gives it none of them:
 
-  - A level above the thread's: a window can hold Full access in Code for its
+  - A level above the thread's: a window can hold Full access in checkout threads for its
     session alone, and a routine's turn keeps the level it was given. A device's
     message is not offered to a turn that runs above the level the device's own
     turn would run at. It waits.
   - The granted documents of [`octant_document`](agent-tools.md#documents-and-media)
-    and the [Agent access folders](code-worktrees.md) of Code, which only a local
+    and the [Agent access folders](code-worktrees.md) of checkout threads, which only a local
     window's turn may use, and, below Full access, a
     [finish wait](routines.md) armed with no card.
     The turn takes the message, and from then until it ends it is held to a
@@ -634,7 +631,7 @@
   The hold is set before the runtime is asked, so nothing can run between, and
   lifted if the runtime declines the message. It lives in memory on the running
   turn alone, as the turn does. The steered message is journaled with the device
-  as its actor. A Chat message is steered under these same checks; a Chat turn that
+  as its actor. A text message is steered under these same checks; a text turn that
   a multi-model pool routed to a provider instance other than the thread's is
   not steered, and the message waits for the next turn (maintainer decision,
   2026-12-13). A decline reason is not a queue message: it
@@ -645,11 +642,11 @@
   typed. Where the runtime takes no reason, the answering client sends it as
   its next queue message, which keeps the queue's rules above. A message the runtime takes settles in the
   queue as `steered` and is journaled as `thread.message-steered@1` on its
-  own aggregate (the mode, the thread, the running turn's key: a Chat turn id, a Work request
-  id or a Code operation id, the queue message id and the text), which the
-  Chat thread read (`FolderlessTurn.steeredMessages`), the Work turn projection and
-  the Code conversation read attach to that turn, once per message, so replay
-  and a rebuild show it where it was. A message steered into a Chat turn is
+  own aggregate (the mode, the thread, the running turn's key: a text turn id, a folder request
+  id or a checkout operation id, the queue message id and the text), which the
+  text thread read (`FolderlessTurn.steeredMessages`), the folder turn projection and
+  the checkout conversation read attach to that turn, once per message, so replay
+  and a rebuild show it where it was. A message steered into a text turn is
   part of what the person said in that turn (maintainer decision, 2026-12-13).
   Retry sends the turn's message followed by each steered message as its own
   paragraph; a turn whose message opens with `/` is retried with its message
@@ -657,20 +654,20 @@
   session and replays nothing. The history the host rebuilds for a later turn,
   a compaction, a provider handoff, a branch (which journals the messages
   again as records of its own turns, in the same transaction as the branch,
-  as a Work fork does), the export, a `#thread` mention, host search and
-  person memory read them after the turn's message. An open desktop Chat
+  as a folder fork does), the export, a `#thread` mention, host search and
+  person memory read them after the turn's message. An open desktop text
   transcript reads the thread's newest turns again when a message leaves its
   queue while a reply runs. A read that answers after a newer reply frame is
   on screen only adds the steered messages to what is shown, so nothing
   streamed is rolled back.
   Rationale: a per-attempt record (`chat.attempt-message-steered@1`) was
-  considered and rejected. Chat already keys steered child results and helper
+  considered and rejected. A text thread already keys steered child results and helper
   questions by turn id, and Retry replays the turn's steered messages either
   way, so a second record kind would only duplicate every reader. The transcript shows it as the person's message labelled
   "Sent while the turn ran", on the desktop and the phone alike. Its journal
   append invalidates the turn's mode on the change feed (`chat-navigation`,
   `work-navigation` or `code-navigation`), as any turn change does, so readers of the thread list
-  and of a transcript read afresh see it at once. An open desktop Work
+  and of a transcript read afresh see it at once. An open desktop folder
   transcript follows its turn's stream, which carries no steered message, so
   the host also sends that stream `snapshot-required`: the view reads the
   transcript again while the turn runs and shows the message. That read
@@ -680,7 +677,7 @@
   frame was lost and a goal-loop round on the same feed still waits for the
   turn to settle; a feed that did lose its place ends as before. A separate
   frame for the message was rejected because an older client cannot decode a
-  frame kind it does not know. An open desktop Code transcript has no such
+  frame kind it does not know. An open desktop checkout transcript has no such
   frame and its operation stream carries no steered message either, so it
   takes the message in when the window hears the `thread-message-queue` change
   the message leaves the queue with: an open thread whose running turn this
@@ -732,12 +729,12 @@
   a slower read of the conversation cannot take a shown message away. Reading
   on every `code-navigation` notice was rejected because most of those say
   nothing about the open thread; a new operation event or frame was rejected
-  because an older client cannot decode it. A browser the host says acts as its person follows the change feed and re-reads Code navigation and the steered messages on their notices, with a thirty-second recovery read while visible (maintainer decision, 2026-12-13). Any other paired browser subscribes to no change feed, so it takes the messages in on the running turn's own poll (within about two seconds) and on its five-second list refresh, which stops while the tab is hidden. Each such read costs the host the two turns' fold, the thread's
+  because an older client cannot decode it. A browser the host says acts as its person follows the change feed and re-reads checkout navigation and the steered messages on their notices, with a thirty-second recovery read while visible (maintainer decision, 2026-12-13). Any other paired browser subscribes to no change feed, so it takes the messages in on the running turn's own poll (within about two seconds) and on its five-second list refresh, which stops while the tab is hidden. Each such read costs the host the two turns' fold, the thread's
   steered-message records and, on a thread with earlier turns, one usage row
-  per earlier turn, so one queue change costs a window one read per open Code
+  per earlier turn, so one queue change costs a window one read per open checkout
   thread whose running turn it follows; a turn found through a read is polled
   at the same price every two seconds anyway. The phone follows a running
-  Code turn through its operation events after a cursor, and re-reads the
+  checkout turn through its operation events after a cursor, and re-reads the
   thread on a short cadence only while a turn waits, the events cannot be read,
   or a frame changed something they do not carry. While it shows the newest turns settled, it looks
   at the newest turn alone, without its text, every ten seconds while in
@@ -767,20 +764,20 @@
   disables its edit, move and remove controls and says it is being sent into
   the running turn. Both the mark and the change come only once every check
   passed and the runtime is actually asked: the queue's once-a-second pass
-  offers a message the port rules out at once (a Chat turn, a runtime that
+  offers a message the port rules out at once (a text turn, a runtime that
   cannot steer), and announcing those would make every open queue panel
   re-read unchanged data each second. A provider-switch handoff, a child's parent
   context and a thread export carry each steered message as a user message
   of its turn, after that turn's prompt, with the time it was sent, under the
   same limits and redaction as the turn's other messages. The conversation a
-  Work or Code thread's compaction summary reads, a Code handover summary's
-  included, and the earlier-turn context a Work turn rebuilds carry them too,
+  folder or checkout thread's compaction summary reads, a checkout handover summary's
+  included, and the earlier-turn context a folder turn rebuilds carry them too,
   in the order they were sent, after their turn's prompt, each under a source
   of its own that names the turn and the message; every other message keeps
   its source, so a saved summary still covers what it covered. A `#thread`
   mention, a Side Chat's source and an agent's read of another thread carry
   them as user lines of their turn, message search finds them with their
-  turn's prompt, and a Work fork copies those of the turns it carries. A turn
+  turn's prompt, and a folder fork copies those of the turns it carries. A turn
   a rewind removed takes its messages with it in all of these. Search indexes
   a message when it is journaled, so one sent before this rule is found after
   the next index rebuild. The message is not marked as dispatching
@@ -794,7 +791,7 @@
 
 A fork or Restore from here copies its source's conversation, and a harness
 fork its tool results too, so a thread made from a source marked with
-outside content starts marked. A Code creation with a `forkedFrom` origin
+outside content starts marked. A checkout creation with a `forkedFrom` origin
 whose source is marked appends `thread.external-content-ingested@1` on the new
 thread
 (`external-content`, label `code-fork`, content reference
@@ -812,7 +809,7 @@ after its clear marks its fork. The new thread's mark is its own. It
 survives replay, a purge of the new thread erases it, and a person clears it
 there like any other.
 
-A Chat branch (`branch-chat-thread`, which Chat's Restore from here also
+A text branch (`branch-chat-thread`, which a text thread's Restore from here also
 sends) copies its source's messages and completed replies, so a branch of a
 marked source starts marked by the same rule: the mark (`external-content`,
 label `chat-branch`, content reference
@@ -822,8 +819,7 @@ the branch with nothing created. The source's mark is read from its
 outside-content projection when the branch is made; the cleared-source,
 replay, purge, and clear rules above hold unchanged.
 
-A follow-up a model suggested on a marked thread starts marked too, in every
-mode, by the same rule (label `follow-up`, content reference
+A follow-up a model suggested on a marked thread starts marked too, in every thread, by the same rule (label `follow-up`, content reference
 `follow-up-<source thread>-<new thread>`), as did a thread a side task started
 before side tasks ran as agents. It copies no transcript, but its title and
 prompt are text an agent wrote after reading what marked the source, and
@@ -833,16 +829,16 @@ agent of the marked thread, admitted through the same outside-content gate the
 thread's own delegation meets
 ([Agent runs](agent-runs.md#a-side-task-the-person-starts)), and its result
 marks the thread as any child result does. The host's follow-up creator reads the source's mark when it creates the
-thread and hands the mark to the Chat, Work, or Code creation as a host-only
+thread and hands the mark to the text, folder or checkout creation as a host-only
 input no wire command can carry; a source a person cleared passes on nothing.
 
-A thread a person confirms from a Code planner's proposal starts marked when
+A thread a person confirms from a checkout planner's proposal starts marked when
 the planner thread is marked, by the same rule (label `planner-proposal`,
 content reference `planner-proposal-<planner thread>-<proposal>`). The planner
 agent wrote the proposal's title and intent after reading whatever marked its
 thread, and the intent becomes the new thread's opening prompt; confirming
 reviews the proposed work, not what the planner read. The planner service reads
-the planner thread's mark at the confirm and hands it to the Code creation as
+the planner thread's mark at the confirm and hands it to the checkout creation as
 the same host-only input; a mark that cannot be journaled refuses the confirm,
 creates nothing, and leaves the proposal pending.
 
@@ -854,14 +850,14 @@ or from an approved proposal; the detail is in
 Fork, branch, follow-up, and planner proposal journal their marks through one
 shared step.
 
-A Work-to-Code promotion starts its linked Code thread unmarked. The proposal
-names a Work Project, not a Work thread: its summary is text the person typed
+A folder-to-checkout promotion starts its linked checkout thread unmarked. The proposal
+names a folder Project, not a folder thread: its summary is text the person typed
 into the proposal, its artifact refs are opaque names the host checks for
-leaked authority and never reads into the Code thread, and the linked thread
+leaked authority and never reads into the checkout thread, and the linked thread
 takes only that summary, as its title. No agent-written or outside text
 crosses, and there is no source thread whose mark the host could read; marking
 from one would mean trusting a thread id the client names. A promotion that
-comes to carry a Work thread's transcript or text an agent wrote must mark by
+comes to carry a folder thread's transcript or text an agent wrote must mark by
 the rule above.
 
 A `#thread` mention or a Side Chat's source brings another thread's
@@ -881,7 +877,7 @@ source passes on nothing, as for a fork. A person-returned Side Chat reply inher
 `side-chat-return`, after the exact selected reply and retained receipt are
 revalidated and before ordinary send, queued delivery, retry or resume reads it.
 An unreadable reference or a failed mark refuses admission; an edited excerpt
-never silently becomes trusted plain prose. Chat, Work, and Code mentions share
+never silently becomes trusted plain prose. Text, folder and checkout mentions share
 one resolver, and a thread that mentions itself is not marked again. A Side
 Chat's state section also carries finished subagents' replies, and a reply
 marks its parent only when it is delivered, which waits while the parent's
@@ -905,13 +901,13 @@ recorded under its own author, an agent whose id is the version's id, and the
 Canvas carries that author whenever the thread it lands in is marked, so a
 person's clear of that thread never makes the synced text the thread's own. A version taken before it recorded its own author is named the same way at host start, from the thread's journaled ingestion of it (`replica-artifact:<canvas>:<version>`), which a clear does not erase. The Canvas tool's `read` and `preview` are how
 another thread's model reaches a Canvas (any Canvas of its Project, by id; a
-Canvas a Chat thread owns outside every Project answers only that thread), so
+Canvas a text thread owns outside every Project answers only that thread), so
 both mark the reader (label `canvas`, content reference `canvas-<canvas>`)
 after the Canvas is read and before anything from it is returned, when the
 Canvas records a writer other than the reader or the thread it belongs to is
 marked now; the second rule covers a Canvas written before marks were recorded
-at write time. A reader that cannot be marked is not given the Canvas. Every mode follows this
-rule, Chat included: only a `read` or `preview` that returns content from a
+at write time. A reader that cannot be marked is not given the Canvas. Every binding follows this
+rule, text included: only a `read` or `preview` that returns content from a
 marked Canvas marks the reader, and a revise that edits single blocks or keeps
 some, because the result holds blocks the author did not read. So `describe`, a
 create, a revise that replaces the whole Canvas, and a read
@@ -921,20 +917,20 @@ Canvas passes on nothing. The mark recorded at write time is the Canvas's own:
 a person's clear on the writer reviews what that thread read, not every thread
 that will read the Canvas later, so it leaves the Canvas marked. It survives
 replay, and a purge of the Canvas, or of the thread it belongs to, erases it.
-A Chat Canvas selection carries only its name into planning, never the
+A text Canvas selection carries only its name into planning, never the
 Canvas's text, and a Canvas's mirrored or exported files are files: another
 thread that reads them with its own file tools is not marked, as for any file a
 marked thread writes.
 
 ## Steps past the limit
 
-A Chat attempt and a Work turn keep tool steps up to the person's tool-step
+A text attempt and a folder turn keep tool steps up to the person's tool-step
 limit and set `toolStepsTruncated` past it. Beside it they carry the optional
 `toolStepsSkipped`, how many calls past the limit got no row, counted as each
 call starts (a call whose start was never seen is not counted, so the figure is
 a floor), journaled in the same truncation update with no new event kind and
 rebuilt with the rest of the attempt or turn. It is absent on a record kept
-before the host counted, which is not zero. The Code conversation turn carries
+before the host counted, which is not zero. The checkout conversation turn carries
 `stepsTruncated` and `assistantTruncated`: the first says the page's 64 steps
 are fewer than the turn made (the full set is read from the operation's steps
 read), the second that the reply had more than 256 parts and the parts past
@@ -943,17 +939,17 @@ them are not kept.
 ## Tool-call records
 
 A host setting, on by default (Settings › Data & storage › Tool-call records,
-`keepToolCallRecords`), keeps a bounded copy of what each Chat and Work tool
+`keepToolCallRecords`), keeps a bounded copy of what each text and folder tool
 call was given and what it returned, so a person can inspect afterwards what
 an agent ran and got back (maintainer request, 2026-11-12).
 
 - **Where.** A record is thread content in the host database's
   `thread_tool_call_record_store`, never the journal: no event carries the
   text, a rebuild does not touch it, and nothing is added to the journaled
-  step. Rationale: Chat journals a turn's whole step list on every tool event,
+  step. Rationale: A text thread journals a turn's whole step list on every tool event,
   so text kept on the step would be written again by every later event. A
-  record is found by the mode, the thread, the turn (a Chat attempt id or a
-  Work turn's request id) and the tool call id the step already names, so the
+  record is found by the mode, the thread, the turn (a text attempt id or a
+  folder turn's request id) and the tool call id the step already names, so the
   journal holds no reference of its own.
 - **Bounds.** At most 16 KiB of input and 64 KiB of output a call, each cut at
   a character boundary and marked `truncated` when the call's text was longer,
@@ -967,7 +963,7 @@ an agent ran and got back (maintainer request, 2026-11-12).
   Harness turn) is recorded by the host from the request and the result it
   answered with. A runtime's own tool is recorded from `tool-call-content`
   runtime events, which carry a call's input or output and exist only for
-  this: Chat and Work hand them to the record, and Code, a helper agent's
+  this: Text and folder hand them to the record, and checkout threads, a helper agent's
   session, and every other consumer drop them before anything could journal
   them. Claude reports its own tools this way (a file edit or write keeps the
   path alone, not what was written, and a tool disabled in Plan reports
@@ -989,13 +985,13 @@ an agent ran and got back (maintainer request, 2026-11-12).
   the thread's byte total drops cannot lose it. This changes what is
   recorded only; the secret guard refuses or allows the call exactly as
   before.
-- **Data rights.** Deleting a Chat thread and purging any thread remove its
+- **Data rights.** Deleting a text thread and purging any thread remove its
   records, and a tool event that arrives during or after either keeps
   nothing. Retention purges through the same thread purge. A thread export a
   local window asks for, and so Export my data, carries them as
   `evidence.toolCalls`, each with its turn. Leave no trace governs person
   memory, which never reads these records; such a thread keeps its records
-  with its transcript until it is deleted or purged. A Chat branch or a Work
+  with its transcript until it is deleted or purged. A text branch or a folder
   fork starts with no records of its source's calls. Turning the setting off
   stops new records at once, a running turn's included, and leaves the ones
   already kept.
@@ -1021,10 +1017,9 @@ The interactive app a connector's tool named
 under the same setting, because it holds the call's input and result.
 
 - **Where.** In the host database, never the journal. The tool step carries
-  only `connectorApp: { pageDigest }`, the page's SHA-256, on Chat, Work and
-  Code steps alike; older journals decode unchanged and no event is added.
+  only `connectorApp: { pageDigest }`, the page's SHA-256, on text, folder and checkout steps alike; older journals decode unchanged and no event is added.
   `thread_connector_app_store` holds one row per call, keyed by mode, thread,
-  turn (a Chat attempt id, a Work turn's request id, or a Code operation id)
+  turn (a text attempt id, a folder turn's request id, or a checkout operation id)
   and tool call id, with the input and result, which parts were left out, the
   extension, component, version, server and tool names, the `ui://` address,
   and the declared domains and permissions.
@@ -1048,10 +1043,10 @@ under the same setting, because it holds the call's input and result.
   thread's store without limit, and 64 MiB holds eight of the largest apps.
   Like the records' 16 MiB total, it protects no hard line and refuses
   nothing a person or agent does: it is fixed because it sizes stored data.
-- **Data rights.** Deleting a Chat thread and purging any thread remove its
+- **Data rights.** Deleting a text thread and purging any thread remove its
   apps and the pages they use. Host import copies them with the thread. A
-  Chat branch carries each carried attempt's app rows under the branch's new
-  attempt ids, with the tool rows that draw an app; a Code fork carries the
+  text branch carries each carried attempt's app rows under the branch's new
+  attempt ids, with the tool rows that draw an app; a checkout fork carries the
   rows of the source's turns through the fork point under the same operation
   ids (maintainer decision, 2026-12-07). Export carries the step's receipt
   only.
@@ -1067,7 +1062,7 @@ under the same setting, because it holds the call's input and result.
   whose agent access is Off or whose connector is disabled or uninstalled; the oldest past the total stay kept but unsent.
   The total keeps what every turn sends unseen small, under "a spend ceiling
   the person set holds at every level", and holds four of the largest notes. Delete and purge
-  remove the notes with the apps, and a Chat branch or Code fork carries them
+  remove the notes with the apps, and a text branch or checkout fork carries them
   under the same turn mapping as the app rows. Host import copies them with
   the thread; on a later import a thread that comes over takes Octant's notes
   whole, replacing and removing Nightly's rows, because a note is revised in

@@ -42,7 +42,7 @@ claimed ([Windows below Full access](windows-confinement.md#windows-below-full-a
 packaged signed installer update handoff, AppContainer confinement for Octant's
 stdio MCP servers and Strict Codex catalog reads,
 and [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
-using Codex's own elevated sandbox for supported Codex Work and Code threads at
+using Codex's own elevated sandbox for supported Codex folder and checkout threads at
 Full access. Local Windows Git operations also use bounded parallel checkout
 workers for large managed worktrees, command-local `maintenance.auto=false` on
 local commits, and single-process diff and history reads where supported
@@ -74,9 +74,9 @@ deliverable and keeps every gate above:
    2026-11-15 now confines Strict Codex catalog reads. Below Full access,
    provider turns outside Strict run with the provider's own approvals under
    [Windows below Full access](windows-confinement.md#windows-below-full-access).
-3. Work and Code at Full access on Windows. Partly built (maintainer request,
+3. Folder and checkout threads at Full access on Windows. Partly built (maintainer request,
    2026-11-15: build it now, without waiting for the launcher):
-   - **The level gate.** A Work turn, a Code turn and every Code operation on
+   - **The level gate.** A folder turn, a checkout turn and every checkout operation on
      a thread (terminal, tests, and the rest) on a Windows host run outside
      Strict, at Full access with the sandbox off and, since 2026-11-18, at
      every level below it. A provider turn below Full access runs
@@ -87,18 +87,18 @@ deliverable and keeps every gate above:
      server before they are journaled or start a process, with the reason
      that Windows has no Octant sandbox yet (`hostSandboxRefusal` in the
      domain's `guardrailPolicy.ts`, read with the thread's resolved Strict
-     value). The gate reads the level the work runs at: a Work
-     turn's level clamped to its caller's ceiling, a Code turn's composer
+     value). The gate reads the level the work runs at: a folder
+     turn's level clamped to its caller's ceiling, a checkout turn's composer
      level, recorded start or coordinator Plan clamped to the thread, and a
      live turn's narrower posture, never only the thread's stored level. A
-     Code command that only journals (creating, renaming, moving a thread) and
+     checkout command that only journals (creating, renaming, moving a thread) and
      host-side Git a person confirms are not process launches and run at any
      level. The Access menu reads the host's reported platform: it offers each
      guarded level with the provider's-own-approvals line, shows them
      unavailable on a Strict thread with the Strict reason, and shows Keep the
      sandbox unavailable with its reason; the one-time Full access warning
      shows as on every platform.
-   - **Terminals.** A Code or Project terminal on Windows opens the shell
+   - **Terminals.** A checkout thread or Project terminal on Windows opens the shell
      Settings › Editor & terminal › Terminal shell names (`windowsTerminalShell`): Windows
      PowerShell by default (`System32\WindowsPowerShell\v1.0\powershell.exe`),
      PowerShell 7 (`%ProgramFiles%\PowerShell\7\pwsh.exe`) or Command Prompt,
@@ -154,7 +154,7 @@ deliverable and keeps every gate above:
      precedes has the same reach, and the confined read has no Windows form.
      The decision is made per launch, from that launch's own mode, level and
      Strict value (`windowsProviderLaunch`), so no earlier read or cached
-     result admits another launch; Strict at every level (Chat included) and a
+     result admits another launch; Strict at every level (text threads included) and a
      kept sandbox are refused by name, and the server gate above refuses
      those turns first. A read that serves no one thread (Codex's model
      catalog lease, OpenCode's and an ACP agent's readiness check) runs
@@ -198,7 +198,7 @@ deliverable and keeps every gate above:
      `exit /b %errorlevel%`. A command that ends before its identity is
      read needs no receipt and keeps its result; only a live command whose
      receipt cannot be kept is stopped and reported unavailable. The tool
-     keeps its name, and a Work or Code lead on a Windows host is told
+     keeps its name, and a folder or checkout lead on a Windows host is told
      which shell runs its commands (Windows PowerShell 5.1, PowerShell 7 or a
      Command Prompt batch script), read from the same setting. Under Strict
      or with the sandbox kept a command is refused when it runs, with the
@@ -230,7 +230,7 @@ deliverable and keeps every gate above:
      root was seen to exit (`stopWindowsTreeConfirmed`); a failed or
      unconfirmed stop keeps them, so a restarted host still stops the tree,
      and the stop is tried again when the root exits.
-   - **Not yet on Windows.** A Chat thread on OpenCode or an ACP agent
+   - **Not yet on Windows.** A text thread on OpenCode or an ACP agent
      (above), and every launch under Strict at any level or with the
      sandbox kept, until the confinement launcher has run a real provider
      on a person's Windows machine.
@@ -259,17 +259,17 @@ deliverable and keeps every gate above:
      compiled the same way read their version, and OpenCode starts at Full
      access and outside Strict and is stopped with its tree; fake Pi and Kilo
      ACP runtimes compiled the same way start at Full access and below it
-     outside Strict (Pi in Chat too) with an unconfined version read, the
+     outside Strict (Pi in text threads too) with an unconfined version read, the
      Kilo agent answering ACP's `initialize`, are stopped with their tree, and
-     are refused under Strict, a Kilo Chat thread by Chat's reason; a
+     are refused under Strict, a Kilo text thread by a text thread's reason; a
      repository test outside Strict runs a real program and returns its output
      and exit code, and a timed-out one is ended with the program it started;
      and a language server and a debug adapter start unconfined, answer on
-     their pipes and are stopped. Chat on
+     their pipes and are stopped. Text threads on
      Codex and Claude, the harness shell's level routing and app-managed tools
      on Windows, and the language server, debug and test launch policies under
      Strict, are tested on Linux CI with the host's platform set to
-     Windows. A whole Work, Code or Chat turn through a real provider on a
+     Windows. A whole turn through a real provider on a
      person's Windows machine has not run.
 4. The `octant` CLI on Windows: native host paths, a browser opener that runs
    no shell, and a service manager equivalent. Partly built (maintainer
@@ -511,7 +511,7 @@ This prerequisite has no ordinary Windows host-path/startup admission. The
 binding must be proven on native Bun, Node and Electron with synthetic owned
 fixtures; missing or incompatible native code stays unavailable. Full data-path,
 control/lifecycle and credential integration remain separate Windows host
-requirements. It does not enable Chat, Work, Code, a native provider or a release.
+requirements. It does not enable text, folder or checkout threads, a native provider or a release.
 
 The dependent Windows persistent-profile boundary uses the native current user's
 LocalAppData known folder, with closed profiles at `Octant/hosts/octant` and
@@ -538,7 +538,7 @@ profile-aware owner consumer uses only these native facts. Windows external
 explicitly; environment strings never select another profile store. Persistent
 guards and the profile record remain held until actual process exit, including
 owner release or environment teardown. This boundary still admits no Windows
-desktop/server startup, migration/restore path, provider, Chat, Work or Code.
+desktop/server startup, migration/restore path, provider, text, folder or checkout threads.
 
 The Windows server/member P-256 identity storage prerequisite consumes that
 native-held profile boundary through the existing private-listener signing port.
@@ -570,9 +570,9 @@ These individual storage prerequisites alone do not admit Windows startup,
 encryption warnings, service integration or execution confinement. The Windows
 foreground entry composes their actual native owner and profile with the journal,
 usage cache, closed credential stores, policy, logs and discovery projections
-before importing server/persistence runtimes. Its loopback Chat lifecycle requires
+before importing server/persistence runtimes. Its loopback text-thread lifecycle requires
 actual ready, authority-refusal, verified-backup and joined-shutdown proof for both
-profiles. Executable providers/extensions and Work/Code remain unavailable;
+profiles. Executable providers/extensions and folder/checkout threads remain unavailable;
 desktop/Nightly bootstrap and service/encryption integration retain separate gates.
 The owning rules and local-owner trust limits are in
 [foreground storage and lifecycle](hub-and-spokes.md#a-computer-serves-without-a-window).
@@ -590,7 +590,7 @@ POSIX data/log override and starts no generic linked-state credential broker.
 Missing native code or closed storage ports stay unavailable. This composition
 requires a native packaged startup, second-attachment and owned-stop smoke;
 normal Nightly native window registration, service integration and effective
-Work/Code confinement remain distinct requirements. Normal owned shutdown authenticates the native
+folder/checkout confinement remain distinct requirements. Normal owned shutdown authenticates the native
 owner and matches the exact launch instance before requesting its graceful
 control stop, then awaits the held child with bounded force escalation.
 Windows SIGTERM alone force-terminates a Node child and cannot prove projection

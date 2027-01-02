@@ -164,7 +164,7 @@ describe("applyMigrations", () => {
         applyMigrations(connection, MIGRATIONS, clock);
         expect(queued(connection)).toEqual([
           { sweep: "purge-leftovers" },
-          { sweep: "unnamed-code-text" },
+          { sweep: "unnamed-checkout-text" },
           ...(ran ? [] : [{ sweep: "unrecorded-sessions" }]),
         ]);
       } finally {
@@ -184,7 +184,7 @@ describe("applyMigrations", () => {
       connection.exec("DELETE FROM pending_session_sweep");
       applyMigrations(connection, MIGRATIONS, clock);
       expect(connection.prepare("SELECT sweep FROM pending_session_sweep").all()).toEqual([
-        { sweep: "unnamed-code-text" },
+        { sweep: "unnamed-checkout-text" },
       ]);
     } finally {
       connection.close();

@@ -12,9 +12,11 @@ import { describe, expect, it, vi } from "vitest";
 import { Effect, ManagedRuntime, Queue, Schema, Stream } from "effect";
 import {
   decodeThreadWithoutFolder,
+  decodeFolderlessThreadCommand,
   decodeFolderlessThreadView,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
+  decodeCodeOperationCommand,
   decodeCodeOperationResult,
   decodeCodeOperationId,
   decodeCodeRuntimeWork,
@@ -38,6 +40,7 @@ import {
   decodeWindowId,
   decodeThreadWithFolderGrant,
   decodeFolderTurnState,
+  ThreadMessageQueuePayload,
   type DeviceAccessLevel,
   type FolderTurnState,
   type Project,
@@ -1106,6 +1109,215 @@ describe("queued turn admission", () => {
     provider = decodeProviderInstance({ ...provider, enabled: false, version: 3 });
     expect(await port.inspect(input)).not.toEqual(before);
   });
+});
+
+/**
+ * A field the queue takes and a mode's own start does not would leave the
+ * message held for good, after the sender was told it was sent.
+ */
+describe("every field a queued message can carry", () => {
+  const now = thread.createdAt;
+  const id = (suffix: number) =>
+    `93000000-0000-4000-8000-${String(suffix).padStart(12, "0")}` as const;
+  const projectId = id(1);
+  const bindingRevisionId = id(2);
+  const checkoutId = id(3);
+  const digest = "a".repeat(64);
+  const skill = {
+    kind: "skill",
+    skillId: `bundled:octant:review:sha256:${digest}`,
+    packageDigest: `sha256:${digest}`,
+    catalogEpoch: `sha256:${"c".repeat(64)}`,
+    origin: { kind: "turn", reference: "turn-1" },
+  };
+  const everyField: Readonly<Record<string, unknown>> = {
+    prompt: "Change only node b.",
+    typedByPerson: true,
+    contextInputPolicy: "preserve",
+    attachmentIds: [id(4)],
+    previewSelections: [
+      {
+        id: id(5),
+        displayName: "report.pdf",
+        selection: {
+          kind: "pdf",
+          targetId: id(6),
+          sourceVersion: { contentSha256: digest, byteSize: 1_024, observedAt: now },
+          page: 2,
+        },
+      },
+    ],
+    canvasSelections: [
+      {
+        id: id(7),
+        canvasId: id(8),
+        versionId: id(9),
+        sequence: 3,
+        displayName: "Launch board",
+        scope: "element",
+        target: { kind: "node", blockId: "diagram-1", nodeId: "b", label: "Report" },
+      },
+    ],
+    extensionSelections: [skill],
+    computerUseSelection: skill,
+    computerUseDestination: { kind: "desktop-lease", leaseId: id(10) },
+    threadMentionIds: [id(11)],
+    sideChatReturns: [
+      {
+        sidecarThreadId: id(12),
+        sourceThreadId: threadId,
+        sourceMode: "chat",
+        turnId: id(13),
+        attemptId: id(14),
+        answerDigest: digest,
+      },
+    ],
+    fileMentionPaths: ["src/report.ts"],
+    reviewFindingReferences: [
+      { threadId, checkoutId, findingId: id(15), version: 1, anchorDigest: digest },
+    ],
+    executionPolicy: "approval-gated",
+  };
+  const binding = { canonicalRoot: "/workspace/project" };
+  const project = (type: "work" | "code") =>
+    decodeProject({
+      id: projectId,
+      name: "Project",
+      type,
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      binding,
+      bindingHistory: [
+        {
+          revisionId: bindingRevisionId,
+          revision: 1,
+          currentBinding: binding,
+          actor: { kind: "local-user", actorId: windowId },
+          changedAt: now,
+        },
+      ],
+      ...(type === "code" ? { codeAccessPersistence: "current-session" } : {}),
+    });
+  const fields = {
+    id: threadId,
+    projectId,
+    bindingRevisionId,
+    title: "Board",
+    lifecycle: "active",
+    providerInstanceId: thread.providerInstanceId,
+    modelId: thread.modelId,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const repositoryId = `repo_${"b".repeat(64)}`;
+
+  /** Sends one message carrying every field its mode's queue takes, and returns the start it became. */
+  async function start(mode: "chat" | "work" | "code") {
+    const member = ThreadMessageQueuePayload.members.find(
+      (candidate) => String(candidate.fields.mode.literal) === mode,
+    );
+    if (member === undefined) throw new Error(`The queue takes no ${mode} message.`);
+    const names = Object.keys(member.fields).filter((name) => name !== "mode");
+    // A field added to the queue needs a value here, and so a place in the start below.
+    expect(Object.keys(everyField)).toEqual(expect.arrayContaining(names));
+    const payload = decodeThreadMessageQueuePayload({
+      mode,
+      ...Object.fromEntries(names.map((name) => [name, everyField[name]])),
+    });
+    const { deps } = setup();
+    const starts: unknown[] = [];
+    const port = createThreadMessageQueuePort({
+      ...deps,
+      persistence: {
+        ...deps.persistence,
+        readProject: () => (mode === "chat" ? undefined : project(mode)),
+        readThreadWithCheckout: () =>
+          mode === "code"
+            ? decodeThreadWithCheckout({
+                ...fields,
+                checkoutId,
+                repositoryId,
+                executionPolicy: "approval-gated",
+                permissionPersistence: "current-session",
+                deliveryTarget: {
+                  branchIntent: "feature/board",
+                  remoteName: "origin",
+                  proposedBaseRepository: "octant/octant",
+                  proposedBaseBranch: "main",
+                  outcomeKind: "local-implementation",
+                  confirmedAt: now,
+                },
+              })
+            : undefined,
+        readCodeCheckout: () =>
+          decodeCodeCheckoutIdentity({
+            id: checkoutId,
+            repositoryId,
+            kind: "plain-folder",
+            availability: "available",
+            head: { kind: "none" },
+            observedAt: now,
+          }),
+      },
+      chat: {
+        ...deps.chat,
+        execute: async (command, options) => {
+          starts.push(decodeFolderlessThreadCommand(command));
+          options?.onTurnAccepted?.({} as never);
+        },
+      },
+      work: {
+        readThread: () => decodeThreadWithFolderGrant(fields),
+        listTurns: () => [],
+        startFirstTurn: async (_window, command) => {
+          starts.push(decodeStartFolderThreadTurnCommand(command));
+          return { kind: "accepted" } as never;
+        },
+      },
+      code: {
+        stageEvidence: async () =>
+          decodeCodeEvidenceReference({ contentId: id(16), digest, byteLength: 19 }),
+        executeOperation: async (_window, command) => {
+          starts.push(decodeCodeOperationCommand(command));
+          return decodeCodeOperationResult({
+            kind: "provider-turn-state",
+            operationId: command.operationId,
+            state: "running",
+          });
+        },
+      },
+    });
+    const scope = { mode, threadId } as const;
+    const inspection = await port.inspect({ scope, windowId, intent: "enqueue" });
+    if (inspection.status === "held") throw new Error(`Held: ${inspection.reason}`);
+    const result = await port.admit({
+      scope,
+      windowId,
+      messageId: decodeThreadQueueMessageId(id(18)),
+      binding: inspection.binding,
+      payload,
+      signal: new AbortController().signal,
+    });
+    return { result, starts, payload };
+  }
+
+  it.each(["chat", "work", "code"] as const)(
+    "reaches the turn a %s message starts",
+    async (mode) => {
+      const { result, starts, payload } = await start(mode);
+      expect(result).toEqual({ status: "accepted" });
+      expect(starts).toHaveLength(1);
+      // The prompt is staged as evidence in Code, and the person's claim travels beside the command.
+      const { mode: _mode, prompt: _prompt, typedByPerson: _typed, ...carried } = payload;
+      expect(Object.keys(carried)).toContain("canvasSelections");
+      expect(starts[0]).toMatchObject(carried);
+    },
+  );
 });
 
 describe("ordinary failure", () => {

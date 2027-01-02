@@ -4,7 +4,7 @@
 
 ## Interrupted and usage-limited turns
 
-A Chat attempt that fails or is interrupted carries a bounded failure code,
+A text attempt that fails or is interrupted carries a bounded failure code,
 and the client-safe process diagnostic when the provider supplied one. The
 transcript states Octant's sentence for that code. The provider's own message
 stays off the attempt. A refusal Octant itself authored before the provider
@@ -15,7 +15,7 @@ deadline; a call that never returns ends the attempt instead of leaving it
 running, and a cancellation is not recorded as that call having failed.
 
 A turn stopped by the provider's own usage-limit signal additionally carries a
-provider-neutral `usageLimit` fact in every mode: `temporary` (a live rate
+provider-neutral `usageLimit` fact in every thread: `temporary` (a live rate
 window or overload), `exhausted` (the provider says the allowance is spent), or
 `billing` (the provider reports an account/credit problem), plus the
 provider-declared `resetsAt` instant when one exists. Only an explicit protocol
@@ -36,14 +36,14 @@ honest failure. An unknown reset stays unknown: the notice states the provider
 did not say when the limit clears rather than fabricating a countdown, and a
 billing stop gets no reset line at all. The fact is bound to the single
 affected turn: each later attempt transition, successful recovery, provider or
-account switch, and replacement error clears it. In Chat the fact rides the
-parked `waiting` attempt (which records no failure); in Work it rides the
-turn's `rate-limited` failure category; in Code it rides the journaled turn
+account switch, and replacement error clears it. In text threads the fact rides the
+parked `waiting` attempt (which records no failure); in folder threads it rides the
+turn's `rate-limited` failure category; in checkout threads it rides the journaled turn
 failure and parks the turn as `waiting`. Drafts, queued input, and completed
 tool results are untouched.
 
-A refused resume is the other fact that parks a Code turn as `waiting`: the
-provider's `stale-resume` failure journals as Code's own `stale` failure
+A refused resume is the other fact that parks a checkout turn as `waiting`: the
+provider's `stale-resume` failure journals as a checkout thread's own `stale` failure
 category, and the transcript's recovery — the failed status row offering a
 new thread in the Project, the composer left ready to send — keys on that
 stated category, never on the absence of a request or a limit, which a
@@ -54,16 +54,16 @@ While the stop is the thread's latest turn, the composer's
 now (the person's ordinary send of the stopped prompt), and a stop that
 disclosed `resetsAt` additionally offers an explicit per-thread
 opt-in: Resume at reset. A billing stop never offers it, and a
-stop that preserved no resumable provider state — the parked Chat attempt's or
-Work turn's `resumeCursor`, or the Code turn's journaled evidence — cannot
-take it. A Code turn that stops while running preserves the prompt it started
+stop that preserved no resumable provider state — the parked text attempt's or
+folder turn's `resumeCursor`, or the checkout turn's journaled evidence — cannot
+take it. A checkout turn that stops while running preserves the prompt it started
 with, and the resume sends that prompt again, as text only: files attached to it
 are not attached again. Accepting journals `usage-resume.scheduled@1` on the thread's own
 aggregate with a record naming the exact turn or attempt, provider instance,
 limit fact, and reset instant; the same commit emits the mode's
 `thread-updated` so every connected client sees the scheduled state and its
 cancel affordance. At the reset instant a host-owned scheduler re-reads the
-journaled record, rechecks the thread's mode, lifecycle, provider account, and
+journaled record, rechecks the thread's binding, lifecycle, provider account, and
 that the bound stop still waits on the limit, then continues through the
 ordinary serialized turn-admission path — the same command shape a manual
 retry takes — so capacity gates, admission ordering, and the single-continuation
@@ -82,16 +82,15 @@ scope a [routine](routines.md#routines-and-the-automation-center) runs under, ne
 window: it resumes with no window open, and an open window lends it neither
 identity nor Project binding. The admission path still rechecks the thread's
 Project access (an inactive Project refuses and settles `failed`), mode, and
-posture exactly as for a person's retry, and a Work resume refuses while Work
-is turned off, since no window stands in for the mode switch; a Work continuation is journaled as
+posture exactly as for a person's retry, and a folder resume refuses while folder threads are turned off, since no window stands in for the visibility switch; a folder continuation is journaled as
 the host's `system` actor. A turn held apart from its thread keeps what was
 chosen for it when it is resumed; any other continuation follows its thread, as
 the next turn would. A turn is held when its level or Auto at its start
 differs from its thread's: a level chosen for one message, a routine's own
 level or Auto, a goal-loop round's or a delegation's ceiling that moved it off
 the thread's level, or a continuation of a held turn. Only a held turn
-journals the fact (a Code turn's start, the Auto it ran with beside its level;
-a Work turn's acceptance, its level), and its continuation runs at no higher
+journals the fact (a checkout turn's start, the Auto it ran with beside its level;
+a folder turn's acceptance, its level), and its continuation runs at no higher
 level than that, clamped to the thread's level as it stands at the resume, and
 without Auto the stopped turn lacked for its whole run. A turn that followed
 its thread journals no fact, and its continuation takes the thread's level and
@@ -103,7 +102,7 @@ continuation stays read-only even if Strict is lifted before the resume; this
 only narrows, and a new message starts at the level chosen for it. Any approval the resumed turn raises is offered the
 way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
-recorded; any local window for a Chat thread) and to the person's paired devices, and answering settles
+recorded; any local window for a text thread) and to the person's paired devices, and answering settles
 only that prompt. This resume timer is deliberately narrow and separate from
 [routines](routines.md#routines-and-the-automation-center): an in-process host timer over journaled
 opt-ins that only continues a stopped turn — no cloud wake, no background claim
@@ -120,7 +119,7 @@ runs the mode's ordinary `schedule-*-usage-resume` or
 `snooze-*-thread-at-usage-reset` command as the host, the resume record carrying
 `origin: "default"` and journaled as the `system` actor; a command that lost a
 version race to another write on the thread is tried once more. It arms each
-stopped turn (in Chat, each attempt) at most once, whatever reset it is
+stopped turn (in text threads, each attempt) at most once, whatever reset it is
 journaled with later, so a default the person cancels stays cancelled, and
 only a stop that names a reset still ahead. Both defaults arm on every such
 stop, whoever started the turn: the person, a queued message, a routine, a
@@ -136,8 +135,8 @@ own reset, so a thread that keeps reaching its limit is resumed at most once
 per reset until the person cancels or turns the default off. The bounds are
 unchanged: once per stopped turn or attempt, only for a reset still ahead,
 through ordinary admission and its spend ceiling, and never for a billing stop,
-an unknown reset, or an account that refuses host continuations. A Chat retry
-continues the same turn, so Chat arms per attempt: the scheduler's own retry is
+an unknown reset, or an account that refuses host continuations. A text thread retry
+continues the same turn, so a text thread arms per attempt: the scheduler's own retry is
 a new attempt, and its stop arms again. The
 resume is never armed on a provider account whose sign-in refuses the host's
 continuations. Neither default arms on a stop the thread's usage-limit account
@@ -149,7 +148,7 @@ a default written meanwhile took the thread's version, so the change was
 refused and the thread stayed on the limited account. Nothing else changes: the resume fires through the same
 scheduler, inspection and ordinary turn admission as a person's opt-in.
 
-A Work turn that a [workflow step](workflows.md#work-agent-steps) claimed is
+A folder turn that a [workflow step](workflows.md#work-agent-steps) claimed is
 continued by its run alone, because two owners of one stop would send it twice.
 Neither default arms on its stop: no record is written and nothing is armed. At
 start-up the scheduler settles a pending record for such a turn as `invalidated`
@@ -163,8 +162,8 @@ since the host still refuses the one that would be sent twice. The run reads whe
 not a billing stop, a reset still ahead, not left to an account handoff, and an
 account that takes host continuations.
 
-A Code start a [workflow step](workflows.md#code-agent-steps) claimed carries a final
-acceptance check, and Code decides the start once, at the append of its
+A checkout start a [workflow step](workflows.md#code-agent-steps) claimed carries a final
+acceptance check, and a checkout thread decides the start once, at the append of its
 `operation-result`, with nothing awaited between the reads and the append.
 The person's Stop is read first: a start their Stop reached before `running`
 was journaled records the Stop's marker and an `interrupted` result, and never
@@ -182,7 +181,7 @@ is admitted is refused `unauthorized`; its refusal is recorded through the
 claim first, with nothing awaited between, so the step reads the refusal as
 its own. An unclaimed start keeps the extensions it resolved, as before.
 
-The run that owns a Code operation reads it back by operation id alone
+The run that owns a checkout operation reads it back by operation id alone
 (`observeOperation`): the start with its session and prompt digest, a Stop's
 marker, each result and later turn state with its failure, and the questions
 and approvals the turn still waits on. The read never replays, recovers or
@@ -193,7 +192,7 @@ no command or route reaches. It writes no stop marker, so the turn reads as
 cut off by its owner, not as the person's cancellation; a start still
 preparing is journaled `interrupted` at once and never reaches `running`.
 
-A Code failure may name its `cause`: `spend-ceiling` on the runtime's spend
+A checkout failure may name its `cause`: `spend-ceiling` on the runtime's spend
 refusal of a turn, and `restart` on the `interrupted` or never-launched record
 a host restart leaves for a turn it cut off. The cause tells the owner of a
 claimed turn why it ended without reading the message; a failure without one
@@ -215,7 +214,7 @@ withdraws it through the same `usage-resume.*@1` journaled contract — the
 record binds the run's id, its execution provider, and the disclosed reset —
 and the provider or parent agent cannot arm it silently. Dispatch goes
 through the ordinary `start` path with the parent thread's live grant
-re-derived at dispatch time (a Code parent contributes its execution policy
+re-derived at dispatch time (a checkout parent contributes its execution policy
 only while still active), so capacity gating, authority clamps, workspace
 checks, and approval freshness apply unchanged; a run whose parent grant is
 gone settles `failed` instead of being orphaned awake. The run leaving its
@@ -228,25 +227,24 @@ head and a stale `expectedVersion` cannot overwrite it.
 
 ## Compacting a session on request
 
-**Compacting a session on request.** Built so far: the host path for Chat and
-Work on a direct endpoint — the `compact-session` command, its receipt,
+**Compacting a session on request.** Built so far: the host path for text and folder threads on a direct endpoint — the `compact-session` command, its receipt,
 refusals and journal events, the per-thread `compaction` answer on the
 inspector snapshot, the host summary, the outcome on the thread's live stream,
 and the server's send block while a compaction runs; the provider seam with the
 Codex, Claude Code and Octant Harness adapters; and the server's use of that
-seam, so a runtime-owned Chat or Work conversation and a Code thread compact
+seam, so a runtime-owned text or folder conversation and a checkout thread compact
 through their runtime where its adapter claims `sessionCompaction`, with the
-same send block on Code turns; and the window: the **Compact session** button in
+same send block on checkout turns; and the window: the **Compact session** button in
 the context popover and the inspector, its confirm, the running state, the
 result line, and the composer's held send (a compaction a rule started queues
 the message instead; see
 [Automatic compaction](automatic-compaction.md#compacting-a-session-by-a-rule)),
 read from a per-thread compaction
-state every thread kind answers, Code included; and the Chat, Work and Code turn
+state every thread kind answers, checkout included; and the turn
 runners journal a runtime's own compactions on the same ledger, which, with the
-requested ones, now decide when a Code window breakdown stops counting Octant's
+requested ones, now decide when a checkout window breakdown stops counting Octant's
 per-turn context as held; and the compaction divider on the thread's timeline in
-Chat, Work and Code. Requested compactions have run live on the Claude Code
+every thread. Requested compactions have run live on the Claude Code
 and Codex runtimes (2026-11-08); automatic ones have not completed live yet. A
 host summary request may fill 85% of the plan's safe input budget: the endpoint
 measures the request as sent, and escaping and multi-byte text make it larger
@@ -259,12 +257,12 @@ result, and the compaction is itself an event in it.
 
 Who compacts follows who owns the conversation (`conversationOwnership` on the
 driver), read from the instance's driver kind rather than from a driver that is
-ready now; a Code thread's session is always a runtime's, Octant Harness on a
+ready now; a checkout thread's session is always a runtime's, Octant Harness on a
 direct endpoint. Where Octant owns it, the host summarizes with the thread's
 own provider and model. Where a runtime owns it, only that runtime can change
 what its session sends, so Octant asks the runtime to compact and refuses where
 it cannot. Whether it can is the instance's last observed
-`sessionCompaction` for the thread's mode: absent or `unsupported` refuses
+`sessionCompaction` for the thread's binding: absent or `unsupported` refuses
 `runtime-cannot-compact`, `unavailable` refuses `runtime-version-unsupported`,
 and an instance the host has not observed yet, or a signed-out one that can
 compact, refuses `provider-unavailable`, because it may compact once it is
@@ -272,12 +270,12 @@ reachable.
 
 A runtime compaction resumes the session the thread's next turn would resume,
 opened as that turn opens it: the same provider instance, session and resume
-cursor, in the scratch folder (Chat), the session's working folder in the bound
-root (Work), or the checkout resolved under the asking window's authority
-(Code), confined as a turn is, with no tools, and under the gated posture
+cursor, in the scratch folder (text threads), the session's working folder in the bound
+root (folder threads), or the checkout resolved under the asking window's authority
+(checkout threads), confined as a turn is, with no tools, and under the gated posture
 (Plan stays Plan). A thread whose provider, model (unless the provider can
-carry the session on to another) or Work binding has moved since its last turn
-has no such session and is refused `no-session`, as is a Code session that has
+carry the session on to another) or folder binding has moved since its last turn
+has no such session and is refused `no-session`, as is a checkout session that has
 never reported usage, since nothing shows it holds an exchange. The host then
 calls the connection's `compact`, records the latest usage the runtime reports
 on that session until the run carrying the compaction closes (at most a second
@@ -285,30 +283,30 @@ after it answers), and stops the session. A compacted session is left terminal
 by its runtime (Claude closes the command, Codex ends the run), and the next
 turn resumes it, as every turn does. The receipt's `tokensBefore` is the figure
 the runtime reported with the compaction, else the latest usage report's
-occupancy (`contextTokens`, or a Code turn's last input on the same session),
+occupancy (`contextTokens`, or a checkout turn's last input on the same session),
 else the host plan's estimate. A compaction since that report changed the
 window it describes: the figure that compaction reported after stands instead,
 and without one the older report is labelled `conservative-heuristic`, an upper
-bound. `tokensAfter` is the runtime's figure or `pending`. A Code thread has no
+bound. `tokensAfter` is the runtime's figure or `pending`. A checkout thread has no
 context plan, so its compaction takes no capacity slot and writes no usage
-ledger row, as a Code turn takes and writes none; its spend still settles
+ledger row, as a checkout turn takes and writes none; its spend still settles
 against the ceilings and its figures are on the receipt. The host never starts
 a replacement provider session seeded with its own summary behind the person's
 back; that is the existing fork handoff, which stays a separate, explicit
 action.
 
-| Thread                                                   | Who compacts             | How                                                                                                                                                                                                                                                                                                                                                                                                                                    | Refuses with                                                  |
-| -------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Chat or Work on a direct endpoint (host-planned history) | Host                     | `ContextHarnessService` summarizes the planned conversation before the tail through the existing summary generator (`makeContextSummaryGenerator`, a one-shot session on the thread's provider and model), then commits it as `maintainContext` does today. The next message rebuilds a fresh harness session from the compacted plan rather than continuing the old one.                                                              | `nothing-to-compact`                                          |
-| Code on Octant Harness (journaled transcript)            | Octant Harness           | The harness connection's `compact` summarizes the transcript turns before the tail with the same endpoint and journals a `compacted` transcript event; later requests are built from the summary and the tail.                                                                                                                                                                                                                         | `nothing-to-compact`, `no-session`                            |
-| Codex app-server, any mode                               | Codex                    | `thread/compact/start` with the thread id (codex-cli 0.159.3 and 0.162.1 app-server schemas); the run is observed as a turn carrying the `contextCompaction` item.                                                                                                                                                                                                                                                                     | `runtime-version-unsupported` when the method is not found    |
-| Claude Code, any mode                                    | Claude Code              | The runtime's own `/compact`, sent by the port as a user-role input that carries no tools and is not counted as a turn; observed as `system`/`compact_boundary` (`compact_metadata.trigger: "manual"`, `pre_tokens`) and the `status` message's `compact_result`. A resumed session sends its `compacting` status and a `rate_limit_event` before it initializes; the port holds both and delivers them after the initialized message. | `runtime-version-unsupported` when `compact` is not announced |
-| OpenCode 2.2.0 or newer, any mode                        | OpenCode                 | `POST /api/session/{sessionID}/compact` with `delivery: "queue"`, which answers at once with the queued item; the compaction is observed as `session.compaction.ended` (success) or `session.compaction.failed` (its `error.type` is `compaction.unavailable` for a session with nothing to compact yet), and the run it rode on ends with `session.execution.succeeded`.                                                              | `runtime-version-unsupported` on an older 2.x or any 1.x      |
-| Pi and Oh My Pi, any mode                                | The runtime              | The driver requests `compact` on the idle session over RPC and waits for the result. An automatic compaction is observed separately.                                                                                                                                                                                                                                                                                                   | `no-session` or `turn-running`                                |
-| Mistral Vibe 3.2.0 or newer, any mode                    | Mistral Vibe             | The agent must advertise `compact` and confirm `/compact` with matching native progress and completion receipts. [Details](provider-runtimes.md#mistral-vibe-surface).                                                                                                                                                                                                                                                                 | `runtime-version-unsupported` without the command             |
-| Google Antigravity 1.5.30 or newer, any mode             | Google Antigravity       | Requires an advertised `compact` command and a confirmed reduction in the live session's context at unchanged capacity. [Details](runtime-acp.md#google-antigravity).                                                                                                                                                                                                                                                                  | `runtime-version-unsupported` without the command or baseline |
-| Other ACP agents                                         | Nobody                   | ACP has no common compaction request. The thread shows the reason in place of the button.                                                                                                                                                                                                                                                                                                                                              | `runtime-cannot-compact`                                      |
-| Any other adapter                                        | Nobody, unless it claims | An adapter compacts only by reporting the capability and implementing the seam below.                                                                                                                                                                                                                                                                                                                                                  | `runtime-cannot-compact`                                      |
+| Thread                                                             | Who compacts             | How                                                                                                                                                                                                                                                                                                                                                                                                                                    | Refuses with                                                  |
+| ------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Text or folder threads on a direct endpoint (host-planned history) | Host                     | `ContextHarnessService` summarizes the planned conversation before the tail through the existing summary generator (`makeContextSummaryGenerator`, a one-shot session on the thread's provider and model), then commits it as `maintainContext` does today. The next message rebuilds a fresh harness session from the compacted plan rather than continuing the old one.                                                              | `nothing-to-compact`                                          |
+| Checkout threads on Octant Harness (journaled transcript)          | Octant Harness           | The harness connection's `compact` summarizes the transcript turns before the tail with the same endpoint and journals a `compacted` transcript event; later requests are built from the summary and the tail.                                                                                                                                                                                                                         | `nothing-to-compact`, `no-session`                            |
+| Codex app-server, any thread                                       | Codex                    | `thread/compact/start` with the thread id (codex-cli 0.159.3 and 0.162.1 app-server schemas); the run is observed as a turn carrying the `contextCompaction` item.                                                                                                                                                                                                                                                                     | `runtime-version-unsupported` when the method is not found    |
+| Claude Code, any thread                                            | Claude Code              | The runtime's own `/compact`, sent by the port as a user-role input that carries no tools and is not counted as a turn; observed as `system`/`compact_boundary` (`compact_metadata.trigger: "manual"`, `pre_tokens`) and the `status` message's `compact_result`. A resumed session sends its `compacting` status and a `rate_limit_event` before it initializes; the port holds both and delivers them after the initialized message. | `runtime-version-unsupported` when `compact` is not announced |
+| OpenCode 2.2.0 or newer, any thread                                | OpenCode                 | `POST /api/session/{sessionID}/compact` with `delivery: "queue"`, which answers at once with the queued item; the compaction is observed as `session.compaction.ended` (success) or `session.compaction.failed` (its `error.type` is `compaction.unavailable` for a session with nothing to compact yet), and the run it rode on ends with `session.execution.succeeded`.                                                              | `runtime-version-unsupported` on an older 2.x or any 1.x      |
+| Pi and Oh My Pi, any thread                                        | The runtime              | The driver requests `compact` on the idle session over RPC and waits for the result. An automatic compaction is observed separately.                                                                                                                                                                                                                                                                                                   | `no-session` or `turn-running`                                |
+| Mistral Vibe 3.2.0 or newer, any thread                            | Mistral Vibe             | The agent must advertise `compact` and confirm `/compact` with matching native progress and completion receipts. [Details](provider-runtimes.md#mistral-vibe-surface).                                                                                                                                                                                                                                                                 | `runtime-version-unsupported` without the command             |
+| Google Antigravity 1.5.30 or newer, any thread                     | Google Antigravity       | Requires an advertised `compact` command and a confirmed reduction in the live session's context at unchanged capacity. [Details](runtime-acp.md#google-antigravity).                                                                                                                                                                                                                                                                  | `runtime-version-unsupported` without the command or baseline |
+| Other ACP agents                                                   | Nobody                   | ACP has no common compaction request. The thread shows the reason in place of the button.                                                                                                                                                                                                                                                                                                                                              | `runtime-cannot-compact`                                      |
+| Any other adapter                                                  | Nobody, unless it claims | An adapter compacts only by reporting the capability and implementing the seam below.                                                                                                                                                                                                                                                                                                                                                  | `runtime-cannot-compact`                                      |
 
 The Codex and Claude rows cite the schema and message shapes they were read
 from. The Codex adapter claims compaction from codex-cli 0.162.1, the release
@@ -394,7 +392,7 @@ server checks it before any side effect:
   read that thread; compaction rides that check. It runs before anything is
   journaled, reserved, or sent, so a window cannot compact another Project's
   thread, send its conversation to a provider, or spend its budget by naming
-  its subject. The subject's mode must be enabled.
+  its subject. Threads of the subject's kind must be turned on.
 - It needs no tool approval. It reads only the thread's own conversation, sends
   it to the provider and model the thread already uses, and writes no files and
   runs no commands. The confirm dialog is the person's consent, or their
@@ -405,17 +403,17 @@ server checks it before any side effect:
   the receipt. It is still a requested compaction
   ([Claude prompt cache](automatic-compaction.md#claude-prompt-cache)).
 - The thread's provider must pass the rule a turn on that thread passes before
-  it sends anything. For Work that is the Project's provider policy, judged by
-  the same function a Work turn uses (`isProviderAllowedByProjectPolicy`): an
+  it sends anything. For a folder thread that is the Project's provider policy, judged by
+  the same function a folder turn uses (`isProviderAllowedByProjectPolicy`): an
   allow-list that leaves the provider out, or an EU or zero-retention policy it
   does not meet, refuses `provider-unavailable` before a driver is built and
   before anything is journaled, reserved, or sent, and the thread's
-  `compaction` status reports the same refusal. A Chat Project is a virtual
-  container with no provider policy, so a Chat thread has none to pass.
+  `compaction` status reports the same refusal. A memory Project is a virtual
+  container with no provider policy, so a text thread has none to pass.
 - It refuses wherever the thread's next turn would be refused for the
   thread's own standing, because a summary nobody can send next is not worth
   paying for:
-  - A Work thread is judged by the decision every Work turn passes
+  - A folder thread is judged by the decision every folder turn passes
     (`decideFolderTurnAuthority`), given the authority a window showing the thread
     now would send: its last turn's, on the Project's current binding, with the
     thread's own folder, provider and model. A Project that is archived, gone,
@@ -423,20 +421,20 @@ server checks it before any side effect:
     `project-unavailable`. A binding that moved since the thread was made
     leaves the thread unable to take a turn, so it has no session to carry on
     and refuses `no-session`, as the runtime path already did.
-  - A Chat thread that is not active (archived) refuses `project-unavailable`
-    through the check every Chat send, rewind, retry and resume makes first. A
-    Code thread whose Project is no longer an active Code Project refuses
-    `project-unavailable` by the rule a Code turn's Project access applies
+  - A text thread that is not active (archived) refuses `project-unavailable`
+    through the check every text thread send, rewind, retry and resume makes first. A
+    checkout thread whose Project is no longer an active checkout Project refuses
+    `project-unavailable` by the rule a checkout turn's Project access applies
     (`hasActiveProject`). Neither has a folder binding to move.
   - Saved model options the model no longer offers refuse
-    `model-options-unsupported` in every mode, judged by the same
-    `unsupportedModelOptionValues` a turn uses. A Work turn checks the stored
-    catalog; Chat and Code turns check a live provider probe, and the
+    `model-options-unsupported` in every thread, judged by the same
+    `unsupportedModelOptionValues` a turn uses. A folder turn checks the stored
+    catalog; text and checkout turns check a live provider probe, and the
     compaction checks the stored catalog for them too, because reading a
     thread's compaction state must not probe the provider.
   - A harness session that is paused (by the advisor, by the person, or for
-    recovery) refuses `thread-paused` in every mode, through the same harness
-    admission every Chat, Work and Code turn asks before it starts.
+    recovery) refuses `thread-paused` in every thread, through the same harness
+    admission every turn asks before it starts.
 - A thread whose checkout is a `remote-root`, a folder on a registered server,
   compacts only while this host holds it as a live server Project's thread, and
   not under Strict when its provider runs on the server. The session opened for
@@ -451,7 +449,7 @@ server checks it before any side effect:
   remembered approvals are neither added nor removed.
 - A device the host's own person paired compacts as a local window does (maintainer decision, 2026-11-12). Any other device session is refused (`remote-client`).
 - The request costs tokens. It is reserved through the capacity scheduler as
-  Chat maintenance is, recorded in the usage ledger under the thread with request
+  a text thread's maintenance is, recorded in the usage ledger under the thread with request
   shape `context-compaction`, priced, and counted against the Project's spend
   ceilings. It reserves and settles tokens like a turn but is not counted as
   one, and the thread's latest usage leaves it out, because it is a summary
@@ -481,10 +479,10 @@ carrying the compaction's record: the receipt that
 `context.compaction-failed@1` journaled, with the executor its request named. A
 failure rides the stream too, because a
 window that disabled send while the compaction ran must learn that it ended
-either way. A Chat thread's events stream reads the outcome back from the
+either way. A text thread's events stream reads the outcome back from the
 journal and sends it only to a subscriber that asks with `compaction=1`, as
 `contents=1` is asked for, because a client that decodes frames strictly would
-refuse an event it does not know; a Work thread's turn stream carries it as a
+refuse an event it does not know; a folder thread's turn stream carries it as a
 frame of its own. On that same stream, an attempt's first streamed delta
 journals `thread.text.attempt-updated@1` (outcome `streaming`, the first response
 reference) and every later delta journals `thread.text.attempt-response-appended@1`
@@ -492,7 +490,7 @@ carrying only the reference it appended and the attempt's `updatedAt`, so
 journal bytes per reply are linear in its length. Deltas inside a short burst
 share one journal commit, folded ahead of any full attempt update in the same
 transaction, so the store commits per burst rather than per token. A tool event journals `thread.text.attempt-tool-step@1` the same way
-([Tool calls in Chat and Work](thread-view.md#tool-calls-in-chat-and-work)). The appended frame goes only
+([Tool calls in text and folder threads](thread-view.md#tool-calls-in-chat-and-work)). The appended frame goes only
 to a subscriber that asks with `appended=1`; every other subscriber still
 receives each delta as a full `attempt-updated` frame read back from the
 projection, which folds the references streamed so far onto the attempt. An opt-in
@@ -539,8 +537,8 @@ _Journaling._ All on the subject's `context-ledger` aggregate:
   `system` actor. Its compaction id is derived by the host from the thread, the
   turn, and the position of that compaction among the turn's compactions, so
   the same runtime notification seen again after a recovery maps to the same id
-  and is journaled once. The turn is the provider send that saw it: the Chat
-  attempt (a retry is a new one), the Work turn, or the Code operation. A
+  and is journaled once. The turn is the provider send that saw it: the text
+  attempt (a retry is a new one), the folder turn, or the checkout operation. A
   notification delivered twice within one turn carries the same event sequence
   and counts once. Its `tokensBefore` is the runtime's own figure, else the
   turn's latest usage report (only an upper bound once an earlier compaction in
@@ -573,36 +571,34 @@ _Journaling._ All on the subject's `context-ledger` aggregate:
   summary came back. That request carries each message, tool call, tool
   result, and the earlier summary as at most 4,000 characters; a longer one
   keeps its opening and its end around a marker saying how many characters
-  were left out, because a fresh Chat or Work session's first message carries
+  were left out, because a fresh text or folder session's first message carries
   the planned history with the person's request at its end. Earlier messages stay in the aggregate; resume and replay
   build requests from the summary and the turns after it, and a later
   compaction supersedes an earlier one. The model reads the summary behind a
   line saying how many of the session's first turns it stands for and that
-  they are no longer shown in full, then that its task list and, in Work and
-  Code, the files on disk still reflect that work. A Chat session, which has
+  they are no longer shown in full, then that its task list and, in folder and checkout threads, the files on disk still reflect that work. A text session, which has
   no folder, is told only of its task list and is not asked by its summary
   request for files or changes. Because the lead keeps its task list only
   through `todo-write` calls, the summary carries the arguments of the latest
   successful `todo-write` in the summarized turns verbatim, clipped the same
   way when longer than 4,000 characters (or the list the earlier summary
   carried), instead of trusting the model to restate it. The
-  same compaction runs automatically mid-turn when a request in any mode would
+  same compaction runs automatically mid-turn when a request in any thread would
   otherwise lose whole exchanges (see the native harness loop). A fork copies the latest compaction
   its source had read by the turn it was forked at, including one made
   part-way through that turn, rewritten for the fork's folder and secrets like
   the messages, so the fork reads what its source read then and never a summary
   of a turn it does not contain. Only
-  a Code connection offers `compact`: the host compacts a Chat or Work
+  a checkout connection offers `compact`: the host compacts a text or folder
   thread's planned history, and the next message after that compaction
   rebuilds a fresh session from it instead of continuing the old one.
 - The thread's timeline shows a compaction divider from the completed event.
   Everything above it stays visible, searchable and exported. The compaction
   state read carries every completed receipt, oldest first
   (`completedCompactions`), and the window draws one quiet labelled rule per
-  receipt, in the muted text and rule colours with no accent, in Chat, Work and
-  Code alike. It sits before the first row that ended after the compaction
+  receipt, in the muted text and rule colours with no accent, in every thread. It sits before the first row that ended after the compaction
   completed, so a requested compaction falls between two turns and a runtime's
-  own sits ahead of the reply it happened in (Work rows carry a time only on
+  own sits ahead of the reply it happened in (a folder thread's rows carry a time only on
   the person's messages, so there it falls before the next message of theirs).
   A compaction older than the loaded history is not drawn until that history
   loads. Each pane asks the host about its own thread, so a split workspace
@@ -611,7 +607,7 @@ _Journaling._ All on the subject's `context-ledger` aggregate:
 - A completed compaction marks a runtime's session `compacted`, so the window
   breakdown goes `uncounted` with that reason under the existing rule. Within
   a turn, the runner that sees `context-compacted` reports the turn's later
-  usage as `compacted`. Across turns, a Code turn that resumes a session stops
+  usage as `compacted`. Across turns, a checkout turn that resumes a session stops
   carrying the previous turn's counted copies when the ledger records a
   compaction after that turn's last usage report in journal order (not by the
   events' clocks, which can tie): a completed one, or a failed one that may
@@ -635,10 +631,10 @@ Codex RPC itself.
 
 - `ProviderCapabilities` gains `sessionCompaction`, one of `supported`,
   `unsupported` or `unavailable` for each of `chat`, `work` and `code`; absent
-  means unsupported in every mode. A connection acquired for a mode whose
+  means unsupported in every thread. A connection acquired for a binding whose
   sessions the runtime cannot compact has no `compact`. The direct endpoints
-  claim `code` only, because Octant Harness keeps a Code session's transcript
-  and the host plans Chat and Work history.
+  claim `code` only, because Octant Harness keeps a checkout session's transcript
+  and the host plans text and folder history.
 - `ProviderConnection` gains an optional
   `compact({ sessionId, compactionId })`, which resolves when the runtime
   reports the compaction ended, with
@@ -670,7 +666,7 @@ Codex RPC itself.
   OpenCode may announce one compaction
   under more than one of its names, so its adapter reports the first since the
   latest usage report. A
-  Code turn leaves the event out of the turn's own events. It replaces the
+  checkout turn leaves the event out of the turn's own events. It replaces the
   per-driver `windowCompacted` flags as the source of
   `promptRetention: "compacted"`: an adapter's usage reports say only whether
   the runtime keeps each prompt, and the turn runner journals the compaction,
@@ -680,7 +676,7 @@ Codex RPC itself.
   `sessionCompaction` implements `compact`, emits `context-compacted` with
   `requested` before it resolves, and leaves the session resumable, and that a
   driver without `compact` does not claim the capability
-  (`runSessionCompactionConformance`, per mode; the lifecycle harness also
+  (`runSessionCompactionConformance`, per binding; the lifecycle harness also
   refuses a claim the acquired connection cannot honor). A claim of
   `unavailable` must refuse as `runtime-version-unsupported`. A connection
   refuses a turn while its compaction is pending: Codex would queue the turn
@@ -688,13 +684,13 @@ Codex RPC itself.
   Claude would take the `/compact` result as the turn's reply. A fixture that
   can hold its runtime's compaction open has the harness check it.
 
-The host path for Chat and Work on a direct endpoint does not use the
+The host path for text and folder threads on a direct endpoint does not use the
 connection's `compact`: their history is the host's, so `ContextHarnessService`
 compacts the plan, and the next turn's fresh session receives it.
 
 _UI._ The server says per thread whether compaction is offered
 (`compaction: { status: "available" } | { status: "refused", reason }` on the
-context answer), and the renderer never decides it. A Code thread has no
+context answer), and the renderer never decides it. A checkout thread has no
 context plan, so its inspector read answers `not-planned`; the window instead
 reads `GET /api/context/compaction?aggregateType=…&aggregateId=…`, which answers
 every thread kind with the same `compaction` decision `compact-session` makes,
@@ -703,7 +699,7 @@ the thread's `latestCompaction`, and, only while compaction is offered, the
 goes before the person agrees. It authenticates the window and answers only one
 that can open the thread, as the command does; a device the host's own person paired is answered as a window is, and any other device session is passed through and refused `remote-client`. The window reads it when the thread opens,
 when its mode's navigation feed moves (turns starting and ending), and every
-1.5 seconds while a compaction runs, because the Work and Code streams do not
+1.5 seconds while a compaction runs, because the folder and checkout streams do not
 carry the outcome to the meter; it asks the inspector again once a compaction it
 watched has ended.
 
@@ -729,21 +725,21 @@ watched has ended.
   naming a part the person never chose read as fine print. Actions: **Compact** and Cancel.
 - While it runs, the popover reads "Compacting…", the composer's send is
   disabled with "Compacting session" as the reason, and no new turn starts.
-  The server enforces the last part, not the window: a Chat send, rewind, retry,
-  resume or delivered subagent result is refused `waiting`, a Work turn
-  `stale`, and a Code turn `waiting`, with "This session is being compacted.
+  The server enforces the last part, not the window: a text thread send, rewind, retry,
+  resume or delivered subagent result is refused `waiting`, a folder turn
+  `stale`, and a checkout turn `waiting`, with "This session is being compacted.
   Send again when it finishes." A subagent result, and a usage-limit
   continuation the person opted into, wait the compaction out instead of being
-  spent: each is offered again as soon as the compaction ends. A Code turn
+  spent: each is offered again as soon as the compaction ends. A checkout turn
   refused `waiting` defers the result or continuation on that refusal, even
   when the compaction has already ended by the time the refusal arrives. A
   message queued on the thread waits too: the queue reads the thread as busy
   while it compacts, as it does while a turn runs. The two cannot
   interleave the other way either: a turn or a resumed attempt counts as
-  running for compaction from the moment it is queued (a Code turn: from the
+  running for compaction from the moment it is queued (a checkout turn: from the
   moment it passes the compaction check) until it is accepted or launched,
   because it reads the conversation it plans from, or the session it resumes,
-  while it is prepared (a Chat turn journals its plan before its attempt), so a
+  while it is prepared (a text turn journals its plan before its attempt), so a
   compaction can neither be planned over nor commit a summary the turn never
   read, and a runtime is never asked to compact a session a turn is resuming.
   The held send points to the "Compacting session" note as its description.
@@ -773,21 +769,21 @@ watched has ended.
 
 _Failures._
 
-| What happens                                                                                                       | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A turn is running, or another compaction is                                                                        | Refused before anything is journaled; the same `compactionId` returns the compaction already under way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| The runtime reports failure (Pi with no `result`, Claude `failed`)                                                 | `failed` (`runtime-failed`), carrying the adapter's `sessionMayHaveChanged`. Unchanged (Pi) reads as nothing changed and the person can retry; may-have-changed (Claude today) says so, and the next usage report settles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| The host summary request fails                                                                                     | `failed` (`summary-failed`); nothing changes, and the person can retry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| The host summary is not smaller than what it replaces                                                              | `failed` (`summary-not-smaller`); nothing changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| A pin, an exclusion, or the thread's provider or model changes while the host summary is being written             | `failed` (`context-changed`); nothing is committed, and the person can compact again. A provider or model change is journaled on the thread, so the context ledger's version is not the only guard.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| The request times out                                                                                              | `failed` (`timed-out`). A host summary call is cancelled on the existing maintenance timeout (30 seconds) and nothing changes. A runtime compaction gets the inactivity bound a Code turn has (the stalled-turn setting, 30 minutes by default; not built yet for compaction, which is still bounded at a fixed five minutes whatever the setting says), because it is a model call over the whole session that streams nothing until it ends. It is then interrupted and the session stopped: Codex runs the compaction as a turn of its own in an app-server other sessions share and keeps running it after a stop, so only its `interrupt` ends it before a later turn would queue behind it; Claude and Octant Harness refuse an interrupt with no turn in flight, and the stop ends theirs. It is recorded as one that may have changed the session. |
-| The runtime refuses after the request was journaled (its install changed, Octant Harness finds nothing to compact) | `failed` (`runtime-failed`); the adapter decided before asking, so nothing changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| The session cannot be opened (the checkout or folder is gone, the window lost access to it, the resume fails)      | `failed` (`subject-unavailable`); the runtime was never asked, so nothing changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| The runtime lacks the request (older Codex, OpenCode, Pi, Claude)                                                  | Refused `runtime-version-unsupported`, and the capability reports `unavailable` for that install.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| The provider is disabled, signed out or over a spend ceiling                                                       | Refused `provider-unavailable` or `spend-ceiling-reached`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| The thread's mode is disabled while compacting                                                                     | A runtime that reports success has changed its session, so the compaction is journaled `completed` and the thread stays unusable until the mode returns. Only an interrupted or unknown outcome is `failed` (`subject-unavailable`), marked as one that may have changed the session. A host summary that has not been committed is dropped and recorded `failed`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| The thread is deleted while compacting                                                                             | The result is discarded and the request ends `failed` (`subject-unavailable`), because an ordinary delete keeps the ledger until a purge and a request left open would read as running. Usage the provider reported is still journaled, because the request was spent; the thread's purge erases the compaction and keeps that usage.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| The host restarts mid-compaction                                                                                   | Recorded as `failed` (`interrupted`); for a runtime the line says it may have compacted, and the next usage report settles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| What happens                                                                                                       | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A turn is running, or another compaction is                                                                        | Refused before anything is journaled; the same `compactionId` returns the compaction already under way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| The runtime reports failure (Pi with no `result`, Claude `failed`)                                                 | `failed` (`runtime-failed`), carrying the adapter's `sessionMayHaveChanged`. Unchanged (Pi) reads as nothing changed and the person can retry; may-have-changed (Claude today) says so, and the next usage report settles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| The host summary request fails                                                                                     | `failed` (`summary-failed`); nothing changes, and the person can retry.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| The host summary is not smaller than what it replaces                                                              | `failed` (`summary-not-smaller`); nothing changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| A pin, an exclusion, or the thread's provider or model changes while the host summary is being written             | `failed` (`context-changed`); nothing is committed, and the person can compact again. A provider or model change is journaled on the thread, so the context ledger's version is not the only guard.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| The request times out                                                                                              | `failed` (`timed-out`). A host summary call is cancelled on the existing maintenance timeout (30 seconds) and nothing changes. A runtime compaction gets the inactivity bound a checkout turn has (the stalled-turn setting, 30 minutes by default; not built yet for compaction, which is still bounded at a fixed five minutes whatever the setting says), because it is a model call over the whole session that streams nothing until it ends. It is then interrupted and the session stopped: Codex runs the compaction as a turn of its own in an app-server other sessions share and keeps running it after a stop, so only its `interrupt` ends it before a later turn would queue behind it; Claude and Octant Harness refuse an interrupt with no turn in flight, and the stop ends theirs. It is recorded as one that may have changed the session. |
+| The runtime refuses after the request was journaled (its install changed, Octant Harness finds nothing to compact) | `failed` (`runtime-failed`); the adapter decided before asking, so nothing changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| The session cannot be opened (the checkout or folder is gone, the window lost access to it, the resume fails)      | `failed` (`subject-unavailable`); the runtime was never asked, so nothing changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| The runtime lacks the request (older Codex, OpenCode, Pi, Claude)                                                  | Refused `runtime-version-unsupported`, and the capability reports `unavailable` for that install.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| The provider is disabled, signed out or over a spend ceiling                                                       | Refused `provider-unavailable` or `spend-ceiling-reached`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Threads of its kind are turned off while compacting                                                                | A runtime that reports success has changed its session, so the compaction is journaled `completed` and the thread stays unusable until they are turned on again. Only an interrupted or unknown outcome is `failed` (`subject-unavailable`), marked as one that may have changed the session. A host summary that has not been committed is dropped and recorded `failed`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| The thread is deleted while compacting                                                                             | The result is discarded and the request ends `failed` (`subject-unavailable`), because an ordinary delete keeps the ledger until a purge and a request left open would read as running. Usage the provider reported is still journaled, because the request was spent; the thread's purge erases the compaction and keeps that usage.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| The host restarts mid-compaction                                                                                   | Recorded as `failed` (`interrupted`); for a runtime the line says it may have compacted, and the next usage report settles it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## Held standing context
 
@@ -879,7 +875,7 @@ prompt is therefore built to be appended, never rewritten:
   mentions, issue context, handoffs, and `turn-instructions`, Octant's
   instructions for one turn alone) are always sent. A new session, including
   one started afresh after a refused resume, gets everything once. A standing
-  block that Octant re-reads every turn, such as a Work Project's status file,
+  block that Octant re-reads every turn, such as a folder Project's status file,
   carries a `key`: a newer version under the same key is sent and appended
   after the older one, which counts as a revision rather than a withdrawal, so
   nothing else is restated. When a held standing block is no longer part of
@@ -890,27 +886,26 @@ prompt is therefore built to be appended, never rewritten:
   models, so a change to a role's models sends nothing. The rule is
   `providerTurnContextDelta` in
   `@octant/provider-sdk/thread-conformance`.
-- **Orientation and order.** Every mode on every provider opens Octant's
-  instructions with one fixed orientation block per mode
+- **Orientation and order.** Every thread on every provider opens Octant's
+  instructions with one fixed orientation block per binding
   (`apps/server/src/orientation/octantOrientation.ts`). It says the model runs
   inside Octant and the person reads rendered replies in its window, what the
-  mode is for, that Octant's tools describe themselves and that refusals are
+  thread is for, that Octant's tools describe themselves and that refusals are
   reported rather than worked around, and how decision and follow-up blocks
   appear. It names no tool, folder, provider, date or person, and leaves what a
-  mode may touch to the runtime's tools and Octant Harness's mode line. Codex
+  thread may touch to the runtime's tools and Octant Harness's mode line. Codex
   and Claude Code bring prompts written for a terminal, and before this nothing
   told the model it was inside Octant. Octant Harness, whose endpoint models
   bring no prompt of their own, adds one fixed About Octant block to its
   standing instructions, between its core rules and the mode line
   (`apps/server/src/harness/nativeHarnessInstructions.ts`): what Octant is, what
-  Chat, Work, and Code may touch, Projects and the board, that a completed
+  text, folder and checkout threads may touch, Projects and the board, that a completed
   turn is not proof of delivery, access levels and read-only Plan access,
-  Project memory, skills, Canvas, and helper agents. It is the same text in
-  every mode and names a tool only as "when offered", so it holds whether or
+  Project memory, skills, Canvas, and helper agents. It is the same text in every thread and names a tool only as "when offered", so it holds whether or
   not a memory, skill, Canvas, or helper-agent tool is in the session and never
   moves the cached prefix. The instructions then follow one order
-  in every mode: orientation, the reply formats it introduces, the mode's own
-  rules (Work's folder rule, document delivery, the status file), tool notes,
+  in every thread: orientation, the reply formats it introduces, the thread's own
+  rules (a folder thread's folder rule, document delivery, the status file), tool notes,
   and finally anything for the current turn alone.
 - **Rules follow the tools the session can call.** A block that describes an
   app tool (the Canvas delivery rule, the Browser and Computer notes, and the
@@ -942,8 +937,7 @@ prompt is therefore built to be appended, never rewritten:
   which Codex and Claude Code supply themselves) the same way, as one-turn
   instructions outside its system prompt.
 - **When a block counts as held.** The server keeps one record per provider
-  session id (`apps/server/src/providers/heldTurnContext.ts`), which the Chat,
-  Work, and Code turn runners consult before sending. A block counts as held only
+  session id (`apps/server/src/providers/heldTurnContext.ts`), which the turn runners consult before sending. A block counts as held only
   after a turn that carried it reported `completed` on that same session, with a
   usage report saying the runtime keeps its prompts (`promptRetention: "kept"`):
   a failed or interrupted turn may never have reached the runtime's history, and
@@ -968,9 +962,9 @@ prompt is therefore built to be appended, never rewritten:
   failed restatement, a compaction) is written synchronously before the next turn is sent, and a write
   that fails removes the file; a missing, unreadable, or malformed file holds
   nothing, which costs one extra copy, never a missing one.
-- **What the journal and meter say.** The Chat and Work context plans still list
+- **What the journal and meter say.** The text and folder context plans still list
   a held block as included: it is in the window, delivered by an earlier turn. A
-  Code turn's window breakdown counts only the copy this turn actually sent, so
+  checkout turn's window breakdown counts only the copy this turn actually sent, so
   `octant-instructions` and `skills` grow when they change, not every turn.
 
 Turn usage keeps the provider's cache-read and cache-write counters
@@ -978,7 +972,7 @@ Turn usage keeps the provider's cache-read and cache-write counters
 on the existing turn metrics: on a multi-turn Claude or Codex thread, each
 later turn's uncached input no longer carries the standing context again.
 `apps/server/src/providers/heldTurnContext.benchmark.test.ts` measures it on a
-real Code session (opt-in, it spends the signed-in account's turns): the same
+real checkout session (opt-in, it spends the signed-in account's turns): the same
 four Plan turns, with a resume before the third, are run once sending the whole
 standing context every turn and once sending only what the session does not
 hold, and each turn's time to first text, turn time, input, uncached input,
@@ -1019,7 +1013,7 @@ that reason. The per-turn detail says "Cut off at the output limit". The
 transcript shows a quiet note with Continue, which drafts a follow-up into
 the composer and sends nothing until the person does.
 
-An interrupted Code turn says who stopped it by one record. A Stop command
+An interrupted checkout turn says who stopped it by one record. A Stop command
 journals `conversation-turn-stop-requested` ahead of the `interrupted` result,
 whether it reached a live turn or a start still preparing, and it is written
 once even when the runtime had already taken that start on. The record's actor
@@ -1047,7 +1041,7 @@ cache reads and writes, so its mapper adds them into `inputTokens` like the
 Claude and Pi mappers do; that follows OpenCode's own token accounting and has
 not been checked against a live OpenCode run.
 
-Native Chat, Work, and Code resume acknowledgements may omit an unchanged resume
+Native text, folder and checkout resume acknowledgements may omit an unchanged resume
 cursor. The host retains the already-admitted cursor in that case and persists a
 replacement when one is returned. A changed session identity or an initial native
 session without a recoverable cursor still fails closed; no transcript replay or
@@ -1065,8 +1059,7 @@ resumable and compactable. A removed identity or a removed provider stays
 refused as `stale-resume` after a restart. A reconfigured provider keeps its
 identities, as it did within one host lifetime; the resume checks (instance,
 authentication, Project root, account directory history) still decide. A
-thread purge erases the identity of the session the thread recorded. A Work
-or Code thread started from a provider session begun outside Octant journals
+thread purge erases the identity of the session the thread recorded. A folder or checkout thread started from a provider session begun outside Octant journals
 that session's earlier conversation once, bounded, under its own
 `native-session-history` aggregate in the adoption's unit. Ordinary follow-up
 turns in the same native session and usage reads never fold it, so it is never
@@ -1079,15 +1072,14 @@ Replay and thread search read it, and a thread purge erases it
 ([Imported history](runtime-claude.md#imported-history)). Codex restates the model and its
 reasoning effort on each turn, and Claude resumes the SDK session under the new
 model. A change of
-provider instance starts a new session with a provider-switch handoff in Code
+provider instance starts a new session with a provider-switch handoff in checkout threads
 (below) and, where the new provider keeps its conversation in a session of its
-own, in Chat and Work ("Chat and Work handoff", below). A started Code, Chat or
-Work thread's model picker offers its own provider's models only where its
-next turn will accept them, and every other provider. A Chat or Work thread
+own, in text and folder threads ("Text and folder handoff", below). A started thread's model picker offers its own provider's models only where its
+next turn will accept them, and every other provider. A text or folder thread
 whose own provider is gone is offered every provider.
 
 **Original inputs in continuations.** Child delegation, provider/model switches,
-rewind, Work and Code forks, Chat branches and Code fork merge-back preserve
+rewind, folder and checkout forks, text branches and checkout fork merge-back preserve
 original user inputs separately from the selected conversation text. Only the
 modes that support each action may supply inputs. A source reference names the
 original thread, Project where known, attachment identity, display name, media
@@ -1118,7 +1110,7 @@ attachments in a text handoff. Ordinary follow-ups in an existing native session
 keep their existing turn-only attachment behavior. These references grant no
 filesystem, Project, execution or native-writer authority.
 
-**Provider-switch handoff (Code).** A Code turn whose last recorded session
+**Provider-switch handoff (checkout threads).** A checkout turn whose last recorded session
 belongs to another provider instance on the same checkout starts a new session
 on the thread's current provider; it never resumes or names the previous
 session to the new provider. The exception is a person's move to another
@@ -1170,7 +1162,7 @@ every provider `providerCopiesSessionBetweenAccounts` does not name, so what
 the window said beforehand and what the host does cannot drift apart when a
 driver learns to carry a session.
 
-**Fork handoff (Code).** A fork's first session (no session recorded on the
+**Fork handoff (checkout threads).** A fork's first session (no session recorded on the
 fork yet) carries the source's conversation through the fork point, never
 past it. When the fork's provider instance and model can take up the
 source's own session there (the Octant Harness, `seedCodeForkHarnessSession`,
@@ -1247,7 +1239,7 @@ short-lived process of its own that closes before the copy is resumed
 to the text handoff on older releases, another folder or mode, a missing
 anchor, or a failed copy.
 
-**A fork that later switches providers (Code).** A forked thread's
+**A fork that later switches providers (checkout threads).** A forked thread's
 provider-switch handoff also carries the conversation the fork inherited,
 whichever way its first turn received it: the selector (`inherited`) reads the
 source through the fork point first, then the fork's own turns, into one window
@@ -1271,7 +1263,7 @@ switch, refusing if the thread's fork origin no longer matches it. The source
 read covers only the source's own turns: a fork of a fork does not also carry
 what its source inherited.
 
-**Merge-back (Code).** A person can merge a fork's conversation back into
+**Merge-back (checkout threads).** A person can merge a fork's conversation back into
 the thread it was forked from with the `merge-code-fork-context` command,
 naming one of the fork's finished turns. It is an explicit action on the fork
 and approval-free, because it only adds context: nothing runs, no model
@@ -1317,7 +1309,7 @@ conversation that changed during the read, an inconsistent page, a history
 beyond the bounded scan, or a journaled handoff that can no longer be read or
 saved. A change of checkout still refuses.
 
-**Chat and Work handoff.** Whether a Chat or Work turn needs a handoff
+**Text and folder handoff.** Whether a text or folder turn needs a handoff
 depends only on the provider it is sent to, decided by the pure
 `decideConversationSession` policy: a provider whose history the host holds
 (`providerKeepsConversation` false) is sent the history again every turn, from
@@ -1329,7 +1321,7 @@ endpoint is host-owned in this sense but keeps every session durably
 continues the previous attempt's session and sends only itself: the same
 session id, which is the endpoint's prompt cache key, and the lead's own
 messages, tool calls and results. It continues only the same provider instance
-and model (in Work also the same folder binding), after a turn that completed,
+and model (in folder threads also the same folder binding), after a turn that completed,
 was cancelled, or was cut off by a restart, with a recorded resume cursor, and
 with no host compaction completed since that turn, because the session would
 never read the summary. The host still plans the whole conversation for a
@@ -1339,7 +1331,7 @@ transcript again with every request), what the context meter shows, and what
 a requested compaction selects from, so a long continued conversation stays
 compactable. When that plan has to leave earlier conversation out to fit, the
 turn does not continue either: the host rebuilds the history in a fresh
-session from that plan (Chat also compacts what it dropped, as for any
+session from that plan (a text thread also compacts what it dropped, as for any
 host-planned turn), so what the model reads is what the plan journals rather
 than whatever the session's own window fitting kept. Anything else (the
 first turn, a failed or parked turn, a retry, a rewind, a branch, an earlier
@@ -1347,12 +1339,12 @@ turn regenerated or resumed after the previous turn ran, another provider or
 model) rebuilds the history on the host in a fresh session, as before, and the
 next message continues that one. Resuming never widens a thread: the harness refuses a
 transcript opened for another endpoint, folder, or mode as `stale-resume`, and
-each turn offers only the tools its own mode allows, so a Chat thread gains no
+each turn offers only the tools its thread's binding allows, so a text thread gains no
 tools by continuing. A provider that keeps its conversation in a session of its own continues that
 session only when it is the same provider instance with a recorded resume
-cursor (and, for another model, the `modelSwitch` capability; in Work also the
+cursor (and, for another model, the `modelSwitch` capability; in folder threads also the
 same folder binding). Any other provider instance starts a new session with a
-disclosed text handoff built by the same selector as Code's (purpose
+disclosed text handoff built by the same selector as a checkout thread's (purpose
 `provider-switch`, or `branch` for a branch), and so does another model of the
 same provider whose driver cannot carry the session on to it: a same-provider
 model swap without `modelSwitch` starts a fresh session with that handoff
@@ -1365,25 +1357,25 @@ activity, research, `#thread` mention and preview
 context, and Project memory are never part of the text selection; original
 user inputs are admitted separately under **Original inputs in continuations**
 below; the host adds the ordinary
-per-turn context beside it as it does for any turn. Chat has no filesystem or
+per-turn context beside it as it does for any turn. A text thread has no filesystem or
 shell authority and gains none: the handoff is text the thread already
 holds. The turn being sent is not in the thread yet, so it is never part of
 its own handoff.
 
 The selection runs before the turn is journaled, and the host checks that what
-it returned is this thread's, in this thread's Project (a Chat outside any
+it returned is this thread's, in this thread's Project (a text thread outside any
 Project has none). The record is journaled with the turn, before the provider
-is sent anything: on the Chat attempt (`handoff`, with the attempt's
-`attempt-updated` events) and on Work's `thread.folder.turn-accepted@1`. It holds the
+is sent anything: on the text attempt (`handoff`, with the attempt's
+`attempt-updated` events) and on a folder thread's `thread.folder.turn-accepted@1`. It holds the
 reason, the previous provider and model (a switch), the number of messages
 carried, the omission counts, whether the thread had taken in outside content,
 and fixed `nativeSessionTransferred` and `hiddenReasoningTransferred` values of
-`false`. The record keeps counts, not a second copy of the text: Chat and Work
+`false`. The record keeps counts, not a second copy of the text: Text and folder threads
 have no recovered start that re-sends a handoff, and every block is a verbatim
 excerpt of the thread's own journaled messages. A replay of the journal
 rebuilds the same record. The thread's own mark is unchanged by the move, so
 the handoff reports it and does not re-mark. A new message (or a delivered
-subagent result) starts a handed-over session, and so does a Chat retry whose
+subagent result) starts a handed-over session, and so does a text thread retry whose
 own session may not have received its handoff; a resume and an edit continue
 or rewrite a conversation that already has a session, so a switch they would
 need still refuses with the native-session message. The session's resume
@@ -1393,7 +1385,7 @@ not taken up again: the next message, retry or usage-limit continuation hands
 the conversation over again in a fresh session and journals a new record
 (naming the provider the conversation came from), and a resume of it refuses.
 The Side Chat source is likewise sent in full to a session that has just
-started. The same provider with no recoverable cursor, and in Work a changed folder
+started. The same provider with no recoverable cursor, and in folder threads a changed folder
 binding or folder, still refuse, because a handoff would replace a
 conversation that provider still holds.
 
@@ -1404,7 +1396,7 @@ another thread's or Project's conversation, no recorded or readable message
 or a history the read could not complete. Nothing is journaled and no
 session starts.
 
-**Chat branch.** A branch (`branch-chat-thread`, also behind a Chat
+**Text branch.** A branch (`branch-chat-thread`, also behind a text
 checkpoint's restore) copies message text, each copied turn keeping its
 submission id so the record of who sent it still applies, and never the
 source's session, so

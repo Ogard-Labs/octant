@@ -630,10 +630,20 @@ describe("durable ordinary thread queue", () => {
     const f = fixture();
     const first = enqueue();
     const codeScope = { ...scope, mode: "code" } as const;
+    const canvasSelections = [
+      {
+        id: randomUUID(),
+        canvasId: randomUUID(),
+        versionId: randomUUID(),
+        sequence: 2,
+        displayName: "Launch board",
+        scope: "whole-canvas",
+      },
+    ];
     const queued = decodeThreadMessageQueueCommand({
       ...first,
       scope: codeScope,
-      payload: { mode: "code", prompt: "Keep this queued message." },
+      payload: { mode: "code", prompt: "Keep this queued message.", canvasSelections },
     });
     f.p.admit.mockResolvedValue({ status: "unknown" });
     await f.service.execute(windowId, queued);
@@ -656,7 +666,7 @@ describe("durable ordinary thread queue", () => {
     if (state.status !== "ready") throw new Error("Expected a readable queue.");
     expect(state.snapshot.items[0]).toMatchObject({
       status: "queued",
-      payload: { prompt: "Keep this queued message." },
+      payload: { prompt: "Keep this queued message.", canvasSelections },
     });
     expect(restored.p.admit).not.toHaveBeenCalled();
     await restored.service.execute(
@@ -667,8 +677,11 @@ describe("durable ordinary thread queue", () => {
       }),
     );
     await restored.service.tick();
+    await restored.service.tick();
+    expect(restored.p.admit).toHaveBeenCalledTimes(1);
     const next = restored.p.admit.mock.calls[0]?.[0];
     expect(next?.messageId).toBe(first.messageId);
+    expect(next?.payload).toMatchObject({ canvasSelections });
     expect(next?.codeOperationId).toEqual(expect.any(String));
     expect(next?.codeOperationId).not.toBe(attempt?.codeOperationId);
   });

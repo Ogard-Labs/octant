@@ -72,8 +72,7 @@ Claude Code retries a model request it lost on its own, and says so before
 each wait with an `api_retry` system message (SDK 0.3.211) carrying the retry
 number, its limit and the wait in milliseconds. The adapter reads those three
 counters, the HTTP status and the closed error code, and no message text, and
-reports a `retrying` event, so Chat,
-Work and Code show the same retry line as an endpoint retry
+reports a `retrying` event, so text, folder and checkout threads show the same retry line as an endpoint retry
 ([Native harness: Endpoint failures](native-harness.md#native-harness)): the
 runtime's first retry of ten is attempt 2 of 11. Attempts and the limit are
 clamped to 16 and the wait to an hour, never dropped; a 429 status or a
@@ -87,7 +86,7 @@ A model writing one very large tool call streams its input for minutes with
 nothing a person can see (observed with a Canvas document on Opus). The stream
 still moves: `input_json_delta` chunks arrive, and the API interleaves `ping`
 keep-alives. The adapter turns both into the normalized `liveness` event, at
-most one every five seconds per turn. The Chat, Work, and Code runners count it
+most one every five seconds per turn. The text, folder and checkout runners count it
 as activity, so their idle timeout measures a session that stopped producing
 anything rather than one that is still writing. Every other consumer ignores
 it: it carries no content and reaches no transcript, journal, usage figure, or
@@ -98,7 +97,7 @@ call the runtime reports as running pauses that clock, as an app-managed call
 does, for at most **Time allowed for a running tool**: a second setting there, two
 hours by default, from 5 minutes to 24 hours, which may be turned off
 (maintainer decision, 2026-11-12). A turn that waits for the person's answer
-to an approval or a question is not silent, in Chat, Work and Code alike: the
+to an approval or a question is not silent, in every thread: the
 clock stands still until the request is settled, and then the whole limit
 starts again. Force stop is unchanged (maintainer
 request, 2026-11-12).
@@ -107,7 +106,7 @@ The limit is a host setting (`stalledTurnLimitMinutes`, `null` for Off),
 journaled with the other shell settings and changed at a local window or a
 device the host's own person paired, through `/api/shell/settings`, journaled
 as the device (maintainer decisions, 2026-11-12 and 2026-11-13; built). An unproved device, and a restricted one, cannot change it.
-Chat, Work and Code read it when a turn starts: a change applies from the
+Text, folder and checkout threads read it when a turn starts: a change applies from the
 next turn, and a running turn keeps the limit it started with. Outside Strict,
 reaching the limit does not cut the turn off: the host journals
 `turn-stall-noticed` and the thread shows one quiet line with a **Stop**
@@ -137,7 +136,7 @@ turn open until the person stops it. Two hours covers a long build or test
 run, and Off keeps the unbounded pause for work that runs longer; Stop and
 Force stop still end such a turn.
 
-An app-managed tool call in Chat keeps its own deadline of five minutes,
+An app-managed tool call in text threads keeps its own deadline of five minutes,
 apart from the stalled-turn limit; it does not follow the setting. The
 deadline counts only the call's running time: it stands still while an
 approval the call asks before it is dispatched waits for its person, and runs
@@ -153,12 +152,12 @@ cancelled or failed), its sessions idle on as usual. Disabling a connector in
 Settings, an authentication change and an authority reconciliation still
 close a session at once and refuse its calls; when the closed session is the
 one that asked, its prompt is withdrawn from Needs you, the call is refused,
-and its share of the hold ends with it. Work and Code have no per-call deadline; their app-managed calls pause
+and its share of the hold ends with it. Folder and checkout threads have no per-call deadline; their app-managed calls pause
 the stalled-turn limit instead.
 
 ## Loop detection and provider tool inputs
 
-Chat, Work and Code track consecutive identical tool calls within a turn using
+Text, folder and checkout threads track consecutive identical tool calls within a turn using
 canonical sorted-key JSON comparison of the tool input (same tool name, same
 normalized JSON input, no other tool call in between; pure policy in
 `@octant/domain`).
@@ -257,7 +256,7 @@ The umbrella keeps the service off and, through `V7c()`, the tool too.
 
 So Octant lifts exactly `DISABLE_TELEMETRY` (`CLAUDE_ARTIFACT_LIFTED_GUARD`)
 and sets `CLAUDE_CODE_ARTIFACT=1` and adds `Artifact` to the tool list, all
-three only for a launch that offers the tool: a Work or Code session outside
+three only for a launch that offers the tool: a folder or checkout session outside
 Plan, on a claude.ai sign-in, on an account whose person enabled
 [Claude artifacts](model-endpoints.md#claude-artifacts), for a thread that
 chose them, on a host that does not export the umbrella. Every other launch
@@ -276,12 +275,12 @@ that offers it ([full built-in tool set](#full-built-in-tool-set)).
 
 Under [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies)
 (maintainer decision, 2026-11-16; built), the account switch
-alone decides whether a Work or Code launch offers `Artifact`; the thread's
+alone decides whether a folder or checkout launch offers `Artifact`; the thread's
 Canvas or artifacts choice only points Octant's delivery instructions. The
 tool keeps every action, so Claude Design's `/design` and `/slides` run as
 in Claude Code: `quickstart`, publishing from a type with no local file,
 `read`, `list` and updates. A publish naming a local file follows the
-thread's file rules. Chat and Plan launches offer the read-only actions and
+thread's file rules. Text threads and Plan launches offer the read-only actions and
 refuse publishing. The telemetry guard follows the person's provider
 telemetry switch outside Strict (built: with it off, the default, the launch
 carries Octant's telemetry guards and lifts only `DISABLE_TELEMETRY`, as under
@@ -289,10 +288,9 @@ Strict, the host's own opt-out still kept as `DO_NOT_TRACK=1`; with it on, the
 launch carries no telemetry guard of Octant's, the switch only opts the runtime
 in with `CLAUDE_CODE_ARTIFACT`, and a host's own telemetry opt-out keeps the
 tool off). Built too (`claudeOffersArtifacts` and
-`claudeArtifactCallRefusal` with Strict off): the offer on the switch alone in
-every mode, every action in Work and Code, a publish naming a local file asking
+`claudeArtifactCallRefusal` with Strict off): the offer on the switch alone in every thread, every action in folder and checkout threads, a publish naming a local file asking
 outside the session's folders below Full access as a `Write` would (the login
-keychain folder always refused), and Chat and Plan holding only `read`, `list`
+keychain folder always refused), and text threads and Plan holding only `read`, `list`
 and `quickstart`. A publish from a type with no local file is judged at the
 Project root and its approval says it sends a page Claude made. Under Strict
 the thread's choice still decides and the tool publishes one Project file only.
@@ -306,7 +304,7 @@ provider runtime. Outside Strict, the launch environment preserves the person's
 AWS variables (`AWS_PROFILE`, `AWS_REGION`, `AWS_DEFAULT_REGION`,
 `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_ROLE_ARN`,
 `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_CONTAINER_CREDENTIALS_*`,
-`CLAUDE_CODE_USE_BEDROCK`, and the rest), confined Plan and Chat launches
+`CLAUDE_CODE_USE_BEDROCK`, and the rest), confined Plan and text launches
 narrow protected files to other providers' sign-ins and keep read access to
 existing `~/.aws` and configured AWS config/credential/token files, and Claude
 Code admits Bedrock account routing (`apiProvider: "bedrock"`) on both probe
@@ -337,11 +335,11 @@ session's own process group, ends the session `interrupted`, and touches no othe
 session. Codex and OpenCode serve every thread from one process and report it
 unsupported; their connections omit `forceStop` and a host fails closed.
 
-The account reports `nativeArtifacts` per mode from the setting and the
-probe's launch: supported in Work and Code once enabled on a claude.ai
+The account reports `nativeArtifacts` per binding from the setting and the
+probe's launch: supported in folder and checkout threads once enabled on a claude.ai
 sign-in, otherwise unsupported with `unsupportedReason` (`turned-off`,
 `no-publishing-account` for an API key, `host-traffic-disabled` for the
-host's own umbrella or telemetry opt-out), and unsupported in Chat everywhere; the provider service reports a
+host's own umbrella or telemetry opt-out), and unsupported in text threads everywhere; the provider service reports a
 change of the setting at once, without a probe. No probe can read claude.ai's
 own plan checks without a turn, so a session whose runtime still leaves the
 tool out delivers as a Canvas. The tool publishes a local `.html` or `.md`
@@ -436,7 +434,7 @@ of the reference, including on runtimes without shell linking.
 ## Full built-in tool set
 
 Decided under [the provider's own permission system decides](approvals.md#approval-policies)
-(maintainer decision, 2026-11-15; built outside Strict): outside Plan and Chat
+(maintainer decision, 2026-11-15; built outside Strict): outside Plan and text threads
 Octant offers Claude Code's full built-in tool preset with no Octant deny
 list, and maps its levels onto Claude Code's own permission modes (Ask first
 `default`, Accept edits `acceptEdits`, Auto `auto`, Full access
@@ -444,9 +442,9 @@ list, and maps its levels onto Claude Code's own permission modes (Ask first
 person's Claude Code rules then decide each call; Octant no longer
 second-guesses a call those rules allow, and an ask Claude Code raises
 reaches the person as an Octant approval, decided and journaled on the
-server. Plan stays read-only and Chat has no shell. The withheld list and the
+server. Plan stays read-only and a text thread has no shell. The withheld list and the
 gate's own rules described in this section, and Octant's in-root edit waiver
-at Accept edits, are Strict's, and Plan's and Chat's at every setting. Outside
+at Accept edits, are Strict's, and Plan's and a text thread's at every setting. Outside
 Strict the withheld list holds only what the person's own setup turned off
 (`Agent` and `Workflow`, the web tools, `Skill`); the mode switches, the
 wake-up tools and `Artifact` are offered and the gate refuses a mode switch or
@@ -467,33 +465,33 @@ tool servers or the Project's code on; subagents and web tools alone read
 none) keeps Octant's gate, as under Strict (`claudeOwnPermissions`, which
 `claudeReadsPersonSettings` gates). The SDK port refuses a launch asking for
 Claude's own permissions that would read no person's settings, so the rule
-fails closed at both ends. Such a launch in Work or Code outside Plan carries
+fails closed at both ends. Such a launch in folder or checkout threads outside Plan carries
 no sandbox settings either (maintainer decision, 2026-11-21; built,
 `claudeOctantConfiguresSandbox` on the shared
 `providerHoldsLevelWithoutSandbox`, which the SDK port reads for the same
 launch, so a launch that owes a sandbox and carries none is refused): as on Windows, Claude's own permission
 mode and the gate hold the level, and the gate keeps every per-call rule (the
 secret guard's protected paths, the folders the session holds, its own ask
-for a command, a publish, a workflow start or a level change). Chat, Plan, a
+for a command, a publish, a workflow start or a level change). Text threads, Plan, a
 Full access thread that kept its sandbox, and a legacy chosen sandbox policy
 keep Octant's configured sandbox; Strict keeps it as described above.
 
-A Work or Code session outside Plan launches with Claude Code's own tool
+A folder or checkout session outside Plan launches with Claude Code's own tool
 preset (`tools: { type: "preset", preset: "claude_code" }`) rather than a
 fixed list, so it holds what Claude Code holds in its own app (maintainer
 decision, 2026-11-14). `disallowedTools` withholds only what would break a
 rule the server enforces, and the decoder refuses a runtime or a call that
 names a withheld tool:
 
-| Withheld                                                 | Why                                                                                                                                                                                                                       |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EnterPlanMode`, `ExitPlanMode`                          | The thread's mode and level are the server's: both in a session whose host does not answer level changes (child runs), and `ExitPlanMode` outside Plan everywhere; Plan's read-only list holds `ExitPlanMode` (see below) |
-| `Agent`, `WebSearch`, `WebFetch`, `Skill`                | Only while the person's own setup has that feature off                                                                                                                                                                    |
-| `Workflow`                                               | Only while the person's own setup has subagents off: a workflow starts agents                                                                                                                                             |
-| `ScheduleWakeup`, `CronCreate`, `CronList`, `CronDelete` | Only in a session the host keeps no wake-up schedule for (a single-use session); Octant answers them everywhere else (below)                                                                                              |
-| `Artifact`                                               | Unless the session offers Claude artifacts                                                                                                                                                                                |
+| Withheld                                                 | Why                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EnterPlanMode`, `ExitPlanMode`                          | The thread's binding and level are the server's: both in a session whose host does not answer level changes (child runs), and `ExitPlanMode` outside Plan everywhere; Plan's read-only list holds `ExitPlanMode` (see below) |
+| `Agent`, `WebSearch`, `WebFetch`, `Skill`                | Only while the person's own setup has that feature off                                                                                                                                                                       |
+| `Workflow`                                               | Only while the person's own setup has subagents off: a workflow starts agents                                                                                                                                                |
+| `ScheduleWakeup`, `CronCreate`, `CronList`, `CronDelete` | Only in a session the host keeps no wake-up schedule for (a single-use session); Octant answers them everywhere else (below)                                                                                                 |
+| `Artifact`                                               | Unless the session offers Claude artifacts                                                                                                                                                                                   |
 
-Plan and Chat hold an exact list instead, and a runtime that announces a tool
+Plan and text threads hold an exact list instead, and a runtime that announces a tool
 outside it is refused. Claude Code announces its subagent tool as `Task` while
 every launch and call names it `Agent`, so the decoder reads the two as one tool
 in all three checks: asked for, withheld and blocked by the person.
@@ -526,7 +524,7 @@ also listed in `allowedTools`; the `PreToolUse` hook still answers each call
 first. Plan keeps its explicit list (`Read`, `Glob`, `Grep`, the checklist,
 `ExitPlanMode`, the task tools, and `Bash` where its sandbox confines it). The task tools
 write nothing in the workspace, and Plan already refuses an account directory
-that overlaps the checkout. Chat keeps the earlier explicit list at every
+that overlaps the checkout. A text thread keeps the earlier explicit list at every
 level and holds no part of the preset: its filesystem and shell stay
 withheld, so it gains nothing from tools Octant has not named.
 
@@ -738,7 +736,7 @@ after `cd apps/web` the hook names that folder, and the gate accepts any
 working directory inside the folders the session holds (the Project root,
 its extra folders, everything beneath them, and a worktree the session
 was let into), judging a shell command or a search with no folder of its own there.
-Outside Strict, in Work and Code, Claude may also work in a directory outside
+Outside Strict, in folder and checkout threads, Claude may also work in a directory outside
 them, as it does on its own (maintainer decision, 2026-11-25, replacing the
 2026-11-14 refusal). At Full access the call runs, as any path does there.
 Below Full access a call from such a directory asks through the
@@ -746,9 +744,9 @@ outside-path ask, whatever the tool. The directory becomes one the session
 holds only when the person keeps the allow; an allow that covers one call (a
 one-call answer, a helper's included, or an automatic reviewer's) leaves the
 next call from it asking, so no call nobody reviewed runs there unasked. The
-card names the directory (in Work by its own name, since no path is shown there),
+card names the directory (in folder threads by its own name, since no path is shown there),
 says that allowing once covers this call only, and what allowing for the
-session adds only where it offers that. Plan, Chat, Strict and a Full access thread that keeps its
+session adds only where it offers that. Plan, text threads, Strict and a Full access thread that keeps its
 sandbox still refuse it, and a shell call whose own `cwd` input names an
 outside folder is refused at every level. Rationale: the port used to refuse
 every hook whose working directory was not the Project root, so one `cd` into
@@ -757,7 +755,7 @@ Project then refused every call for the rest of the session.
 
 An approval the person keeps for the session goes back to Claude Code as its
 own session rule (maintainer decision, 2026-11-25; built). Outside Strict, in
-Work and Code outside Plan, the answer carries the allow rules Claude Code
+folder and checkout threads outside Plan, the answer carries the allow rules Claude Code
 suggested for the call, each rewritten to session scope, so Claude stops
 asking for that kind of call as it does on its own and no settings file of
 the person's is written. A suggested mode switch, added directory or deny
@@ -800,7 +798,7 @@ that takes images, which every Claude model does (maintainer decision,
 runtime beside the message text as base64 `image` content blocks in the
 streamed user message; JPEG, PNG, GIF and WebP are the types the Messages API
 takes, and a turn with any other image type is refused before it is sent.
-Work, Code and Chat admit attachments by this capability as they do for
+Folder, checkout and text threads admit attachments by this capability as they do for
 Codex and OpenCode.
 
 ### Background commands and runtime-started turns
@@ -814,27 +812,26 @@ as a `local_bash` task: the decoder reads its `task_started`,
 `task-progress` row, as it does a subagent's. When such a task ends, or a
 watch prints a line, the runtime wakes the model and starts a turn by itself.
 
-In Work and Code the session outlives its turn (maintainer decision,
-2026-11-14; Work, a maintainer request on 2026-11-15, under the shared
+In folder and checkout threads the session outlives its turn (maintainer decision,
+2026-11-14; folder threads, a maintainer request on 2026-11-15, under the shared
 capability set). The turn completes when the model's reply is done; the
 background tasks keep running and show as live tasks above the thread's
 composer, with Stop. The host keeps the session (`OutlivingSessions`, one
-keeper for Code threads and one for Work threads) and starts every Work and
-Code session with `outlivesTurn`, which tells the driver not to hold the
+keeper for checkout threads and one for folder threads) and starts every folder and checkout session with `outlivesTurn`, which tells the driver not to hold the
 turn. When the runtime then starts a turn by itself while the thread is
 idle, the driver holds that turn's events, and every one of its tool calls
 waits unanswered (Full access's unasked allow included, and refused if the
 session stops first), until the host opens a runtime-started turn for the
-thread: an ordinary turn of the thread's mode started as the host at the
+thread: an ordinary turn of the thread's binding started as the host at the
 thread's own level, whose recorded prompt says why it exists and is never
 sent. That turn reattaches to the kept session with `attachRuntimeTurn`
 instead of sending, reads the held events from their `runtime-turn-started`
 event (`trigger: "background-task"`), and is journaled and replayed like any
-other turn: in Code the frame keeps the runtime as its origin; in Work the
+other turn: in checkout threads the frame keeps the runtime as its origin; in folder threads the
 turn is journaled as the system's with the host's fixed prompt, carries no
 sibling thread's messages, and is refused unless it takes up the session the
-thread's last turn left. A Work session is kept per provider session, folder
-and extra folders, and the Work request runtime answers a kept session's
+thread's last turn left. A folder session is kept per provider session, folder
+and extra folders, and the folder request runtime answers a kept session's
 approvals and Shield reviews for whichever turn holds it when the call
 arrives. A turn the runtime finishes before the host attaches still waits,
 its events held, and is read whole on attach; a second turn the runtime
@@ -853,15 +850,15 @@ has read how it ended, ten seconds at most: closed at once, it took the reason
 with it. The kept session is always stopped, never orphaned: when its last task has
 ended and no turn runs (after up to 5 seconds for the turn the runtime
 starts for that task's end, which reaches the host first), when the person
-stops the thread (Stop on the live tasks, or in Code a Stop with no turn
+stops the thread (Stop on the live tasks, or in checkout threads a Stop with no turn
 running), when the person changes the thread so it would start a session on
 other terms (its level or how asks are answered, its provider or model, its
-checkout or folder, or for Work its Project binding, working folder or
+checkout or folder, or for folder threads its Project binding, working folder or
 working directory) or archives, moves, marks Done, or deletes it, or when the
 thread's Project is relinked, archived, or loses an extra folder or the
 thread's working folder, read from the journal (a Project change touches no
 thread, so every kept session of that Project is judged again against the
-Project as the append committed it; Work reads the thread from the committed
+Project as the append committed it; a folder thread reads the thread from the committed
 change itself, since its thread projection is applied only after the journal
 tells its listeners and reading it there missed a level just lowered), so a
 session never goes on acting at the level it launched with or reaching a
@@ -901,7 +898,7 @@ journal, the stop and replay unchanged rather than adding a turn kind.
 
 A restart ends a kept session's tasks with the host, so the thread's next
 turn hears which ones (maintainer decisions, 2026-12-07). The host keeps each
-Work and Code thread's live tasks in a host-local table
+folder and checkout thread's live tasks in a host-local table
 (`thread_background_task_store`), not the journal: at most 16 per thread,
 each with its id, start time, and a label that is the runtime's description
 as one line, with the host's secrets redacted and each run of control, format,
@@ -910,8 +907,7 @@ line-separator and paragraph-separator characters replaced by a space, cut to
 change to a thread's live tasks rewrites its row, and a thread with none left
 (a task ended, a Stop, the idle limit, a changed thread) loses it. While the
 host shuts down the rows stay as they are, so a quit and a crash read the
-same; at start-up every row is marked cut off. The thread's next admitted Work
-or Code turn carries one `turn-instructions` block, written by the host, and
+same; at start-up every row is marked cut off. The thread's next admitted folder or checkout turn carries one `turn-instructions` block, written by the host, and
 the row is then removed; a refused admission keeps it, and a runtime-started
 turn leaves it for the next turn that sends context. While a cut-off note
 waits, the thread's new live tasks are not recorded, so the note keeps naming
@@ -926,7 +922,7 @@ runtime process may outlive a `kill -9` of the host, which is why the note
 says the tasks may no longer be running rather than that they stopped. The
 note starts no turn and no task, and refuses nothing: its bounds only keep it
 small. Only the host reads or writes the table, at every level and Strict
-value; it is excluded from an import and goes with a purged thread. Chat and
+value; it is excluded from an import and goes with a purged thread. Text threads and
 child runs keep no session past a turn and carry no note. Rationale: a
 journal event on every task change would add history nothing replays, and a
 lost row only loses the note. The note counts as delivered once the turn is
@@ -948,9 +944,9 @@ reports before it initializes is kept, so it still counts as reporting. The comp
 the runtime has gone idle (`session_state_changed`, which the port asks for
 with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`; a runtime that never reports
 its state is taken as idle after each result, and only a task's end makes it
-wait again). Code journals the event as the operation's
+wait again). A checkout thread journals the event as the operation's
 `runtime-turn-started` frame, and the transcript's summary line says the
-turn continued after background work. Chat and child runs intentionally fold
+turn continued after background work. Text threads and child runs intentionally fold
 the runtime's text, tool steps, and task rows into the person's turn without a
 separate background-task origin marker (maintainer decision, 2026-12-11).
 
@@ -1003,7 +999,7 @@ output files of background commands in a `claude-<uid>` tree beneath
 at every boot, and many Linux systems keep `/tmp` in memory, so a resumed
 thread lost files its transcript still named (observed 2026-12-13).
 
-A local launch of a thread's turn (Chat, Work, Code, routines and coordinator
+A local launch of a thread's turn (text, folder and checkout threads, routines and coordinator
 threads) sets `CLAUDE_CODE_TMPDIR` to the thread's folder
 `<data directory>/runtime-scratch/<thread id>`. A helper agent uses its parent
 thread's folder, and the runtime's own subagents share their process's folder.
@@ -1026,7 +1022,7 @@ logged diagnostic. Nothing is refused, because durability protects no hard
 line. The host makes the folder for every local turn, whatever its provider,
 and hands it to drivers as `ProviderAcquireInput.runtimeScratch`
 (`{ kind: "thread", folder }` or `{ kind: "launch" }`). Other runtimes ignore
-it, so their threads' folders stay empty. A kept Work or Code session starts
+it, so their threads' folders stay empty. A kept folder or checkout session starts
 anew when the value changes.
 
 Octant adds no sandbox grant for the folder. Observed on macOS with Claude
@@ -1079,7 +1075,7 @@ cover it unchanged, and the held turn covers its background lifetime.
 
 ### Fork and rewind
 
-A Code fork or rewind continues a copy of Claude's own session rather than a
+A checkout fork or rewind continues a copy of Claude's own session rather than a
 text handoff where it can (maintainer principle, 2026-11-14). Each completed
 turn reports the transcript id of its last assistant message (the
 `SDKAssistantMessage.uuid` the Agent SDK documents for `resumeSessionAt`),
@@ -1097,10 +1093,10 @@ with no anchor, or a failed copy goes back with the text handoff
 
 ### Plan mode as level changes
 
-Claude Code's own plan-then-approve works in Code (maintainer decision,
-2026-11-14) and in Work (maintainer decision, 2026-11-16). The thread's
+Claude Code's own plan-then-approve works in checkout threads (maintainer decision,
+2026-11-14) and in folder threads (maintainer decision, 2026-11-16). The thread's
 level stays the server's: the runtime never switches its own permission
-mode. A Work or Code session starts with `levelChanges`, and then outside
+mode. A folder or checkout session starts with `levelChanges`, and then outside
 Plan holds `EnterPlanMode`; a Plan
 session's `ExitPlanMode`, which Plan holds to hand its plan over (see
 [Native plan capture](#native-plan-capture)), is then asked rather than only
@@ -1109,7 +1105,7 @@ and Plan included, as an `approval-request` with `levelChange`
 (`enter-plan`, or `exit-plan` with the plan, at most 32,768 characters);
 the person's own permission rules never answer it, and Octant Shield never
 reviews it. The call itself is always refused with what the person decided.
-Code journals the ask as an `approval-requested` with action `level-change`,
+A checkout thread journals the ask as an `approval-requested` with action `level-change`,
 the level it would move to, and the plan as evidence. On approval the host
 changes the level through the thread's ordinary access command, for the
 window that approved and journaled as the person's like any level change,
@@ -1125,18 +1121,18 @@ records the level it left as the thread's `planReturnPolicy` (Full access
 is recorded as approval-gated, because only the person chooses Full access),
 and an approved plan returns the thread there, or to approval-gated when the
 person put the thread in Plan. A declined ask leaves the level and the turn
-as they were. Chat and child runs do not answer level changes yet, so their
+as they were. Text threads and child runs do not answer level changes yet, so their
 sessions hold neither tool.
 
-A Work thread answers them through its pending-request card. The ask is
-recorded as a Work approval whose detail carries a structured `levelChange`:
+A folder thread answers them through its pending-request card. The ask is
+recorded as a folder approval whose detail carries a structured `levelChange`:
 the level it would move to (Plan, or the guarded level the thread returns
 to) and, on leaving Plan, the plan whole. Unlike the request's own text,
 which keeps refusing paths and links, the plan keeps the paths it names,
 with known secret formats redacted before it is recorded, so the person
 approves exactly the plan the agent wrote. Octant Shield never screens a
 level change, and a provider's own reviewer never sees one. On approval the
-host moves the thread through the same rule as the Code access command,
+host moves the thread through the same rule as the checkout access command,
 journaled as the person or paired device that answered, before the
 provider hears the answer; a change the host cannot make leaves the request
 pending. The turn that asked then ends, and the next one launches at the
@@ -1154,7 +1150,7 @@ driver port's optional `changeLevelInPlace`, which answers `applied`,
 `refused` or `failed`; anything but `applied`, or no such call, and the turn
 ends as before.
 
-- _Entering Plan in place_ (Claude Code, in Work and Code). The host first
+- _Entering Plan in place_ (Claude Code, in folder and checkout threads). The host first
   moves the thread's level. It then asks the driver to change in place: the
   Claude driver turns its gate to Plan for the session and calls the
   runtime's `setPermissionMode("plan")`, and only after that does the agent
@@ -1181,28 +1177,28 @@ ends as before.
   before, so the level never moves without its rules. A session whose
   account directory overlaps the checkout, which a Plan launch refuses
   because the task tools write there, is refused the change and its turn
-  ends. The running turn's own ceiling, a Code turn's and a Work turn's,
+  ends. The running turn's own ceiling, a checkout turn's and a folder turn's,
   reads Plan from then on, before the agent hears the answer, so a level
   the person raises again meanwhile applies only from the next turn and
   Octant's own tools judge the rest of the turn at Plan. The next turn launches with Plan's
   read-only profile and tool set as usual.
 
 - _A journaled record._ The approval's answer records which way the change
-  applied: Code's `approval-answered` and Work's resolved request carry
+  applied: A checkout thread's `approval-answered` and a folder thread's resolved request carry
   `levelChangeApplied`, `in-place` or `next-turn`.
 
 - _A turn ended by a yes is no fault._ The planning turn is recorded as
   interrupted, since its session was closed, but it did what was asked. The
   transcript shows its sentence ("The plan was approved and the thread left
   Plan.") without a failure mark or the word Interrupted, on the desktop and the
-  phone alike. The desktop draws it after the plan it answers. In Code the call that proposed the plan is recorded as completed,
+  phone alike. The desktop draws it after the plan it answers. In checkout threads the call that proposed the plan is recorded as completed,
   "The plan was approved.", whatever the closing session reports for it.
 - _Leaving Plan always ends the turn._ A Plan session holds Plan's tool set
   and a read-only sandbox. No runtime control adds a tool or widens a
   sandbox in place, and Octant never applies inside a session a widening it
   cannot hold to its rules.
 - _An approved plan is carried out without another message_ (maintainer
-  decision, 2026-11-25; built for Claude Code in Work and Code, outside
+  decision, 2026-11-25; built for Claude Code in folder and checkout threads, outside
   Strict). When the
   person approves leaving Plan from Claude Code's plan hand-over, the host
   itself starts the follow-on turn once the planning turn has ended, at the
@@ -1236,7 +1232,7 @@ the agent a level its session cannot honour would be a silent mismatch.
 
 ### Sessions started outside Octant
 
-An empty Code thread can continue a Claude Code session the person began
+An empty checkout thread can continue a Claude Code session the person began
 outside Octant, in the same folder on the same account (maintainer decision,
 2026-11-14). The driver's `nativeSessions` lists the account's sessions
 whose own folder is the thread's (the SDK's `listSessions` under the
@@ -1281,7 +1277,7 @@ nor another adoption. A session still open in a terminal is not
 detected; continuing it in both places writes two branches of one
 conversation.
 
-A Code Project's outside sessions import in one action, each as a thread of
+A checkout Project's outside sessions import in one action, each as a thread of
 its own (maintainer decisions, 2026-12-07). Every driver's list takes an
 optional `before` (the last listed session's time and id) and offers the 50
 older than it, newest first with ties broken by id, so the person reaches the
@@ -1331,7 +1327,7 @@ into it as above. For a session discovered in a user-created linked worktree,
 the host starts a thread bound to that non-managed linked worktree via a
 read-only host binding (never creating a managed worktree or writing a
 `ManagedWorktreeReceipt`; see
-[Code checkouts and worktrees](code-worktrees.md#rebinding-and-managing-worktrees)),
+[checkouts and worktrees](code-worktrees.md#rebinding-and-managing-worktrees)),
 at the Project's own access level, checks that the new thread resolves to that
 linked worktree's canonical path, and adopts the session into it as above, so
 the import journals adoption's events and the outside-content mark and nothing
@@ -1340,7 +1336,7 @@ thread takes the session's own title, trimmed and cut to the title limit, or
 `Imported session` and the first 8 characters of its id when it has none. A
 check that fails after the thread is made, or an adoption refused, archives
 the new thread, so no active thread is left behind; an adoption refused
-because another thread took the session meanwhile answers skipped. Work keeps
+because another thread took the session meanwhile answers skipped. A folder thread keeps
 single adoption only.
 
 First run offers the same import without an asking thread, as an optional,
@@ -1348,7 +1344,7 @@ collapsed **Bring in past sessions** step on the readiness view (see
 [Start screen](start-screen.md#first-run-bring-in-past-sessions)). It brings in
 provider sessions only, never another agent app's history (maintainer decision,
 2026-12-13). The host lists a
-Code Project's own folder and its discovered linked worktrees through each
+checkout Project's own folder and its discovered linked worktrees through each
 provider account the person scoped
 (`POST /api/code-native-sessions/first-run`, naming Project ids, optional
 provider instance ids and a range of 7, 30 or 90 days or none), and
@@ -1365,7 +1361,7 @@ scan's one-time folder ids are spent when the folder becomes a Project, so the
 Project's bound folder is the anchor, not a client-named path. Each session
 becomes a thread as above, on the instance whose home holds it, at the
 Project's own access level (`current-session` for a Project first run created),
-and with the Code default model when that model's provider is the instance's
+and with the checkout default model when that model's provider is the instance's
 own provider (accounts of one provider share model ids); an instance with no
 such model is listed as unavailable and its sessions are not offered, because
 no thread exists to take a model from. Both routes answer only a window on this
@@ -1373,14 +1369,14 @@ computer, never a paired device, and refuse under Strict before reading any
 provider file (a Strict-only refusal, so it names no hard line). Imports run
 one request at a time and journal as above.
 
-An empty Work thread can continue such a session the same way (maintainer
-request, 2026-11-15), under Work's own folder rules rather than a checkout:
+An empty folder thread can continue such a session the same way (maintainer
+request, 2026-11-15), under a folder thread's own folder rules rather than a checkout:
 the folder listed and adopted is the one the thread's turns run in, the
 Project's approved folder for the thread with its working directory
-resolved inside it, never a folder the caller names. Only an active Work
+resolved inside it, never a folder the caller names. Only an active folder
 thread with no turn, not marked Done, on this computer (a server Project's
 thread is refused), on its Project's current binding, in a Project the
-caller holds, is adopted, and only by the person, as in Code. Work has no
+caller holds, is adopted, and only by the person, as in checkout threads. A folder thread has no
 operation journal, so the adoption is recorded on the thread
 (`adoptedSession` in a `thread.updated@1`): the runtime's session id,
 the new Octant session id and its resume cursor, and the provider, model,
@@ -1389,22 +1385,22 @@ the thread is marked as carrying outside content (`adopted-provider-session`).
 The thread's first turn resumes that session only while all of those still
 match; a thread moved to another provider, model or folder before its first
 turn is refused with a sentence saying so, rather than starting fresh and
-dropping the conversation. While a Work adoption runs, a message sent to the
+dropping the conversation. While a folder adoption runs, a message sent to the
 thread is refused with a note to send again, and the adoption checks again
 that the thread is empty just before it journals. The driver claims the
 session (its resume record) before the thread records the adoption, so an
 adoption the thread then refuses (it changed meanwhile, or could not be
 marked) gives the claim back through the driver's `release`, which removes
 the record only while it still names this adoption's Octant session; the
-session is offered and adoptable again. Just before it records, a Work
+session is offered and adoptable again. Just before it records, a folder
 adoption also reads the Project again and refuses (giving the claim back)
 when its binding, root or the thread's approved working folder changed while
 the provider was asked; a change to the thread itself is refused by its
 version. A rewind that removes every turn the thread ran also leaves it with
 no turn, but its adopted session still holds them: that session is never
-resumed again, and the thread's next turn starts a fresh one, as a Code thread
+resumed again, and the thread's next turn starts a fresh one, as a checkout thread
 rewound to its first message does. Its picker and details row
-are Code's, above the Work composer.
+are a checkout thread's, above the folder composer.
 
 ### Imported history
 
@@ -1423,7 +1419,7 @@ never refuses an adoption: a driver without the read imports none as
 dies, or runs past 30 seconds as `unreadable`, and the thread says which.
 
 The host journals what it keeps once, in the same unit as the adoption
-(Code's two operation events; Work's `thread.updated@1`), as
+(a checkout thread's two operation events; a folder thread's `thread.updated@1`), as
 `native-session.history-imported@1` under an aggregate of its own,
 `native-session-history`, keyed by the thread id. Ordinary follow-up turns in
 the same native session and usage reads never fold that aggregate, so the
@@ -1453,7 +1449,7 @@ records (its payload names the thread).
 
 `ScheduleWakeup` (a delay, held to one minute to one hour), `CronCreate` (a
 five-field cron expression in local time, once or recurring), `CronList`,
-and `CronDelete` run in Work and Code outside Plan (maintainer decision,
+and `CronDelete` run in folder and checkout threads outside Plan (maintainer decision,
 2026-11-14), answered by Octant and never run by the runtime. A session
 lasts one person's turn, so a wake-up the runtime keeps in memory would die
 with it, and a `durable` one is written to the Project's
@@ -1477,8 +1473,8 @@ the call leaves the runtime nothing to fire.
 The host's side, a `thread-wakeup` aggregate of its own, owns everything
 after that ([Architecture: wake-ups](routines.md#wake-ups-a-threads-agent-schedules)):
 each wake-up is journaled, listed above the thread's composer with its next
-fire time and Cancel, and starts a turn in its thread at its time. Chat runs
-in Plan for Claude, so a Chat thread never holds these tools, and neither
+fire time and Cancel, and starts a turn in its thread at its time. A text thread runs
+in Plan for Claude, so a text thread never holds these tools, and neither
 does Plan or a single-use session.
 
 ### Code Mode
@@ -1493,7 +1489,7 @@ when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` is passed in flag settings
 blocks it. Octant leaves `CLAUDE_CODE_ENTRYPOINT` to `@anthropic-ai/claude-agent-sdk`'s
 own default (`sdk-ts`) and keeps its telemetry guards unchanged.
 
-- Only Work and Code sessions outside Plan and Strict, on a non-gateway account
+- Only folder and checkout sessions outside Plan and Strict, on a non-gateway account
   whose person enabled **Enable Claude Code Mode**, running Claude Code 2.1.330
   or later, request Code Mode (`settings.env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"`).
   Full access threads that kept their command sandbox still allow Code Mode
@@ -1502,7 +1498,7 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
   commands remain confined to the sandbox and file tools stay confined to the
   Project. Single-use turns and hosts whose own environment sets
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` to `0` or `false` leave it off. Every
-  ineligible launch (account switch off, Chat, Plan, Strict, single-use,
+  ineligible launch (account switch off, text threads, Plan, Strict, single-use,
   gateway, or CLI older than 2.1.330) explicitly sets
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` in the spawned process environment
   (and forwards that fixed `0` switch over SSH for Server Projects, never `1`)
@@ -1557,7 +1553,7 @@ own default (`sdk-ts`) and keeps its telemetry guards unchanged.
     identity records no flag, and a release that refuses where 2.1.339 fell
     back to ordinary tools.
 - A person-operated [provider terminal](workspace.md) (maintainer decision,
-  2026-11-21) still opens Claude Code's own interface in a Code thread with the
+  2026-11-21) still opens Claude Code's own interface in a checkout thread with the
   thread's launch environment, and Octant adds no separate terminal mode for it.
 - Remaining upstream Agent SDK gaps: `system/init` does not report whether Code
   Mode activated, and `REPL` JavaScript blocks are not emitted in the assistant
@@ -1575,7 +1571,7 @@ descriptions, and failing closed on truncated unclosed frontmatter) into the
 observation's `mentions` with `invocation: "/"`, so
 account skills appear under **Skills** in `/` and `$` before a thread's first
 turn (omitted whenever the account or thread disables Claude's skills). In a
-local Work or Code thread or draft, `listMentions` returns account skills when
+local folder or checkout thread or draft, `listMentions` returns account skills when
 `nativeSetup.skills` is on and adds the Project's `.claude/{skills,commands}`
 (strictly confined inside the canonical Project root, rejecting symlinked
 `.claude` parents or escaping descendants, marked `scope: "project"`) only when
@@ -1585,11 +1581,11 @@ Project commands; command files always derive their slash name from their
 relative path. Typing `/name` at the start of a message invokes the slash
 command directly, whereas inserting `/name` mid-sentence cues Claude Code to
 use that skill rather than invoking it as a leading slash command. Slash
-commands announced on trusted Work or Code session startup (`system/init`,
+commands announced on trusted folder or checkout session startup (`system/init`,
 including an explicitly empty list to clear stale entries) or
 `commands_changed` are recorded scoped per `(instanceId, projectRoot)` rather
 than overwriting account-wide observed commands, preventing cross-Project or
-Chat leakage and hiding cached Project commands whenever Project trust, native
+text-thread leakage and hiding cached Project commands whenever Project trust, native
 setup, or Plan disables them.
 
 ## Claude in Chrome
@@ -1599,9 +1595,9 @@ for the [native browser integration](https://code.claude.com/docs/en/chrome).
 The extension works with the person's signed-in browser and its own site
 permissions. It is separate from Octant's Browser tool and its grants.
 
-A local Work or Code launch checks for the installed extension only when the
+A local folder or checkout launch checks for the installed extension only when the
 switch is on, the account uses a Claude subscription and native MCP tools are
-enabled. Chat, Strict, Plan, single-use and sandboxed launches are excluded.
+enabled. Text threads, Strict, Plan, single-use and sandboxed launches are excluded.
 The check looks for the official extension's manifest path in standard Chromium
 profiles and a version directory at least 1.0.36. No browser history, cookies
 or profile preferences are read. Discovery does not open the browser, install

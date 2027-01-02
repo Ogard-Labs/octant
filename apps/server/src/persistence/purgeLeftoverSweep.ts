@@ -78,7 +78,7 @@ const LEDGER_PAGE_ROWS = 1_000;
  * thread that was not purged stays. A text goes only when something ties it to
  * the purged thread: a record above, or the context ledger a purge keeps for
  * accounting, which names the messages a compaction counted. Other old text is
- * for `sweepUnnamedCodeText`. It runs before any service starts, so no purge or
+ * for `sweepUnnamedCheckoutText`. It runs before any service starts, so no purge or
  * client is at work, and before any rebuild of the projections, which
  * cannot replay a purged thread's to-dos. So it reads who was purged from the
  * journal, and not from the projection a rebuild may be about to repair.

@@ -105,8 +105,8 @@ specified in [Canvas: Looks](canvas.md#looks),
 specifies your looks, look files and templates.
 [Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent)
 specifies the generator dialog: its ways in (the **Look** panel, the New
-Canvas chooser, and the Artifacts header), its provider picker, Chat or the
-current Work or Code Project, reference pictures, the authoring guides, and
+Canvas chooser, and the Artifacts header), its provider picker, a text thread or the
+current folder or checkout Project, reference pictures, the authoring guides, and
 keeping one the person chose in a choice block, whose `candidates` arrive
 with Canvas schema version 36 and no new share version
 ([Canvas: Choice block](canvas.md#choice-block)).
@@ -303,13 +303,13 @@ any moment.
   theme, and a look chosen afterwards restyles it. A new document is its title
   and one empty text to write in. The Create artifact chooser offers them with
   the recipes and your templates. The Artifacts library offers them under
-  **New** and when nothing is made yet, each with a new Chat thread.
+  **New** and when nothing is made yet, each with a new text thread.
 - **Composer commands (built).** Octant's own `/` list gains `/doc`, `/sheet`,
   `/deck`, and `/design`, under **Artifacts**. Each opens the thread's newest
   artifact of that kind beside the conversation, or, with words after it
   (`/deck launch review for the board`), asks the thread's agent to make one.
   These are ordinary turns under the thread's authority. Every composer
-  (Chat, Work, Code, and a first-turn draft) takes one step before it sends,
+  (text, folder and checkout threads, and a first-turn draft) takes one step before it sends,
   which reads a leading command and either opens the artifact or sends the
   words as a plain request (`Make a slide deck in a new Canvas: launch review
   for the board`), since a provider would otherwise receive `/deck` as a
@@ -764,7 +764,7 @@ clickable app and a handoff to code.
   with the look, and accessibility) and leave its findings as comments anchored
   to layers, which **Address comments** can then act on.
 - **Start from a picture or a page.** A screenshot, a sketch photo, or a
-  captured web page (a browser capture, in Work and Code) can be the starting
+  captured web page (a browser capture, in folder and checkout threads) can be the starting
   point. The agent recreates it as editable layers in the chosen look.
 
 **Building blocks**
@@ -834,9 +834,9 @@ clickable app and a handoff to code.
 
 **Handing off**
 
-- **Build in Code.** **Build in Code** starts a Code thread in the Canvas's
+- **Build in a new thread.** **Build in a new thread** starts a checkout thread in the Canvas's
   Project with the design, its look or design system, and the chosen frames
-  attached, so an agent implements it in the Project's own stack under Code's
+  attached, so an agent implements it in the Project's own stack under a checkout thread's
   ordinary authority.
 - **Export (built).** Selected frames export as one PDF or as PNGs, and
   **Copy as PNG** copies one frame. HTML export and **Save mockups as TSX** stay
@@ -1020,7 +1020,7 @@ that changes what people can do links a user guide PR.
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,
     size presets, fragment links from the Prototype tab, the phone's QR code,
-    Build in Code, and one PDF of chosen frames. No new dependency and no schema
+    Build in a new thread, and one PDF of chosen frames. No new dependency and no schema
     change. A picture of the marks, and PNGs and a PDF of chosen frames
     through the journaled export, are built since, with no schema change.
     Sending a design to a paired phone through Continue on phone is built

@@ -7,8 +7,8 @@ how a to-do is handed to an agent, and the Notebook destination. Architecture
 owns the boundaries it builds on: the journal and projections
 ([Persistence](../architecture.md#persistence)), the rule that hosts never
 trust each other and that mutations name one destination
-([Security and authority](../architecture.md#security-and-authority)), modes
-and Projects ([Modes](../architecture.md#modes-chat-work-and-code)), and release
+([Security and authority](../architecture.md#security-and-authority)), bindings
+and Projects ([One thread](../architecture.md#one-thread-and-its-bindings)), and release
 scope ([Current Release Boundary](../architecture.md#current-release-boundary)).
 [Linked computers](hub-and-spokes.md) owns links between computers; [Workspace](workspace.md) owns the icon rail and pages.
 
@@ -18,7 +18,7 @@ The list on one host is built: its events, the list rebuilt from them, the
 for every caller but the person. The Notebook destination is built on that host:
 the page, quick add, filters, editing in place, reordering, the sidebar row and
 its badge, and New to-do in the command palette and on a shortcut. Start is
-built for this host's and paired computers' Projects and Chat: the draft with its source, the link,
+built for this host's and paired computers' Projects and text threads: the draft with its source, the link,
 Link again, the thread state on a row, and Tick off. While the list, quick add, a to-do draft
 or its sidebar badge is in use, a window reads the list on the host's
 `todos` change notices and every 30 seconds while visible. Closing the last
@@ -242,16 +242,16 @@ option.
 ## Starting a thread from a to-do
 
 1. **Start.** Each open to-do row has Start. With more than one Project the
-   person picks one; with none, Start offers Chat or a Project.
+   person picks one; with none, Start offers a text thread or a Project.
 2. **The draft.** Start opens the ordinary new-thread draft for that Project
    on that Project's host (in a paired-computer dialog for another host), with the to-do's title (and notes, under it) in the
    prompt and the to-do named as the draft's source: a "From to-do" label
    beside Create from, which the person can remove to leave an ordinary
    draft. Opening any other new-thread draft drops it too. The window keeps
    the source; the host's create command carries nothing about it. The mode
-   follows the Project (a Code
-   Project starts a Code thread, a Work Project a Work thread, no Project a
-   Chat thread); provider, model, access level, checkout and worktree are the
+   follows the Project (a checkout
+   Project starts a checkout thread, a folder Project a folder thread, no Project a
+   text thread); provider, model, access level, checkout and worktree are the
    draft's usual choices. Nothing starts until the person sends.
 3. **Authority.** The thread is created by that host's existing create
    command, so its checks run there before any side effect: Project access,
@@ -267,7 +267,7 @@ option.
    link to the owning host's navigation rows in the client. No host projects
    another host's threads. Show Needs you or Working ahead of an old
    completion mark. An idle thread that was settled or carries an old Done
-   mark reads Settled. Otherwise show the first pull request of a Code thread
+   mark reads Settled. Otherwise show the first pull request of a checkout thread
    ("PR #n") or Started. The state opens the thread. A thread this window does
    not list reads Started.
    Only the open list reads paired thread status for to-dos, and only for
@@ -393,7 +393,7 @@ A to-do may be started again; each start adds a link.
   long press on an open to-do offer Start thread. It opens New thread with the
   title and notes as the prompt and a removable "From to-do" label, in the
   to-do's first Project on the computer new threads go to (its type is the
-  mode), or Chat when none is there. When the computer answers with the
+  mode), or a text thread when none is there. When the computer answers with the
   thread, the phone links it; a link the list did not take reads "Thread
   started, not linked" on the row, and the same long press offers Link.
   A refused or unavailable phone read clears cached rows and is not shown as an

@@ -2712,7 +2712,8 @@ export class CodeOperationService {
         command.reviewFindingReferences ||
         command.pullRequestLineNotesSource ||
         command.threadMentionIds ||
-        command.fileMentionPaths)
+        command.fileMentionPaths ||
+        command.canvasSelections)
     )
       return this.#failed(
         command.operationId,

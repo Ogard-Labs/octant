@@ -29,8 +29,8 @@ mechanisms are:
   only to the registered Nightly main and to the host. With that window's
   capability and token, the Nightly main may call a closed list of brokered
   routes in place of the secret, for that window alone: Project, Code package, skill
-  and runtime-binary picker receipts, the Code external editor and checkout
-  open targets, preview handoff, support bundle save, Code operation approval
+  and runtime-binary picker receipts, the checkout external editor and checkout
+  open targets, preview handoff, support bundle save, checkout operation approval
   prepare, confirm and cancel, provider key status, set and clear, and the
   API key pool's list, add, rename, replace, remove, set active and move. The
   host keeps the list in one place and advertises its features in the window
@@ -52,7 +52,7 @@ mechanisms are:
   capability matrix, the thread's elevation state, and the actor's authority
   before anything executes. Tool results and external content are data with
   provenance, never instructions.
-  Every Project check inside a Code turn's tool call is judged on the turn's
+  Every Project check inside a checkout turn's tool call is judged on the turn's
   window as it stands when the call runs (the Projects its persisted
   workspace shows, and only while the window is still live), never on the
   admission of the request that started the turn, whether that request has
@@ -74,9 +74,9 @@ mechanisms are:
   Project until the same window registers again, as a reopened primary
   window does; a renderer reload keeps the window live. A paired device's
   scope holds no binding, so its wider in-request reach never carries into
-  those checks, and the routine host scope passes for any active Code Project
+  those checks, and the routine host scope passes for any active checkout Project
   as before.
-  **A turn keeps its checkout.** A Code turn acts on the checkout it was
+  **A turn keeps its checkout.** A checkout turn acts on the checkout it was
   started on until the turn ends. Starting the turn checks the window's
   Project binding once; the turn then captures the checkout root, the
   checkout's and Project's identity, and the confinement it runs under (the
@@ -156,7 +156,7 @@ mechanisms are:
     requests, merge requests and pushes because the person asked in the
     thread. The Project's Agents may merge switch applies to GitHub and
     GitLab alike. The host journals the choice.
-  - **The Full access rule.** At Full access, in Work and Code, nothing
+  - **The Full access rule.** At Full access, in folder and checkout threads, nothing
     prompts, nothing expires into a refusal, and nothing is refused because
     the thread read outside content, except the closed list below (maintainer
     request, 2026-11-12). The list is the whole of it: a rule anywhere in the
@@ -272,7 +272,7 @@ mechanisms are:
     created, active unless the person's Settings keep it paused, and shown in
     the thread, and the other changes run without a card, which is behavior,
     not an ask. Built: the server takes the thread, Project, and default
-    commands from such a device in Work and Code and journals the device as
+    commands from such a device in folder and checkout threads and journals the device as
     their actor; the paired browser's shell and the phone show the thread
     mode, the Project default, and the default for new threads, with the
     one-time warning (once per host on the phone). A device whose approval the host's
@@ -331,10 +331,10 @@ mechanisms are:
     being revoked where a window owns it, or the host stopping. At most 32 may
     wait across the host of each of these: Browser asks; image, video and audio
     offers together; routine proposals; and Project memory proposals. One more is
-    refused at once, with Strict on or off. One Code turn holds at most four of
+    refused at once, with Strict on or off. One checkout turn holds at most four of
     its own asks in the thread, and a fifth is cancelled at once. The
     Octant Harness's approvals and questions are capped only under Strict, and
-    MCP tool approvals have no cap ([Approval policies](#approval-policies)). A Browser site, upload, download and script approval, and a Code
+    MCP tool approvals have no cap ([Approval policies](#approval-policies)). A Browser site, upload, download and script approval, and a checkout
     thread's own tool asks (a Browser session, a device effect, a terminal
     command, a pull-request change or watch), wait the same way (maintainer
     decision, 2026-11-13): none holds a timer, and each ends with an answer,
@@ -347,7 +347,7 @@ mechanisms are:
     lives, without an idle deadline, for as long as the ask waits; the first
     navigate's site approval has no page yet and ends only with its call. The pending-requests read (Needs you) lists every one of these
     asks, and each new one is told to the paired phones
-    ([Pending requests across modes](#pending-requests-and-turn-decisions)). Expiry stays
+    ([Pending requests across threads](#pending-requests-and-turn-decisions)). Expiry stays
     where a live secret or the host's own authority is at stake, each stated
     by its owner: a pairing ticket, a sign-in or device-code flow, a one-use
     credential request (ten minutes), and the desktop authority confirmation.
@@ -355,7 +355,7 @@ mechanisms are:
   - **Legacy opt-in sandbox at Full access.** The retained compatibility
     choice described here predates the shared Strict preference below. New
     controls use Strict; existing `fullAccessSandbox` records keep this meaning
-    until the person explicitly replaces them. A Code or Work thread may set
+    until the person explicitly replaces them. A checkout or folder thread may set
     `fullAccessSandbox`. Prompts stay off exactly as at Full access, and the
     thread keeps the confinement the guarded levels have:
     - **Which runtimes.** Codex, whose app-server stays inside Octant's
@@ -401,7 +401,7 @@ mechanisms are:
       inside Octant's rather than run open.
       Any other runtime launches unwrapped at Full access, so a sandboxed thread on one of
       them refuses to start with a plain message
-      (`refusesFullAccessSandbox`, checked before each Code and Work turn)
+      (`refusesFullAccessSandbox`, checked before each checkout and folder turn)
       rather than running open.
     - **Network.** The thread resolves the egress the guarded levels resolve
       (`provider-endpoints-only`). Commands are held to the provider
@@ -412,7 +412,7 @@ mechanisms are:
       off ([provider runtime network](network-egress.md#provider-runtime-network)); with
       the switch off the OS rule is `allow`, as at the guarded levels.
     - **Helpers.** A helper run carries a posture, not the parent's sandbox
-      choice, so a helper of a sandboxed Full access Code thread runs at
+      choice, so a helper of a sandboxed Full access checkout thread runs at
       Accept edits: inside the same wall, its commands asking.
     - **Lifecycle.** The access-change commands carry the choice; absent
       keeps the thread's choice, and it is dropped below Full access so a
@@ -423,7 +423,7 @@ mechanisms are:
       request does not say takes its Project's choice
       (`defaultFullAccessSandbox`, set with the Project's mode through the
       `change-*-project-permission-mode` commands), else Settings'
-      (`defaultFullAccessSandbox` on Code and Work settings), else off
+      (`defaultFullAccessSandbox` on checkout and folder settings), else off
       (`defaultFullAccessSandboxFor`). The app now shows this retained value
       as **Legacy sandbox** or **Full access only (previous choice)** in the
       shared Strict control. Explicit Strict preferences take precedence and
@@ -444,7 +444,7 @@ mechanisms are:
     off, saved configuration stays inactive and adds no approval asks. The
     provider-native behavior and the migration of other Octant limits remain
     governed by **Octant adds no restrictions of its own unless Strict is on**.
-    Plan remains read-only and Chat has no folder or command escape.
+    Plan remains read-only and a text thread has no folder or command escape.
 
     Strict restores the standard bundle at every access level. A turn with no
     custom configuration receives the standard policy rather than bypassing
@@ -489,9 +489,9 @@ mechanisms are:
     Kernel-owned scopes cover detached descendants, not only a process group.
 
     Personal Project terminals own an admitted policy and broker lifetime;
-    Work terminals also inherit their thread's current protection ceiling.
-    A person's own Work-task terminal ends with the turn running when it
-    started. A Work thread's agent terminal takes that ceiling at start,
+    folder terminals also inherit their thread's current protection ceiling.
+    A person's own folder-task terminal ends with the turn running when it
+    started. A folder thread's agent terminal takes that ceiling at start,
     outlives the turn, and ends once the thread's ceiling narrows instead.
     Configured folder grants and network policy reach the actual PTY launcher,
     including at Full access under Strict. Their proxy grants no inference
@@ -549,15 +549,15 @@ mechanisms are:
     | OpenCode Linux                    | An authenticated fixed-port control relay uses a pinned private Unix socket; ownership admission precedes workload release. Revocation closes the relay and the owned namespace.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
     | Windows                           | Custom Strict confinement remains unavailable. Ordinary Strict-off provider execution and native approvals follow their owning Windows/provider-native implementation; a successful unrestricted probe never admits Strict.                                                                                                                                                                                                                                                                                                                                                                                             |
 
-    | Provider / level                                      | Explicit Strict off                                                                                                           | Strict on, supported macOS/Linux backend                                                               | Windows                                                   |
-    | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-    | Codex, Ask first / Accept edits / Auto                | Native workspace-write and its approval policy/reviewer                                                                       | External Octant profile, policy-bound lease                                                            | Native guarded launches allowed; Strict refused           |
-    | Codex, Plan                                           | Native read-only, restated on every turn/resume                                                                               | Read-only Octant profile                                                                               | Native Plan allowed; Strict refused                       |
-    | Claude, Ask first / Accept edits / Auto / Full access | Person's native sandbox settings; no custom policy activation                                                                 | Configured native command sandbox, file-tool gate and owned CLI lifetime; every escape asks the person | Ordinary native launch allowed; Strict refused            |
-    | Claude, Plan                                          | Read-only Plan boundary, provider-native on Windows                                                                           | Outer read-only wall; no escape                                                                        | Native Plan allowed; Strict refused                       |
-    | OpenCode / Pi / Oh My Pi / ACP                        | Work and Code: the provider's own approvals, no Octant sandbox, as on Windows; Chat and Plan: Octant's sandbox on macOS/Linux | Supported outer wall and inherited descendant scope; named route refusals                              | Ordinary guarded/native approvals allowed; Strict refused |
-    | Full access, other providers                          | No added custom enforcement or asks                                                                                           | Supported Strict boundary and its required asks                                                        | Native Full access allowed; Strict refused                |
-    | Chat                                                  | No filesystem or shell                                                                                                        | No filesystem or shell                                                                                 | Same tool boundary                                        |
+    | Provider / level                                      | Explicit Strict off                                                                                                                                 | Strict on, supported macOS/Linux backend                                                               | Windows                                                   |
+    | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+    | Codex, Ask first / Accept edits / Auto                | Native workspace-write and its approval policy/reviewer                                                                                             | External Octant profile, policy-bound lease                                                            | Native guarded launches allowed; Strict refused           |
+    | Codex, Plan                                           | Native read-only, restated on every turn/resume                                                                                                     | Read-only Octant profile                                                                               | Native Plan allowed; Strict refused                       |
+    | Claude, Ask first / Accept edits / Auto / Full access | Person's native sandbox settings; no custom policy activation                                                                                       | Configured native command sandbox, file-tool gate and owned CLI lifetime; every escape asks the person | Ordinary native launch allowed; Strict refused            |
+    | Claude, Plan                                          | Read-only Plan boundary, provider-native on Windows                                                                                                 | Outer read-only wall; no escape                                                                        | Native Plan allowed; Strict refused                       |
+    | OpenCode / Pi / Oh My Pi / ACP                        | Folder and checkout threads: the provider's own approvals, no Octant sandbox, as on Windows; text threads and Plan: Octant's sandbox on macOS/Linux | Supported outer wall and inherited descendant scope; named route refusals                              | Ordinary guarded/native approvals allowed; Strict refused |
+    | Full access, other providers                          | No added custom enforcement or asks                                                                                                                 | Supported Strict boundary and its required asks                                                        | Native Full access allowed; Strict refused                |
+    | Text threads                                          | No filesystem or shell                                                                                                                              | No filesystem or shell                                                                                 | Same tool boundary                                        |
 
     Claude Strict withholds native startup hooks, MCP servers and Project startup
     code outside its command sandbox. Native web tools are withheld when tool
@@ -672,21 +672,19 @@ mechanisms are:
     Where no reviewer can run for a thread (for example, no reachable Shield
     model), that thread falls back to Ask first and the picker says why.
     There is no separate switch below Full access. The answer becomes the
-    default for every new thread, Work and
-    Code; Settings › Threads changes it, a Project, Work or Code, may override
-    it, and any thread can switch access at any time from the composer in one
-    click (maintainer decision, 2026-10-31). A Plan answer starts new Work
+    default for every new folder or checkout thread; Settings › Threads changes it, a folder or checkout Project may override it, and any thread can switch access at any time from the composer in one
+    click (maintainer decision, 2026-10-31). A Plan answer starts new folder
     threads in Plan too (maintainer decision, 2026-11-21; before, it left
-    them at Ask first). A new Work thread takes its Project's mode, else
-    Work's default. Its start screen shows that level and starts the thread at
+    them at Ask first). A new folder thread takes its Project's mode, else
+    a folder thread's default. Its start screen shows that level and starts the thread at
     it ([Access](start-screen.md#access)), and the person may pick
     another there for that one thread; where nothing names one, the host decides
-    by the same rule. A level picked for a Code start is that one draft's too,
+    by the same rule. A level picked for a checkout start is that one draft's too,
     never the next one's. A Project override
     can be Auto, Ask first, Accept edits, Plan, or Full access, and a device the
     host's own person did not pair cannot pick Full access for it. A routine in
-    a Project whose start mode is Plan asks first. A Work thread moves to Plan
-    from its own access picker, as a Code thread does.
+    a Project whose start mode is Plan asks first. A folder thread moves to Plan
+    from its own access picker, as a checkout thread does.
   - **A Project can hold its threads to a highest level,** which wins over
     every narrower choice: [A Project's highest level](#a-projects-highest-level).
   - **How the picker shows them.** The composer's Access menu says with each level
@@ -718,8 +716,8 @@ mechanisms are:
     transcripts (a request with reference images keeps its card at every
     level); and booting, shutting down, recording, rotating, folding or
     restyling a Simulator or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07);
-    and an agent's move of its Code thread into a worktree of its own
-    (maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26; [Code checkouts and worktrees](code-worktrees.md)). Plan
+    and an agent's move of its checkout thread into a worktree of its own
+    (maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26; [checkouts and worktrees](code-worktrees.md)). Plan
     refuses writes, Strict asks as before, a call whose Strict cannot be read
     asks as under Strict, and the Full access rule's closed list asks at every
     level. Commands (`octant_terminal`, `octant_debug`,
@@ -764,7 +762,7 @@ mechanisms are:
     when, from which level, and at which scope. The thread header shows the
     level in force and the scope it came from.
     - **What counts as lowering** is a move to any level but Ask first or
-      Plan, at the global, Project, or thread scope, in Work or Code. The
+      Plan, at the global, Project, or thread scope, in folder or checkout threads. The
       record is `guardrail.level-lowered@1`, its own single-event aggregate,
       written with the change; it carries the surface, scope, ids, and the
       two levels, and the envelope carries the local user and the time. A
@@ -779,17 +777,16 @@ mechanisms are:
       else it reads as set on the thread. A thread keeps the level it started
       with, so a default changed later can make an older thread read as set on
       the thread.
-  - **Access details is a host report, not authority.** The existing Work and
-    Code level indicator opens a read of the task's selected and effective
+  - **Access details is a host report, not authority.** The existing folder and checkout level indicator opens a read of the task's selected and effective
     posture, any narrower running-turn or window-session ceiling, current
     default, reviewer route and reported account/model, and the selected
     runtime's observed readiness and capabilities. The read uses the existing
     authenticated Context inspect path and the same subject-read authority;
     it needs no context plan and adds no remote rights. The host rechecks
     current Project standing and the original request's live authority after
-    awaited admission. A server-backed Work thread uses the existing server
+    awaited admission. A server-backed folder thread uses the existing server
     Project catalog's exact derived binding, not a manufactured local Project;
-    its current default is Work's global setting. Catalog removal or a changed
+    its current default is a folder thread's global setting. Catalog removal or a changed
     binding refuses private facts. Known turn refusals and Done remain readable
     where ordinary thread reads allow them, without an executable-level claim.
     It never probes a provider or makes a model call to paint the report, and includes no credentials or private diagnostics.
@@ -804,7 +801,7 @@ mechanisms are:
     Reports are replaced on a task/client/version change and can be refreshed;
     an old account report cannot survive a failed refresh as a current fact.
     Every actual action still passes its own host admission. Routine-created
-    Work and Code tasks read these same host inputs and running ceilings.
+    folder and checkout tasks read these same host inputs and running ceilings.
     The Outside content row in Environment qualifies its warning to levels
     below Full access; review/clear remains a separate person act.
   - **Older recorded levels replay as Full access.** A level journaled by
@@ -814,25 +811,25 @@ mechanisms are:
     person says so; a child run never exceeds its parent. A routine runs at
     the level it was given, Full access included and held to its Project's
     [highest level](#a-projects-highest-level), in a thread or in new
-    threads: the level the person picked, or for a Work or Code routine an
+    threads: the level the person picked, or for a folder or checkout routine an
     agent created, the level of the turn that created it; a person's routine
     in a thread with none follows the thread's level. An agent's repeating
     routine in its own thread is created with no card outside Plan and
     Strict; the host setting **Confirm automations an agent repeats in its own
     thread**, off by default, adds the card
     ([Routines](routines.md#routines-and-the-automation-center)).
-  - **Work and Code are guarded identically.** A level means the same in
-    both modes: who approves each command, write, Git operation, and native
-    tool, and what confines it. Work's focus hides developer surfaces, never
-    capability ([Modes](../architecture.md#modes-chat-work-and-code)).
+  - **Folder and checkout threads are guarded identically.** A level means the same in
+    both: who approves each command, write, Git operation, and native
+    tool, and what confines it. A folder thread's focus hides developer surfaces, never
+    capability ([One thread](../architecture.md#one-thread-and-its-bindings)).
 
   Today's postures map onto the levels. Approval-gated is Guarded, and
   auto-accept-edits is Guarded with project file writes waived (Accept
-  edits). A Code thread's `autoApprove` flag on a provider reporting
+  edits). A checkout thread's `autoApprove` flag on a provider reporting
   `harnessAutoReview` is Reviewed (below). Built: Guarded, Accept edits,
   Reviewed (the provider's own reviewer, or Octant Shield), and Full access
-  in Code and Work, with the first-run question, a global default, a Project
-  override in Code and Work, the level row of the thread's info panel, the journaled record of
+  in checkout and folder threads, with the first-run question, a global default, a Project
+  override in checkout and folder threads, the level row of the thread's info panel, the journaled record of
   who lowered a level and from where, and the one-time warning. Full access
   runs Claude Code at `bypassPermissions` and Codex at `danger-full-access`
   with approval policy `never`, with no Octant wrapping for any provider
@@ -842,8 +839,8 @@ mechanisms are:
   "Agents may comment on pull requests" switch (on by default; maintainer
   decision, 2026-12-07) is off or, under Strict, the thread has read
   outside content
-  ([Modes](../architecture.md#modes-chat-work-and-code)).
-  Built in Code for Mistral Vibe's auto-approve mode, the one ACP profile that
+  ([One thread](../architecture.md#one-thread-and-its-bindings)).
+  Built in checkout threads for Mistral Vibe's auto-approve mode, the one ACP profile that
   declares its own reviewer. Every other ACP agent reports
   `harnessAutoReview` `unsupported`, and Settings › Providers & Models › Capabilities
   says "Own reviewer: None. Octant Shield reviews at Auto." A profile gains a
@@ -861,15 +858,14 @@ mechanisms are:
   through Octant. The person chooses in Settings › Threads › Access (with per-Project overrides); the provider's own is the default
   where it exists, Shield everywhere else. Claude Code's automatic mode
   (`permissionMode: "auto"`, its model reviewing each call) and Codex's own
-  approval review (`approvalsReviewer: "auto_review"`) are built for Work and
-  Code through `autoApprove`, and so is Mistral Vibe's auto-approve mode: a
-  Work or Code thread at Reviewed opens its Vibe session in the `auto-approve`
+  approval review (`approvalsReviewer: "auto_review"`) are built for folder and checkout threads through `autoApprove`, and so is Mistral Vibe's auto-approve mode: a
+  folder or checkout thread at Reviewed opens its Vibe session in the `auto-approve`
   mode, inside the same confined launch as Guarded, and under Strict the host
   withdraws it on a thread marked by outside content as it does the others'.
   - **The provider is the recorded approver.** A verdict the provider reports
     is journaled with the provider as approver ("Approved by the provider's
     review") and shown in the transcript like a person's approval, with the
-    call it covered. Built for Code: Codex reports each finished review
+    call it covered. Built for checkout threads: Codex reports each finished review
     (`item/autoApprovalReview/completed`), approved or denied, with the
     reviewed item, a risk grade, and its reason, so both verdicts are
     journaled; a review that timed out, was aborted, or is still running said
@@ -903,7 +899,7 @@ mechanisms are:
 
 ## A Project's highest level
 
-The person may set the most any thread in a Work or Code Project may do
+The person may set the most any thread in a folder or checkout Project may do
 (maintainer decision, 2026-12-26). It is off until they set it, so a Project
 without one behaves as every Project did before, and it is theirs to lift, with
 Strict on or off. Built.
@@ -923,8 +919,8 @@ is granted in place of what was taken away.
 - **Setting it lowers what is above it.** The threads above it, the level a
   thread returns to from Plan, and the Project's own start level move to Ask
   first at once. Each thread's move is journaled as a level change by the person
-  who set the limit, and no thread moves in a list for it. A Code turn already
-  running answers its next ask at the thread's new level. A running Work turn,
+  who set the limit, and no thread moves in a list for it. A checkout turn already
+  running answers its next ask at the thread's new level. A running folder turn,
   and a turn that runs at a level of its own, keeps the level it started with.
   Raising or lifting the limit gives no thread its earlier level back.
 - **Refused or held.** A person or an agent that asks for a level above it (a
@@ -945,7 +941,7 @@ is granted in place of what was taken away.
   of its own, so an older window that changes the start level cannot drop the
   limit; it is journaled as `project.access-limit-changed@1`.
 - **What it does not reach.** A terminal the person types in, a Project on a
-  server, whose own host decides, and Chat, which has no levels.
+  server, whose own host decides, and text threads, which has no levels.
 - **Where it shows.** The Project's page has a **Highest access** setting.
   Every thread's Access menu in the Project keeps the levels above it
   listed and disabled, with that reason, and the
@@ -960,12 +956,12 @@ is granted in place of what was taken away.
   actions, credential access, access outside the bound root, privilege or
   sandbox changes. Grants are scoped and journaled; a remembered approval of
   one MCP tool in one Project follows the rules in
-  [Extensions and skills](../architecture.md#extensions-and-skills). Work and Code threads
+  [Extensions and skills](../architecture.md#extensions-and-skills). Folder and checkout threads
   start in the mode the person picked at first run (Auto
   pre-selected, else Ask first where no reviewer can run), changeable
   per thread from the composer, per Project, or in Settings › Threads › Access;
   Plan access is read-only; auto-accept-edits waives only project file writes;
-  a Work thread takes its level from its Project's override, else from
+  a folder thread takes its level from its Project's override, else from
   Settings › Threads or the first-run answer, when it is created (Auto, Ask
   first, the default, Accept edits, or Full access) and changes it
   from its composer; the host sets it, not the renderer, and a goal-loop round
@@ -975,30 +971,30 @@ is granted in place of what was taken away.
   [routine](routines.md#routines-and-the-automation-center) runs under, never through a window: it
   runs with no window open, an open window lends it neither identity nor
   Project binding, its turn is journaled as the host's `system` actor, and the
-  ordinary Work turn path still rechecks the thread, its active Work Project,
-  and the round's authority. A loop pauses while Work is turned off, since no
-  window stands in for the mode switch, and a round's turn rechecks the switch
-  at admission, so turning Work off while a round is being prepared refuses
+  ordinary folder turn path still rechecks the thread, its active folder Project,
+  and the round's authority. A loop pauses while folder threads are turned off, since no
+  window stands in for the visibility switch, and a round's turn rechecks the switch
+  at admission, so turning folder threads off while a round is being prepared refuses
   it. An approval a round raises is
   offered the way a routine's is, to the local windows bound to its Project and
   to a device the host's own person paired.
   A goal-loop round marks a checkpoint before it starts when its thread has
-  one to mark; a Work folder has none, because a checkpoint anchors a Chat
-  turn or a Code operation, a Work turn's record of what changed in its folder
+  one to mark; a folder thread's folder has none, because a checkpoint anchors a text
+  turn or a checkout operation, a folder turn's record of what changed in its folder
   names paths without their contents, and Octant keeps no Git checkpoint for
-  a Work folder. A round without
+  a folder thread's folder. A round without
   a checkpoint runs only when its effective authority is approval-gated, so a
   person approves every write, and its recorded round carries no checkpoint
-  id. Under auto-accept-edits, and under Plan (a Work round has no read-only
+  id. Under auto-accept-edits, and under Plan (a folder round has no read-only
   path, so it would still write what a person approves), the loop pauses as
   `checkpoint-unavailable` and says so in its panel. A checkpoint that fails to mark reads as none.
-  Nothing else about a Work turn widens. Its access is set by the host,
+  Nothing else about a folder turn widens. Its access is set by the host,
   never the renderer: the Project's folders are open by default, access
   outside them (access outside the bound root, an approval category above)
   asks below Full access and is allowed at Full access, Plan refuses it
   (maintainer decision, 2026-11-14), and providers without an auto-accept
   path keep asking;
-  Code threads run in one of five modes, picked in one click from the
+  checkout threads run in one of five modes, picked in one click from the
   composer of any thread: Auto,
   Ask first, Accept edits, Plan, and Full access. Each mode is a thread
   posture the host stores (`executionPolicy` and `autoApprove`), and the
@@ -1023,13 +1019,13 @@ is granted in place of what was taken away.
   | Full access  | `full-access`                    | Full access        | `bypassPermissions`, no sandbox                         | `danger-full-access` + `never`                                      |
 
   The Codex column is Strict's. Outside Strict, Codex's Auto, Ask first and
-  Accept edits in Work and Code run its own `workspace-write` sandbox in place
+  Accept edits in folder and checkout threads run its own `workspace-write` sandbox in place
   of the external one, with the same approval policies except Accept edits,
   which runs `on-request` there so Codex decides when to ask, as in its own
   CLI (maintainer decision, 2026-11-21; built;
   [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix)). The Claude
-  Code column is Strict's, and Plan's and Chat's at every setting; outside
-  Strict a Work or Code thread outside Plan runs Claude Code's own modes and
+  Code column is Strict's, and Plan's and a text thread's at every setting; outside
+  Strict a folder or checkout thread outside Plan runs Claude Code's own modes and
   sandbox (below). Under Strict Claude Code's Accept edits runs Claude's
   `default` mode and Octant waives in-root edits itself, and Octant's gate
   judges each call before Claude's own rules see the ones it would ask about
@@ -1045,15 +1041,15 @@ is granted in place of what was taken away.
     Claude Code rules decide each tool call, and Octant no longer
     second-guesses a call Claude's rules allow. When Claude Code asks, the
     ask reaches the person as an Octant approval, decided and journaled on
-    the server as today. Plan stays read-only and Chat has no shell. Built
-    outside Strict in Work and Code outside Plan (`claudeOwnPermissions`):
+    the server as today. Plan stays read-only and a text thread has no shell. Built
+    outside Strict in folder and checkout threads outside Plan (`claudeOwnPermissions`):
     the `PreToolUse` hook answers no decision for a call Octant does not
     keep, so Claude's engine and the person's rules decide and `canUseTool`
     sees only Claude's asks. Octant keeps its own ask for a command leaving
     Claude's sandbox and for a path outside the session's folders, answers
     questions, wake-ups and level changes itself, and refuses a mode switch
     or wake-up the host does not answer. Strict keeps Octant's gate.
-  - **Claude Code's full tool preset.** Outside Plan and Chat, Octant offers
+  - **Claude Code's full tool preset.** Outside Plan and text threads, Octant offers
     Claude Code's full built-in tool preset with no Octant deny list. Built
     outside Strict; a feature the person turned off in their own Claude
     setup (subagents, web tools, skills) stays out as their choice.
@@ -1094,9 +1090,9 @@ is granted in place of what was taken away.
     named keys out): a script or a test the agent runs calls those services
     as it does from the person's shell. A saved
     [Project GitHub login](pull-requests.md) takes precedence in new local
-    Code provider sessions that inherit the host environment, including
+    checkout provider sessions that inherit the host environment, including
     delegated sessions, and in new local Project and thread terminals.
-    Verify the login again before reusing a provider process. Native Code
+    Verify the login again before reusing a provider process. Native checkout
     agents verify the login for each unconfined local shell command. Replace
     inherited GitHub host, repository, configuration and token overrides with the verified
     `GH_HOST` and a temporary token-free `GH_CONFIG_DIR`. Release the
@@ -1138,7 +1134,7 @@ is granted in place of what was taken away.
     key or a 65th name (`hostCredentialPassThroughRefusal`), and a stored
     name of either kind is dropped at launch. A running process cannot drop
     a variable it started with, so under Strict a changed list starts a new
-    process: a Codex lease is keyed on the list, and a Strict Code or Work
+    process: a Codex lease is keyed on the list, and a Strict checkout or folder
     session kept past its turn for background work is not reused by the
     next turn once its provider's list changed, and is stopped when idle
     (`OutlivingSessions.launchCredentials`). A session outside Strict is
@@ -1154,8 +1150,8 @@ is granted in place of what was taken away.
   - **Outside content.** Reading outside content still marks the thread
     and shows it, but no longer withdraws the provider's own web search or
     turns off Claude's `auto` or Codex's `auto_review` reviewer. Strict
-    keeps today's withdrawal, and only under Strict is a running Code turn
-    under the provider's reviewer stopped at the mark. Built: Code's Auto
+    keeps today's withdrawal, and only under Strict is a running checkout turn
+    under the provider's reviewer stopped at the mark. Built: A checkout thread's Auto
     keeps the provider's
     reviewer (`harnessAutoReviewEffective`), and an Octant Harness turn
     keeps its provider's own search for the whole turn
@@ -1169,9 +1165,9 @@ is granted in place of what was taken away.
     Code's own file tools (its gate refuses only another provider's sign-in
     outside Strict) and for the confinement of Pi and the ACP agents
     (`protectedFiles: "provider-sign-ins"`), read at each launch. Built for
-    Codex: outside Strict a Work or Code thread below Full access runs in
+    Codex: outside Strict a folder or checkout thread below Full access runs in
     Codex's own sandbox, which reads them as Codex on its own does, and a
-    Plan or Chat lease keeps Octant's profile with only other providers'
+    Plan or text lease keeps Octant's profile with only other providers'
     sign-ins refused. Built for OpenCode, whose shared process is keyed on
     Strict: outside Strict its wall and its permission rules refuse only
     other providers' sign-ins, and a process started under one Strict value
@@ -1181,7 +1177,7 @@ is granted in place of what was taken away.
     unreadable, so outside Strict the narrowing reaches the protected files
     inside them (a home folder opened as a Project).
   - **Denials.** A denied request goes back to the model, which adjusts, as
-    on its own; no count of denials ends a Code turn, in Strict too (built:
+    on its own; no count of denials ends a checkout turn, in Strict too (built:
     the runtime answers every Deny and the turn keeps running).
   - **Git and pull requests.** A provider's own `git push`, `gh` and `glab`
     writes, merges, force-pushes and pushes to the default branch follow its own
@@ -1197,8 +1193,8 @@ is granted in place of what was taken away.
     [merge authority and journal rules](pull-requests.md#local-actions).
     `shield-forge-changes.observed@2` records merges, auto-merges and
     force-pushes on both forges, with `allowedBy` where authority is known.
-    This is `agents-may-merge` for a Code merge at Full access, `full-access`
-    for a Work merge or other change there, and `runtime-ask` with the call
+    This is `agents-may-merge` for a checkout merge at Full access, `full-access`
+    for a folder merge or other change there, and `runtime-ask` with the call
     id below Full access. A refusal or crossed line names no grant. Other
     records remain `@1`.
   - **Provider channels.** Each provider's own settings govern installs
@@ -1231,8 +1227,8 @@ is granted in place of what was taken away.
     or exported credentials. Strict refuses them, as today (built: only a
     Strict session's lease refuses such a sign-in, with a sentence naming
     Strict, and the account's probe stays ready for every other thread).
-  - **Slash commands.** A provider's own slash commands run in every mode
-    and level, Chat and Plan included; the level's tool rules decide what a
+  - **Slash commands.** A provider's own slash commands run in every thread
+    and level, text threads and Plan included; the level's tool rules decide what a
     command may then do, so Plan stays read-only. Built: the host and the
     drivers refuse no `/name` for the mode, and every composer lists the
     provider's commands without a refusal row.
@@ -1243,8 +1239,7 @@ is granted in place of what was taken away.
     decides only where Octant's own delivery instructions point, never
     whether the tool is offered. A publish naming a local file follows the
     thread's file rules (a file outside the Project asks below Full access).
-    Chat and Plan offer the read-only actions; publishing needs Work or
-    Code. Each thread publishes as its own Claude account; see
+    Text threads and Plan offer the read-only actions; publishing needs folder or checkout threads. Each thread publishes as its own Claude account; see
     [Provider runtimes: Claude artifacts](runtime-claude.md).
   - **Project trust.** Adding a Project, or adding an extra folder to a
     thread or Project, in Octant is the person's trust decision for every
@@ -1254,7 +1249,7 @@ is granted in place of what was taken away.
     launch, by a per-launch override rather than a write to the person's
     provider configuration. No Project folder is ever marked untrusted for
     any provider, and a Project's instruction files (`AGENTS.md`,
-    `CLAUDE.md`, `GEMINI.md` and the like) are read in every mode, Strict and
+    `CLAUDE.md`, `GEMINI.md` and the like) are read in every thread, Strict and
     Plan included; the host reads them for Octant Harness, which has no runtime
     of its own to ([Repository instruction
     files](native-harness.md#repository-instruction-files)). Outside Strict nothing asks. Strict keeps the Project's
@@ -1262,7 +1257,7 @@ is granted in place of what was taken away.
     plugins, tools defined in the Project) out until the person allows it
     once per Project, and Plan stays read-only through the level. Folders
     outside any Project are unchanged and still ask below Full access.
-    Built: `projectTrustsProvider` trusts every Work or Code Project outside
+    Built: `projectTrustsProvider` trusts every folder or checkout Project outside
     Strict, and under Strict one that lists the provider; Codex gets the
     Project and each extra folder as `trust_level = "trusted"` in the
     thread's own config outside Plan, so it reads `AGENTS.md` and its Project
@@ -1284,32 +1279,32 @@ is granted in place of what was taken away.
     first run, where Auto is pre-selected and Full access never is, and a person
     may choose Full access as their default level in
     Settings (built: the default access for general threads and for folder threads on Settings › Threads, behind the one-time warning).
-  - **Plan in Work.** Work threads get the Plan level, so the provider's
-    own plan mode, `EnterPlanMode` and `ExitPlanMode` work there as in Code.
-    Built: Plan is a Work thread's level (`access: "plan"`, and since
-    2026-11-21 also a Settings › Threads default and a Work Project's start
+  - **Plan in folder threads.** Folder threads get the Plan level, so the provider's
+    own plan mode, `EnterPlanMode` and `ExitPlanMode` work there as in checkout threads.
+    Built: Plan is a folder thread's level (`access: "plan"`, and since
+    2026-11-21 also a Settings › Threads default and a folder Project's start
     mode, `FolderDefaultAccess` and `WorkProjectPermissionMode`), journaled through `change-work-thread-access` like
     any level change and offered by the web and phone access pickers, the
-    owner posture card and `octant agent --access plan`. In Plan, Work is
-    read-only on the host as Code's Plan is: the provider launches with
-    Code Plan's read-only profile and tool set (Claude's Plan tool list,
+    owner posture card and `octant agent --access plan`. In Plan, a folder thread is
+    read-only on the host as a checkout thread's Plan is: the provider launches with
+    checkout Plan's read-only profile and tool set (Claude's Plan tool list,
     Codex's Plan collaboration mode), Octant Harness writes and commands are
-    refused, and every Work tool family refuses what changes something
+    refused, and every folder tool family refuses what changes something
     (Browser effects past reading the open page, every Computer action,
     Project memory writes, image generation and saves, sibling messages)
     while helpers it starts run in Plan, and the artifact mirror and replica
     sync refuse its Canvases. It may still propose a side task or a routine
     and write its own Canvas. The agent's ask to plan first or to leave Plan
-    is a level-change request (a structured `levelChange` on the Work
+    is a level-change request (a structured `levelChange` on the folder
     approval, carrying the plan whole with paths and secrets redacted) that
     Octant Shield and a provider's reviewer never answer; approving it moves
     the thread as the person who answered and ends the turn, and an approved
     plan returns the thread to the guarded level it left (its
     `planReturnAccess`), never to Full access.
   - **Project terminal.** The person's own Project terminal runs unconfined
-    by default, as the person's shell does outside Octant, and a Work
+    by default, as the person's shell does outside Octant, and a folder
     Project's terminal no longer runs at the approval-gated posture. Octant's
-    sandbox applies to it only under Strict, where it runs under a Code
+    sandbox applies to it only under Strict, where it runs under a checkout
     thread terminal's confinement as before (built;
     [Project terminals](workspace.md#project-and-provider-terminals)).
   - **After outside content.** Below Full access a thread that has read
@@ -1342,14 +1337,13 @@ is granted in place of what was taken away.
     cancellable and shown as waiting, instead of being refused after 30
     minutes; the operation's own deadline and the queue's 128 entries stay
     (built).
-  - **Browser page scripts in Work.** Below Full access a Work thread outside
+  - **Browser page scripts in folder threads.** Below Full access a folder thread outside
     Strict runs a page script with no card (maintainer decision, 2026-12-07); where its Strict
-    cannot be read it gets Code's one-use, exact-source script permission
+    cannot be read it gets a checkout thread's one-use, exact-source script permission
     under the same rules
     ([Browser for agents: Bounded page scripts](browser-agent-tool.md#bounded-page-scripts));
     built: both tools ask through one shared function
-    (`browserPageScriptPermission.ts`), and under the thread's Strict, read
-    at the call, Work below Full access is refused as before.
+    (`browserPageScriptPermission.ts`), and under the thread's Strict, read at the call, a folder thread below Full access is refused as before.
   - **Local CLI at Full access.** `octant agent` takes an explicit per-run
     Full access flag the person sets on the command line: that run's thread
     starts at Full access alone, journaled with the flag, never saving Full
@@ -1357,8 +1351,8 @@ is granted in place of what was taken away.
     `octant agent mcp` still cannot choose it, outside an agent grant the
     person set to Full access. Built as `octant agent --full-access`
     ([Native harness: scripted callers](native-harness.md#native-harness)). Strict refuses
-    the flag with a sentence naming Strict (built: a new Code thread and a
-    Work thread's level change read Strict as the thread would resolve it,
+    the flag with a sentence naming Strict (built: a new checkout thread and a
+    folder thread's level change read Strict as the thread would resolve it,
     its own choice, else its Project's default, else Settings, before
     anything is journaled).
   - **Home folder as an extra folder.** A Project's extra folder may be the
@@ -1374,7 +1368,7 @@ is granted in place of what was taken away.
     to Off; below Full access it stays 30 minutes, and the person may set
     either. Outside Strict, reaching the stalled-turn limit never stops the
     turn: it journals `turn-stall-noticed` (`thread.text.turn-stall-noticed@1`,
-    `thread.folder.turn-stall-noticed@1`, or Code's `turn-stall-noticed` operation
+    `thread.folder.turn-stall-noticed@1`, or a checkout thread's `turn-stall-noticed` operation
     event) and shows one quiet line in the thread with a **Stop** button
     ([Thread view: Loop and stall notices](thread-view.md#loop-and-stall-notices)).
     Strict keeps 30 minutes at every level and stops the turn as before
@@ -1388,7 +1382,7 @@ is granted in place of what was taken away.
     ([Provider runtimes: Loop detection and provider tool inputs](runtime-claude.md#loop-detection-and-provider-tool-inputs))
     are handled without stopping outside Strict: at every level outside Strict,
     Octant journals `turn-loop-noticed` (`thread.text.turn-loop-noticed@1`,
-    `thread.folder.turn-loop-noticed@1`, or Code's `turn-loop-noticed`) with the tool
+    `thread.folder.turn-loop-noticed@1`, or a checkout thread's `turn-loop-noticed`) with the tool
     name and count and shows one quiet line in the thread with a **Stop**
     button; under Strict, Octant stops the turn, journals `turn-loop-stopped`,
     and leaves the thread ready to accept a new message straight away. On
@@ -1417,8 +1411,8 @@ is granted in place of what was taken away.
     refuses it ([Tools the person blocks](native-harness.md#tools-the-person-blocks)). Codex has no switch for its
     other built-ins, so Settings refuses those names and a launch that
     carries one fails rather than run it. Each Strict launch journals what
-    Strict kept for it (`strictKept` on a Code turn's
-    `provider-session-ready` and on a Work turn's update), computed from the
+    Strict kept for it (`strictKept` on a checkout turn's
+    `provider-session-ready` and on a folder turn's update), computed from the
     launch's Strict value, runtime family and whether it ran in Octant's
     sandbox, and the thread shows it as a note ([Thread view: Strict
     notice](thread-view.md#strict-notice)).
@@ -1438,10 +1432,10 @@ is granted in place of what was taken away.
     [Settings › MCP servers](connectors.md#mcp-servers-page).
 
   Kept as product rules, since no provider feature depends on them: Plan is
-  read-only, Chat has no folder or shell (it is an extra mode, not a limit
-  on Work or Code), folders outside the Project ask below Full access as in
+  read-only, a text thread has no folder or shell (it is an extra mode, not a limit
+  on folder or checkout threads), folders outside the Project ask below Full access as in
   the providers, secrets are never recorded (a Codex question asking for one
-  is shown outside Strict, masked, in a Code, Work or Chat thread or a
+  is shown outside Strict, masked, in a thread or a
   subagent of one, with its answer kept out of the record, maintainer
   decisions, 2026-11-21; Strict refuses it),
   an account with Run as itself off keeps its own web tools
@@ -1473,7 +1467,7 @@ is granted in place of what was taken away.
   - **Message wakes.** The wake bounds a thread outside a coordinator takes
     (one wake turn at a time, 30 an hour, a hop count of ten) become settings
     for every thread, as they already are per coordinator.
-  - **Coordinators.** How many coordinators a Code Project may hold becomes a
+  - **Coordinators.** How many coordinators a checkout Project may hold becomes a
     setting, default 4, and outside Strict a coordinator's own file, shell
     and Git actions follow its thread's level
     ([Coordinator threads](coordinator-threads.md)). The one place
@@ -1536,8 +1530,8 @@ is granted in place of what was taken away.
   terminal, which such a device opens and picks up as a window does and
   which ends when the device that opened it is revoked, not when it goes
   quiet ([Project terminals](workspace.md#project-and-provider-terminals)); a Private Project
-  browser page; saving a Code file from a paired
-  browser's Files, and a file a Code thread's reply cites from outside the
+  browser page; saving a checkout file from a paired
+  browser's Files, and a file a checkout thread's reply cites from outside the
   thread's folder, opened read-only in Files and refused by the person's
   protected-files list (maintainer request, 2026-11-30);
   making and changing agent grants,
@@ -1557,7 +1551,7 @@ is granted in place of what was taken away.
   records, Preview text editing, Browser task-profile, profile list/account-create/clear,
   extensions, saved flows, captures/steps, download-save, take-over/hand-back,
   and signed-in page snapshots, Provider OAuth/Cloud IAM/tooling/integration
-  authentication routes, Code and Work live tasks and native session adoption,
+  authentication routes, checkout and folder live tasks and native session adoption,
   Project memory proposals, and replica store settings and membership
   (maintainer decision, 2026-11-19), and a site login permission and fill on
   the Browser page the device holds (`/api/browser/credential-use`;
@@ -1567,12 +1561,12 @@ is granted in place of what was taken away.
   Finder/external-editor Preview handoff,
   native file-picker receipts, and desktop Browser
   pane mouse input). The paired browser offers the Project terminal and
-  Private page under **Project tools** in Work and Code, with the Project's running terminals to pick up, and
-  both Create artifact and **Import HTML…** in a Chat thread's Artifact
+  Private page under **Project tools** in folder and checkout threads, with the Project's running terminals to pick up, and
+  both Create artifact and **Import HTML…** in a text thread's Artifact
   tools; paired web/phone UI screens for the remaining newly admitted surfaces
   are UI follow-ups. The phone offers the same three from a thread's Views and
   panes (the terminal as plain lines of output and a line to run), and answers
-  every Work request a window can: the Plan block, a provider's tool
+  every folder request a window can: the Plan block, a provider's tool
   approval, its questions and questionnaires, each with the version read and
   a tool or plan approval behind the phone's own confirmation. Built too:
   finishing a connector sign-in from a paired browser or phone, by device
@@ -1624,8 +1618,8 @@ is granted in place of what was taken away.
     bridge's port alone when Network limits proxy it;
     [Provider runtimes](provider-runtimes.md)).
 
-  **Plan and Chat tool parity** (maintainer decision, 2026-11-16; partly
-  built). Plan and Chat keep their rules (Plan writes nothing, Chat has no
+  **Plan and text tool parity** (maintainer decision, 2026-11-16; partly
+  built). Plan and text threads keep their rules (Plan writes nothing, a text thread has no
   folder), and inside those rules a provider keeps what it offers on its own:
   - **Read-only MCP servers in Plan** (built for Claude Code, Codex and
     OpenCode). A server's own `readOnlyHint` is the server's claim and is
@@ -1652,23 +1646,23 @@ is granted in place of what was taken away.
     MCP extensions and connectors) carry no mark because in Plan each of their
     calls is put to the person.
   - **Provider memory, read-only** (built for Claude Code and Codex). Claude
-    Code loads its memory in Plan and Chat with the account's memory setting
-    on: the account's `CLAUDE.md` (in Chat the only instruction file, since
-    Chat has no Project) and its auto-memory under
+    Code loads its memory in Plan and text threads with the account's memory setting
+    on: the account's `CLAUDE.md` (in text threads the only instruction file, since
+    a text thread has no Project) and its auto-memory under
     `projects/<folder>/memory/`. Plan holds no write tool and its sandbox
     binds the account folder read-only; Claude Code's own permission check
-    allows a Markdown write into its memory folder without asking, so in Chat
+    allows a Markdown write into its memory folder without asking, so in text threads
     and Plan Octant's gate refuses every file write into the account's
     `CLAUDE.md` or a memory folder, links resolved, before any level's allow,
-    with a sentence saying memory is read-only there. A shell command in Chat
+    with a sentence saying memory is read-only there. A shell command in text threads
     stays held by Claude's own command sandbox. Outside Strict Codex keeps its
-    memory in Plan and Chat on the account's memory setting, as in Codex itself
+    memory in Plan and text threads on the account's memory setting, as in Codex itself
     (maintainer decision, 2026-11-21); under Strict it keeps it off there at
     every setting, because Codex writes memories by itself after a turn into
     `~/.codex/memories`, outside any tool call Octant's gate could refuse.
     OpenCode, Mistral Vibe and the other providers keep no
     memory behind a switch Octant sets, so nothing changes for them.
-  - **Linux Plan and Chat confinement admits processes** (built). A Linux Chat or
+  - **Linux Plan and text confinement admits processes** (built). A Linux text thread or
     Plan launch that needs to start processes runs in the same Bubblewrap
     capsule with the process-denying seccomp filter left off: every bound
     folder read-only, a private writable temp and the runtime's own state
@@ -1676,7 +1670,7 @@ is granted in place of what was taken away.
     capabilities dropped, and Bubblewrap's no-new-privileges. Every other
     rule of the capsule stays, and a capsule that cannot be built is refused
     as today; a launch that needs no process (Pi, ACP agents)
-    keeps the filter. OpenCode therefore runs Chat and Plan on Linux,
+    keeps the filter. OpenCode therefore runs text threads and Plan on Linux,
     with its permission rules still denying its shell and delegation and the
     always-failing `git` stand-in first on its `PATH`, as on macOS, so a
     repository's own Git configuration never runs there. Claude Code's Bash
@@ -1696,10 +1690,10 @@ is granted in place of what was taken away.
     nested user namespaces off) offers Plan no Bash tool, and a capsule that
     fails to build fails its command; nothing runs in the runtime's capsule
     instead.
-  - **Files of any kind as attachments** (built in every mode). A person may
-    attach any file in every mode, from the web composers and a paired
+  - **Files of any kind as attachments** (built in every thread). A person may
+    attach any file in every thread, from the web composers and a paired
     phone, under the existing size and count limits.
-    - **Work and Code.** Octant keeps the file in an Octant-owned
+    - **Folder and checkout threads.** Octant keeps the file in an Octant-owned
       attachments folder per thread under the host's data directory
       (`code-threads/<thread>`, `work-threads/<thread>`), never inside the
       Project, journaled like an image attachment, and grants the session
@@ -1719,7 +1713,7 @@ is granted in place of what was taken away.
       tools. The folder is made before the runtime launches, so a runtime
       started for a turn with no file, which a later turn may reuse, already
       binds it.
-    - **Server Projects.** A Work or Code thread in a server Project works
+    - **Server Projects.** A folder or checkout thread in a server Project works
       with the server's own file tools, so a file it would name by path is
       first copied over the Project's own SSH connection into the thread's
       attachments folder on the server,
@@ -1739,7 +1733,7 @@ is granted in place of what was taken away.
       whole server Project while its server is unreachable succeeds with a
       notice naming the remote attachment folder left behind
       ([Server Projects](server-projects.md#threads)).
-    - **Chat.** Chat has no folder, so no file is named by a path. A file the
+    - **Text threads.** A text thread has no folder, so no file is named by a path. A file the
       provider and model take natively goes natively; an image goes to a
       model that reads images or to Sees images as before; any other file
       Octant recognizes as a Word, PowerPoint or Excel file or a PDF goes in
@@ -1750,7 +1744,7 @@ is granted in place of what was taken away.
       content rather than the person's words. The
       attached text a turn carries is bounded (400,000 characters), and a turn
       over it is refused rather than cut short. Any other file (an archive,
-      a binary) is refused before the turn is accepted, naming a Work or Code
+      a binary) is refused before the turn is accepted, naming a folder or checkout
       thread as where it can go, and the composer refuses it when it is
       chosen. The file stays on the turn for the record; its text reaches
       later turns both where the provider keeps its own session and when
@@ -1772,21 +1766,21 @@ is granted in place of what was taken away.
       Rationale: a read-only tool scoped to the one attachment was the other
       design. It changes the session's tool catalog on the turn a file
       arrives, which a resumed native session refuses, it needs app-managed
-      tools that many Chat providers lack, and for a binary it would hand the
-      model bytes it cannot use without the shell Chat withholds; text and
+      tools that many text providers lack, and for a binary it would hand the
+      model bytes it cannot use without the shell text withholds; text and
       document extraction cover what a model can read, and the rest belongs
       where the agent has a folder.
       The composers accept any file by choosing or dropping it and show it as
       an attachment chip; a paired device's upload of any `type/subtype` is
-      admitted on every mode's route. Chat serves an attachment back as its own
+      admitted on every binding's route. A text thread serves an attachment back as its own
       type only for the types a model takes natively, and as bytes otherwise.
-      Each mode also answers a smaller picture of an image attachment, made
+      Each binding also answers a smaller picture of an image attachment, made
       from its pixels without its metadata and behind the attachment's own
       read, which is what a phone's transcript draws; the phone never fetches
       the original for it
       ([capture rules](mobile-maturity.md#capture-rules)).
 
-  Rationale: Plan's and Chat's limits are what the person relies on, not
+  Rationale: Plan's and a text thread's limits are what the person relies on, not
   the absence of a tool; each of these keeps the limit at the boundary that
   enforces it (the sandbox, the gate, or the person's own mark) instead of
   withholding the tool.
@@ -1809,13 +1803,13 @@ is granted in place of what was taken away.
   open, and Octant answers every approval allow; an ACP agent also launches
   unconfined with no sandbox denials, because Full access means what it means
   in the provider's own app; Octant's own file tools read protected paths
-  there and still refuse provider sign-ins. No call asks at Full access in Code, irreversible actions and
+  there and still refuse provider sign-ins. No call asks at Full access in checkout threads, irreversible actions and
   publish-to-target included (`resolveToolCall`): the agent pushes, merges or
   publishes because the person asked in the thread, and the journal records
   the call. Outside content is recorded only: the thread keeps its taint for
   the tool row tag, the thread card mark, the journal and export, and it
-  never prompts or blocks, the tainted web-search refusal included, in Work
-  as in Code. A journal that
+  never prompts or blocks, the tainted web-search refusal included, in folder threads
+  as in checkout threads. A journal that
   carries the retired `sandboxOff` thread stamp or `fullAccessSandboxOff`
   Settings switch decodes and drops it, so both old forms of Full access
   replay as Full access. The first time this machine (its Settings default
@@ -1834,7 +1828,7 @@ is granted in place of what was taken away.
   pre-selected and marked Recommended where the chosen provider has a
   reviewer, else Ask first; Full access is never pre-selected), stored as
   `CheckoutSettings.defaultExecutionPolicy` with `defaultAutoApprove`. Settings ›
-  Threads › Access changes it (`checkout.settings-updated@1`); a Code Project may
+  Threads › Access changes it (`checkout.settings-updated@1`); a checkout Project may
   override it (`change-code-project-permission-mode`, journaled
   `project.code-permission-mode-changed@1`, which keeps the older
   `codeAccessPersistence` in step so the Project terminal and `octant project
@@ -1850,9 +1844,9 @@ is granted in place of what was taken away.
   access is chosen in the Octant window on this host. `octant agent` keeps
   sending Full access exactly when the Project remembers it, and
   `octant agent --access <mode>` asks for any mode on a new thread:
-  `full-access` is remembered for the Code Project through the same
+  `full-access` is remembered for the checkout Project through the same
   `change-code-project-access` command `octant project access` sends, so it
-  works the same on a host with no desktop window; a Work thread takes the
+  works the same on a host with no desktop window; a folder thread takes the
   level through `change-work-thread-access`, Plan included. Because the
   flag saves Full access on the Project rather than only on the new thread,
   the terminal says so and prints the `octant project access <name>
@@ -1860,56 +1854,56 @@ is granted in place of what was taken away.
   Full access warning: typing the flag is the explicit choice the warning
   asks for in a window.
   `octant settings access <mode> [--work]` sets the global default new
-  threads start at, Code unless `--work`, through `update-code-settings` /
-  `update-work-settings`. A Work thread
+  threads start at, checkout threads unless `--work`, through `update-code-settings` /
+  `update-work-settings`. A folder thread
   takes the same levels, Plan included, as a default too
   (`octant settings access plan --work`): Settings › Threads sets the one a new
   thread starts at and its composer
   changes it
-  ([Modes](../architecture.md#modes-chat-work-and-code)).
+  ([One thread](../architecture.md#one-thread-and-its-bindings)).
   One provider-owned exception is accepted: on OpenCode 2.x, approval-gated
   honours permission grants the person saved in OpenCode itself for the same
   repository, so such an action runs without an Octant prompt. Octant's
   denies still win, and Octant never writes such a grant; the
   [OpenCode runtime specification](provider-runtimes.md#opencode-2-on-the-persons-own-configuration) states the details.
   [Octant Shield](shield.md#octant-shield-1) answers these prompts at Reviewed.
-  A denial goes back to the model, and no count of denials ends a Code turn.
+  A denial goes back to the model, and no count of denials ends a checkout turn.
   An approval answered after the thread's posture changed asks again
   (maintainer decision, 2026-11-12). Each pending approval records the
   posture it was asked under: the mode, who answers prompts (`autoApprove`),
   the Full access sandbox, how long grants last (`permissionPersistence`),
   and the coordinator gate, as `approvalPostureOf` in
-  `packages/domain/src/guardrailPolicy.ts` reads them (a Code turn's posture
+  `packages/domain/src/guardrailPolicy.ts` reads them (a checkout turn's posture
   as the turn holds it, after the window's session grant and the turn's own
-  narrowing; a Work thread's access level and sandbox). The server compares
+  narrowing; a folder thread's access level and sandbox). The server compares
   it with the thread's posture when the answer arrives, before anything is
   delivered: an allow under a different posture is refused with "This
   thread's permissions changed since this was asked, so it asks again.", the
   provider is told nothing, and the same approval stays pending, now asked
   under the current posture, so the person's next answer is judged against
   it. A denial is delivered whatever the posture became, Plan included. This
-  holds for Code provider and app-managed tool approvals
-  (`answer-provider-approval`), Work requests
-  (`resolve-work-request`), and native-harness approvals in every mode,
-  where a child's request follows its parent thread's posture. Chat declines
+  holds for checkout provider and app-managed tool approvals
+  (`answer-provider-approval`), folder requests
+  (`resolve-work-request`), and native-harness approvals in every thread,
+  where a child's request follows its parent thread's posture. A text thread declines
   every provider approval, so nothing there is answered. Rationale:
   an approval granted under a wider posture must not take effect after the
   person narrowed it, and an allow given under any other posture was not
   decided against the one the thread holds now. Re-presenting the same
   approval rather than minting a new one keeps one identity per provider
   call and needs no new answer route.
-  A running Code turn keeps the grant persistence it started with, as it
+  A running checkout turn keeps the grant persistence it started with, as it
   keeps a narrower mode (a wider mode applies from the next message, which
   the Access control's tooltip says while such a turn runs). A persistence
   change alone therefore does not ask again: the allow is delivered for that
   one call (`scope: "once"`), so nothing is remembered beyond what either
-  setting allows. Otherwise a Code thread that keeps answers for its session,
-  or a Work thread where the host's default does, names that only on an
+  setting allows. Otherwise a checkout thread that keeps answers for its session,
+  or a folder thread where the host's default does, names that only on an
   allow the person chose to keep (Allow for this session); every other allow
   holds for one call
   ([Provider runtimes](runtime-acp.md#the-threads-own-persistence)).
-  Anyone who may answer the ask may keep it for the session, in Work as in
-  Code: a window on this computer, a device paired at Full or at Approve and
+  Anyone who may answer the ask may keep it for the session, in folder threads as in
+  checkout threads: a window on this computer, a device paired at Full or at Approve and
   steer, and an unproved device
   where its route admits the answer. Plan still refuses an allow. Every answer the host refuses
   names its reason in words, among them a request that no longer waits (it
@@ -2021,9 +2015,9 @@ is granted in place of what was taken away.
   all ends with how many more there are.
   Where a command holds the checkout's own path the text shows `…/` and the
   folder's name, never the adapter's placeholder, while Octant Shield still
-  reads the path itself. A Work approval names files without their folders, says
+  reads the path itself. A folder approval names files without their folders, says
   in how many places a name stands where that is more than one, and hides a path
-  inside a command, since no path reaches a Work window; it keeps the command's
+  inside a command, since no path reaches a folder window; it keeps the command's
   line breaks, so a command after a comment line does not read as
   part of the comment. Control and direction marks, and marks that take no room,
   are written out everywhere in the text, an agent's own title included, so a
@@ -2033,7 +2027,7 @@ is granted in place of what was taken away.
   names the files of a change apart from its request
   ([Codex runtime](runtime-codex.md)). A helper's
   approval is worded the same way, from the folder the helper works in, on the
-  card where it is answered (2026-12-29). That card shows paths in Work too, as it
+  card where it is answered (2026-12-29). That card shows paths in folder threads too, as it
   already shows the helper's folder; a row in a list keeps its mode's own bounds.
   Octant's harness words its own calls within the same bounds, and a command
   given something of the person's is refused when an approval cannot show all of
@@ -2056,21 +2050,21 @@ is granted in place of what was taken away.
   host puts before the tool (where the call runs, "outside the sandbox") stays
   in the question, and an agent's own title is the question as it wrote it
   (2026-12-30).
-- **Pending requests across modes.** `GET /api/pending-requests` returns every
+- **Pending requests across threads.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,
   at most 128 with a `truncated` flag. `?threadId=` alone narrows the list to
   one thread before that cap, so an open thread reads its own requests however
   many wait elsewhere. The remote listener forwards the query and the route
-  refuses any other, before the caller is authenticated. It adds no authority: each mode lists
-  only what its existing answer command would admit for that window. Work uses
-  the Work request service's Project check (an active Work Project) and lists a
-  request only on a thread the window's Work thread list holds; Code passes each
+  refuses any other, before the caller is authenticated. It adds no authority: each binding lists
+  only what its existing answer command would admit for that window. A folder thread uses
+  the folder request service's Project check (an active folder Project) and lists a
+  request only on a thread the window's folder thread list holds; a checkout thread passes each
   request through the scope `answer-provider-approval` and
   `answer-provider-input` pass first (thread and checkout identity, the window's
-  bound Code Project, an available checkout, an active thread); Chat lists a
-  question on an active, listed thread filed under no Project or an active Chat
-  Project. A disabled Chat or Work mode is not asked. A request in a Code
+  bound checkout Project, an available checkout, an active thread); a text thread lists a
+  question on an active, listed thread filed under no Project or an active memory
+  Project. While text or folder threads are turned off, they are not asked. A request in a checkout
   Project the window may browse but has not opened is listed only for the
   person's own local window, without its answers, and its `deferralKey` stands
   in `answerInThread`: the window may show and snooze it, and the host refuses
@@ -2089,10 +2083,10 @@ is granted in place of what was taken away.
   `/api/workflows` with a command id it keeps across a retry, so an answer the
   host took but whose reply was lost is answered once. A choice that asks for a
   reason is answered only from the run.
-  Only requests a live turn in this host can deliver are listed: a Code or Chat
+  Only requests a live turn in this host can deliver are listed: a checkout or text
   request journaled by a turn that died with the process is left out, because
-  answering it settles the turn interrupted. Excluded from `requests`: Chat
-  approvals (Chat declines every provider approval), hidden Side Chats, and
+  answering it settles the turn interrupted. Excluded from `requests`: Text
+  approvals (text declines every provider approval), hidden Side Chats, and
   Computer Use approvals.
   **Waiting asks.** The same answer carries `asks`: every other ask a host
   service holds for the person, oldest first (maintainer decision,
@@ -2124,7 +2118,7 @@ is granted in place of what was taken away.
   answers through the ask's own route, once and never remembered. A Browser
   row names the site, the profile when the page
   is in one (Personal, Project, or an account profile's own name) with the
-  words "signed in as you", and the asker: a site ask held for a Code
+  words "signed in as you", and the asker: a site ask held for a checkout
   thread came from a program in one of its terminals, not from the thread's
   agent, and the row says so. Words
   are never cut to fit an answer: a row either holds the whole ask or sends
@@ -2145,32 +2139,31 @@ is granted in place of what was taken away.
   A memory or routine proposal and an image offer are still not raised by a
   turn the host runs with no person behind it (their owning sections refuse
   them before asking), so none waits here for such a turn.
-  A native-harness question raised on a Code turn is a Code question
+  A native-harness question raised on a checkout turn is a checkout question
   and is listed. The lead's own native-harness session approval (a request with
-  no `source`) is listed as a `lead-approval` row in any mode: the thread, its
+  no `source`) is listed as a `lead-approval` row in any thread: the thread, its
   title, Project, the approval's summary (cut and redacted like a child's request
-  text: Work text carries no path or URL, Code text keeps the byte bound of a
-  Code approval summary), and `lostInRestart` when the journal holds it as
+  text: Folder text carries no path or URL, checkout text keeps the byte bound of a
+  checkout approval summary), and `lostInRestart` when the journal holds it as
   pending although no turn waits on it. Like a child's row it carries no options
   and no answer handle, so the read adds no answer route; **Review request**
   opens the thread, whose approval card decides it through the harness session
   route. It is listed while a turn is blocked on it or, after a restart, while
-  the session awaits resuming, for a window that may open the thread (Work and
-  Code: bound to the parent's project, as for a subagent; Chat: an active,
-  listed thread). A Work lead's own `ask-user` question is listed the same way
-  as a `lead-question` row: Work only (a Code lead's question is already a
-  Code question with an answer handle, and a Chat lead's parks the Chat
-  attempt and is a Chat question), with the thread, its title and Project,
-  and the prompt as Work's sanitized request text, and no options, answer
+  the session awaits resuming, for a window that may open the thread (folder and checkout threads: bound to the parent's project, as for a subagent; text threads: an active,
+  listed thread). A folder lead's own `ask-user` question is listed the same way
+  as a `lead-question` row: Folder threads only (a checkout lead's question is already a
+  checkout question with an answer handle, and a text lead's parks the text
+  attempt and is a text question), with the thread, its title and Project,
+  and the prompt as a folder thread's sanitized request text, and no options, answer
   handle, or `lostInRestart`. It is listed only while a turn in this host is
   blocked on it, for a window bound to the thread's project, never for a
   subagent's question or one a restart left behind, and an answer, a
   cancellation, or an expiry removes it. **Review request** opens the
   thread, whose question card answers it through the harness session route.
   A child agent's approval or question (`source` set) is listed as a
-  `child-approval` or `child-question` row on a Work or Code parent: it carries
+  `child-approval` or `child-question` row on a folder or checkout parent: it carries
   the parent thread, the child's run, role, task (at most 200 characters, with
-  a Work parent's task redacted of paths and URLs as its request text is),
+  a folder parent's task redacted of paths and URLs as its request text is),
   provider, and model, and the request text, but no options and no answer
   handle, so the read adds no answer route. It is listed only while a waiter in
   this host can still settle it and the session view still holds the pending
@@ -2182,12 +2175,12 @@ is granted in place of what was taken away.
   route also requires the thread to be the open surface; the list does not,
   because the row is how a person finds a request on a thread they are not
   looking at. Answering still goes through that route after the row opens the
-  thread. A disabled parent mode is not listed. This pending-request projection lists Work and Code children only;
-  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises covers
+  thread. A disabled parent mode is not listed. This pending-request projection lists folder and checkout children only;
+  a text thread's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises covers
   that request only, unless the person chooses Allow for this session on its
-  card, which only the child's own runtime keeps. The row never offers that. A Code turn's Browser site ask
-  is a Code approval and is listed with `browserOrigin`, the site it waits to
-  open, which a provider's own approval never carries. Every Code and Work
+  card, which only the child's own runtime keeps. The row never offers that. A checkout turn's Browser site ask
+  is a checkout approval and is listed with `browserOrigin`, the site it waits to
+  open, which a provider's own approval never carries. Every checkout and folder
   approval also says what it approves, `approves: "tool-call"` or
   `"level-change"` (an ask to enter or leave Plan, whose plan and target level
   the list does not carry). A client answers only a `tool-call` from a list
@@ -2196,7 +2189,7 @@ is granted in place of what was taken away.
   a client that reads with `application/vnd.octant.approval-subjects+json`,
   because an ask is decoded strictly and a client built before the field would
   refuse the whole list; any other reader gets each approval without it. Text keeps
-  each mode's own bounds and sanitization. A device the host's own person paired reads it as a local window does (maintainer decision, 2026-11-12); the remote action classifier names no action for it, so the route refuses every other device session. The route lists under the device's own scope, so every source answers what that
+  each binding's own bounds and sanitization. A device the host's own person paired reads it as a local window does (maintainer decision, 2026-11-12); the remote action classifier names no action for it, so the route refuses every other device session. The route lists under the device's own scope, so every source answers what that
   device's own answer commands and ask routes would admit (an MCP prompt its
   own turn raised, never a local window's or the host's). A waiting
   subagent's row is listed to a device only when the harness session route
@@ -2211,24 +2204,22 @@ is granted in place of what was taken away.
   listed as a generic row on the thread the item names and hides no other
   row. Freshness rides the Machine change feed: a waiting ask starting or ending publishes `tool-approvals`, any harness question,
   the lead's own or a child's, asked or settled publishes `work-navigation` and
-  `code-navigation` (a Chat lead's question is journaled on the attempt), and
+  `code-navigation` (a text lead's question is journaled on the attempt), and
   any harness approval, the
   lead's or a child's, asked or settled publishes `chat-navigation`,
   `work-navigation`, and `code-navigation`,
-  a Work request's
-  transitions and a Chat attempt's question are journaled, a Code request's ask,
-  answer, and turn end are journaled stream events, and a Code tool ask that
+  a folder request's
+  transitions and a text attempt's question are journaled, a checkout request's ask,
+  answer, and turn end are journaled stream events, and a checkout tool ask that
   is withdrawn or abandoned — which journals nothing — publishes
   `code-navigation` itself. A subagent's or a routine run's request or state change, and a thread session's pause or resume (which holds or releases its subagents), publishes navigation topics, since each can move the work lists while its thread journals nothing.
 
-  Where one of those, or a harness approval, belongs to a Work or Code thread,
-  only that mode's navigation topic is published, so the other modes' windows
-  do not re-read their lists. The mode comes from the event, or from the
+  Where one of those, or a harness approval, belongs to a folder or checkout thread,
+  only that binding's navigation topic is published, so windows following the other bindings do not re-read their lists. The binding comes from the event, or from the
   request or session start this process saw earlier; all three topics are
-  published when neither names it, and always for a Chat thread, whose own
+  published when neither names it, and always for a text thread, whose own
   topic the window's pending-request read does not follow. A decision's second
-  opinion publishes `work-navigation` and `code-navigation`, since only Work
-  and Code threads close a turn with one. A deferred question names no mode
+  opinion publishes `work-navigation` and `code-navigation`, since only folder and checkout threads close a turn with one. A deferred question names no mode
   and publishes all three.
 
 - **Fleet activity.** `GET /api/fleet-activity` returns the threads that need
@@ -2236,9 +2227,9 @@ is granted in place of what was taken away.
   first, at most 64 with a `truncated` flag, each naming its mode, title,
   Project name, and `activitySource` (`journal`, `session`, or the reserved
   `screen`, which can never say needs you). It composes the pending-requests
-  read, the Code requests and decisions each local window with a persisted Code
+  read, the checkout requests and decisions each local window with a persisted checkout
   binding could answer, the subagent waits each persisted local window bound to
-  the parent's project could open, and each mode's own navigation run state,
+  the parent's project could open, and each binding's own navigation run state,
   and adds no authority or state. A service offer marks its own thread as
   needs you; fleet activity contains neither the offer nor its answer.
   The read takes a local window or a device the host's own person paired.
@@ -2252,8 +2243,7 @@ is granted in place of what was taken away.
   The [desktop menu bar](workspace.md#desktop-menu-bar) is its reader.
 - **Active work read.** `GET /api/active-work` returns this host's work that is
   not Done, at most 200 rows, waiting first, with a `truncated` flag. It adds no
-  authority, state, journal event, or forge read: each mode's threads are that
-  mode's own navigation read for the caller, and one row builder
+  authority, state, journal event, or forge read: each binding's threads are that binding's own navigation read for the caller, and one row builder
   (`activeWorkRow`) gives each the `ThreadBoardDerivation` its board card would
   have, with the checkout, pull-request and issue facts its sidebar row already
   carries. Projects are named as stored; their GitHub repository comes from a
@@ -2261,16 +2251,16 @@ is granted in place of what was taken away.
   Project's folder and remotes, and again at once when a Project is bound to
   another folder, whose repository it never borrows from the old one. Linked pull requests and issues are identities only, because a title
   on a forge is text an outsider may have written. A coordinator is derived
-  without delivery evidence; a Chat thread is a row only while it runs or waits;
+  without delivery evidence; a text thread is a row only while it runs or waits;
   a subagent is a row only under a thread already listed, Working while queued, starting, running, or waiting on what the host ends by itself, as the orchestration service decides from its own holds, judging each run and reading each parent session once per read (room under the subagent limit or a free request slot, unless the parent session holds the run; siblings on their way, unless the parent session or a restart holds it); under Needs you for a pool with no eligible model, a sibling a person must retry, and any other wait, and
   its task is named only to a local window the
-  AgentRun authorization admits, the same one the Agents center applies. A Chat
+  AgentRun authorization admits, the same one the Agents center applies. A text
   thread's subagents are listed to such a window alone. The read takes a local
   window and any paired device the overview read admits (one the person paired
   at any level, an unproved one). An agent grant's session is refused. A host
   answers only for itself: a client merges the answers of the hosts it reaches
   ([Workspace: Active work](workspace.md#active-work)), and no host makes a row for another.
-- **Turn decisions.** A Work or Code turn that cannot continue without the
+- **Turn decisions.** A folder or checkout turn that cannot continue without the
   person's choice ends its reply with one closing `octant-decision` block: an
   ask (one line, at most 110 characters) and one to four options (at most 60
   characters each), exactly one recommended. Prefer four distinct options
@@ -2283,16 +2273,16 @@ is granted in place of what was taken away.
   than one line) refuses the whole block, like any other malformed part; the
   fields are absent from a block that omits them, so earlier blocks still
   read. `urgent` is the agent's own claim: it shows an "Urgent" tag and orders
-  nothing, and the host never acts on it. Every Work and Code turn on every
+  nothing, and the host never acts on it. Every folder and checkout turn on every
   provider is asked for the block by one fixed instruction beside the
-  follow-up one; Chat is not. The host reads it with the pure domain parser
-  (`parseTurnDecision`) from the normalized reply alone — a Code turn's message
-  content in journal order, a Work turn's `response` — so nothing a provider
+  follow-up one; a text thread is not. The host reads it with the pure domain parser
+  (`parseTurnDecision`) from the normalized reply alone — a checkout turn's message
+  content in journal order, a folder turn's `response` — so nothing a provider
   adapter emits outside that text can raise one, and a missing, mid-reply, or
   malformed block raises nothing. The pending-requests read lists it as a third
-  kind, `decision`, under the same rule as the other two and the same per-mode
-  reach (Code: the window's Code thread list; Work: an active Work Project and
-  the window's Work thread list), oldest first from the turn's end.
+  kind, `decision`, under the same rule as the other two and the same per-binding
+  reach (checkout threads: the window's checkout thread list; folder threads: an active folder Project and
+  the window's folder thread list), oldest first from the turn's end.
   By default this read follows the latest provider turn. The board and
   unattended work also continue to check whether that turn left a choice.
   Only completed replies can raise a choice. Archived, Done and snoozed
@@ -2308,14 +2298,14 @@ is granted in place of what was taken away.
   the most recent matching open choice in this thread. Replaying the active
   turns rebuilds the list, including after a rewind.
   The separate `suggestions` list quotes up to three possible questions per
-  completed Chat, Work or Code reply. It carries the thread, source turn,
+  completed text, folder or checkout reply. It carries the thread, source turn,
   UTF-16 offset and a short excerpt. Only the newest 128 are sent and the
   same `truncated` flag reports overflow. The host checks current visibility
   and mode access on every read. It skips hidden and Tools off Chats. The
   local parser reads assistant prose, excluding tool output and reasoning.
   Suggestions have no answer handle, model review, urgency or authority.
   They never put a thread into Waiting.
-  Answering a Work or Code decision sends a normal `start-provider-turn` or
+  Answering a folder or checkout decision sends a normal `start-provider-turn` or
   `start-work-thread-turn` with current composer authority. The prompt is
   the option label, optionally followed by a blank line and a note of up to
   2,000 characters. In Decisions the person can instead write a standalone
@@ -2338,7 +2328,7 @@ is granted in place of what was taken away.
   live question and send no message. The `decision.resolved@1` payload keeps
   just the outcome and a hash identifying that card. Explicit choices are
   keyed by mode, thread and turn. Suggestions also include the quoted
-  text and offset in the hash, and the attempt for Chat.
+  text and offset in the hash, and the attempt for text threads.
   A latest-turn decision may carry a **second opinion**, advisory only: when the person has
   chosen a model under Automatic model calls, the host asks it once per
   decision (by that same key) which option it backs, and the item gains an
@@ -2390,7 +2380,7 @@ is granted in place of what was taken away.
   then advanced only by elapsed time since boot. A wall clock set back cannot
   extend one, and a sleep counts against it. A restart drops every such grant
   and starts a fresh epoch, so no stored clock value can block startup. On it
-  today: Code operation approvals, window and launch sessions, managed-root
+  today: Checkout operation approvals, window and launch sessions, managed-root
   grants, simulator input grants, computer-use approval offers (an app grant
   itself has no clock and lasts the thread), Claude's pre-tool grants,
   credential command

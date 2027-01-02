@@ -1,6 +1,6 @@
 # Workflows
 
-[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+[Architecture](../architecture.md#one-thread-and-its-bindings) states the system boundary.
 
 A Workflow is a script that the host drives step by step: agent turns, reviewed
 commands, plain steps, sleeps, questions, waits and child Workflows.
@@ -11,8 +11,8 @@ coordinator's agent drives, so an agent turn sits between its steps. A Workflow
 needs no agent turn between steps, because the host reads the journal and decides
 the next one. Playbooks do not change.
 
-Status: the engine's state machine, the worker that runs scripts, Work and Code
-agent steps through the real Work and Code runtimes, redaction before append, the purge's
+Status: the engine's state machine, the worker that runs scripts, folder and checkout
+agent steps through the real folder and checkout runtimes, redaction before append, the purge's
 quiescence and erasure of workflow records, the definitions service (discovery,
 review, validate, Enable and Disable, see
 [Definitions and Enable](#definitions-and-enable)), the workflow service (see
@@ -139,7 +139,7 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
   decides again. It never replays the effect of the decision that lost.
 - **Operation ids name what a run creates**, so a lookup can find it after a
   crash: the agent thread (`runId`, `seq`, `attempt`), the thread link, and the
-  launch (`runId`, `seq`, `attempt`, `slot`, `claim`), which seeds the Work
+  launch (`runId`, `seq`, `attempt`, `slot`, `claim`), which seeds the folder
   request id and turn id.
 - **One driver per run.** The run driver decides for one run at a time through a
   queue per run and appends with `expectedVersion`. The output path (a claim's
@@ -221,25 +221,27 @@ The launch seed is `runId:seq:attempt:slot:claim`.
 The identity depends on the Project's mode, read inside the claim's
 transaction:
 
-- A Work step's identity is a request id and a turn id, each derived from the
+- A folder step's identity is a request id and a turn id, each derived from the
   seed (`<seed>:request`, `<seed>:turn`).
-- A Code step's identity is an operation id and a requested session id
+- A checkout step's identity is an operation id and a requested session id
   (`<seed>:operation`, `<seed>:session`). The receipt records the requested
-  session, never the one Code later selects.
+  session, never the one the checkout service later selects.
 
-A Code step's turn runs through the Code adapter (see
-[Code agent steps](#code-agent-steps)). A `w.start` step claims a child run's
+A checkout step's turn runs through the checkout adapter (see
+[checkout agent steps](#code-agent-steps)). A `w.start` step claims a child run's
 id instead and runs as a [child run](#child-runs).
 
-### Recovering a new Code thread's creation
+<a id="recovering-a-new-code-threads-creation"></a>
 
-A new Code thread's creation can stop partway: the host crashed, or a rollback
+### Recovering a new checkout thread's creation
+
+A new checkout thread's creation can stop partway: the host crashed, or a rollback
 could not remove the folder it made. Its checkout's receipt then stays behind,
 and creating the thread again under the same id would meet it. So before the
 driver claims such a step again, when an earlier claim of the same attempt
-never linked the thread, it asks Code to recover that creation by the thread
+never linked the thread, it asks the checkout service to recover that creation by the thread
 id (`recoverUnboundCreation`, see
-[Code checkouts](code-worktrees.md#repository-identity)):
+[checkouts](code-worktrees.md#repository-identity)):
 
 - `bound` (the thread exists) or `clear` (nothing is left): the claim is made.
   A `bound` thread is adopted by the claim.
@@ -255,17 +257,17 @@ id (`recoverUnboundCreation`, see
 - `read-failed`: nothing is recorded, and the driver looks again after 30
   seconds.
 
-The thread's preparation can answer the last two itself, from Code's own
-creation: `checkout-pending` makes the claim unsent and pauses the run in one
+The thread's preparation can answer the last two itself, from the checkout service's
+own creation: `checkout-pending` makes the claim unsent and pauses the run in one
 append, and `read-failed` records nothing and is looked at again after 30
 seconds.
 
 The step's branch is derived from its thread id, so creating the same thread
 again asks for the same branch. That branch can outlive the folder: a kept
 folder whose branch gained a commit and was then discarded, or a folder
-deleted outside Git once `git worktree prune` ran. Code then refuses the
-creation as `branch-collision`, and the run pauses as `turn-refused` with a
-message of its own, not Code's (Code's asks a window's person to check a
+deleted outside Git once `git worktree prune` ran. The checkout service then refuses
+the creation as `branch-collision`, and the run pauses as `turn-refused` with a
+message of its own, not the checkout service's (that one asks a window's person to check a
 refreshed name). The message names the branch and the way out:
 
 - Retry starts the step on a new thread, with a new branch. The old branch and
@@ -291,9 +293,8 @@ and again while it prepares an accepted turn, before its provider request
 (`preparation`). The check reads the run's records from the journal synchronously
 and answers `current` only if every condition holds. A read error refuses.
 
-A step that creates a new Code thread also calls it at `creation`: once before
-the call to Code, and again at Code's creation boundary, just before Code
-commits the thread. At creation the thread does not exist yet, so the fence
+A step that creates a new checkout thread also calls it at `creation`: once before
+the call to the checkout service, and again at its creation boundary, just before it commits the thread. At creation the thread does not exist yet, so the fence
 leaves out the three conditions that read it: `ingestion` (the receipt needs
 the thread, and the store can answer `ignored` for one it does not know),
 `plan-mode` and `thread-changed`. Admission checks all three on the created
@@ -341,19 +342,18 @@ per claim; a second answers the first.
   `launch-refused { spend-ceiling, admission }` with `by: receiver`. If that append
   fails, the refusal stands with nothing recorded.
 - Extension trust is not a workflow fact, but a workflow turn must not run on
-  stale extension material. Work resolves a turn's extensions while it prepares
+  stale extension material. The folder service resolves a turn's extensions while it prepares
   the turn and keeps that material until admission. At its admission point for a
-  claimed turn, next to the fence and with nothing awaited between, Work confirms
-  that every extension it resolved is still installed, trusted and enabled: the
+  claimed turn, next to the fence and with nothing awaited between, the folder service confirms that every extension it resolved is still installed, trusted and enabled: the
   catalog's epoch is the same, each package has the digest, version and extension
   it had, each selected component is still effective, and each standalone skill is
   still at its digest and effective. If one is not, or the catalog cannot be read,
-  Work calls the engine's synchronous `recordRefusal(claim, "authority")` and
+  the folder service calls the engine's synchronous `recordRefusal(claim, "authority")` and
   refuses the turn before its acceptance, with no provider request. The journal
   holds `launch-refused { authority, admission }` with `by: receiver`, and the run
-  pauses as `authority-changed`. An ordinary Work turn, which has no claim, is
-  admitted as before. A Code step's turn gets the same check (see
-  [Code agent steps](#code-agent-steps)).
+  pauses as `authority-changed`. An ordinary folder turn, which has no claim, is
+  admitted as before. A checkout step's turn gets the same check (see
+  [checkout agent steps](#code-agent-steps)).
 
 So every cancel, revocation or switch-off that commits before acceptance refuses
 the turn. One that commits later finds an accepted turn, which the receiver may
@@ -376,14 +376,14 @@ rather than a host singleton. A source that throws, or has no answer for a fact
 that must exist, makes the fact unreadable, and an unreadable fact counts as
 changed.
 
-| Fact                  | Live source                                                                                                                    | Fails closed when                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Host id               | the host's identity                                                                                                            | it cannot be read                                                                                                      |
-| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                            | it is missing, archived or has another version, mode or binding                                                        |
-| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full)              | the device is revoked, expired, narrowed or no longer the person; no device reader                                     |
-| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                      | it differs from the snapshot's level, or is above the Project's [highest level](approvals.md#a-projects-highest-level) |
-| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                 | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
-| Execution posture     | the posture the run's level gives a Work thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings | any of them differs                                                                                                    |
+| Fact                  | Live source                                                                                                                      | Fails closed when                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Host id               | the host's identity                                                                                                              | it cannot be read                                                                                                      |
+| Project               | the Project store: that it exists, is active, its mode, its version and its latest binding revision                              | it is missing, archived or has another version, mode or binding                                                        |
+| Approving principal   | a local window, or for a device: its registration is current and it is the host's person (paired by them at Full)                | the device is revoked, expired, narrowed or no longer the person; no device reader                                     |
+| Run level             | the run's own level, the lower of its own and each ancestor's for a child                                                        | it differs from the snapshot's level, or is above the Project's [highest level](approvals.md#a-projects-highest-level) |
+| Each model's provider | the provider registry: the instance is enabled and its catalog lists the model                                                   | it is disabled, gone or no longer lists the model; the catalog is unreadable                                           |
+| Execution posture     | the posture the run's level gives a folder thread, with the Project's own Strict, Full access sandbox and Auto reviewer settings | any of them differs                                                                                                    |
 
 While [Octant Harness is off](native-harness.md#the-switch), no run is approved
 with a model of one of its endpoints. Turned off during a run it changes no fact
@@ -391,17 +391,17 @@ the run was approved for, so it is no `authority-changed`: the next turn on an
 endpoint is refused, and the run pauses as `turn-refused` with the harness's own
 sentence. Continue sends that turn once it is on again.
 
-A Work thread takes no agent profile, so the snapshot holds no profile fact for
-Work: a profile's version and default execution policy are not read. The
-execution posture above is what a Work step actually runs under.
+A folder thread takes no agent profile, so the snapshot holds no profile fact for
+folder threads: a profile's version and default execution policy are not read. The
+execution posture above is what a folder step actually runs under.
 
 For a step on a continued thread, the same reader also answers the two thread
 causes of the table above. A thread with Plan access is `plan-mode`. A thread whose level
 differs from the run's, or whose provider instance or model is not one the
 snapshot approved, is `thread-changed`. The posture follows from the level, so
-one comparison covers both. The thread is read as a Work thread, or failing
-that through the host's Code thread reader, which answers the same level,
-provider instance and model for a Code thread.
+one comparison covers both. The thread is read as a folder thread, or failing
+that through the host's checkout thread reader, which answers the same level,
+provider instance and model for a checkout thread.
 
 A step's own new thread does not exist before its creation, so the claim's own
 check (which names no phase) and the fence at `creation` do not read it. From
@@ -440,15 +440,15 @@ answer or journal.
   it exists, and keeps looking. A cancel ends the run once the evidence arrives.
   The reason: a read that failed says nothing about whether a turn ran, and
   guessing "uncertain" would ask the person to repeat a launch that may have run.
-- **`thread-missing`** is read against what is known. With no link and no Work
-  record, a crash came before creation: the claim is unsent, and the next claim
+- **`thread-missing`** is read against what is known. With no link and no folder
+  thread record, a crash came before creation: the claim is unsent, and the next claim
   creates the thread. If the thread's purge is recorded and the thread is gone,
   a claim with nothing accepted is recorded unsent and the step settles
   `failed { thread-purged }`. If the thread is known to have existed and is
   missing with no purge, that contradicts the claim, and the launch is uncertain.
   An accepted claim whose end was never recorded is uncertain either way: a purge
   quiets an attempt before it erases the thread, so a missing end is not proof.
-- **`launch-accepted@1`** records the receipt (the Work turn id) and `acceptedAt`.
+- **`launch-accepted@1`** records the receipt (the folder turn id) and `acceptedAt`.
   **`launch-unsent@1`** records the proof (`answer` or `absent`) and a reason from
   the refusal map; only an absence with nothing journaled on the run or at the
   receiver reads as `unknown`. **`launch-uncertain@1`** settles the step as
@@ -481,28 +481,28 @@ to a reason, and the reason picks the action
 fence cause maps to the reason of the same name, except `erasing` to `cancelled`
 and `ingestion` to `ingestion-unrecorded`.
 
-| Receiver answer or cause                              | Reason                    | Then                                                                                                                                                                                                     |
-| ----------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fence `cancelled` or `erasing`                        | `cancelled`               | Finish the cancel.                                                                                                                                                                                       |
-| Fence `superseded`                                    | `superseded`              | Nothing for this claim.                                                                                                                                                                                  |
-| Fence `continuation-superseded`; `predecessor-failed` | `continuation-superseded` | Pause as `continuation-superseded`; a scheduled continue is dropped.                                                                                                                                     |
-| Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                                                      |
-| Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                                                                |
-| Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                                                                |
-| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds; the next send records the receipt first.                                                                                                                                   |
-| Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                                                    |
-| Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                                                               |
-| Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                                                            |
-| `draining`                                            | `capacity`                | Claim again after 30 seconds.                                                                                                                                                                            |
-| `thread-busy`                                         | `thread-busy`             | Claim again when that turn's end is recorded, re-checked every 30 seconds.                                                                                                                               |
-| `output-busy`                                         | `output-busy`             | As `thread-busy`. This run's own earlier claim is waited for. If the thread is idle and another writer still holds the expectation, the step fails as `output-busy`.                                     |
-| `spend-refused`; `launch-refused { spend-ceiling }`   | `spend-ceiling`           | Pause as `spend-ceiling`.                                                                                                                                                                                |
-| `harness-paused`                                      | `harness-paused`          | Pause as `harness-paused`.                                                                                                                                                                               |
-| `unattended-refused`                                  | `unattended-refused`      | The step fails as `unattended-refused`.                                                                                                                                                                  |
-| `stopped`                                             | `stopped`                 | The step fails as `stopped`, and nothing claims it again: the person stopped the turn before it ran, so sending it again would overrule them.                                                            |
-| `cannot-resume`                                       | `cannot-resume`           | Pause as `cut-off` again, with the new detail.                                                                                                                                                           |
-| `nothing-journaled`                                   | `unknown`                 | Claim again now; the next send records its cause.                                                                                                                                                        |
-| `other-refusal`                                       | `turn-refused`            | Pause as `turn-refused`, with the service's message; a step's thread refused as `branch-collision` has its own (see [Recovering a new Code thread's creation](#recovering-a-new-code-threads-creation)). |
+| Receiver answer or cause                              | Reason                    | Then                                                                                                                                                                                                         |
+| ----------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fence `cancelled` or `erasing`                        | `cancelled`               | Finish the cancel.                                                                                                                                                                                           |
+| Fence `superseded`                                    | `superseded`              | Nothing for this claim.                                                                                                                                                                                      |
+| Fence `continuation-superseded`; `predecessor-failed` | `continuation-superseded` | Pause as `continuation-superseded`; a scheduled continue is dropped.                                                                                                                                         |
+| Fence `expired`                                       | `expired`                 | Settle `timed-out`.                                                                                                                                                                                          |
+| Fence `revoked`                                       | `revoked`                 | Nothing; the run is Revoked. After Reauthorize the slot is claimed again.                                                                                                                                    |
+| Fence `suspended`                                     | `suspended`               | Claim again at switch-on.                                                                                                                                                                                    |
+| Fence `ingestion`; `ingestion-unrecorded`             | `ingestion-unrecorded`    | Claim again after 30 seconds; the next send records the receipt first.                                                                                                                                       |
+| Fence `plan-mode`; `plan-mode`                        | `plan-mode`               | Pause as `plan-mode`.                                                                                                                                                                                        |
+| Fence `thread-changed`; `thread-done`                 | `thread-changed`          | Pause as `thread-changed`.                                                                                                                                                                                   |
+| Fence `authority`; `unauthorized`                     | `authority`               | Pause as `authority-changed`.                                                                                                                                                                                |
+| `draining`                                            | `capacity`                | Claim again after 30 seconds.                                                                                                                                                                                |
+| `thread-busy`                                         | `thread-busy`             | Claim again when that turn's end is recorded, re-checked every 30 seconds.                                                                                                                                   |
+| `output-busy`                                         | `output-busy`             | As `thread-busy`. This run's own earlier claim is waited for. If the thread is idle and another writer still holds the expectation, the step fails as `output-busy`.                                         |
+| `spend-refused`; `launch-refused { spend-ceiling }`   | `spend-ceiling`           | Pause as `spend-ceiling`.                                                                                                                                                                                    |
+| `harness-paused`                                      | `harness-paused`          | Pause as `harness-paused`.                                                                                                                                                                                   |
+| `unattended-refused`                                  | `unattended-refused`      | The step fails as `unattended-refused`.                                                                                                                                                                      |
+| `stopped`                                             | `stopped`                 | The step fails as `stopped`, and nothing claims it again: the person stopped the turn before it ran, so sending it again would overrule them.                                                                |
+| `cannot-resume`                                       | `cannot-resume`           | Pause as `cut-off` again, with the new detail.                                                                                                                                                               |
+| `nothing-journaled`                                   | `unknown`                 | Claim again now; the next send records its cause.                                                                                                                                                            |
+| `other-refusal`                                       | `turn-refused`            | Pause as `turn-refused`, with the service's message; a step's thread refused as `branch-collision` has its own (see [Recovering a new checkout thread's creation](#recovering-a-new-code-threads-creation)). |
 
 The reason: a refusal that took effect without a recorded reason would leave a
 run that cannot say why it stopped, and recovery could not tell a fenced claim
@@ -511,7 +511,7 @@ from a lost one.
 ## Turn ends and settlement
 
 A step's turn has ended when the receiving service records the end of that exact
-turn (the Work request id and turn id). Notifications are only wake-ups. The
+turn (the folder request id and turn id). Notifications are only wake-ups. The
 engine reads the outcome from the receiver's records in this order, so a second
 restart reads it the same way (`turn-ended@1`):
 
@@ -662,8 +662,7 @@ timeout already returns `null`.
   counts at the time it was made, whether or not it put the thread away. There
   are no idleness gates. The wait arms with a baseline (the thread's latest finished
   turn and the arming time), which is read again at every Retry, so a retry never
-  settles on what an older attempt saw. The host reads the thread when Work
-  commits a change to it, at host start, and once more just before it times out,
+  settles on what an older attempt saw. The host reads the thread when the folder service commits a change to it, at host start, and once more just before it times out,
   so a completion at or before the deadline wins and a rewind or an undone Done
   does not count. While the run is Suspended or Revoked the wait still reads the
   thread on a wake and settles a finish at or before its deadline, so a later turn
@@ -679,14 +678,14 @@ timeout already returns `null`.
 ### Pull-request waits
 
 The host resolves one canonical pull request when a wait arms. It can use a
-Code step's `thread` ref owned by the run, `"trigger"` for a host-approved
+checkout step's `thread` ref owned by the run, `"trigger"` for a host-approved
 trigger pull request, or an explicit number or URL in the authorized Project.
 Only trigger admission supplies the trusted PR on the run's start record.
 The approved GitHub opened-pull-request source can supply one from its
 journaled event. Webhook payloads, event bodies and workflow input confer
 no trigger authority. The pin includes closed and merged pull requests. An
 ambiguous target is refused, and a later relink leaves the attempt on its pin.
-A wait using a Code step still needs that step's thread in the Project when
+A wait using a checkout step still needs that step's thread in the Project when
 the host observes and settles it. Archiving, moving or deleting the thread
 fails the wait with Retry available. Erasing it gives `thread-purged`, with
 only Cancel available for a plain wait. The same outcomes reach `w.wait.try`.
@@ -820,8 +819,8 @@ An open `start` step recovers in two rows:
   `launch-claimed` with that request or turn id of a run that exists, `released`
   for a turn a purge released on a surviving thread, otherwise `not-owned`. It
   holds across a second crash, and needs no engine running, so a host with no
-  engine attached still leaves an owned turn alone. For Work, every continuation
-  path asks it (see [Work agent steps](#work-agent-steps)). A `released` turn
+  engine attached still leaves an owned turn alone. For folder threads, every continuation
+  path asks it (see [folder agent steps](#work-agent-steps)). A `released` turn
   is the person's, with every automatic action off: restart continuation records
   its cut-off and continues nothing, and the usage-limit defaults arm nothing for
   its stop. The thread's own Resume stays the person's to press.
@@ -831,16 +830,18 @@ An open `start` step recovers in two rows:
   the thread is not Done and keeps A's provider instance and account. When the
   rule fails, nothing is sent, a scheduled continue is dropped and the run pauses
   as `continuation-superseded`. A claim that is merely stale is a different cause,
-  `superseded`, and does nothing. Work reads the rule from its own turns in
+  `superseded`, and does nothing. The folder service reads the rule from its own turns in
   acceptance order. The driver asks it before acceptance while it claims, before
   the continuation's own claim is journaled. An account move changes the thread's
   provider instance, so comparing A's instance with the thread's covers it.
 
-## Work agent steps
+<a id="work-agent-steps"></a>
 
-A Work agent step is a Work turn the host starts as itself: in its own scope, with
+## Folder agent steps
+
+A folder agent step is a folder turn the host starts as itself: in its own scope, with
 no window, as routines do. The adapter is `createScriptedWorkflowWorkLaunchPort`
-(`scriptedWorkflowAgentLaunchPort.ts`), and the host builds the Work side from its
+(`scriptedWorkflowAgentLaunchPort.ts`), and the host builds the folder side from its
 services (`scriptedWorkflowHost.ts`).
 
 - **The turn's identity is the claim's.** The claim's request and turn ids are the
@@ -862,13 +863,13 @@ services (`scriptedWorkflowHost.ts`).
   "Previous" means earlier in journal order: claim numbers restart in each slot.
   A claim whose turn ended `refused` sent nothing, so it is never the previous
   turn, the stopped turn, or another turn after the stopped one.
-- **The fence by phase.** Work asks the claim's fence at every check before it
+- **The fence by phase.** The folder service asks the claim's fence at every check before it
   journals acceptance (`admission`), and again while it prepares an accepted turn
   (`preparation`), the last time just before its provider request. A refusal in
   preparation fails the accepted turn with the cause `admission-withdrawn` before
   its provider request. A spend refusal calls the claim's `recordRefusal` before
-  Work answers, and fails with the cause `spend-ceiling`.
-- **Work's answers.** Each answer maps to a receiver answer:
+  the folder service answers, and fails with the cause `spend-ceiling`.
+- **The folder service's answers.** Each answer maps to a receiver answer:
   - `unauthorized` maps to `unauthorized`.
   - The refusal for a thread marked Done maps to `thread-done`.
   - `stale` maps to `thread-busy` only while the thread is busy. Otherwise it is
@@ -879,7 +880,7 @@ services (`scriptedWorkflowHost.ts`).
 
   Before it sends, the adapter answers `thread-busy` itself when another turn
   runs or starts on the thread, or a compaction or session adoption holds it. A
-  turn stopped by a usage limit does not count, because Work accepts a Resume now
+  turn stopped by a usage limit does not count, because a folder thread accepts a Resume now
   beside it.
 
 - **Turn ends.** The adapter reads them from the turn record:
@@ -892,7 +893,7 @@ services (`scriptedWorkflowHost.ts`).
   - Any other failure is failed.
   - A turn waiting for the person without a usage limit has not ended.
 
-  Work records the cause on every turn a restart cuts off, a workflow's or
+  A folder thread records the cause on every turn a restart cuts off, a workflow's or
   not. An older build cannot read it, so the store version advances with it,
   and that build refuses the data folder instead of failing to read the
   journal, as for any downgrade.
@@ -901,7 +902,7 @@ services (`scriptedWorkflowHost.ts`).
   carries the restart hold's detail (`cutOffToolCallHold`, an uncertain tool
   call).
 
-- **Wake-ups.** Every Work commit on a turn a run owns wakes that run. The run
+- **Wake-ups.** Every commit on a folder turn a run owns wakes that run. The run
   then reads its turn by identity and settles on that alone.
 - **Interrupts** stop the claim's own turn by identity. When the turn cannot be
   read, the adapter stops it on the claim's linked thread. With no thread to name,
@@ -910,12 +911,12 @@ services (`scriptedWorkflowHost.ts`).
   offered `octant_submit_output` for that turn only, and its submissions go to that
   claim (see [Agent tools](agent-tools.md)).
 - **Continuations.** Before a continuation is sent, it is fenced first, so a stale
-  or revoked one lifts nothing. Then come the steps Work's restart path takes,
+  or revoked one lifts nothing. Then come the steps a folder thread's restart path takes,
   each idempotent: the resumability check and the harness recovery lift. A `held`
   answer from either is `cannot-resume` with its detail. Whether the stopped turn
   reached its provider is read from its cause, `restart-before-provider`, so every
-  later start answers as the start that cut it off did. Work never substitutes a
-  goal round: the send is always `start-work-thread-turn` with the claim's ids.
+  later start answers as the start that cut it off did. The folder service never substitutes
+  a goal round: the send is always `start-work-thread-turn` with the claim's ids.
 - **Every continuation path leaves an owned turn to the run:**
   - Restart continuation records the cut-off and stops there. It records no
     continuation attempt and lifts no harness recovery.
@@ -933,39 +934,41 @@ services (`scriptedWorkflowHost.ts`).
     and supersedes the workflow's continuation by the predecessor rule.
 - **Outside content.** A run marked as holding outside content records its
   receipt on the step's thread after the busy check, and again just before
-  Work's admission, because a continuation's preparation awaits and the person
+  the folder service's admission, because a continuation's preparation awaits and the person
   may clear the thread's mark meanwhile. Each record happens only when every
   other fence condition holds, and refuses as `thread-busy`, recording nothing,
   when the receipt is gone and a turn is running. Output is
   admitted with the thread's mark read in the same record. See [Outside content](#outside-content).
 
-## Code agent steps
+<a id="code-agent-steps"></a>
 
-A Code agent step is a Code turn the host starts as itself, in its own scope
-with no window, on a managed Code thread. The adapter is
+## Checkout agent steps
+
+A checkout agent step is a checkout turn the host starts as itself, in its own scope
+with no window, on a managed checkout thread. The adapter is
 `createScriptedWorkflowCodeLaunchPort` (`scriptedWorkflowCodeLaunchPort.ts`), and
-the host builds its Code receiver from Code's services
-(`scriptedWorkflowHost.ts`). One launch port serves both modes: each claim goes to
-the adapter its identity names, so a run never sends a Code claim to Work or the
-reverse. A host without Code refuses a Code claim as `other-refusal` and reads
+the host builds its checkout receiver from the checkout service
+(`scriptedWorkflowHost.ts`). One launch port serves both kinds of step: each claim goes to
+the adapter its identity names, so a run never sends a checkout claim to the folder service or
+the reverse. A host without the checkout service refuses a checkout claim as `other-refusal` and reads
 its lookup as `read-failed`.
 
-- **The turn's identity is the claim's.** The claim's operation id is the Code
+- **The turn's identity is the claim's.** The claim's operation id is the checkout
   operation's id, and its requested session id is the session the turn asks for.
-  Code may take up an existing session instead; the receipt keeps the requested
+  The checkout service may take up an existing session instead; the receipt keeps the requested
   one, and the turn is still the claim's, because the lookup reads the operation
   by id (`observeOperation`), never by session.
-- **The thread and its creation fence.** A first claim creates a managed Code
-  thread with its derived id, on a checkout Code prepares for the Project, with
-  the approved snapshot's model and the run's level as its access. Code asks the
-  claim's fence (`creation`) before it starts, and again at its creation
+- **The thread and its creation fence.** A first claim creates a managed checkout
+  thread with its derived id, on a checkout the checkout service prepares for the Project, with
+  the approved snapshot's model and the run's level as its access. The checkout service asks
+  the claim's fence (`creation`) before it starts, and again at its creation
   boundary, the last point before it makes the worktree. A refusal at the
-  boundary stops the creation with nothing made and answers `fenced`. Code's own
-  failure (a worktree that could not be made, a branch that is taken) is never
-  read as a fence refusal: it answers `other-refusal` with Code's message, or
+  boundary stops the creation with nothing made and answers `fenced`. The checkout service's
+  own failure (a worktree that could not be made, a branch that is taken) is never
+  read as a fence refusal: it answers `other-refusal` with the checkout service's message, or
   `unauthorized` for an authority refusal. A creation that stopped partway is
   recovered by the driver before the next claim (see
-  [Recovering a new Code thread's creation](#recovering-a-new-code-threads-creation)).
+  [Recovering a new checkout thread's creation](#recovering-a-new-code-threads-creation)).
   A later claim adopts the thread, and a continued thread that is gone refuses.
 - **Outside content.** A run marked as holding outside content records its
   receipt (label `workflow-outside-input`) on a new thread once it exists, on
@@ -979,66 +982,66 @@ its lookup as `read-failed`.
   other answer, a store that throws, or no recorder refuses as
   `ingestion-unrecorded` and starts nothing. See
   [Outside content](#outside-content).
-- **Acceptance is the result append.** Code asks the claim's fence
-  (`admission`) at its admission check and again when it appends the turn's first
-  result. A refusal at either answers `fenced`, as a spend refusal Code recorded
-  does. The turn is accepted once that result is `running`, `waiting` or
-  `completed`, at the time of its launched record. A start that Code stopped
-  before it ran reads as `stopped`, and any other refusal maps as Work's do:
+- **Acceptance is the result append.** The checkout service asks the claim's
+  fence (`admission`) at its admission check and again when it appends the turn's first
+  result. A refusal at either answers `fenced`, as a spend refusal the checkout service
+  recorded does. The turn is accepted once that result is `running`, `waiting` or
+  `completed`, at the time of its launched record. A start that the checkout
+  service stopped before it ran reads as `stopped`, and any other refusal maps as the folder service's do:
   `unauthorized`, `spend-refused`, draining, a paused harness, and a compaction
   or session adoption (`thread-busy`). Before it sends, the adapter answers
-  `thread-busy` itself while another turn runs on the thread. Code journals a
-  turn's end before its runtime lets go of the thread, and journals nothing when
+  `thread-busy` itself while another turn runs on the thread. The checkout service journals
+  a turn's end before its runtime lets go of the thread, and journals nothing when
   it does, so a turn this run already recorded as ended can still hold the
-  thread for a moment. The adapter waits up to 2 seconds for Code to let go of
+  thread for a moment. The adapter waits up to 2 seconds for the checkout service to let go of
   such a turn before it answers `thread-busy`; otherwise a correction, or the
   next step on the same thread, would wait out the whole 30-second re-check.
 - **The lookup.** The lookup reads the operation's records and answers from them
   alone. It never starts, resends or replays a turn:
 
-  | Records                                                                    | Answer                                                        |
-  | -------------------------------------------------------------------------- | ------------------------------------------------------------- |
-  | None, thread present                                                       | absent, nothing journaled                                     |
-  | None, thread gone                                                          | thread missing (known when linked or on record; purged if so) |
-  | On another thread, or a start whose prompt digest the claim did not send   | conflict                                                      |
-  | Start only, no launched record                                             | absent, nothing journaled                                     |
-  | Stop marker, or an interrupted result not by a restart, no launched record | absent, stopped                                               |
-  | Refused or failed before launch, not by a restart                          | absent, with the mapped refusal                               |
-  | Launched, `completed`, or `waiting` with an open ask and no live turn      | found, completed                                              |
-  | Launched, `waiting` or `failed` with a usage limit                         | found, usage-limited                                          |
-  | Launched, `interrupted` or `failed` with the cause `restart`               | found, cut-off, with the restart hold's detail                |
-  | Launched, `interrupted`, or `failed` after a stop marker                   | found, stopped                                                |
-  | Launched, any other failure                                                | found, failed                                                 |
-  | Launched, not ended, no live turn (a restart cut it off before it settled) | Code settles the cut-off, and the lookup reads once more      |
-  | A read that throws, or a settlement that could not read or append          | read-failed                                                   |
+  | Records                                                                    | Answer                                                                   |
+  | -------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+  | None, thread present                                                       | absent, nothing journaled                                                |
+  | None, thread gone                                                          | thread missing (known when linked or on record; purged if so)            |
+  | On another thread, or a start whose prompt digest the claim did not send   | conflict                                                                 |
+  | Start only, no launched record                                             | absent, nothing journaled                                                |
+  | Stop marker, or an interrupted result not by a restart, no launched record | absent, stopped                                                          |
+  | Refused or failed before launch, not by a restart                          | absent, with the mapped refusal                                          |
+  | Launched, `completed`, or `waiting` with an open ask and no live turn      | found, completed                                                         |
+  | Launched, `waiting` or `failed` with a usage limit                         | found, usage-limited                                                     |
+  | Launched, `interrupted` or `failed` with the cause `restart`               | found, cut-off, with the restart hold's detail                           |
+  | Launched, `interrupted`, or `failed` after a stop marker                   | found, stopped                                                           |
+  | Launched, any other failure                                                | found, failed                                                            |
+  | Launched, not ended, no live turn (a restart cut it off before it settled) | The checkout service settles the cut-off, and the lookup reads once more |
+  | A read that throws, or a settlement that could not read or append          | read-failed                                                              |
 
   The reply is the operation's final message, redacted and cut to 16 KiB.
 
-- **Interrupts** ask Code to interrupt the claim's own operation on its thread
+- **Interrupts** ask the checkout service to interrupt the claim's own operation on its thread
   (`interruptOperation`). They write no stop marker, so a person's Stop and the
   workflow's interrupt stay apart in the records: only a person's Stop reads as
   `stopped` before launch.
-- **Wake-ups.** Every commit on a Code operation a run owns wakes that run.
-- **Output.** A Code turn's `octant_submit_output` is bound to its operation id,
+- **Wake-ups.** Every commit on a checkout operation a run owns wakes that run.
+- **Output.** A checkout turn's `octant_submit_output` is bound to its operation id,
   so the claim that holds the thread's output receives it with no window open
   (see [Agent tools](agent-tools.md)).
 - **The predecessor rule.** A continuation may follow only the run's own stopped
   operation. The thread must be active, not marked Done, and still on the
   approved snapshot's provider and model. Before acceptance no provider turn but
-  the continuation's own may follow the stopped operation on the thread (Code
+  the continuation's own may follow the stopped operation on the thread (the checkout service
   opens that turn before its final acceptance check); after acceptance the only
   one that may is the continuation's own. The attempt's withdrawn claims sent nothing and
   do not count. Another turn on the thread since then, a person's or another
   run's, supersedes the workflow's continuation.
 - **Continuations.** A continuation is fenced first, so a stale or revoked one
-  lifts nothing. After a cut-off, Code's restart hold is read without the
+  lifts nothing. After a cut-off, a checkout thread's restart hold is read without the
   conditions that only gate automatic continuation (the person's Continue is the
-  decision), and Code prepares the continuation as its restart path does: it
+  decision), and the checkout service prepares the continuation as its restart path does: it
   recovers checkouts, settles the cut-off turns and checks resumability. A
   `held` answer from either is `cannot-resume` with its detail. The prompt is the
   restart continuation prompt, or after a usage limit the stopped operation's
   own prompt from its evidence.
-- **The restart queue stays held.** After a cut-off, Code holds the thread's
+- **The restart queue stays held.** After a cut-off, the checkout service holds the thread's
   message queue behind the restart continuation. The workflow releases it once
   its continuation is accepted (lifting the harness recovery with the stopped
   operation), or when the step settles another way or the run ends, so a queued
@@ -1057,23 +1060,23 @@ an agent run's do, because each asks first; the command and its journal records
 keep the name `cancel`. Run again, and Retry after a cut-off turn, end in the
 same ellipsis: they ask first because the work may repeat.
 
-| Pause reason              | Cause                                                                                                | Buttons                                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `step-failed`             | A failed step without `.try`; a wait on a permanently erased thread offers Cancel only               | Retry, Cancel                                                  |
-| `unknown-outcome`         | An uncertain launch                                                                                  | Run again (the earlier launch may have run), Cancel            |
-| `cut-off`                 | A restart cut off the step's turn, with no accepted output                                           | Continue, Retry, Cancel                                        |
-| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                                           | Continue, Continue at reset (valid reset only), Retry, Cancel  |
-| `diverged`                | Replay differs                                                                                       | Cancel                                                         |
-| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived                              | Continue, Reauthorize, Cancel                                  |
-| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done                         | Continue, Cancel                                               |
-| `plan-mode`               | A continued thread has Plan access                                                                   | Continue, Cancel                                               |
-| `spend-ceiling`           | The spend ceiling refused a turn                                                                     | Continue, Cancel                                               |
-| `limit`                   | A step or agent-turn limit                                                                           | Continue after raising the setting; Cancel only at the maximum |
-| `harness-paused`          | A harness session for the thread is paused                                                           | Continue, Cancel                                               |
-| `turn-refused`            | Any other refusal, with the service's message                                                        | Continue, Retry, Cancel                                        |
-| `checkout-pending`        | A Code creation left a folder it could not remove, or one changed since creation; the pause names it | Continue (recovers, then creates), Retry, Cancel               |
-| `continuation-superseded` | The predecessor rule failed                                                                          | Retry, Cancel                                                  |
-| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time                         | Continue, Cancel                                               |
+| Pause reason              | Cause                                                                                                    | Buttons                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `step-failed`             | A failed step without `.try`; a wait on a permanently erased thread offers Cancel only                   | Retry, Cancel                                                  |
+| `unknown-outcome`         | An uncertain launch                                                                                      | Run again (the earlier launch may have run), Cancel            |
+| `cut-off`                 | A restart cut off the step's turn, with no accepted output                                               | Continue, Retry, Cancel                                        |
+| `usage-limited`           | The turn stopped at a usage limit, with no accepted output                                               | Continue, Continue at reset (valid reset only), Retry, Cancel  |
+| `diverged`                | Replay differs                                                                                           | Cancel                                                         |
+| `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived                                  | Continue, Reauthorize, Cancel                                  |
+| `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done                             | Continue, Cancel                                               |
+| `plan-mode`               | A continued thread has Plan access                                                                       | Continue, Cancel                                               |
+| `spend-ceiling`           | The spend ceiling refused a turn                                                                         | Continue, Cancel                                               |
+| `limit`                   | A step or agent-turn limit                                                                               | Continue after raising the setting; Cancel only at the maximum |
+| `harness-paused`          | A harness session for the thread is paused                                                               | Continue, Cancel                                               |
+| `turn-refused`            | Any other refusal, with the service's message                                                            | Continue, Retry, Cancel                                        |
+| `checkout-pending`        | A checkout creation left a folder it could not remove, or one changed since creation; the pause names it | Continue (recovers, then creates), Retry, Cancel               |
+| `continuation-superseded` | The predecessor rule failed                                                                              | Retry, Cancel                                                  |
+| `worker-failed`           | The worker could not start, died, broke protocol or ran past its script time                             | Continue, Cancel                                               |
 
 - **Journaled effects.** Retry is `attempt-authorized { retry }`: a new attempt
   with new ids and, for a new-thread step, a new thread. Run again is
@@ -1189,7 +1192,7 @@ briefs are framed as untrusted data. The host module is
   while the thread's turn runs, so a clear after the turn ends can remove a
   mark the reply was written under. The attempt's first claim time bounds it,
   not the acceptance time: output can be recorded before the acceptance is,
-  and Code's acceptance time falls back to the clock when its record cannot be
+  and a checkout thread's acceptance time falls back to the clock when its record cannot be
   read. A clear after the first claim but before the turn started also marks
   the run; that errs toward the mark. A reply that could not be read never
   reaches the script, so a failed read needs no mark.
@@ -1204,7 +1207,7 @@ briefs are framed as untrusted data. The host module is
   `scripted-workflow-run:<runId>`, so each run records its own. `recorded` and
   `already-recorded` both count. The adapters record after their busy check, so
   a person's turn still running on a continued thread is not marked in the
-  middle of that turn ([Work](#work-agent-steps), [Code](#code-agent-steps)).
+  middle of that turn ([folder threads](#work-agent-steps), [checkout threads](#code-agent-steps)).
   Each record on a thread that already existed reads the thread's busy state
   in the same synchronous step, only when this run's receipt is gone: a person
   may clear the mark and start a turn after the busy check, and the busy check
@@ -1248,8 +1251,7 @@ briefs are framed as untrusted data. The host module is
   and a host sentence alone would leave quoted instructions unmarked.
 - **Which briefs are framed.** A brief is framed when the run's first mark was
   recorded before the claim that first sent it: a first turn's own claim, or for
-  a usage continuation that falls back to the brief, the stopped claim. Code
-  recomputes a turn's prompt from the current journal to check the digest it
+  a usage continuation that falls back to the brief, the stopped claim. The checkout service recomputes a turn's prompt from the current journal to check the digest it
   recorded, so a mark committed after the send, such as the claim's own marked
   output, must not change that prompt, or the lookup would read `conflict`.
   Corrections (host text and journaled errors), restart continuations (a host
@@ -1292,7 +1294,7 @@ Cancel works in six steps:
    for its end; the step then settles `cancelled` in the child's end transaction.
 6. Append `ended@1`: `cancelled`, or for `run-failed`, `failed` with the recorded
    failure. A crash between steps 1 and 6 still ends the run Failed. Just before
-   it, a new Code thread an attempt claimed and never linked is recovered once
+   it, a new checkout thread an attempt claimed and never linked is recovered once
    more, outside an erasure barrier, with a wait of at most 10 seconds. A folder
    it could not remove is named in the end's reason: "This folder could not be
    removed. Octant removes it when it next starts: <folder>". A folder it kept
@@ -1308,21 +1310,21 @@ Agent threads stay ordinary threads. The failures that end a run Failed are
 **Winner table.** Each row is the launch's state when the event commits.
 Archive is a change of the live facts; erasure is the purge's cancel.
 
-| Launch state                                                          | Cancel or erasure                                                                                                                                                                                                                                                                         | Disable                                                                                                                                                                                                     | Switch-off                                             | Project archive                                                         |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Run paused, nothing outstanding                                       | The run ends cancelled.                                                                                                                                                                                                                                                                   | Revoked, over the pause.                                                                                                                                                                                    | Suspended, over the pause.                             | Nothing until a command; the next claim pauses as `authority-changed`.  |
-| Running, before the claim                                             | The claim is refused; the cancel finishes.                                                                                                                                                                                                                                                | The claim is refused; the run is Revoked.                                                                                                                                                                   | No claim while off.                                    | The claim is refused; pause `authority-changed`.                        |
-| Claimed, thread being created                                         | Work: the thread is created, empty and linked. Code: before its creation boundary the `creation` fence refuses and nothing is made; after it the cancel aborts the creation and Code rolls it back, or a thread already bound stays empty and linked. Then `launch-unsent { cancelled }`. | Work: creation finishes, then the fence refuses the send. Code: before its boundary the `creation` fence refuses and nothing is made; after it creation finishes and the fence refuses the send. `revoked`. | As Disable, with `suspended`.                          | As Disable, with `authority`.                                           |
-| Thread ready, the service preparing; Code before its `running` result | The fence refuses: `cancelled`. Code asks it last, when it appends the result.                                                                                                                                                                                                            | The fence refuses: `revoked`.                                                                                                                                                                               | The fence refuses: `suspended`.                        | The fence refuses: `authority`.                                         |
-| Work accepted, before its provider request                            | Interrupted by identity; may be refused in preparation. The step settles `cancelled`.                                                                                                                                                                                                     | Refused in preparation: the turn goes back and the run is Revoked.                                                                                                                                          | As Disable; the slot is claimed again at switch-on.    | As Disable; pause `authority-changed`.                                  |
-| Code `running`, or Work dispatched                                    | Interrupted by identity.                                                                                                                                                                                                                                                                  | The turn runs to its end, which is recorded. Nothing new starts; the run is Revoked.                                                                                                                        | The turn runs to its end; nothing new until switch-on. | The turn runs to its end; the next claim pauses as `authority-changed`. |
-| Run already ended                                                     | An accepted turn still running is interrupted by identity, at host start and on every later observation.                                                                                                                                                                                  | none                                                                                                                                                                                                        | none                                                   | none                                                                    |
+| Launch state                                                                          | Cancel or erasure                                                                                                                                                                                                                                                                                                         | Disable                                                                                                                                                                                                                     | Switch-off                                             | Project archive                                                         |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Run paused, nothing outstanding                                                       | The run ends cancelled.                                                                                                                                                                                                                                                                                                   | Revoked, over the pause.                                                                                                                                                                                                    | Suspended, over the pause.                             | Nothing until a command; the next claim pauses as `authority-changed`.  |
+| Running, before the claim                                                             | The claim is refused; the cancel finishes.                                                                                                                                                                                                                                                                                | The claim is refused; the run is Revoked.                                                                                                                                                                                   | No claim while off.                                    | The claim is refused; pause `authority-changed`.                        |
+| Claimed, thread being created                                                         | Folder step: the thread is created, empty and linked. Checkout step: before its creation boundary the `creation` fence refuses and nothing is made; after it the cancel aborts the creation and the checkout service rolls it back, or a thread already bound stays empty and linked. Then `launch-unsent { cancelled }`. | Folder step: creation finishes, then the fence refuses the send. Checkout step: before its boundary the `creation` fence refuses and nothing is made; after it creation finishes and the fence refuses the send. `revoked`. | As Disable, with `suspended`.                          | As Disable, with `authority`.                                           |
+| Thread ready, the service preparing; for a checkout step, before its `running` result | The fence refuses: `cancelled`. The checkout service asks it last, when it appends the result.                                                                                                                                                                                                                            | The fence refuses: `revoked`.                                                                                                                                                                                               | The fence refuses: `suspended`.                        | The fence refuses: `authority`.                                         |
+| Folder turn accepted, before its provider request                                     | Interrupted by identity; may be refused in preparation. The step settles `cancelled`.                                                                                                                                                                                                                                     | Refused in preparation: the turn goes back and the run is Revoked.                                                                                                                                                          | As Disable; the slot is claimed again at switch-on.    | As Disable; pause `authority-changed`.                                  |
+| Checkout turn `running`, or folder turn dispatched                                    | Interrupted by identity.                                                                                                                                                                                                                                                                                                  | The turn runs to its end, which is recorded. Nothing new starts; the run is Revoked.                                                                                                                                        | The turn runs to its end; nothing new until switch-on. | The turn runs to its end; the next claim pauses as `authority-changed`. |
+| Run already ended                                                                     | An accepted turn still running is interrupted by identity, at host start and on every later observation.                                                                                                                                                                                                                  | none                                                                                                                                                                                                                        | none                                                   | none                                                                    |
 
-- **A Stop is not the workflow's cancel.** A person's Stop before Code's
+- **A Stop is not the workflow's cancel.** A person's Stop before a checkout thread's
   `running` result makes the claim unsent as `stopped`; after it, or on an
-  accepted Work turn, the turn ends `stopped`. Either way, unless a cancel is
-  pending, the step fails as `stopped` and nothing claims again. Code reads the
-  Stop before it asks the fence, so a Stop registered by then decides the claim
+  accepted folder turn, the turn ends `stopped`. Either way, unless a cancel is
+  pending, the step fails as `stopped` and nothing claims again. The checkout service reads
+  the Stop before it asks the fence, so a Stop registered by then decides the claim
   even over a cancel that committed earlier. A pending cancel still settles the
   step `cancelled` and ends the run.
 - **Switch-off suspends.** Suspension is derived from the setting and not
@@ -1437,7 +1439,7 @@ have to become saved actions before a workflow can use their names.
   resolved text cannot authorize the launch by echoing those digests alone.
 - The default location is `project` and the default folder is `.`. The folder
   follows the Project action directory rules. The host checks that it exists
-  under the bound root with no symbolic link on the way. Only Code Projects
+  under the bound root with no symbolic link on the way. Only checkout Projects
   can declare `where: "agent-checkout"`. For these entries the host validates
   the relative path at review. The step's actual checkout can be created later.
 - The map holds at most 32 commands, each with at most 8 KiB of shell text and
@@ -1467,7 +1469,7 @@ the person reviews and enables the file again.
   from a parent. An unknown key, an unreviewed entry, a level below Auto, an
   undeclared environment name or an invalid checkout reference fails the run
   even in `w.command.try`. A checkout reference must come from an earlier
-  successful Code agent step of this run. Only a checkout entry takes one.
+  successful checkout agent step of this run. Only a checkout entry takes one.
   Each value in `env` is a string of up to 4 KiB without NUL. All values
   together must fit the 96 KiB request limit. The process receives values as
   environment data. The host never interpolates them into shell text. Step
@@ -1742,8 +1744,8 @@ them again.
     window's pending requests, not decided here.
   - A step summary adds `requestedAt` and `settledAt`, and an agent step's
     `agent` position (`created`, `sent`, `running` or `ended`, with the time it
-    began) and its `thread`, with its mode: a Work thread in a Work Project, a
-    Code thread in a Code Project. The thread is named only once it exists: its
+    began) and its `thread`, with its mode: a folder thread in a folder Project, a
+    checkout thread in a checkout Project. The thread is named only once it exists: its
     id is derived before creation, so the host reads the thread before naming
     it.
   - `question` is the open question with its `requestId` and `attempt`, listed
@@ -1798,7 +1800,7 @@ Following such a link never enables Workflows.
 The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.
 
-- **Where it works.** A Project select lists the Work and Code Projects, and the
+- **Where it works.** A Project select lists the folder and checkout Projects, and the
   tabs Runs and Definitions share it. They stand in the page's bar with the search,
   Filter and **Describe a workflow**. Runs can be searched and filtered by
   workflow and status. **Describe a workflow** starts a new thread in the Project with
@@ -1954,8 +1956,8 @@ workflow client over `/api/workflows`.
   grant shell access. Neither acknowledgement requires another click.
   The run shows uncertain cleanup before expansion and refreshes an expanded
   step when its outcome or attempt changes.
-- **Open run on a thread.** One turn-owner read (`mode` with a Work turn's id or
-  a Code turn's operation id) tells a Work or Code thread whether a run owns its
+- **Open run on a thread.** One turn-owner read (`mode` with a folder turn's id or
+  a checkout turn's operation id) tells a folder or checkout thread whether a run owns its
   turn. While it is read, the thread offers no resume, so a quick Resume now
   cannot supersede the run.
 
@@ -1970,10 +1972,10 @@ thread, a Project or a level. It calls
 own. [Agent tools](agent-tools.md) lists it among the platform tools; this section owns
 its rules.
 
-- **Offer.** The tool is offered on Work and Code turns in a window's scope, or
+- **Offer.** The tool is offered on folder and checkout turns in a window's scope, or
   for a device paired at Full, while Workflows is on and the platform is
   supported. It is absent otherwise, so a switched-off feature costs no prompt
-  tokens. Child runs, server Project turns and Chat do not get it. A Work
+  tokens. Child runs, server Project turns and text threads do not get it. A folder
   coordinator's turn under a window gets it, because that coordinator is the
   person's own; under the routine host scope it does not.
 - **The host's own scope.** The tool is never offered in a turn the host runs as
@@ -1987,9 +1989,9 @@ its rules.
   offered.`), gives its own refusal instead, and that is accepted: the tool is
   never listed in a host-run turn, so the safety rule holds either way. A host-run
   turn with no other app-managed tool has no set at all, so there is nothing a
-  forced call could reach. A forced call in a workflow's own Code step turn is
+  forced call could reach. A forced call in a workflow's own checkout step turn is
   covered end to end: no request lists the tool, and the call starts no run and
-  journals no workflow event. In another Code turn the host runs as itself, and
+  journals no workflow event. In another checkout turn the host runs as itself, and
   in one from a device paired at Full, it is covered at unit level (the offer
   rule and the host-scope list). The reason
   is the hard line that authority is checked on the host before side effects:
@@ -2016,11 +2018,11 @@ its rules.
   platform (`unsupported-platform`), then, inside the service, that the thread is not a workflow
   step's thread (`from-workflow-step`), the thread's live level, and last the
   Strict ask. The live level is the lower of the turn's requested posture and
-  the thread's current grant, in Code and in Work; Plan or an unreadable level
-  gives no level, so a call between Work turns answers `thread-gone`. Under
+  the thread's current grant, in checkout threads and in folder threads; Plan or an unreadable level
+  gives no level, so a call between folder turns answers `thread-gone`. Under
   Strict below Full access the service makes the one ask, through the turn's own
   confirmation, and re-checks Plan, the level, the Project and the revision
-  after the answer. A Work turn asks with the single-use approval class
+  after the answer. A folder turn asks with the single-use approval class
   `workflows.manage`, so no remembered grant lets a later start or signal skip
   the card. `cancel` never asks.
 - **The refusal map.** A refusal is `{ error, message }` with one fixed sentence
@@ -2093,9 +2095,9 @@ check it and hand it to the person. It follows the bundled-skill rules in
   record carries the text's sha256 as its digest, and the digest is part of the
   skill's qualified id.
 - **Reaching the agent.** The record carries the text as `instructions`, so the
-  harness `skill` tool loads it in Work and Code without reading a package. The
-  Code profile resolver finds a bundled skill's text by its bundled name. Its
-  `modes` line (`work, code`) is advice, so Chat also lists the skill.
+  harness `skill` tool loads it in folder and checkout threads without reading a package. The
+  checkout profile resolver finds a bundled skill's text by its bundled name. Its
+  `modes` line (`work, code`) is advice, so a text thread also lists the skill.
 - **From the Workflows page.** **Describe a workflow** and the suggested
   workflows name the skill in the draft they write, so the agent loads it on
   the first turn ([The Workflows page](#the-workflows-page)).
@@ -2122,17 +2124,17 @@ check it and hand it to the person. It follows the bundled-skill rules in
 
 ### A weekday check that can publish a fix
 
-The bundled `weekday-check` recipe proposes a 07:00 weekday schedule in a Code
+The bundled `weekday-check` recipe proposes a 07:00 weekday schedule in a checkout
 Project. On review, confirm the time zone, the declared test command and the
 workflow's authority. Each occurrence starts one run. The run calls
 `w.command("run-tests", "tests")` and reads its recorded termination and exit
 code. A clean exit with code zero completes the run without a model turn. A
 timeout, cancellation or uncertain cleanup stops that path.
 
-A nonzero exit starts a Code agent with a JSON output schema for its fix
+A nonzero exit starts a checkout agent with a JSON output schema for its fix
 summary. The script asks **Open a pull request?** and shows that summary.
 Choosing Hold ends the run with the fix on the local branch. Choosing Open
-continues in the fix's own Code thread and asks it to push the branch and open
+continues in the fix's own checkout thread and asks it to push the branch and open
 a draft. The script gives that step's thread ref to `w.wait` with
 `until: "checks-settled"`. Octant pins the linked PR and uses the shared
 poller while the run waits. The report includes the typed fix summary, the
@@ -2216,7 +2218,7 @@ on ownership, beside the fence that reads it.
   leaves the cancel to finish at the next start, without the barrier.
 - **Interrupt and wait** until every run in scope has ended, with no drain
   obligation, no send or creation in flight and no worker running, and every
-  other run's claims on a purged thread have their evidence. A Work thread whose
+  other run's claims on a purged thread have their evidence. A folder thread whose
   creation commits after the cancel is empty and linked; the fence then refuses
   its send, and the purge accounts for it as a surviving step thread.
 - **Released turns.** Once quiet, each surviving step thread of a run in scope
@@ -2498,10 +2500,10 @@ engine reads them when it decides, never from a copy.
 ### Production wiring
 
 `createScriptedWorkflowEngine` builds the engine once per host, from the host's
-own Project store, provider registry and catalog, device records, Work and the
-settings, when no engine was supplied to the server (a test supplies one). It
+own Project store, provider registry and catalog, device records, the folder service and
+the settings, when no engine was supplied to the server (a test supplies one). It
 builds the event store over the host's journal and projection, the real policy
-and live-fact reader, the Work and Code launch ports and receivers, the activations over the
+and live-fact reader, the folder and checkout launch ports and receivers, the activations over the
 real worker launcher, the run driver, one definitions service (so describes are
 serialized host-wide) and the workflow service the routes call. Building starts
 no worker and journals nothing.
@@ -2517,15 +2519,15 @@ no worker and journals nothing.
   would look at them; a lower one stops nothing and only holds back the next
   admission.
 - **The policy** is the real one over the live-fact reader and, for the
-  predecessor rule, Work's own turns or Code's operations by the stopped claim's
+  predecessor rule, a folder thread's own turns or a checkout thread's operations by the stopped claim's
   mode. Its `ingestion` condition reads whether this run's receipt is on the
   claim's thread.
-- **Code.** When the host runs Code, the launch port sends a Code Project's
-  claims to the Code adapter over the host's Code receiver, and every commit on
+- **Checkout threads.** When the host runs the checkout service, the launch port sends a checkout Project's
+  claims to the checkout adapter over the host's checkout receiver, and every commit on
   an operation a run owns wakes that run.
 - **Outside content.** The engine builds one reader and recorder over the
   host's own outside-content store and the thread journal. The driver reads
-  step threads' marks through it, and both the Work and Code ports record a
+  step threads' marks through it, and both the folder and checkout ports record a
   marked run's receipts through it (see [Outside content](#outside-content)).
 - **Timers.** The driver keeps none. It reports where each recovery left a run
   and the host arms one timer per run at the `wakeAt` it asked for (a sleep, a

@@ -4,23 +4,23 @@ import { purgedThreads } from "./purgeLeftoverSweep";
 import type { SqliteConnection } from "./sqlitePort";
 import { THREAD_RETENTION_AGGREGATE } from "./threadRetentionProjection";
 
-export type UnnamedCodeTextSweepReport =
+export type UnnamedCheckoutTextSweepReport =
   | { readonly status: "not-pending" }
   | { readonly status: "swept"; readonly textsRemoved: number };
 
-const PENDING_SWEEP = "unnamed-code-text";
+const PENDING_SWEEP = "unnamed-checkout-text";
 const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const UUID_EXACT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SCAN_PAGE_ROWS = 1_000;
 
-/** What a host keeps beside the journal that could mention a Code text. */
+/** What a host keeps beside the journal that could mention a checkout text. */
 const KEPT_OUTSIDE_THE_JOURNAL: ReadonlyArray<{ readonly table: string; readonly text: string }> = [
   { table: "agent_run_content_store", text: "body_text" },
   { table: "thread_background_task_store", text: "tasks_json" },
 ];
 
 /**
- * One-time erasure of the old Code text that no record mentions.
+ * One-time erasure of the old checkout text that no record mentions.
  *
  * Purges once erased a thread's records and left its stored text, so most of
  * what they left is text nothing names and nothing in Octant can open. Nothing
@@ -29,22 +29,24 @@ const KEPT_OUTSIDE_THE_JOURNAL: ReadonlyArray<{ readonly table: string; readonly
  * a text was sent for.
  *
  * Doubt keeps the data. A text goes only when it was stored before the last
- * purge of a Code thread, was sent for no thread the host kept, and its id is
+ * purge of a checkout thread, was sent for no thread the host kept, and its id is
  * mentioned in no event, agent run result or background task list, which are the
  * places that can name one. That is wider than what a purge looks at, which is
  * the keys a record refers to a text by: any mention there keeps it, and only
  * the context ledger of a purged thread does not count, because it names the
  * messages it counted and opens none. A host that purged
- * no Code thread loses nothing. It runs before any service starts, so no text
+ * no checkout thread loses nothing. It runs before any service starts, so no text
  * can be waiting for the event that will name it.
  */
-export function sweepUnnamedCodeText(connection: SqliteConnection): UnnamedCodeTextSweepReport {
+export function sweepUnnamedCheckoutText(
+  connection: SqliteConnection,
+): UnnamedCheckoutTextSweepReport {
   const pending = connection
     .prepare(`SELECT 1 AS pending FROM pending_session_sweep WHERE sweep = ?`)
     .get(PENDING_SWEEP);
   if (pending === undefined) return { status: "not-pending" };
   // One transaction, so the queued sweep is cleared only with its erasure.
-  return connection.transaction((): UnnamedCodeTextSweepReport => {
+  return connection.transaction((): UnnamedCheckoutTextSweepReport => {
     const unnamed = textsSentForNoThread(connection);
     if (unnamed.size > 0) keepMentioned(connection, unnamed);
     const remove = connection.prepare(
@@ -56,7 +58,7 @@ export function sweepUnnamedCodeText(connection: SqliteConnection): UnnamedCodeT
   })();
 }
 
-/** The texts from before the last purge of a Code thread that were sent for no thread. */
+/** The texts from before the last purge of a checkout thread that were sent for no thread. */
 function textsSentForNoThread(connection: SqliteConnection): Set<string> {
   const rows = connection
     .prepare(

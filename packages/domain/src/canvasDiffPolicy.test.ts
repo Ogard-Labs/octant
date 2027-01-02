@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { decodeCanvasContextSelection } from "@octant/contracts/canvasContext";
-import { diffCanvasDefinitions, formatCanvasContextSelection } from "./canvasDiffPolicy";
+import {
+  canvasSelectionDisplayName,
+  diffCanvasDefinitions,
+  formatCanvasContextSelection,
+} from "./canvasDiffPolicy";
 
 const baseProvenance = {
   mode: "work" as const,
@@ -122,5 +126,24 @@ describe("canvasDiffPolicy", () => {
       },
     });
     expect(formatCanvasContextSelection(selection)).toBe("Checkout flow (v4) · Cart screen");
+  });
+
+  it("names a selection from any title a Canvas may have", () => {
+    const named = (title: string) =>
+      decodeCanvasContextSelection({
+        id: "55555555-5555-4555-8555-555555555555",
+        canvasId: "66666666-6666-4666-8666-666666666666",
+        versionId: "77777777-7777-4777-8777-777777777777",
+        sequence: 1,
+        scope: "whole-canvas",
+        displayName: canvasSelectionDisplayName(title),
+      }).displayName;
+    expect(named("Checkout flow")).toBe("Checkout flow");
+    expect(named("Home / landing")).toBe("Home - landing");
+    expect(named("C:\\plans\\launch")).toBe("C:-plans-launch");
+    expect(named("a".repeat(512))).toBe("a".repeat(256));
+    expect(named(`${"a".repeat(255)} tail`)).toBe("a".repeat(255));
+    expect(named("   ")).toBe("Canvas");
+    expect(canvasSelectionDisplayName("   ", "Design")).toBe("Design");
   });
 });

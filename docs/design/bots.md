@@ -11,7 +11,7 @@ This document is the design for bots. It changes no rule by itself:
 the owning specifications (Workspace, DESIGN.md, Architecture, Disposable
 desktops, Browser for agents, Browser profiles) keep authority, and each built
 slice moves its rules into them and into
-[Architecture](../architecture.md#modes-chat-work-and-code).
+[Architecture](../architecture.md#one-thread-and-its-bindings).
 
 **Active planned track (maintainer decision, 2026-12-11).** The earlier
 2026-11-12 scope hold is retired and Bots stay intact as an active planned
@@ -43,7 +43,7 @@ conversation alone.
 
 **Settings → Experimental → Workspace → Bots** starts off on fresh and
 upgraded hosts. Opting in reserves the lead Octo identity and the future
-Project and Work conversation IDs in the same transaction as the switch.
+Project and folder conversation IDs in the same transaction as the switch.
 A reservation grants no access and creates no Project or thread. Existing
 Navigator and Zen conversations keep their current bindings.
 
@@ -67,7 +67,7 @@ exposing a partially created home in ordinary Project or thread lists.
 | S1  | Maintainer, 2026-11-08 (first request)                   | "Transition into bots support"; "Navigator should be the main and default bot, but allow users to make additional ones"; "a good UI/UX for bots".                                                                                                                                                                                                                                                                                                                                                                                                    |
 | S2  | Maintainer, 2026-11-08 (second request)                  | Bots are app-wide like Navigator; persistent assistants that "own automations and scheduled tasks"; "Threads/Tasks stay as they are"; "Navigator can act on its own if instructed"; "the same capabilities as threads"; "ideally" reachable from every device in the same interface; a unified view of all bots across hosts; pinned bots on the outer-edge rail and an all-bots view like threads; Docker sandboxing so each bot gets its own desktop with a browser; act on the person's behalf; pass credentials safely.                          |
 | S3  | Maintainer's competitive research, 2026-11-08 (chat)     | Patterns that work: a starred lead bot; one never-ending conversation per bot; creation from a one-sentence job description, templates, and saved defaults; per-bot memory and routines; status on every avatar; a per-bot computer with live view and take-over; sign-in cards instead of passwords in chat; letting a bot manage other bots is off by default. Anti-patterns: full access by default; several bots sharing one folder or one credential pool.                                                                                      |
-| S4  | Current code and specifications on `main`                | Navigator is a hidden Chat thread whose only command is `open-conversation` (`apps/server/src/navigatorAssistant/navigatorAssistantService.ts`); [Disposable desktops](disposable-desktops.md); [Browser for agents](browser-agent-tool.md) sign-in hand-off and 1Password fill; [Browser profiles](browser-profiles.md); the client-side host federation (`packages/client-runtime/src/hostFederationRegistry.ts`); Project-bound routines ([Architecture](../architecture.md)); the icon rail (DESIGN.md); the remote shell and the mobile client. |
+| S4  | Current code and specifications on `main`                | Navigator is a hidden text thread whose only command is `open-conversation` (`apps/server/src/navigatorAssistant/navigatorAssistantService.ts`); [Disposable desktops](disposable-desktops.md); [Browser for agents](browser-agent-tool.md) sign-in hand-off and 1Password fill; [Browser profiles](browser-profiles.md); the client-side host federation (`packages/client-runtime/src/hostFederationRegistry.ts`); Project-bound routines ([Architecture](../architecture.md)); the icon rail (DESIGN.md); the remote shell and the mobile client. |
 | S5  | [AGENTS.md](../../AGENTS.md) and Architecture principles | Server-enforced modes and authority; no fourth authority mode; a thread never changes kind; plugin-shaped providers; no Octant-operated cloud; detect binaries and install one only on the person's click; honest capability reporting.                                                                                                                                                                                                                                                                                                              |
 | S6  | Maintainer, 2026-11-08 (answers to Q-1 to Q-7)           | Q-1: yes, bots are in the phone app too and cards can be answered there. Q-2: yes, unattended sign-in. Q-3: yes, the public web minus private ranges. Q-4: "ask first or auto-accept if available from provider like claude or codex". Q-5: yes, add Apple's container tool. Q-6: "payments and sending messages must have a confirmation". Q-7: yes, a paired device can create a bot.                                                                                                                                                              |
 | S7  | Maintainer, 2026-11-08 (plan review)                     | Keep the review suggestions, but "we must have a product that matches other bots without unnecessary friction"; "we might still have too strict rules"; Octant must be able to edit AGENTS.md when the person asks.                                                                                                                                                                                                                                                                                                                                  |
@@ -81,10 +81,10 @@ exposing a partially created home in ordinary Project or thread lists.
 | FR-3   | A person can create more bots three ways: describe the job in one sentence (Navigator drafts the bot for review), start from a template, or fill a blank form, from any client that can reach the host, the phone included. New bots start from defaults the person saves.                                                                                                                                                | Must     | Each path creates a bot; the one-sentence path shows an editable draft card and creates nothing until confirmed; saved defaults pre-fill the form and the draft; a paired phone creates a bot on the host it chose.                                                                               | S1, S3     |
 | FR-4   | A person can delete a bot other than Navigator. The confirm dialog names what is removed: its conversation, routines, desktop, browser profile and grants.                                                                                                                                                                                                                                                                | Must     | After confirm, the bot, its routines, its desktop volume and its grants are gone and the journal records who deleted it; Cancel removes nothing.                                                                                                                                                  | S1         |
 | FR-5   | Each bot has one conversation that never ends, shown with the same transcript as threads: streaming replies, tool activity, cards, Stop, a multi-line composer, attachments.                                                                                                                                                                                                                                              | Must     | A reply streams while the turn runs; Stop interrupts it; an approval card and an image card render in a bot conversation.                                                                                                                                                                         | S2, S3, S4 |
-| FR-6   | A bot's turns have the same capabilities as a Work thread: files in its own home folder, Browser, Canvas, images, child agents, side tasks, memory, web search, and the skills and connectors enabled for it.                                                                                                                                                                                                             | Must     | A bot turn is offered the same tool set a Work thread on the same model is offered, minus tools the person turned off for that bot.                                                                                                                                                               | S2         |
+| FR-6   | A bot's turns have the same capabilities as a folder thread: files in its own home folder, Browser, Canvas, images, child agents, side tasks, memory, web search, and the skills and connectors enabled for it.                                                                                                                                                                                                           | Must     | A bot turn is offered the same tool set a folder thread on the same model is offered, minus tools the person turned off for that bot.                                                                                                                                                             | S2         |
 | FR-7   | A bot owns routines and scheduled tasks. A run posts into the bot's conversation as a turn marked "started by a routine", queued behind a running turn.                                                                                                                                                                                                                                                                   | Must     | A weekly routine on a bot runs at its time, its turn appears in the bot's conversation with the routine marker, and a run that starts while a turn runs waits for it.                                                                                                                             | S2, S3     |
 | FR-8   | Each bot keeps its own memory, which the person can read and edit.                                                                                                                                                                                                                                                                                                                                                        | Should   | A fact the bot saved shows on its Memory tab; deleting it there removes it from the next turn's context.                                                                                                                                                                                          | S3         |
-| FR-9   | A bot can start and follow ordinary threads in Projects the person grants it. Those threads stay ordinary threads, labelled with the bot that started them.                                                                                                                                                                                                                                                               | Should   | With a grant on Project P, the bot starts a Code thread in P that lists "Started by ‹bot›"; without a grant the tool refuses.                                                                                                                                                                     | S2         |
+| FR-9   | A bot can start and follow ordinary threads in Projects the person grants it. Those threads stay ordinary threads, labelled with the bot that started them.                                                                                                                                                                                                                                                               | Should   | With a grant on Project P, the bot starts a checkout thread in P that lists "Started by ‹bot›"; without a grant the tool refuses.                                                                                                                                                                 | S2         |
 | FR-10  | Navigator acts on its own when instructed, within its access level: it opens views and threads, starts tasks and changes settings it has tools for, asking only where the level requires.                                                                                                                                                                                                                                 | Must     | At Full access, "open the release thread" opens it with no card; at Ask first, starting a thread shows an approval card.                                                                                                                                                                          | S2         |
 | FR-11  | Pinned bots sit anchored in the lower outer-edge icon rail directly above the account face and its usage ring (leaving Home first at the top) as avatars with a status badge (working, needs you, unread, failed). Clicking a bot opens it in the main workspace by default; bots may also be added as a tab inside a thread's side dock so they automatically receive that thread's context. Navigator is the first bot. | Must     | Pinning a bot adds it to the lower rail above usage and account; opening Navigator opens its workspace conversation; adding Navigator from a thread dock's Bots group binds that thread's context; a bot waiting on an approval shows the needs-you badge on the rail and in its accessible name. | S2         |
 | FR-12  | An "All bots" rail button opens a bot list in the sidebar column, grouped and searchable like the thread list, with pin, hide and sections.                                                                                                                                                                                                                                                                               | Must     | The list shows every bot under Needs you / Working / Idle; search filters by name and role; pin and hide work from the row menu.                                                                                                                                                                  | S2         |
@@ -106,7 +106,7 @@ exposing a partially created home in ordinary Project or thread lists.
 | FR-28  | The person can talk to a bot by voice from the bot's conversation; the lead bot speaks first with what needs the person.                                                                                                                                                                                                                                                                                                  | Should   | A voice call with Navigator opens with what is waiting for the person; a spoken request becomes an ordinary message in the bot's conversation.                                                                                                                                                    | S3, S7     |
 | FR-29  | When a bot's provider runs out of usage or fails, the bot can carry on with a fallback model the person chose, and says so in the conversation.                                                                                                                                                                                                                                                                           | Should   | With a fallback set, a usage-limit failure on the first model continues the turn on the fallback and the transcript names both.                                                                                                                                                                   | S3, S7     |
 | FR-30  | Each bot has a details panel with Profile (name, avatar, role, instructions), Model and access, Tools, Routines, Memory, Computer, Logins and Projects; changes save as the person edits.                                                                                                                                                                                                                                 | Must     | Renaming a bot in its Profile changes its name on the rail, the list, its tab and notifications; each tab reads and writes through the server.                                                                                                                                                    | S3, S7     |
-| NFR-1  | Authority is checked on the bot's host before every side effect. A bot never gets more than its access level; a routine never gets more than its captured snapshot.                                                                                                                                                                                                                                                       | Must     | Route and service tests: a paired device, another window, and a routine each get the refusals a Work thread gives them.                                                                                                                                                                           | S5         |
+| NFR-1  | Authority is checked on the bot's host before every side effect. A bot never gets more than its access level; a routine never gets more than its captured snapshot.                                                                                                                                                                                                                                                       | Must     | Route and service tests: a paired device, another window, and a routine each get the refusals a folder thread gives them.                                                                                                                                                                         | S5         |
 | NFR-2  | A bot desktop holds no host credential, checkout, home directory, SSH agent, or session bus, cannot reach the host's loopback or the Octant server, and runs unprivileged with all capabilities dropped.                                                                                                                                                                                                                  | Must     | A conformance test inside the desktop fails to read the host home, to reach `127.0.0.1` on the host and the host's LAN address, and to gain a capability.                                                                                                                                         | S2, S4     |
 | NFR-3  | A login's password, one-time code and session cookie values never reach a model, a provider runtime, the journal, a renderer, logs, or a file outside the bot's desktop.                                                                                                                                                                                                                                                  | Must     | A test fills a canary password, then scans the turn's provider input, the journal, the host log and the transcript for it: none contain it.                                                                                                                                                       | S2         |
 | NFR-4  | A bot desktop reaches the network only through a host-owned egress proxy that refuses private, link-local and host addresses. By default it allows the rest of the public web; an optional site list per bot narrows it.                                                                                                                                                                                                  | Must     | From the desktop, a public site loads and `10.0.0.1`, `169.254.169.254`, `host.docker.internal` and the host's LAN address are refused.                                                                                                                                                           | S2         |
@@ -120,7 +120,7 @@ exposing a partially created home in ordinary Project or thread lists.
 | CON-2  | Threads and tasks keep their current behavior.                                                                                                                                                                                                                                                                                                                                                                            | Must     |                                                                                                                                                                                                                                                                                                   | S2         |
 | CON-3  | Local desktop sandboxing uses a Docker-compatible container engine.                                                                                                                                                                                                                                                                                                                                                       | Must     |                                                                                                                                                                                                                                                                                                   | S2         |
 | CON-4  | No fourth authority mode, no change of a thread's kind, server-side authority, plugin-shaped providers, no Octant-operated cloud, detect engines but never install them (a provider runtime, Claude Code or Codex, is installed only on the person's click).                                                                                                                                                              | Must     |                                                                                                                                                                                                                                                                                                   | S5         |
-| ASM-1  | The host can create a Work Project bound to a folder it manages (a bot's home) without a person picking the folder.                                                                                                                                                                                                                                                                                                       |          | Checked in slice 1.                                                                                                                                                                                                                                                                               | S4         |
+| ASM-1  | The host can create a folder Project bound to a folder it manages (a bot's home) without a person picking the folder.                                                                                                                                                                                                                                                                                                     |          | Checked in slice 1.                                                                                                                                                                                                                                                                               | S4         |
 | ASM-2  | Docker Desktop, OrbStack, Colima and Podman expose a Docker Engine API socket; a desktop with a virtual display and Chromium runs in about 1.5 GB of memory.                                                                                                                                                                                                                                                              |          | Checked in slice 4.                                                                                                                                                                                                                                                                               | S2         |
 | ASM-3  | The host can drive the desktop's Chromium over the DevTools protocol through a host-only channel, with nothing listening beyond the host.                                                                                                                                                                                                                                                                                 |          | Checked in slice 5.                                                                                                                                                                                                                                                                               | S4         |
 | ASM-5  | Apple's container tool runs the same Linux desktop image in one lightweight VM per container, with a virtual display and Octant's stdio screen program inside (no VNC port) and no GPU; the host reaches it on its own address.                                                                                                                                                                                           |          | Checked in slice 10.                                                                                                                                                                                                                                                                              | S6         |
@@ -178,8 +178,8 @@ exposing a partially created home in ordinary Project or thread lists.
   use; D-9 limits it to logins the person allowed for that bot (accepted,
   S6).
 - **Settled: phone approvals.** S6 asks for bots in the phone app with cards
-  answered there. Bot conversations are Work threads, and the phone answers
-  every Work request a window can
+  answered there. Bot conversations are folder threads, and the phone answers
+  every folder request a window can
   ([Approval policies](approvals.md#approval-policies)).
 
 - **Settled: Full access never prompts.** Architecture says nothing prompts
@@ -191,15 +191,15 @@ exposing a partially created home in ordinary Project or thread lists.
   first-action ask per app apply at every level today. In a bot's own
   desktop, which holds nothing of the host's, D-16 waives both (S7).
 - **Settled: routine targets and levels.** An interval, weekly, file or event
-  routine in Work may send each run into one continuing thread, and it runs at
+  routine in folder threads may send each run into one continuing thread, and it runs at
   the level it was given, Full access included (maintainer decisions,
   2026-12-07; [Routines](routines.md#routines-and-the-automation-center)), as
   D-18 asks for a bot's routines.
-- **Plan in bot conversations.** Bot conversations are Work threads, and
-  Work threads take the Plan level (maintainer decision, 2026-11-16), so a
-  bot conversation's Plan follows the Work Plan rules in the other
+- **Plan in bot conversations.** Bot conversations are folder threads, and
+  folder threads take the Plan level (maintainer decision, 2026-11-16), so a
+  bot conversation's Plan follows the folder Plan rules in the other
   specifications.
-- **Work can be turned off.** Bots run whether or not the Work mode is shown
+- **Folder threads can be hidden.** Bots run whether or not folder threads are shown
   (D-19).
 
 ## 2. Scope
@@ -233,7 +233,7 @@ flowchart LR
   clients -->|federated reads; commands to the owning host| host
   subgraph host[One Octant host  ─ trust boundary A]
     bots[Bot registry]
-    conv[Bot conversations\n(Work turns)]
+    conv[Bot conversations\n(folder turns)]
     routines[Routines]
     grants[Login grants]
     broker[Credential broker]
@@ -271,24 +271,24 @@ flowchart LR
 
 ### Components
 
-| Component        | Responsibility                                                                                                | Requirement IDs                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Bot registry     | Owns bot definitions, the lead bot, defaults for new bots, pins and sections; creates and removes bots.       | FR-1–FR-4, FR-11, FR-12, FR-30, NFR-9                                    |
-| Bot conversation | Runs a bot's turns as an ordinary Work conversation in the bot's home, with the bot's tools turned on or off. | FR-5, FR-6, FR-8, FR-10, FR-23, FR-24, FR-25, FR-27, FR-28, FR-29, NFR-1 |
-| Bot routines     | Routines owned by a bot whose runs post into its conversation.                                                | FR-7                                                                     |
-| Project grants   | Records which of the person's Projects a bot may start threads in; checked by the thread-starting tools.      | FR-9                                                                     |
-| Bot roster       | Client-side merged list of bots from every connected host, with status; rail, list and phone tab.             | FR-11–FR-14, NFR-7, NFR-8                                                |
-| Bot computers    | Persistent desktops per bot through the desktop-provider seam, including the new container provider.          | FR-15–FR-17, FR-26, NFR-2, NFR-4–NFR-6, NFR-10                           |
-| Login grants     | Which logins a bot may use, where, and whether unattended; performs fills through the credential broker.      | FR-18–FR-22, NFR-3                                                       |
+| Component        | Responsibility                                                                                                  | Requirement IDs                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Bot registry     | Owns bot definitions, the lead bot, defaults for new bots, pins and sections; creates and removes bots.         | FR-1–FR-4, FR-11, FR-12, FR-30, NFR-9                                    |
+| Bot conversation | Runs a bot's turns as an ordinary folder conversation in the bot's home, with the bot's tools turned on or off. | FR-5, FR-6, FR-8, FR-10, FR-23, FR-24, FR-25, FR-27, FR-28, FR-29, NFR-1 |
+| Bot routines     | Routines owned by a bot whose runs post into its conversation.                                                  | FR-7                                                                     |
+| Project grants   | Records which of the person's Projects a bot may start threads in; checked by the thread-starting tools.        | FR-9                                                                     |
+| Bot roster       | Client-side merged list of bots from every connected host, with status; rail, list and phone tab.               | FR-11–FR-14, NFR-7, NFR-8                                                |
+| Bot computers    | Persistent desktops per bot through the desktop-provider seam, including the new container provider.            | FR-15–FR-17, FR-26, NFR-2, NFR-4–NFR-6, NFR-10                           |
+| Login grants     | Which logins a bot may use, where, and whether unattended; performs fills through the credential broker.        | FR-18–FR-22, NFR-3                                                       |
 
 ### Domain concepts
 
 - **Bot.** A lasting assistant on one host: identity, model, access level,
   home, conversation, memory, routines, and optionally a computer.
 - **Lead bot.** The bot marked with a star; Navigator by default.
-- **Home.** A Work Project the host creates for one bot, bound to a folder in
+- **Home.** A folder Project the host creates for one bot, bound to a folder in
   the host's data directory. It is not listed among the person's Projects.
-- **Bot conversation.** The bot's one Work thread in its home. It never ends;
+- **Bot conversation.** The bot's one folder thread in its home. It never ends;
   its context is summarized underneath and the visible history stays.
 - **Bot computer.** A persistent desktop owned by one bot, unlike a thread's
   disposable desktop lease. It may be stopped and started; its files and
@@ -304,20 +304,20 @@ flowchart LR
 
 ### Component contracts
 
-| Component        | Provides                                                                                                                                                                                                                                                                                        | Depends on                                               |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Bot registry     | `create`, `update`, `delete`, `pin`, `set-lead` (Later), `set-defaults`, `list` (sync, journaled, exactly-once per command id). Guarantees Navigator exists on start and cannot be deleted; a delete runs teardown of the computer, routines and grants before the bot is journaled as deleted. | Work Projects, Bot computers, Bot routines, Login grants |
-| Bot conversation | `send`, `stop`, `read` through the existing Work turn commands on the bot's thread; tool set = Work tools filtered by the bot's tool switches. Guarantees the same admission and refusals as any Work thread.                                                                                   | Work turn service, routines, Project memory              |
-| Bot routines     | Routine definitions whose target is the bot conversation; at-least-once start per scheduled time, deduplicated by run id.                                                                                                                                                                       | Automation service, Bot conversation                     |
-| Project grants   | `grant`, `revoke`, `check(botId, projectId)`; a local window or a paired device for grant.                                                                                                                                                                                                      | Bot registry, thread-creation paths                      |
-| Bot roster       | Merged read across hosts; per-host timeout; stale marking. Read-only: every command goes to the owning host.                                                                                                                                                                                    | Host federation, each host's bot list read               |
-| Bot computers    | `ensure-running`, `stop`, `screen`, `control`, `browser-channel`, `clear-browser-data`, `destroy` (async; journal before create; verified destroy).                                                                                                                                             | `desktop-provider` seam, container engine, egress proxy  |
-| Login grants     | `add-login`, `grant`, `revoke`, `fill(botId, loginId, frame)`; fill is exactly-once per request and refused unless the page's top-frame origin matches the login's sites.                                                                                                                       | Credential broker, Bot computers (`browser-channel`)     |
+| Component        | Provides                                                                                                                                                                                                                                                                                        | Depends on                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Bot registry     | `create`, `update`, `delete`, `pin`, `set-lead` (Later), `set-defaults`, `list` (sync, journaled, exactly-once per command id). Guarantees Navigator exists on start and cannot be deleted; a delete runs teardown of the computer, routines and grants before the bot is journaled as deleted. | Folder Projects, Bot computers, Bot routines, Login grants |
+| Bot conversation | `send`, `stop`, `read` through the existing folder turn commands on the bot's thread; tool set = folder tools filtered by the bot's tool switches. Guarantees the same admission and refusals as any folder thread.                                                                             | Folder turn service, routines, Project memory              |
+| Bot routines     | Routine definitions whose target is the bot conversation; at-least-once start per scheduled time, deduplicated by run id.                                                                                                                                                                       | Automation service, Bot conversation                       |
+| Project grants   | `grant`, `revoke`, `check(botId, projectId)`; a local window or a paired device for grant.                                                                                                                                                                                                      | Bot registry, thread-creation paths                        |
+| Bot roster       | Merged read across hosts; per-host timeout; stale marking. Read-only: every command goes to the owning host.                                                                                                                                                                                    | Host federation, each host's bot list read                 |
+| Bot computers    | `ensure-running`, `stop`, `screen`, `control`, `browser-channel`, `clear-browser-data`, `destroy` (async; journal before create; verified destroy).                                                                                                                                             | `desktop-provider` seam, container engine, egress proxy    |
+| Login grants     | `add-login`, `grant`, `revoke`, `fill(botId, loginId, frame)`; fill is exactly-once per request and refused unless the page's top-frame origin matches the login's sites.                                                                                                                       | Credential broker, Bot computers (`browser-channel`)       |
 
 ### Domain model
 
-- Bot `1 — 1` Home (Work Project, host-managed folder).
-- Bot `1 — 1` Bot conversation (Work thread in the home; replaced only by a
+- Bot `1 — 1` Home (folder Project, host-managed folder).
+- Bot `1 — 1` Bot conversation (folder thread in the home; replaced only by a
   migration, D-2).
 - Bot `1 — 0..1` Bot computer. Bot computer `1 — 1` volume.
 - Bot `1 — *` Routine (Project-bound to the home).
@@ -341,7 +341,7 @@ Invariants:
 | Datum                                        | Owner                                         | Readers                              |
 | -------------------------------------------- | --------------------------------------------- | ------------------------------------ |
 | Bot definition, pins, sections, defaults     | Bot registry                                  | Bot roster, Bot conversation         |
-| Bot conversation turns                       | Work turn service                             | Bot roster (status, unread), clients |
+| Bot conversation turns                       | Folder turn service                           | Bot roster (status, unread), clients |
 | Bot memory                                   | Project memory of the home                    | Bot conversation, Memory tab         |
 | Routine definitions and runs                 | Automation service                            | Bot routines view                    |
 | Project grants                               | Project grants                                | Thread-creation tools                |
@@ -357,7 +357,7 @@ Invariants:
 | -------------------------------- | ------------------------------------------------------ | --------------------------------------------------- |
 | Client → owning host             | Request/response commands; event stream for live turns | The owning host                                     |
 | Client → every host              | Poll and stream reads, merged client-side              | Each host for its own bots                          |
-| Bot registry → Work Projects     | In-process command                                     | Work Projects                                       |
+| Bot registry → folder Projects   | In-process command                                     | Folder Projects                                     |
 | Automation → Bot conversation    | In-process event (run due) → turn command              | Automation service for the run                      |
 | Bot computers → engine           | Request/response over the engine's local socket        | Engine for container state; host journal for intent |
 | Host → desktop browser           | DevTools protocol over a host-only channel             | Host                                                |
@@ -375,7 +375,7 @@ Invariants:
    conversation. Nothing is journaled.
 3. The person edits the name and presses Create. The local window sends
    `create`; the registry authorizes the window, journals `bot.created`,
-   asks Work Projects to create the home, and creates the conversation.
+   asks folder Projects to create the home, and creates the conversation.
 4. The roster refreshes; the new bot appears in the list, unpinned.
 
 **W2. A routine signs in and works unattended** (FR-7, FR-15, FR-17, FR-19,
@@ -431,7 +431,7 @@ FR-20, NFR-2–NFR-5)
 
 | NFR    | Mechanism                                                                                                                                                                     | Sufficiency                                                                                                         | Numeric |
 | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------- |
-| NFR-1  | Bot turns are Work turns; bot commands reuse window and device authorization; routines keep their snapshot.                                                                   | No new admission path exists to get wrong; the existing refusal tests run against a bot thread.                     | No      |
+| NFR-1  | Bot turns are folder turns; bot commands reuse window and device authorization; routines keep their snapshot.                                                                 | No new admission path exists to get wrong; the existing refusal tests run against a bot thread.                     | No      |
 | NFR-2  | Fixed container spec: non-root user, `cap-drop ALL`, `no-new-privileges`, default seccomp, read-only root, one volume, no host mounts, own network with no route to the host. | Each item closes one escape named in the threat column; a conformance test checks each from inside.                 | No      |
 | NFR-3  | Fill moves values host → page through the channel; the agent's typing into credential fields is refused; redaction covers every broker value.                                 | Values have one path, outward; the canary test proves absence on every return path.                                 | No      |
 | NFR-4  | The desktop's only route is the host egress proxy, which resolves names itself and refuses private, link-local, loopback and host addresses.                                  | Resolving in the proxy closes DNS-rebinding; the container network has no other gateway.                            | No      |
@@ -447,23 +447,23 @@ FR-20, NFR-2–NFR-5)
 | Risk                                                                                                                         | Response                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A container shares the kernel of the engine's VM (macOS) or the host (Linux); an escape reaches more than a VM escape would. | The hardening list in NFR-2; VM-backed providers (Cua, E2B, later Apple `container`) are offered as the stronger choice and said so in the picker.                                                                                            |
-| ASM-1 fails: Work needs a person-picked binding.                                                                             | Slice 1 adds a host-managed binding kind for bot homes only.                                                                                                                                                                                  |
+| ASM-1 fails: a folder thread needs a person-picked binding.                                                                  | Slice 1 adds a host-managed binding kind for bot homes only.                                                                                                                                                                                  |
 | A site's own scripts read a filled password from the page.                                                                   | Stated in the grant dialog, as the Browser spec already states for 1Password fills.                                                                                                                                                           |
 | Unattended sign-in turns a prompt-injected page into account use.                                                            | A login works only on its own sites; the bot's access level still governs actions after sign-in; paying and sending always ask; every use is journaled and shown; Ask me each time is one switch away; removal takes effect at the next fill. |
 | Engine variety (Docker Desktop, OrbStack, Colima, Podman) behaves differently on networking.                                 | The conformance test runs per engine; an engine that fails NFR-2 or NFR-4 is refused with the reason.                                                                                                                                         |
-| Migrating Navigator from a Chat thread loses context.                                                                        | D-2: the old conversation stays readable and is summarized into the new one's memory.                                                                                                                                                         |
+| Migrating Navigator from a text thread loses context.                                                                        | D-2: the old conversation stays readable and is summarized into the new one's memory.                                                                                                                                                         |
 | A browsing bot loses its provider's reviewer after its first web page (injection gate).                                      | Octant Shield takes over at Auto (D-17); Shield still escalates irreversible, publish and new-egress actions to the person.                                                                                                                   |
 | The pay-or-send classifier misses a send button, or asks too often.                                                          | Fixtures in English and Norwegian, misses reviewed as bugs; it asks only for actions it classifies (D-20).                                                                                                                                    |
 
 ## 5. Decisions
 
-### D-1: A bot is an identity with its own Work home, not a fourth mode (Accepted, 2026-11-08)
+### D-1: A bot is an identity with its own folder home, not another kind of thread (Accepted, 2026-11-08)
 
 Context: bots must have thread capabilities (FR-6) and be app-wide (CON-1);
 AGENTS.md forbids a fourth authority mode and changing a thread's kind (CON-4).
-Options: (a) a new "bot" thread kind; (b) a Chat thread per bot; (c) a Work
+Options: (a) a new "bot" thread kind; (b) a text thread per bot; (c) a folder
 thread per bot in a host-managed home Project.
-Choice: (c). Chat has no Browser, files or desktop, so (b) fails FR-6 and
+Choice: (c). A text thread has no Browser, files or desktop, so (b) fails FR-6 and
 FR-15; (a) is a fourth mode. A home Project gives each bot files, routines
 (which are Project-bound) and memory (Project memory) with no new authority
 model.
@@ -471,17 +471,17 @@ Consequences: the home Project must stay out of Project lists and pickers; a
 bot's file tools reach only its home unless a Project grant (FR-9) lets it
 start a thread elsewhere.
 
-### D-2: Navigator becomes the lead bot through a new Work conversation (Accepted, 2026-11-08)
+### D-2: Navigator becomes the lead bot through a new folder conversation (Accepted, 2026-11-08)
 
-Context: Navigator is a hidden Chat thread today; it cannot change kind.
-Options: (a) keep Navigator as a Chat thread with fewer tools than other
-bots; (b) give Navigator a home and a new Work conversation, keeping the old
-Chat conversation readable.
+Context: Navigator is a hidden text thread today; it cannot change kind.
+Options: (a) keep Navigator as a text thread with fewer tools than other
+bots; (b) give Navigator a home and a new folder conversation, keeping the old
+text conversation readable.
 Choice: (b). The old conversation becomes "Earlier Navigator conversation"
 on Navigator's Profile tab, and a summary of it seeds the new one's memory.
 Zen's assistant rebinds to the new conversation.
-Consequences: Zen's tools, contributed to Chat threads today, are contributed
-to the Navigator Work conversation too (Codebase deltas).
+Consequences: Zen's tools, contributed to text threads today, are contributed
+to the Navigator folder conversation too (Codebase deltas).
 
 ### D-3: Bot routines post into the bot's conversation (Accepted, 2026-11-08)
 
@@ -678,25 +678,25 @@ default, and the person may change that (maintainer request, 2026-11-12).
 Consequences: this matches Architecture's Reviewed level, where Shield may
 answer on a marked thread within its limits.
 
-### D-18: Bot routines run at the bot's level with every Work trigger (Accepted, 2026-11-08)
+### D-18: Bot routines run at the bot's level with every folder trigger (Accepted, 2026-11-08)
 
 Context: S7. The routine contract limits file-arrival and integration-event
 triggers to `new-thread` and needs an opt-in for Full access.
-Choice: a routine whose target is `bot-conversation` accepts every Work
+Choice: a routine whose target is `bot-conversation` accepts every folder
 trigger and runs at the bot's access level, captured when the routine is
 saved and never wider than the bot's level at run time. Setting a bot to
 Full access is the person's opt-in for its routines.
 Consequences: the automation contract and Architecture's routine authority
 section change in slice 3.
 
-### D-19: Bots do not depend on the Work mode being shown (Accepted, 2026-11-08)
+### D-19: Bots do not depend on folder threads being shown (Accepted, 2026-11-08)
 
-Context: the Work mode can be turned off; bots run as Work conversations
+Context: folder threads can be turned off; bots run as folder conversations
 (D-1).
-Choice: bot homes and conversations work whether or not the Work mode is
+Choice: bot homes and conversations work whether or not folder threads are
 shown, and bot conversations notify like any thread (Needs you, finished),
 while staying out of Project and thread lists.
-Consequences: the Work-off checks exempt bot homes; notifications include
+Consequences: the checks for hidden folder threads exempt bot homes; notifications include
 bot conversations.
 
 ### D-20: Paying and sending ask, at every level, only when classified (Accepted, 2026-11-08)
@@ -739,7 +739,7 @@ system sockets.
 Choice: a new capability port for container engines, added to the
 `desktop-provider` seam as its own step in slice 4, reaching only declared
 sockets and API paths.
-Consequences: container work for Code threads reuses it.
+Consequences: container work for checkout threads reuses it.
 
 ### D-24: Apple's container tool runs the same desktop with no VNC port (Accepted, 2026-11-08)
 
@@ -780,7 +780,7 @@ named where a slice needs a person, a device or an account.
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ | --------------------------------- | ------- |
 | 1     | Stack: (a) bot registry, home Projects, hiding, Navigator migration; (b) the bot conversation tab, the always-present Navigator entry, and `octant_app`.                                                                                                                                   | FR-1, FR-2, FR-5, FR-6, FR-10, NFR-1, NFR-9      | —                                 | Planned |
 | 2     | Stack: (a) delete with a teardown-step registry; (b) the bot details panel (Profile, Model and access, Tools); (c) rail bots and All bots; (d) New bot (describe, templates, form, defaults); (e) Quick ask.                                                                               | FR-3, FR-4, FR-11, FR-12, FR-23, FR-30, NFR-8    | 1                                 | Planned |
-| 3     | Bot routines into the conversation (every Work trigger, the bot's level); Routines and Memory tabs.                                                                                                                                                                                        | FR-7, FR-8                                       | 1, 2                              | Planned |
+| 3     | Bot routines into the conversation (every folder trigger, the bot's level); Routines and Memory tabs.                                                                                                                                                                                      | FR-7, FR-8                                       | 1, 2                              | Planned |
 | 4     | Stack: (a) measured prototype; (b) the kept capability in the seam, with its fake; (c) the container engine port; (d) the Docker-compatible driver, the desktop image shipped with the app, and the egress proxy; (e) the bot computer record, caps, idle stop, Computer and Desktop tabs. | FR-15, FR-16, NFR-2, NFR-4, NFR-5, NFR-6, NFR-10 | 1, 2                              | Planned |
 | 5     | A bot's Browser and Computer in its desktop, the Bot profile, no site approval or first-action ask there, paying and sending always ask.                                                                                                                                                   | FR-17, FR-18, FR-24                              | 3, 4                              | Planned |
 | 6     | Logins and grants, fill without asking on the login's sites, Ask me each time, Sign in needed with take-over, Logins tab.                                                                                                                                                                  | FR-19, FR-20, FR-21, FR-22, NFR-3                | 5                                 | Planned |
@@ -802,21 +802,21 @@ D-9, D-11 to D-14. Q-8 is answered by D-22 and Q-9 by D-17 (S7).
 
 ### Codebase deltas
 
-| Where code and this design differ                                                                                                                         | Ruling                                                                        |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Navigator is a hidden Chat thread with only `open-conversation`, shown with the Chat thread workspace in the stage, or as a tab in a thread's side panel. | Code migrates in slice 1 (D-2).                                               |
-| Zen's assistant tools are contributed to Chat threads only (`contributeFolderlessTools` in `apps/server/src/wiring/zen.ts`).                              | Code migrates in slice 1: contributed to the Navigator Work conversation too. |
-| Work Projects are bound to a folder a person picks.                                                                                                       | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).       |
-| Routines send each run to a new thread or to one continuing thread, and have no `bot-conversation` target.                                                | Code migrates in slice 3 (D-3).                                               |
-| Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network.                       | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.  |
-| Browser profiles are Private, Project and Personal Electron partitions.                                                                                   | Slice 5 adds a Bot profile that lives in the bot's volume.                    |
-| Routine and subagent turns refuse sign-in (`sign-in-needs-a-person`); 1Password fill needs a person per use.                                              | Slice 6 adds per-login grants (D-8, D-9).                                     |
-| The remote web shell does not serve the desktop sidebar or rail.                                                                                          | Slice 7 serves the rail bots and the list.                                    |
-| Full access never prompts (Architecture, Guardrail levels).                                                                                               | Already exception 5 of the Full access rule (D-20).                           |
-| Browser site approvals and the per-app first-action ask apply at every level.                                                                             | Slice 5 waives both inside a bot's own desktop (D-16).                        |
-| The Browser's attended login fill asks per use.                                                                                                           | Slice 6: a bot's given login fills without asking on its sites (D-15).        |
-| The Work mode can be turned off, which hides Work.                                                                                                        | Slice 1 exempts bot homes (D-19).                                             |
-| `DesktopDaemonPort` speaks gRPC-Web to one socket with small bounds.                                                                                      | Slice 4 adds an engine port (D-23).                                           |
+| Where code and this design differ                                                                                                                         | Ruling                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Navigator is a hidden text thread with only `open-conversation`, shown with the text thread workspace in the stage, or as a tab in a thread's side panel. | Code migrates in slice 1 (D-2).                                                 |
+| Zen's assistant tools are contributed to text threads only (`contributeFolderlessTools` in `apps/server/src/wiring/zen.ts`).                              | Code migrates in slice 1: contributed to the Navigator folder conversation too. |
+| Folder Projects are bound to a folder a person picks.                                                                                                     | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).         |
+| Routines send each run to a new thread or to one continuing thread, and have no `bot-conversation` target.                                                | Code migrates in slice 3 (D-3).                                                 |
+| Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network.                       | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.    |
+| Browser profiles are Private, Project and Personal Electron partitions.                                                                                   | Slice 5 adds a Bot profile that lives in the bot's volume.                      |
+| Routine and subagent turns refuse sign-in (`sign-in-needs-a-person`); 1Password fill needs a person per use.                                              | Slice 6 adds per-login grants (D-8, D-9).                                       |
+| The remote web shell does not serve the desktop sidebar or rail.                                                                                          | Slice 7 serves the rail bots and the list.                                      |
+| Full access never prompts (Architecture, Guardrail levels).                                                                                               | Already exception 5 of the Full access rule (D-20).                             |
+| Browser site approvals and the per-app first-action ask apply at every level.                                                                             | Slice 5 waives both inside a bot's own desktop (D-16).                          |
+| The Browser's attended login fill asks per use.                                                                                                           | Slice 6: a bot's given login fills without asking on its sites (D-15).          |
+| Folder threads can be hidden in Settings.                                                                                                                 | Slice 1 exempts bot homes (D-19).                                               |
+| `DesktopDaemonPort` speaks gRPC-Web to one socket with small bounds.                                                                                      | Slice 4 adds an engine port (D-23).                                             |
 
 ### Change log
 

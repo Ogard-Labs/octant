@@ -12,7 +12,7 @@ there. Under the **pragmatic Windows confinement model** (2026-12-11), Windows
 ships Full access with Job Object process-tree reaping, packaged signed
 installer update handoff, AppContainer confinement for Octant's confined MCP
 servers and Strict Codex catalog reads, and
-[Windows Strict, phase 1](#windows-strict-phase-1) for Codex Work and Code at
+[Windows Strict, phase 1](#windows-strict-phase-1) for Codex folder and checkout threads at
 Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
 below Full access is **dropped**; those Strict combinations stay refused by
 name rather than chasing brittle containerization over third-party Windows
@@ -23,15 +23,15 @@ provider's own CLI gives there without Octant claiming a sandbox it cannot
 cleanly enforce.
 
 Built (2026-11-16, updated 2026-11-21 for [Windows Strict, phase 1](#windows-strict-phase-1)):
-a Work or Code provider turn on Windows below Full access starts outside Strict
+a folder or checkout provider turn on Windows below Full access starts outside Strict
 with the provider's own approvals, every ask still answered and journaled on the
 server (`hostProviderTurnRefusal` in the domain's `guardrailPolicy.ts`). Under
 [Windows Strict, phase 1](#windows-strict-phase-1) (**Partly built** —
 implemented and verified in hosted Windows CI, pending Gate 5 real standard-user
 Windows 11 desktop smoke), the shared Strict control is accepted on Windows for
-Work and Code at Full access on a verified native Codex runtime through the
+folder and checkout threads at Full access on a verified native Codex runtime through the
 packaged AppContainer and Job Object launcher (`octant-windows-confine.exe`).
-Every other Windows Strict case — Chat, Plan, levels below Full access, every
+Every other Windows Strict case — text threads, Plan, levels below Full access, every
 other provider family, provider shims, and Octant-operated tools — keeps
 refusing by name before anything is journaled or started, and so does the legacy
 Full-access-only sandbox choice without Strict.
@@ -56,28 +56,27 @@ Built (2026-11-18, maintainer request: providers and Octant's tools on
 Windows work as on macOS and Linux, restricted no more than in other agent
 workspaces there):
 
-- **Chat.** A Chat thread keeps no folder and no shell. On Windows outside
+- **Text threads.** A text thread keeps no folder and no shell. On Windows outside
   Strict it starts unconfined on every provider family (maintainer decision,
   2026-11-19: outside Strict, the provider's own rules apply and Octant adds
   none of its own), except an ACP agent whose own setup is turned off while it
   holds back setup in the home folder, which is refused with a reason
-  (maintainer decision, 2026-11-22): Codex, whose Chat threads get no execution environment and
+  (maintainer decision, 2026-11-22): Codex, whose text threads get no execution environment and
   start with the shell, image, plugin and app features off on every platform;
-  Pi, which starts in Chat with no built-in tool, no extension and none of the
-  person's resources; Claude, whose Chat session on Windows holds no file or
+  Pi, which starts in text threads with no built-in tool, no extension and none of the
+  person's resources; Claude, whose text session on Windows holds no file or
   shell tool at all (`Read`, `Grep`, `Glob`, `LS`, `Edit`, `Write`,
   `NotebookEdit`, `Bash` and its task tools are left out of the session's tool
   list), where elsewhere those tools ask and are declined inside Octant's
-  sandbox; OpenCode, which launches unconfined with a deny-everything Chat
+  sandbox; OpenCode, which launches unconfined with a deny-everything text-thread
   permission ruleset of its own (`*` denied, keeping only Octant's session tool
   bridge and 2.x `question` open) and no Octant isolation; and ACP agents,
   which launch unconfined on their own permission handling with no Octant
   isolation. Provider cards and Settings capability copy state honestly that on
   Windows outside Strict OpenCode's own permission rules, not Octant, keep its
-  file and shell tools off in Chat (and its command templates and plugins run
+  file and shell tools off in text threads (and its command templates and plugins run
   as they do in OpenCode itself), and that an ACP agent's own permission
-  handling, not Octant confinement, applies in Chat. Chat under Strict is
-  refused on Windows like every Strict launch there ("Strict needs a sandbox
+  handling, not Octant confinement, applies in text threads. Text threads under Strict are refused on Windows like every Strict launch there ("Strict needs a sandbox
   Windows doesn't have yet").
 - **Octant's own terminals and harness shell.** Outside Strict they run on
   Windows unconfined at every level: a thread or Project terminal, which the
@@ -90,7 +89,7 @@ workspaces there):
   at the moment it runs, so Strict turned on mid-turn holds the next one. A
   Windows command has no Octant egress rules or registered-server relays,
   having no sandbox to hold them to, and a child run without network
-  authority runs no command there. The Code thread terminal elsewhere keeps
+  authority runs no command there. The checkout thread terminal elsewhere keeps
   the confinement it has at every setting.
 - **App-managed tools for OpenCode and the ACP agents.** A Windows launch
   has no Octant sandbox, so it reaches the host's loopback tool bridge (an
@@ -118,7 +117,7 @@ starts the command, and removes what it added when the command ends.
   no instruction outside it and no child escapes it. Ending or losing the
   launcher closes the job and ends the whole tree: the Windows stop that
   process groups give elsewhere, so `refuseNewSession` needs no rule. A launch
-  that may neither fork nor exec (Plan, Chat) gets an active-process limit of
+  that may neither fork nor exec (Plan, text threads) gets an active-process limit of
   one, since on Windows both are one call. When the command exits, the rest
   of its job ends with it, as a capsule's PID namespace does on Linux.
 - **Files.** An AppContainer is deny-by-default: its SID reaches only objects
@@ -239,7 +238,7 @@ starts the command, and removes what it added when the command ends.
 ## Windows Strict, phase 1
 
 **Scope (maintainer decisions, 2026-11-21 and 2026-12-11).** Windows Strict
-covers Work and Code at Full access on a verified native Codex runtime (using
+covers folder and checkout threads at Full access on a verified native Codex runtime (using
 Codex's own elevated Windows sandbox with the thread's folders as writable
 roots and protected stores denied; see
 [Codex's own sandbox](#codexs-own-sandbox-on-windows) below), while Octant's
@@ -337,8 +336,8 @@ and Strict on another provider, unavailable with the refusal.
 
 | Windows Strict case                                                                                     | Phase 1 result                                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Work or Code at Full access on a verified native Codex app-server executable and version                | Accepted. Native shell commands and edits run inside Codex's own elevated sandbox ([rule](#codexs-own-sandbox-on-windows)). Missing sandbox setup, an incompatible build, account layout or policy refuses by name before a thread starts. |
-| Chat, Plan and every level below Full access, on any provider                                           | Keeps refusing by name ("Strict needs a sandbox Windows doesn't have yet").                                                                                                                                                                |
+| Folder or checkout threads at Full access on a verified native Codex app-server executable and version  | Accepted. Native shell commands and edits run inside Codex's own elevated sandbox ([rule](#codexs-own-sandbox-on-windows)). Missing sandbox setup, an incompatible build, account layout or policy refuses by name before a thread starts. |
+| Text threads, Plan and every level below Full access, on any provider                                   | Keeps refusing by name ("Strict needs a sandbox Windows doesn't have yet").                                                                                                                                                                |
 | Claude Code, OpenCode, Pi, ACP agents, Octant Harness, other runtimes or provider shims, at every level | Keeps refusing by name before probe or spawn. Admission is per runtime and version, not per family of executable files.                                                                                                                    |
 | Octant-operated file reads and writes, terminals, checks, Project actions, language and debug processes | Keep today's refusal under Strict, unadvertised and enforced on direct tool and command routes before host-side I/O or spawn: "This operation cannot run inside the Windows sandbox yet."                                                  |
 | The legacy Full-access-only sandbox choice without Strict                                               | Keeps refusing by name. It never returns as a Windows control.                                                                                                                                                                             |
@@ -365,8 +364,7 @@ their existing Windows rules above.
 **Boundary.** For a Codex thread, [Codex's own sandbox](#codexs-own-sandbox-on-windows)
 replaces the launcher described in this paragraph and the next; the launcher
 rules still govern Strict catalog reads and any later runtime admitted through
-it. The server resolves the effective turn, bound checkout or Work
-folder, explicit grants, protected locations, network policy and provider before
+it. The server resolves the effective turn, bound checkout or folder thread's folder, explicit grants, protected locations, network policy and provider before
 starting a thread runtime or accepting an executable tool operation. A window,
 catalog probe or saved preference cannot grant launch authority. The existing
 fixed native launcher, supplied by the Windows package and selected only by the
@@ -461,13 +459,13 @@ folders and synthetic protected-file fixtures for denials. Capture exact source
 and package identity, Windows version, account privilege, provider version,
 case and outcome; an administrator-hosted runner is not a standard-user smoke.
 
-| Gate                       | Evidence required before accepting Strict on Windows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Admission and defaults  | Windows server CI tests Code and Work at Full access with Strict on and off, inherited On, explicit Off and old journal absent, and asserts that Strict below Full access, in Chat and Plan, on every other provider, and the legacy Full-access-only choice without Strict still refuse by name. With Strict off, existing Full access and the levels below it launch and ask as before. Provider tests cover a supported executable fixture and unsupported runtime, executable, policy and missing-launcher cases; refusal reaches the caller and no unrestricted probe, spawn or retry occurs.                                                                                                                                    |
-| 2. Native boundary         | Windows launcher CI proves in-root and explicit-grant effects succeed, read-only paths stay read-only, ungranted sibling writes and synthetic protected-file reads are denied, and access remains denied for child processes and junction destinations. Check unsafe or changed grant identities, unsupported policy overlaps and network modes, and no partial grants on setup failure.                                                                                                                                                                                                                                                                                                                                              |
-| 3. Octant operations       | Windows server tests assert terminal, file and other tool requests stay unavailable in advertised capabilities under Strict and fail before host-side I/O or spawn when sent directly. Compare the corresponding behavior with Strict off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| 4. Lifecycle and recovery  | Windows CI switches Strict off, on and off again, changes grant authority, and interrupts both initialization and a live turn. Verify new process identity, whole-job exit on Stop and owner loss, normal cleanup, interrupted recovery on restart, and preservation of unrelated ACLs and another live launch. Include a bounded failure when cleanup cannot be proved.                                                                                                                                                                                                                                                                                                                                                              |
-| 5. Windows 11 release gate | On an ordinary Windows 11 account with the candidate package and real supported Codex, after Codex's one-time elevated sandbox setup, run a complete Strict turn at Full access in Code and Work, and check the named refusal on an account where that setup was not done: command and edits in the checkout and an explicit grant without routine prompts; verify synthetic sibling/protected denials, stop and descendant/ACL/profile cleanup, the refusals for other levels and providers, and Full access and Codex's native Auto with Strict off. Record bounded grant/cleanup timings for a large checkout. Track this smoke once in the maintainer acceptance list. No support claim until this and the Windows CI gates pass. |
+| Gate                       | Evidence required before accepting Strict on Windows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Admission and defaults  | Windows server CI tests checkout and folder threads at Full access with Strict on and off, inherited On, explicit Off and old journal absent, and asserts that Strict below Full access, in text threads and Plan, on every other provider, and the legacy Full-access-only choice without Strict still refuse by name. With Strict off, existing Full access and the levels below it launch and ask as before. Provider tests cover a supported executable fixture and unsupported runtime, executable, policy and missing-launcher cases; refusal reaches the caller and no unrestricted probe, spawn or retry occurs.                                                                                                                            |
+| 2. Native boundary         | Windows launcher CI proves in-root and explicit-grant effects succeed, read-only paths stay read-only, ungranted sibling writes and synthetic protected-file reads are denied, and access remains denied for child processes and junction destinations. Check unsafe or changed grant identities, unsupported policy overlaps and network modes, and no partial grants on setup failure.                                                                                                                                                                                                                                                                                                                                                            |
+| 3. Octant operations       | Windows server tests assert terminal, file and other tool requests stay unavailable in advertised capabilities under Strict and fail before host-side I/O or spawn when sent directly. Compare the corresponding behavior with Strict off.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 4. Lifecycle and recovery  | Windows CI switches Strict off, on and off again, changes grant authority, and interrupts both initialization and a live turn. Verify new process identity, whole-job exit on Stop and owner loss, normal cleanup, interrupted recovery on restart, and preservation of unrelated ACLs and another live launch. Include a bounded failure when cleanup cannot be proved.                                                                                                                                                                                                                                                                                                                                                                            |
+| 5. Windows 11 release gate | On an ordinary Windows 11 account with the candidate package and real supported Codex, after Codex's one-time elevated sandbox setup, run a complete Strict turn at Full access in checkout and folder threads, and check the named refusal on an account where that setup was not done: command and edits in the checkout and an explicit grant without routine prompts; verify synthetic sibling/protected denials, stop and descendant/ACL/profile cleanup, the refusals for other levels and providers, and Full access and Codex's native Auto with Strict off. Record bounded grant/cleanup timings for a large checkout. Track this smoke once in the maintainer acceptance list. No support claim until this and the Windows CI gates pass. |
 
 Stop and ask the maintainer if this would require administrator rights, a
 driver or privileged helper; change behavior with Strict off; weaken the

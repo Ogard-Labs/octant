@@ -12,7 +12,7 @@ import {
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
-import type { PickerGroup } from "@octant/domain";
+import { canvasSelectionDisplayName, type PickerGroup } from "@octant/domain";
 import type { CanvasSelectionWithoutId } from "../canvasCommentAgentTurn";
 import type { DesignStudioAgentOutcome, DesignStudioHost } from "./designStudioHost";
 import type { StudioMarksPictures } from "./studioMarksPicture";
@@ -65,12 +65,7 @@ export function designStudioPages(
 
 /** A display name the selection contract takes: trimmed, short, and free of path separators. */
 export function designStudioSelectionLabel(text: string): string {
-  const cleaned = text
-    .replace(/[\\/]+/g, "-")
-    .trim()
-    .slice(0, 256)
-    .trim();
-  return cleaned === "" ? "Design" : cleaned;
+  return canvasSelectionDisplayName(text, "Design");
 }
 
 function promptCanvas(

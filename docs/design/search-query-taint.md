@@ -12,8 +12,8 @@ patterns: it goes to the endpoint the person configured and the thread keeps
 its mark (maintainer decision, 2026-11-21).
 
 The rule applies to every `web-search` call the harness's tool-call policy
-decides: a harness thread's in Work and Code, and a harness Chat thread's
-while its research is on, whose only search is the harness's own. A Chat
+decides: a harness folder or checkout thread's, and a harness text thread's
+while its research is on, whose only search is the harness's own. A text
 thread on another provider is offered the same `web-search` definition, run
 through its research route rather than the harness, and this refusal does not
 apply there ([Architecture: Web search](web-search-backends.md#web-search)).

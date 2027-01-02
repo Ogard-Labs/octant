@@ -1,6 +1,6 @@
 ---
 name: testing-octant-linux-ade
-description: How to run and validate Octant's Linux ADE in Chrome on an Ubuntu desktop VM — server/renderer startup, scratch Code project setup via CLI, Codex provider login, Zen/dock terminal paths, and input-soak control technique.
+description: How to run and validate Octant's Linux ADE in Chrome on an Ubuntu desktop VM — server/renderer startup, scratch checkout Project setup via CLI, Codex provider login, Zen/dock terminal paths, and input-soak control technique.
 ---
 
 # Testing Octant's Linux ADE in Chrome (Ubuntu desktop)
@@ -18,7 +18,7 @@ description: How to run and validate Octant's Linux ADE in Chrome on an Ubuntu d
 
 ## Setup recipe
 
-1. Scratch Code project: `git init /tmp/ade-demo && git -C /tmp/ade-demo commit --allow-empty -qm init` (Code binding inspects git — an empty dir fails; `--allow-empty` is required since nothing is staged), then from the Octant repo root `bun run packages/cli/src/bin.ts project add /tmp/ade-demo --type code --name ade-demo`.
+1. Scratch checkout Project: `git init /tmp/ade-demo && git -C /tmp/ade-demo commit --allow-empty -qm init` (the checkout binding inspects git — an empty dir fails; `--allow-empty` is required since nothing is staged), then from the Octant repo root `bun run packages/cli/src/bin.ts project add /tmp/ade-demo --type code --name ade-demo` (`code` is the published name for a checkout Project).
 2. `octant project access <name> full-access` sets `codeAccessPersistence: "project-default"` (the "Project remembers Full access" flag); `... approval-gated` resets to `current-session`.
 3. Codex CLI instance auto-registers on first app load via discovery (no manual scan needed if `codex` is on PATH and logged in).
 4. If a provider turn fails in the UI with "Provider execution failed." minutes after working, suspect a stale codex key: `~/.codex/auth.json` keeps the key from the last login, and a new session `OPENAI_API_KEY` makes the stored one return 401 `invalid_api_key`. Confirm with `codex exec --model <m> "Reply with exactly: PING-OK"` in a scratch repo, then re-login (`printenv OPENAI_API_KEY | codex login --with-api-key`) — `--with-api-key` reads stdin, it does not take the key as an argument.
@@ -31,13 +31,13 @@ description: How to run and validate Octant's Linux ADE in Chrome on an Ubuntu d
 ## Journal inspection
 
 - No `sqlite3` CLI on this host — use python3's sqlite3 module against `~/.local/share/octant/octant.sqlite3`, table `event_journal`, columns `global_sequence`, `event_name`, `payload_json` (the payload wraps entities, e.g. `attempt.outcome`, `turn.capabilities` — inspect shape before filtering).
-- Chat attempt verdicts: `chat.attempt-updated@1` → `attempt.outcome` = queued/streaming/completed/failed + `attempt.failure.code` (e.g. `"protocol"`).
-- Work-turn confinement posture: `work.turn-updated@1` → `capabilities` = `{shell:"denied", git:"denied", worktree:"denied", pullRequest:"denied", code:"denied", confinement:"project-root-confined"}` on Work turns.
+- Text-thread attempt verdicts: `chat.attempt-updated@1` → `attempt.outcome` = queued/streaming/completed/failed + `attempt.failure.code` (e.g. `"protocol"`).
+- Folder-turn confinement posture: `work.turn-updated@1` → `capabilities` = `{shell:"denied", git:"denied", worktree:"denied", pullRequest:"denied", code:"denied", confinement:"project-root-confined"}` on folder turns.
 
 ## UI paths
 
-- Zen: sidebar account button ("Set your name" / Account menu) → "Zen desk" → Navigator bar → Add → Terminal → "This Project" (requires the window's Code project context — click a project row in Projects directory first).
-- Thread dock terminal: open the Code thread → Right Utility Dock → Workspace → "Terminal" (auto-starts).
+- Zen: sidebar account button ("Set your name" / Account menu) → "Zen desk" → Navigator bar → Add → Terminal → "This Project" (requires the window's checkout Project context — click a project row in Projects directory first).
+- Thread dock terminal: open the checkout thread → Right Utility Dock → Workspace → "Terminal" (auto-starts).
 - Thread access picker: "Next turn access" button in composer. Options below ceiling are direct radio items; above ceiling appear as "Raise thread · X" (disabled unless a native approval surface exists OR the project remembers Full access); "Lower thread · Ask first" appears when ceiling > approval-gated.
 - Composer access menu ("Access policy" button): picking "Full access" on Linux only succeeds if "Remember for this Project" is also ticked AND the project remembers — otherwise it surfaces an instructive error naming `octant project access <name> full-access`. There is no native approval dialog on Linux.
 - First-run onboarding ("Welcome to Octant", 5 steps) may appear on a fresh profile — "Skip setup" is safe; provider discovery already ran.
@@ -69,13 +69,13 @@ To catch dropped/reordered keystrokes, type a brisk battery (`echo HEAD HEAD HEA
 
 ## Agents / delegated AgentRun testing
 
-- **Reach the run detail UI from a Code thread**: Chat threads have no right utility dock. Delegate via `octant_agents` in a Chat turn if you only need the run created, but to open Agents dock / run detail, delegate from a **Code** thread (right dock has Agents) or use Agents Center (sidebar "More" → Agents).
+- **Reach the run detail UI from a checkout thread**: text threads have no right utility dock. Delegate via `octant_agents` in a text turn if you only need the run created, but to open Agents dock / run detail, delegate from a **checkout** thread (right dock has Agents) or use Agents Center (sidebar "More" → Agents).
 - **Unregistered settle-event signature (pre-existing since #842, seen on PR-882 testing)**: `agent.run-result-delivery-settled@1` is appended in `agentRunEventStore.ts` but its name was never registered in `createPhase1RuntimeRegistries` (`apps/server/src/persistence/runtimeRegistry.ts`) → `eventRegistry.#decode` throws `UnknownEventName` inside `agentResultDeliveryService.#settle` on EVERY completed subagent result → delivery never settles → **infinite redelivery loop**: the parent transcript accumulates duplicate "A subagent you delegated has finished" cards interleaved with "Failed / The provider turn failed", and the journal shows `provider-turn-state` ops flipping running→failed every ~4-5s indefinitely (real provider calls — kill the server to stop quota burn). Signature check: `grep UnknownEventName /tmp/octant-server-*.log` and count `code.operation-event-recorded@1` ops growing on the parent threadId.
 - **Agents Center list semantics**: unacknowledged terminal runs show "Completed · Needs acknowledgement" and stay under All/History; acknowledging (run detail "Mark reviewed" → `agent.run-result-acknowledged@1`) removes the row from the list entirely — it does NOT move to History.
 - **Optional-field decode check without devtools**: the `browser_console` tool only returns logs created by YOUR injected script — it cannot dump the page console buffer. For "no decode errors" assertions rely on (a) correct UI render of endpoint data and (b) the server log; `curl` on `/api/agent-runs/center` returns 401 (session-bound), so don't use it as a decode check.
 - Typing caveat still applies: verify delegated prompts in the DOM after typing — xdotool drops chars.
 
-## Code Environment "Pull requests" group (journaled snapshot, OCT-340)
+## Checkout Environment "Pull requests" group (journaled snapshot, OCT-340)
 
 - **Zero-PR "empty" freshness signature**: the server (`codeProjectPullRequestService`) marks a _successfully refreshed_ project with 0 rows as `status:"empty"` — same status as "never refreshed". `projectEmptyCopy` handles it (body "No open or draft pull requests.") but `freshnessCopy`/`pullRequestCountCopy` do not check `lastSuccessfulRefreshAt`, so a composed status line reads "Refresh to load pull requests… No GitHub snapshot yet" after a refresh that just succeeded. Check `~/.local/share/octant/code/pull-request-snapshot.json` `projectFreshness` entries: `{status:"empty", lastSuccessfulRefreshAt:<ts>}` = refreshed-empty.
 - **Stale-state technique**: `echo "127.0.0.1 api.github.com" | sudo tee -a /etc/hosts` (passwordless sudo works) makes refreshes fail while the UI keeps working — stale copy + cached rows. Remove with `sudo sed -i '/127.0.0.1 api.github.com/d' /etc/hosts`. Also the fastest way to prove "no GitHub reads on open": open the panel with the block active — it populates fully from the journaled snapshot; confirm zero new `code.operation-event-recorded` ops in `event_journal` (only `workspace.layout-replaced`).
@@ -92,7 +92,7 @@ To catch dropped/reordered keystrokes, type a brisk battery (`echo HEAD HEAD HEA
 
 ## Delegation refusals
 
-- `octant_agents` delegate returning `{"status":"refused","reason":"unavailable"}` maps to `agentRunChildWorktreePort` (worktree `planCreation`/`create`/`loadReceipt` refusal) for code-mode children. Observed: once a managed child completed with `agent.run-result-delivery-settled` "failed: The delivery was not admitted", every later delegate on that thread refused `unavailable` even after the run showed "Done"; the Agents-dock "Mark reviewed" click did not journal `agent.run-result-acknowledged`. If you need repeat delegations for a test, use a fresh thread or check whether an unacked/failed run is wedging the parent's delegation.
+- `octant_agents` delegate returning `{"status":"refused","reason":"unavailable"}` maps to `agentRunChildWorktreePort` (worktree `planCreation`/`create`/`loadReceipt` refusal) for children with a checkout. Observed: once a managed child completed with `agent.run-result-delivery-settled` "failed: The delivery was not admitted", every later delegate on that thread refused `unavailable` even after the run showed "Done"; the Agents-dock "Mark reviewed" click did not journal `agent.run-result-acknowledged`. If you need repeat delegations for a test, use a fresh thread or check whether an unacked/failed run is wedging the parent's delegation.
 
 ## Vite dev-server staleness after a mid-run branch switch
 
@@ -101,9 +101,9 @@ To catch dropped/reordered keystrokes, type a brisk battery (`echo HEAD HEAD HEA
 - Fix: kill the `web --dev` process, `rm -rf node_modules/.vite/deps`, restart `web --dev --no-open`, reload the page. Then re-test — any evidence captured on the stale bundle is invalid.
 - Composer mention gate (OCT-285): every composer refuses an unattached `@computer`/`@browser` token — the thread composers check in `submitTurn`/their submit path, the first-message composers (ChatWelcome, WorkComposerAdapter, CodeComposerAdapter) check in their own submit. Both refusal wordings name the token; on ChatWelcome there is no suggestion list, so it says "start the thread and pick … there" instead.
 
-## Journaled in-attempt Chat refusals
+## Journaled in-attempt refusals in text threads
 
-- **Deterministic in-attempt journaled refusal = Project spend ceiling** (the only UI-reachable one for chat threads): Sidebar → Projects → `+` → New Chat Project → row `…` → Open Project → Spend ceiling inspector (Manage) → integer token budget → Set. `1` guarantees refusal. Send a turn on that project's composer → `chat.turn-created@1` journals, then `spendCeiling.admit` inside `turnRunner.run` refuses → `chat.attempt-updated@1` `outcome:"interrupted"` + `failure:{code:"exhausted"}` → transcript "The spend ceiling for this scope is exhausted." + support correlation id (= attempt id) + Retry. Cleanup: Clear Project ceiling, Archive Project. Thread-scope ceilings exist but the right dock is disabled in chat mode — project ceiling only.
+- **Deterministic in-attempt journaled refusal = Project spend ceiling** (the only UI-reachable one for text threads): Sidebar → Projects → `+` → a Project without a folder → row `…` → Open Project → Spend ceiling inspector (Manage) → integer token budget → Set. `1` guarantees refusal. Send a turn on that project's composer → `chat.turn-created@1` journals, then `spendCeiling.admit` inside `turnRunner.run` refuses → `chat.attempt-updated@1` `outcome:"interrupted"` + `failure:{code:"exhausted"}` → transcript "The spend ceiling for this scope is exhausted." + support correlation id (= attempt id) + Retry. Cleanup: Clear Project ceiling, Archive Project. Thread-scope ceilings exist but the right dock is disabled in text threads — project ceiling only.
 - **Pre-attempt only (verified — no journaled attempt)**: provider Disable or Remove → composer "No provider ready" block; Regenerate → "Chat service is unavailable." command refusal; zero `chat.attempt-*` events. Provider Remove also immediately auto-recreates a NEW **disabled** instance under a different id — bound threads keep the dead id. Safe protocol: `VACUUM INTO` sqlite backup while server runs, then Remove; restore = stop server, copy back, relaunch.
 - **`@computer`/`@browser` not attachable on web**: mention typeahead needs `window.octantHost.getComputerUseStatus` (Electron-only); the token sends as plain text and the turn completes.
 - **`failure.message` reachability**: a journaled `message` needs `ChatServiceError` inside `#runAttempt`'s try — only `#resolveExtensionContext` at `provider-handoff` throws there, and its conditions are phase-agnostic, so a bad selection refuses identically at send (pre-attempt). Producing one live needs a send→handoff state drift or the Electron Computer path (macOS desktop); the stubbed-resolver test in `chatService.test.ts` is the authority on Linux.

@@ -45,11 +45,11 @@ plugin marketplaces are retired.
 | Surface                                                                                                                                                                                                                                        | Status and boundary to preserve                                                                                                                                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GitHub                                                                                                                                                                                                                                         | Switchable bundled plugin; integration ports and contributed views, no direct host-service wiring                                                                                                                                                                      |
-| Thread boards                                                                                                                                                                                                                                  | Switchable bundled plugin; separable projection and UI, Work/Code status policy stays host-owned, and Chat has no board                                                                                                                                                |
+| Thread boards                                                                                                                                                                                                                                  | Switchable bundled plugin; separable projection and UI, folder/checkout status policy stays host-owned, and a text thread has no board                                                                                                                                 |
 | Zen                                                                                                                                                                                                                                            | Switchable bundled plugin; appearance contributions and their scoped state                                                                                                                                                                                             |
 | Linear, Azure Resource Manager reads                                                                                                                                                                                                           | Bundled Integration plugins with no switch; integration ports and contributed views                                                                                                                                                                                    |
 | Declarative Code tools                                                                                                                                                                                                                         | Installed package declarations through the public Code-tool port; credential policy, consent and execution stay host-owned                                                                                                                                             |
-| Pull request reviewers and guide writers                                                                                                                                                                                                       | Code-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                            |
+| Pull request reviewers and guide writers                                                                                                                                                                                                       | checkout-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                        |
 | Forge adapters                                                                                                                                                                                                                                 | Public `forge-adapter` seam registered through the integration host port; the host routes by forge host and keeps authority, merge rules, the journal, watches and spend; GitHub is a host-private bridge over `gh`                                                    |
 | Canvas, preview viewers, backgrounds, theme presets                                                                                                                                                                                            | Core; scoped artifact contracts, registered viewers, and appearance contributions                                                                                                                                                                                      |
 | Home widgets                                                                                                                                                                                                                                   | Core page; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                          |
@@ -86,7 +86,7 @@ Use `decodePlatformSelectedDocumentReplaceInput` for changes and
 reject extra fields. Keep raw errors out of responses and logs.
 
 The host supplies the capability only to the admitted tool on a current local
-Work or Code turn with an explicit selection. Keep it off ports shared with
+folder or checkout turn with an explicit selection. Keep it off ports shared with
 other plugins in the same registration call. Apply the
 [operation checks](connectors.md#operation-authority-and-handoff) on each call,
 after waits, before dispatch and before returning content. Recheck the live
@@ -160,11 +160,11 @@ assume package files on disk:
   tools, and Gist export destination compose through typed integration ports and
   read the switch on every request (and across async awaits), keeping stored
   recent repositories, clone history, and credentials intact when switched off;
-  Zen's routes and tool likewise read its switch on every request. Work and Code
+  Zen's routes and tool likewise read its switch on every request. Folder and checkout
   thread board services compose through typed projection ports without direct
   concrete projection coupling. In the renderer, the switch hides the
   GitHub Issues destination, Settings section, and Add Project tab, and
-  Home's GitHub widgets say it is off; the Work and Code boards and every way to open them; and Zen's
+  Home's GitHub widgets say it is off; the folder and checkout boards and every way to open them; and Zen's
   window and openers. Pull requests stay a host-owned destination, and the
   board's data and the tools that read it stay available, as the owning
   sections describe.
@@ -191,9 +191,9 @@ existing name, help, schema, offered-side rules and task-owned command
 presentation are unchanged.
 
 **Pull request reviewers and guide writers** (seams and bundled features built).
-Built-in Code-only `pull-request-reviewer` components compose through
+Built-in checkout-only `pull-request-reviewer` components compose through
 `@octant/plugin-host/ports/pull-request-reviewer` and `@octant/plugin-host/pull-request-reviewers`,
-and Code-only `pull-request-guide-writer` components compose through
+and checkout-only `pull-request-guide-writer` components compose through
 `@octant/plugin-host/ports/pull-request-guide-writer` and
 `@octant/plugin-host/pull-request-guide-writers`.
 Installation, trust, and enablement stay separate preconditions evaluated on
@@ -302,7 +302,7 @@ which no control uses.
 Preserve the sequence: establish a provider-neutral port and renderer seam
 before moving a feature behind them, and keep that work separate from unrelated
 fixes. Changing host mode policy is a separate explicit design change, not a
-permission supplied by an integration plugin. The Integration kind stays Code-mode
+permission supplied by an integration plugin. The Integration kind stays checkout-thread
 safe until that policy changes. Plugin disable preserves data and selections,
 drains running executables, and removes effective contributions; deleting
 credentials requires its own explicit confirmation.
