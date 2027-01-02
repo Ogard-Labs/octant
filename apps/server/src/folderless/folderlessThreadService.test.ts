@@ -11472,6 +11472,57 @@ describe("FolderlessThreadService", () => {
     expect(fakeDriver.sentTurns).toHaveLength(1);
   });
 
+  it("answers a repeated submission with its turn while the thread's session is paused", async () => {
+    let paused = false;
+    const { service, fakeDriver } = openFixture({
+      nativeHarness: {
+        contextFor: () => [],
+        admitTurn: () =>
+          paused
+            ? { kind: "paused", status: "paused-by-user", detail: "Paused by you." }
+            : { kind: "admitted" },
+        turnStarted: () => undefined,
+        turnCompleted: async () => undefined,
+      },
+    });
+    const created = await service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Paused after a message",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    const command = {
+      kind: THREAD_COMMAND.text.sendTurn,
+      threadId,
+      expectedVersion: created.thread.version,
+      submissionId: "86000000-0000-4000-8000-000000000003" as never,
+      prompt: "Sent before the pause.",
+    };
+    const first = await service.execute(command);
+    if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
+    await until(() => service.read(threadId).turns[0]?.attempts[0]?.outcome === "completed");
+
+    paused = true;
+    await expect(service.execute(command)).resolves.toMatchObject({
+      kind: "turn-created",
+      turn: { id: first.turn.id },
+    });
+    // So a refusal that names the pause always means that nothing was sent.
+    await expect(
+      service.execute({
+        ...command,
+        expectedVersion: service.read(threadId).thread.version,
+        submissionId: "86000000-0000-4000-8000-000000000004" as never,
+        prompt: "Sent after the pause.",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "waiting", message: expect.stringContaining("This thread is paused") },
+    });
+    expect(service.read(threadId).turns).toHaveLength(1);
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+  });
+
   it("does not create a second turn for a submission whose only attempt failed", async () => {
     // Reconciliation used to only look at turns with a queued/streaming/
     // waiting/completed attempt, so a turn whose lone attempt already

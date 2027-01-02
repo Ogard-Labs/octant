@@ -4106,7 +4106,6 @@ export class FolderlessThreadService {
     }
     const accepted = await this.#withTurnAdmission(command.threadId, async () => {
       const thread = this.#requireActiveThread(command.threadId);
-      this.#admitHarnessTurn(thread);
       if (command.submissionId !== undefined) {
         // Match on submissionId alone. A turn whose only attempt ended
         // failed, cancelled, or interrupted is still the turn this
@@ -4143,6 +4142,9 @@ export class FolderlessThreadService {
           return { kind: "existing" as const, turn: existing };
         }
       }
+      // Asked after the turn this message may already have: a paused thread's
+      // refusal then always means that nothing was sent.
+      this.#admitHarnessTurn(thread);
       this.#assertExpectedThreadVersion(thread, command.expectedVersion);
       const timestamp = decodeTimestamp(this.#clock());
       const userMessage = this.#prepareContent(thread.id, "user", command.prompt);
