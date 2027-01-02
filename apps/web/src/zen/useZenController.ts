@@ -1,6 +1,6 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
-import { createZenClient } from "@octant/client-runtime/zen-client";
+import { createZenClient, ZenClientFailure } from "@octant/client-runtime/zen-client";
 import type {
   ZenAssistantSnapshot,
   ZenAppearance,
@@ -28,6 +28,13 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
+import { LATER_BACKGROUND } from "../theme/laterBackground";
+import { isPictureGone, PICTURE_GONE, useZenOwnPicture } from "./useZenOwnPicture";
+import {
+  changedAppearance,
+  isSameBackground,
+  type ZenAppearancePatch,
+} from "./zenBackgroundChange";
 
 export const ZEN_PRESENTATION_STORAGE_PREFIX = "octant:zen-presentation:";
 
@@ -39,6 +46,10 @@ export const LEFT_OPEN_CHECK_ATTEMPTS = 5;
 
 /** How long one check may go unanswered. Opening the desk waits for a running check, never longer. */
 export const LEFT_OPEN_CHECK_ANSWER_MS = 2_000;
+
+/** What a person is told who opened another space before this one had what was meant for it. */
+const PICTURE_LEFT_BEHIND = "That picture was not added, because another space opened first.";
+const CHANGE_LEFT_BEHIND = "That change was not saved, because another space opened first.";
 
 export interface ZenPresentationStorage {
   getItem(key: string): string | null;
@@ -216,11 +227,19 @@ export function useZenController(options: UseZenControllerOptions) {
         : `${String(navigatorState.snapshot.defaultProvider.providerInstanceId)}/${String(navigatorState.snapshot.defaultProvider.modelId)}`
       : undefined;
   const activeSpaceId = space === null ? undefined : String(space.spaceId);
-  const [backgroundObjectUrl, setBackgroundObjectUrl] = useState<string | undefined>(undefined);
-  const [backgroundStatus, setBackgroundStatus] = useState<"ready" | "loading" | "unavailable">(
-    "ready",
+  // The look as the person has it, from a press until the host has answered for
+  // it: the next press is a change to what is seen, not to what was saved last.
+  const [choosing, setChoosing] = useState<Pick<ZenSpace, "spaceId" | "appearance">>();
+  const choosingRef = useRef(choosing);
+  const seenSpace = useMemo(
+    () =>
+      space === null || choosing === undefined || choosing.spaceId !== space.spaceId
+        ? space
+        : { ...space, appearance: choosing.appearance },
+    [choosing, space],
   );
-  const backgroundObjectUrlRef = useRef<string | undefined>(undefined);
+  const ownPicture = useZenOwnPicture(client, seenSpace, space);
+  const forgetPicture = ownPicture.forget;
   const spaceMutationQueue = useRef<Promise<void>>(Promise.resolve());
   const restoring = useRef(false);
   const closingLeftOpen = useRef<Promise<void>>(Promise.resolve());
@@ -640,6 +659,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const updateElement = useCallback(
     async (element: ZenElementPayload) => {
       if (client === undefined || presentationSpace.current === null) return;
+      setMessage(undefined);
       await enqueueSpaceMutation(async () => {
         const current = presentationSpace.current;
         if (current === null) return;
@@ -661,7 +681,6 @@ export function useZenController(options: UseZenControllerOptions) {
         };
         setSpace(optimistic);
         presentationSpace.current = optimistic;
-        setMessage(undefined);
         try {
           const result = await client.command({
             command: "update-element",
@@ -1106,31 +1125,118 @@ export function useZenController(options: UseZenControllerOptions) {
     }
   }, [client]);
 
-  const updateAppearance = useCallback(
-    async (patch: Partial<ZenAppearance> & Pick<ZenAppearance, "dimming" | "elementOpacity">) => {
-      if (client === undefined || presentationSpace.current === null) return;
-      await enqueueSpaceMutation(async () => {
+  /**
+   * Sends a change to the space it was made in, as that space is by now, and shows what
+   * the host saved. False when another space is in view instead.
+   *
+   * Opening another space, folding the bar and leaving Zen wait in no line, and each
+   * moves the space on. So do Navigator and a timer that ends, and the window does not
+   * always hear of those. The host turns down a change to a space that has moved on,
+   * and that change goes out again on the space as it is by then.
+   */
+  const sendToSpace = useCallback(
+    async (
+      spaceId: ZenSpaceId,
+      send: (current: ZenSpace) => Promise<ZenSpace | undefined>,
+    ): Promise<boolean> => {
+      for (;;) {
         const current = presentationSpace.current;
-        if (current === null) return;
+        if (current === null) throw new Error("Zen background is unavailable.");
+        if (current.spaceId !== spaceId) return false;
+        const asSent = () => {
+          const now = presentationSpace.current;
+          return now?.spaceId === spaceId && now.version === current.version;
+        };
         try {
-          const result = await client.command({
-            command: "update-appearance",
-            spaceId: current.spaceId,
-            appearance: { ...current.appearance, ...patch },
-            expectedVersion: current.version,
-          });
-          if ("result" in result && result.result === "mutation" && mounted.current) {
-            setSpace(result.space);
-            presentationSpace.current = result.space;
+          const saved = await send(current);
+          // Another may have come into view since, or this one may have moved on again.
+          const now = presentationSpace.current;
+          if (
+            saved !== undefined &&
+            mounted.current &&
+            now?.spaceId === spaceId &&
+            saved.version >= now.version
+          ) {
+            adoptSpace(saved);
           }
+          return true;
         } catch (error) {
-          if (mounted.current) {
-            setMessage(error instanceof Error ? error.message : "Zen appearance update failed.");
-          }
+          if (!(error instanceof ZenClientFailure && error.status === 409)) throw error;
+          if (!asSent()) continue;
+          const read = await client?.bootstrap().catch(() => null);
+          if (!asSent()) continue;
+          if (read?.space === undefined || read.space === null) throw error;
+          if (read.space.spaceId === spaceId && read.space.version <= current.version) throw error;
+          setFocusZone(read.focusZone);
+          adoptSpace(read.space);
+        }
+      }
+    },
+    [adoptSpace, client],
+  );
+
+  const updateAppearance = useCallback(
+    async (patch: ZenAppearancePatch) => {
+      const pressed = presentationSpace.current;
+      if (client === undefined || pressed === null) return;
+      const { spaceId } = pressed;
+      const seen = choosingRef.current?.spaceId === spaceId ? choosingRef.current : pressed;
+      const from = seen.appearance;
+      const chosen = { spaceId, appearance: { ...from, ...patch } };
+      const show = (look: typeof chosen | undefined) => {
+        choosingRef.current = look;
+        if (mounted.current) setChoosing(look);
+      };
+      show(chosen);
+      // What was said about the press before goes with this one, and not as this one is
+      // saved: that can be before the refusal of the one before it has been read.
+      setMessage(undefined);
+      // Another background, and no dial turned on the one that was there.
+      const choice =
+        patch.background !== undefined && !isSameBackground(from.background, patch.background)
+          ? patch.background
+          : undefined;
+      await enqueueSpaceMutation(async () => {
+        try {
+          // The host saves the name of a picture whether or not it still has the file. It is
+          // asked before the space is read, which can move on while it answers.
+          const gone =
+            choice?.kind === "image" && (await isPictureGone(client, choice.assetId))
+              ? choice.assetId
+              : undefined;
+          if (gone !== undefined) forgetPicture(gone);
+          const sent = await sendToSpace(spaceId, async (current) => {
+            if (gone !== undefined) throw new Error(PICTURE_GONE);
+            const result = await client.command({
+              command: "update-appearance",
+              spaceId,
+              appearance: changedAppearance(current.appearance, { from, patch }),
+              expectedVersion: current.version,
+            });
+            return "result" in result && result.result === "mutation" ? result.space : undefined;
+          });
+          // A picture that was left behind as well has been told of by now, and is the
+          // greater loss.
+          if (!sent && mounted.current) setMessage((said) => said ?? CHANGE_LEFT_BEHIND);
+        } catch (error) {
+          if (!mounted.current) return;
+          const later =
+            (choice?.kind === "scene" || choice?.kind === "builtin") &&
+            error instanceof ZenClientFailure &&
+            error.status === 400;
+          setMessage(
+            later
+              ? LATER_BACKGROUND
+              : error instanceof Error
+                ? error.message
+                : "Zen appearance update failed.",
+          );
         }
       });
+      // Saved or refused, what the host holds is what is seen from here on.
+      if (choosingRef.current === chosen) show(undefined);
     },
-    [client, enqueueSpaceMutation],
+    [client, enqueueSpaceMutation, forgetPicture, sendToSpace],
   );
 
   /**
@@ -1329,6 +1435,7 @@ export function useZenController(options: UseZenControllerOptions) {
   const runSpaceCommand = useCallback(
     async (command: ZenFocusZoneCommand, failure: string) => {
       if (client === undefined) return;
+      setMessage(undefined);
       const releaseBusy = beginPanelOperation();
       try {
         const result = await client.space(command);
@@ -1339,7 +1446,6 @@ export function useZenController(options: UseZenControllerOptions) {
         setFocusZone(result.zone);
         setSpace(result.space);
         presentationSpace.current = result.space;
-        setMessage(undefined);
         if (spaceChanged) {
           ensuredNavigatorKey.current = undefined;
           ensuredSpaceId.current = undefined;
@@ -1566,8 +1672,14 @@ export function useZenController(options: UseZenControllerOptions) {
 
   const uploadBackground = useCallback(
     async (file: File) => {
-      if (client === undefined || presentationSpace.current === null)
+      const pressed = presentationSpace.current;
+      if (client === undefined || pressed === null)
         throw new Error("Zen background is unavailable.");
+      // Said where a refusal from the host is said. The caller only learns that it failed.
+      const refused = (reason: string): Error => {
+        setMessage(reason);
+        return new Error(reason);
+      };
       const mediaType =
         file.type === "image/png" ||
         file.type === "image/jpeg" ||
@@ -1576,31 +1688,33 @@ export function useZenController(options: UseZenControllerOptions) {
           ? file.type
           : undefined;
       if (mediaType === undefined) {
-        throw new Error("Choose a PNG, JPEG, WebP, or GIF image.");
+        throw refused("That file is not a PNG, JPEG, WebP or GIF picture.");
       }
       if (
         !Number.isSafeInteger(file.size) ||
         file.size < 0 ||
         file.size > MAX_ZEN_BACKGROUND_BYTES
       ) {
-        throw new Error("Zen background is too large. Choose an image up to 8 MiB.");
+        throw refused(
+          `That picture is too large. It can be up to ${MAX_ZEN_BACKGROUND_BYTES / 1_048_576} MB.`,
+        );
       }
+      setMessage(undefined);
       await enqueueSpaceMutation(async () => {
-        const current = presentationSpace.current;
-        if (current === null) throw new Error("Zen background is unavailable.");
         try {
-          const next = await client.uploadBackground({
-            spaceId: current.spaceId,
-            expectedVersion: current.version,
-            bytes: new Uint8Array(await file.arrayBuffer()),
-            mediaType,
-            displayName: file.name,
-          });
-          if (mounted.current) {
-            setSpace(next);
-            presentationSpace.current = next;
-            setMessage(undefined);
-          }
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          // It is for the space it was added in, and the host takes one only for the space
+          // that is open.
+          const sent = await sendToSpace(pressed.spaceId, (current) =>
+            client.uploadBackground({
+              spaceId: current.spaceId,
+              expectedVersion: current.version,
+              bytes,
+              mediaType,
+              displayName: file.name,
+            }),
+          );
+          if (!sent) throw new Error(PICTURE_LEFT_BEHIND);
         } catch (error) {
           if (mounted.current) {
             setMessage(error instanceof Error ? error.message : "Zen background upload failed.");
@@ -1609,67 +1723,7 @@ export function useZenController(options: UseZenControllerOptions) {
         }
       });
     },
-    [client, enqueueSpaceMutation],
-  );
-
-  useEffect(() => {
-    const background = space?.appearance.background;
-    if (client === undefined || background?.kind !== "image") {
-      setBackgroundObjectUrl((current) => {
-        if (current !== undefined) URL.revokeObjectURL(current);
-        backgroundObjectUrlRef.current = undefined;
-        return undefined;
-      });
-      setBackgroundStatus("ready");
-      return;
-    }
-    let disposed = false;
-    setBackgroundStatus("loading");
-    void client
-      .readBackground(
-        background.stillAssetId !== undefined &&
-          typeof window !== "undefined" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? background.stillAssetId
-          : background.assetId,
-      )
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        if (disposed) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setBackgroundObjectUrl((current) => {
-          if (current !== undefined) URL.revokeObjectURL(current);
-          backgroundObjectUrlRef.current = url;
-          return url;
-        });
-        setBackgroundStatus("ready");
-      })
-      .catch(() => {
-        if (!disposed) {
-          setBackgroundObjectUrl((current) => {
-            if (current !== undefined) URL.revokeObjectURL(current);
-            backgroundObjectUrlRef.current = undefined;
-            return undefined;
-          });
-          setBackgroundStatus("unavailable");
-        }
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [client, space?.appearance.background]);
-
-  useEffect(
-    () => () => {
-      if (backgroundObjectUrlRef.current !== undefined) {
-        URL.revokeObjectURL(backgroundObjectUrlRef.current);
-        backgroundObjectUrlRef.current = undefined;
-      }
-    },
-    [],
+    [client, enqueueSpaceMutation, sendToSpace],
   );
 
   const saveNotes = useCallback(
@@ -1883,7 +1937,7 @@ export function useZenController(options: UseZenControllerOptions) {
   return useRetainedRecord({
     enabled,
     active: active && enabled,
-    space,
+    space: seenSpace,
     takenByHost,
     pinTerminal,
     pinProjectTerminal,
@@ -1930,8 +1984,9 @@ export function useZenController(options: UseZenControllerOptions) {
     createWidget,
     createReference,
     uploadBackground,
-    backgroundObjectUrl,
-    backgroundStatus,
+    ownPicture: ownPicture.picture,
+    backgroundObjectUrl: ownPicture.url,
+    backgroundStatus: ownPicture.status,
     saveNotes,
     addChecklistItem,
     setChecklistItemCompleted,

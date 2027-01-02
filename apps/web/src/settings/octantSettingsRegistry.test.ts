@@ -116,12 +116,15 @@ describe("octantSettingsRegistry", () => {
     },
   );
 
-  it.each(["signal", "wave", "ribbon"])("finds the Scenery tiles for %s", (query) => {
-    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(sections, capabilities, query)).toContainEqual(
-      expect.objectContaining({ settingId: "app-background" }),
-    );
-  });
+  it.each(["scenery", "signal", "ribbon", "pines", "skyline", "helix", "own photo"])(
+    "finds the background's tiles for %s",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ settingId: "app-background" }),
+      );
+    },
+  );
 
   // Decisions is a tool of the thread's side panel, so its list has no such row.
   it("does not offer the sidebar's list for a place it does not have", () => {
@@ -425,7 +428,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);
-    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(10);
+    expect(ids("appearance")?.filter((id) => id.startsWith("app-background"))).toHaveLength(8);
     expect(ids("text")?.filter((id) => !id.startsWith("appearance.typography."))).toEqual([
       "transcript-text-size",
       "transcript-width",

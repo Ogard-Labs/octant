@@ -1,6 +1,7 @@
 import type { ResolvedAppBackground } from "@octant/domain";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import "../styles/ground-tiles.css";
 
 type Place = ResolvedAppBackground["scope"];
 
@@ -29,7 +30,7 @@ export function GroundPlaces(props: {
   return (
     <OctantRadioGroup
       aria-label="Where the background shows"
-      className="settings-ground-tiles settings-ground-tiles--places"
+      className="ground-tiles ground-tiles--places"
       onValueChange={(next) => {
         const place = places.find(({ id }) => id === next);
         if (place !== undefined) props.onChoose(place.id);
@@ -39,14 +40,14 @@ export function GroundPlaces(props: {
       {places.map(({ id, label, sample }) => (
         <OctantRadioGroupItem
           aria-label={label}
-          className="settings-ground-tile"
+          className="ground-tile"
           key={id}
           value={id}
           variant="bare"
         >
           <span
             aria-hidden="true"
-            className="settings-ground-tile__page settings-ground-place"
+            className="ground-tile__page settings-ground-place"
             data-octant-ground-sample
             data-sample-of={sample}
           >
@@ -60,7 +61,7 @@ export function GroundPlaces(props: {
             />
             <span className="settings-ground-place__box" />
           </span>
-          <span aria-hidden="true" className="settings-ground-tile__label">
+          <span aria-hidden="true" className="ground-tile__label">
             {label}
           </span>
         </OctantRadioGroupItem>

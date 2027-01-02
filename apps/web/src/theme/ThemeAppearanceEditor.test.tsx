@@ -18,6 +18,7 @@ function controller(): ThemeController {
     status: "ready",
     settings: DEFAULT_THEME_SETTINGS,
     draft: DEFAULT_THEME_SETTINGS,
+    latest: () => DEFAULT_THEME_SETTINGS,
     version: 1,
     error: undefined,
     hasDraftChanges: false,

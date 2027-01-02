@@ -191,8 +191,9 @@
   `remembered`; how a hidden thread row fact is drawn, `hiddenDisplays`; how wide
   a section on Home is, `width`), the window sends them again without it, the
   newest field first. Once they are saved it leaves the field out until it is
-  loaded again. A theme refused every time goes back to the saved one, so a
-  refused choice never stops the next (2026-12-28).
+  loaded again. A theme refused every time goes back to the saved one, and what
+  was chosen meanwhile is put on that, so a refused choice never stops the next
+  (2026-12-28).
 - **It still reads, too.** Such a host refuses the word that says a list of pull
   requests was opened (`occasion`), and the Pull requests page then goes by the
   first visit's rule without saying that anything failed. It refuses the word
@@ -208,6 +209,10 @@
 - **What an older client would refuse** is sent only to a client that asked for it, with
   a `reads=` word or a media type. A newer client asks again without it when an older
   host refuses.
+- **A background that came later** is named in a theme only to a client whose `Accept`
+  is `application/vnd.octant.backgrounds-2+json`, which says that it knows them all. Any
+  other is given [one it knows](application-ground.md#zen-themes-and-other-computers).
+  The next background to come gets a media type of its own.
 - **A command an older host refuses** is sent once more without the new field, unless
   leaving the field out changes what is done.
 - **A list of reasons or states that may grow** is read with an "other" value and the

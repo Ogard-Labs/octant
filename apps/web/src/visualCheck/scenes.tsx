@@ -264,6 +264,7 @@ function themeController(settings: ThemeSettings = DEFAULT_THEME_SETTINGS): Them
     status: "ready",
     settings,
     draft: settings,
+    latest: () => settings,
     version: 1,
     error: undefined,
     hasDraftChanges: false,
@@ -1405,8 +1406,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // One of Octant's own pictures in use: the fold it stands in names it, and
-    // the theme cards show it in both schemes.
+    // One of Octant's own photographs in use: Background opens on the kind it
+    // is of, and the theme cards show it in both schemes.
     id: "settings-background-picture",
     render: () => (
       <SettingsView

@@ -32,6 +32,7 @@ import {
 import { flushSync } from "react-dom";
 import { resolveAccessibilityFallbacks, resolveZenLiveCardActivity } from "@octant/domain";
 import type { ResolvedAppBackground, ZenLiveCardActivity } from "@octant/domain";
+import { resolveZenScene } from "@octant/domain/theme-policy";
 import type {
   ZenAssistantSnapshot,
   ZenAppearance,
@@ -80,6 +81,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { StateWord } from "../ui/StatusMark";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
+import { NO_PHOTO } from "../theme/noPhoto";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
 import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import { ZenAppearancePanel } from "./ZenAppearancePanel";
@@ -95,6 +97,7 @@ import { ZenChecklist } from "./widgets/ZenChecklist";
 import { ZenNotes } from "./widgets/ZenNotes";
 import { ZenReference } from "./widgets/ZenReference";
 import { useZenArrivals } from "./useZenArrivals";
+import type { ZenOwnPicture } from "./useZenOwnPicture";
 import { readReferenceAddress } from "./zenReferenceAddress";
 import { scrollFadeRef } from "../ui/scrollFade";
 import {
@@ -178,6 +181,10 @@ export interface ZenSurfaceProps {
   readonly appBackground?: ResolvedAppBackground;
   /** Reads an application-ground photo through the window's own authority. */
   readonly appBackgroundFetcher?: BackgroundImageFetcher;
+  /** In Mono a landscape a space chose is drawn in greys, as the application's is. */
+  readonly mono?: boolean;
+  /** The picture this space was given, in use or put aside, and its file once that has been read. */
+  readonly ownPicture?: ZenOwnPicture;
   readonly backgroundImageUrl?: string;
   readonly backgroundStatus?: "ready" | "loading" | "unavailable";
   readonly onSaveNotes?: (
@@ -793,27 +800,25 @@ export function ZenSurface(props: ZenSurfaceProps) {
 
   const resolvedBackground = resolveZenBackgroundStyle(background, props.backgroundImageUrl);
   /**
-   * The application ground as this space should show it.
-   *
-   * The value arrives already resolved against the theme and the app's own
-   * accessibility settings, and Zen draws that rather than deciding again —
-   * so Increased contrast, which resolves the ground to `none`, clears it
-   * here exactly as it does under the shell. Zen resolves the same two
-   * preferences for its own surface as well, and honours whichever reading
-   * asks for less, rather than moving a picture a space was told to hold
-   * still.
+   * What is drawn behind this space: the scene it chose, or the application
+   * ground, which arrives already resolved against the theme and the app's own
+   * accessibility settings. Zen draws that rather than deciding again, so
+   * Increased contrast, which resolves the ground to `none`, clears it here
+   * exactly as it does under the shell. Zen resolves the same two preferences
+   * for its own surface as well, and honours whichever reading asks for less,
+   * rather than moving a picture a space was told to hold still.
    */
-  const appGround =
-    !resolvedBackground.appGround || props.appBackground === undefined
-      ? undefined
-      : appearance.increasedContrast
+  const appGround = appearance.increasedContrast
+    ? undefined
+    : background.kind === "scene"
+      ? resolveZenScene(background, {
+          mono: props.mono === true,
+          reducedMotion: appearance.reducedMotion,
+        })
+      : !resolvedBackground.appGround || props.appBackground === undefined
         ? undefined
         : appearance.reducedMotion && props.appBackground.backgroundAnimated
-          ? {
-              ...props.appBackground,
-              backgroundAnimated: false,
-              backgroundUrl: props.appBackground.backgroundStillUrl,
-            }
+          ? { ...props.appBackground, backgroundAnimated: false }
           : props.appBackground;
   const groundEffectLayer = resolveGroundEffect(appearance, props.backgroundImageUrl);
   const overlay = Math.max(
@@ -1236,8 +1241,12 @@ export function ZenSurface(props: ZenSurfaceProps) {
       tabIndex={0}
     >
       {resolvedBackground.systemGround ? <div aria-hidden="true" className="zen-ground" /> : null}
-      {appGround === undefined || props.appBackgroundFetcher === undefined ? null : (
-        <AppBackdrop fetcher={props.appBackgroundFetcher} placement="zen" resolved={appGround} />
+      {appGround === undefined ? null : (
+        <AppBackdrop
+          fetcher={props.appBackgroundFetcher ?? NO_PHOTO}
+          placement="zen"
+          resolved={appGround}
+        />
       )}
       {groundEffectLayer === null ? null : <ZenGroundEffectLayer {...groundEffectLayer} />}
       <div className="zen-surface__titlebar window-drag-region" aria-hidden="true" />
@@ -1595,6 +1604,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
             >
               <ZenAppearancePanel
                 appearance={storedAppearance}
+                mono={props.mono === true}
+                ownPicture={props.ownPicture}
+                ownPictureUrl={
+                  props.backgroundStatus === "loading" ? undefined : props.backgroundImageUrl
+                }
                 {...(props.onUpdateAppearance === undefined
                   ? {}
                   : { onUpdateAppearance: props.onUpdateAppearance })}
@@ -1923,6 +1937,10 @@ function resolveZenBackgroundStyle(
     // about it is decided here.
     return { style: { backgroundColor: SYSTEM_GROUND }, systemGround: false, appGround: true };
   }
+  if (background.kind === "scene") {
+    // The application's renderer draws it, over the same workspace colour.
+    return { style: { backgroundColor: SYSTEM_GROUND }, systemGround: false, appGround: false };
+  }
   if (background.kind === "solid") {
     return { style: { backgroundColor: background.color }, systemGround: false, appGround: false };
   }
@@ -1988,9 +2006,7 @@ function sameGeometry(left: ZenGeometry, right: ZenGeometry): boolean {
 
 /**
  * The picture a space's pixel or dither effect prints, or null when the
- * effect is off or the ground is not a picture. An animated picture is
- * printed from its still frame: a canvas holds one frame, and a dithered
- * picture that moved would re-quantize every frame for nothing.
+ * effect is off or the ground is not a picture.
  */
 function resolveGroundEffect(
   appearance: ZenAppearance,
@@ -2004,8 +2020,7 @@ function resolveGroundEffect(
   if (effect === undefined || effect.kind === "none") return null;
   const background = appearance.background;
   if (background.kind === "builtin") {
-    const preset = getZenBuiltinBackground(background.presetId);
-    const src = "stillSrc" in preset ? preset.stillSrc : preset.src;
+    const { src } = getZenBuiltinBackground(background.presetId);
     return { src, fill: background.fill ?? "cover", effect };
   }
   if (background.kind === "image" && uploadedImageUrl !== undefined) {

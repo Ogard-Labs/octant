@@ -16,7 +16,7 @@ import { customThemeTokens } from "@octant/theme/custom-preset";
 import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
 import { useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { offerUndo } from "../app/threadRestUndoStore";
-import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
+import type { BackgroundImageLibrary } from "../settings/PhotoTiles";
 import type { GlassArea } from "../settings/GlassSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -34,9 +34,11 @@ import { SliderField } from "../settings/SliderField";
 import { Check } from "../ui/icons";
 import { AppBackdrop, type BackgroundImageFetcher } from "./AppBackdrop";
 import { FontFamilyPicker } from "./FontFamilyPicker";
+import { NO_PHOTO } from "./noPhoto";
 import { glassCoat, glassGround, sidePanelCoat, useAskedContrast } from "./ThemeSettingsProvider";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
 import "../settings/settings-json-block.css";
+import "../styles/ground-tiles.css";
 import {
   ACCENT_SWATCHES,
   type AccentSwatchId,
@@ -75,7 +77,7 @@ function accentSentence(shown: AccentSwatchId | "custom"): string | undefined {
 }
 
 /**
- * Puts the look, the scenery and the fonts back to how Octant starts. The window
+ * Puts the look, the background and the fonts back to how Octant starts. The window
  * holds the whole theme, so a reset is taken back, not asked about.
  */
 export function ResetTheme(props: { readonly controller: ThemeController }) {
@@ -88,7 +90,7 @@ export function ResetTheme(props: { readonly controller: ThemeController }) {
     }
     offerUndo({
       title: "Theme reset",
-      detail: "The look, the scenery and the fonts are back to how Octant starts.",
+      detail: "The look, the background and the fonts are back to how Octant starts.",
       undo: () => void controller.applyPatch(before),
     });
   };
@@ -1044,9 +1046,6 @@ const THEME_TILES = [
   draws: ReadonlyArray<"light" | "dark">;
 }>;
 
-const NO_PHOTO: BackgroundImageFetcher = () =>
-  Promise.reject(new Error("No photo library is available."));
-
 /** The lines of text a small window shows, as shares of their column. */
 const SIDEBAR_LINES = [75, 55, 85, 65, 75];
 const PAGE_LINES = [58, 81, 70, 47];
@@ -1097,7 +1096,7 @@ function ThemeTiles(props: {
   return (
     <OctantRadioGroup
       aria-label="Theme mode"
-      className="settings-ground-tiles settings-ground-tiles--themes"
+      className="ground-tiles ground-tiles--themes"
       onValueChange={(next) => {
         const tile = THEME_TILES.find(({ mode }) => mode === next);
         if (tile !== undefined) props.onChoose(tile.mode);
@@ -1107,14 +1106,14 @@ function ThemeTiles(props: {
       {THEME_TILES.map(({ mode, label, draws }) => (
         <OctantRadioGroupItem
           aria-label={label}
-          className="settings-ground-tile"
+          className="ground-tile"
           key={mode}
           value={mode}
           variant="bare"
         >
           <span
             aria-hidden="true"
-            className="settings-ground-tile__page settings-theme-tile"
+            className="ground-tile__page settings-theme-tile"
             data-glass={glass}
             data-ground={scenery.kind === "none" ? "none" : scenery.scope}
           >
@@ -1139,7 +1138,7 @@ function ThemeTiles(props: {
               </span>
             ))}
           </span>
-          <span aria-hidden="true" className="settings-ground-tile__label">
+          <span aria-hidden="true" className="ground-tile__label">
             {draft.mode === mode ? <Check size={12} /> : null}
             {label}
           </span>

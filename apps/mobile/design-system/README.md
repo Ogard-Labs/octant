@@ -209,7 +209,7 @@ Settings, in the order the page has them:
 - **Colours** can follow one pairing. Use its built-in or custom preset and
   accent for the phone's scheme. Keep the phone's own colours as the fallback.
 - **Accent:** Colour (default) / Mono when using this phone's colours
-- **Background:** one of the desktop's seven landscapes (Ridges by default),
+- **Background:** one of the desktop's twelve landscapes (Ridges by default),
   Plain or the person's photo; and under More backgrounds a pattern in the
   theme's colours or a bundled picture (Soft glow, Graphite, Sunset, Signal or
   Atmosphere)

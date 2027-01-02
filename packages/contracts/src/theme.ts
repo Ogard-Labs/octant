@@ -6,7 +6,9 @@ import {
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { ZenBuiltinBackgroundId } from "./backgroundCatalog";
+import { AppBackgroundLandscape, ZenBuiltinBackgroundId } from "./backgroundCatalog";
+
+export { AppBackgroundLandscape, LATER_BACKGROUNDS_MEDIA_TYPE } from "./backgroundCatalog";
 
 const brandedString = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty()), Schema.brand<B>(brand));
@@ -242,18 +244,6 @@ export type AppBackgroundEffect = typeof AppBackgroundEffect.Type;
  */
 export const AppBackgroundMotion = Schema.Literals(["still", "pulse", "wave"]);
 export type AppBackgroundMotion = typeof AppBackgroundMotion.Type;
-
-/** A place drawn in dots, in colours of its own: a thread stands at its foot. */
-export const AppBackgroundLandscape = Schema.Literals([
-  "ridges",
-  "dunes",
-  "aurora",
-  "fjord",
-  "lighthouse",
-  "undersea",
-  "signal",
-]);
-export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
 
 /**
  * What the pixel ground draws: one of the landscapes, or in the theme's own ink

@@ -238,10 +238,8 @@ import {
 import { SidebarRowDetailsSettings } from "../settings/SidebarRowDetailsSettings";
 import { ThreadGroupsSettings } from "../settings/ThreadGroupsSettings";
 import type { FolderSettingsController } from "../folder/useFolderSettings";
-import {
-  AppBackgroundSettings,
-  type BackgroundImageLibrary,
-} from "../settings/AppBackgroundSettings";
+import { AppBackgroundSettings } from "../settings/AppBackgroundSettings";
+import type { BackgroundImageLibrary } from "../settings/PhotoTiles";
 import { SettingsLinkNotShown } from "../settings/SettingsLinkNotShown";
 import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSearchResults";
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
@@ -3475,6 +3473,7 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
         background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
         focused={focusedSetting === settingId("app-background")}
         increasedContrast={increasedContrast || theme.draft.increasedContrast === true}
+        latest={() => theme.latest()?.appBackground ?? DEFAULT_APP_BACKGROUND}
         library={props.backgroundImageLibrary}
         mono={theme.draft.style === "mono"}
         onChange={(appBackground) => {
@@ -4212,7 +4211,7 @@ function SidebarBackgroundSettings({
         {...(suspended
           ? {
               description:
-                "The scenery lies behind the whole window, the sidebar too. To use this one, change Show behind on the Appearance page.",
+                "The background lies behind the whole window, the sidebar too. To use this one, change Show behind on the Appearance page.",
             }
           : {})}
         focused={focused}

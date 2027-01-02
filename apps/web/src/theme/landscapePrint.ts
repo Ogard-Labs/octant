@@ -159,7 +159,7 @@ const SAMPLE_LAND = 0.76;
 
 /**
  * Where a landscape's light stands in the window, as a share of its width, and
- * for the two with things at their sides how far out those stand: beside what is
+ * for one with things at its sides how far out those stand: beside what is
  * written, where a thread leaves the most room.
  */
 const IN_WINDOW: Readonly<
@@ -172,6 +172,11 @@ const IN_WINDOW: Readonly<
   lighthouse: { light: 0.5, aside: 0.57 },
   undersea: { light: 0.5, aside: 0.57 },
   signal: { light: 0.5 },
+  pines: { light: 0.5, aside: 0.57 },
+  snowfall: { light: 0.5, aside: 0.57 },
+  skyline: { light: 0.5, aside: 0.57 },
+  clouds: { light: 0.5, aside: 0.57 },
+  orbit: { light: 0.5, aside: 0.57 },
 };
 
 /** How a picture that fills the window, or a frame this tall in it, is composed. */

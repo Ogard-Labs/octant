@@ -13,11 +13,13 @@ import {
   serializeOctantTheme,
   type MissingThemePhoto,
 } from "@octant/theme/import";
-import { currentAppBackground, landscapeOf } from "@octant/domain/theme-policy";
+import { currentAppBackground, landscapeOf, rememberingEarlier } from "@octant/domain/theme-policy";
 import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@octant/theme/export";
+import { overridesDroppedInAnyShownMode } from "@octant/theme/fallback";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reapplyChange, sameValue, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { sendWithNewField } from "../lib/sendWithNewField";
+import { LATER_BACKGROUND } from "./laterBackground";
 
 /**
  * What an import did: it applied the theme (naming any photo left out), or
@@ -46,6 +48,8 @@ export interface ThemeController {
   readonly status: ThemeControllerStatus;
   readonly settings: ThemeSettings | undefined;
   readonly draft: ThemeSettings | undefined;
+  /** The draft as it is by now, for work that can outlast the page it began on. */
+  readonly latest: () => ThemeSettings | undefined;
   readonly version: number;
   readonly error: string | undefined;
   readonly hasDraftChanges: boolean;
@@ -109,10 +113,13 @@ export function useThemeController(options: {
   // user chose last. Writes queue, and each reads the version as it goes out.
   const versionRef = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  // Counts the times this window read settings another one had saved. A change
-  // made from an earlier reading, queued or still a draft, is put onto the
-  // newer settings before it goes out.
+  // Counts the times this window read settings another one had saved, or had a
+  // choice refused. A change made before that, queued or still a draft, is put
+  // onto what is saved before it goes out.
   const readings = useRef(0);
+  // Whether the error is about a choice that was put back. No later save holds that
+  // choice, so its reason stays until the next change is made.
+  const putBack = useRef(false);
 
   const accept = useCallback((saved: ThemeSettings, savedVersion: number) => {
     setSettings(saved);
@@ -151,6 +158,8 @@ export function useThemeController(options: {
       mounted.current = false;
     };
   }, [load]);
+
+  const latest = useCallback(() => draftRef.current, []);
 
   const updateDraft = useCallback((patch: Partial<ThemeSettings>) => {
     const current = draftRef.current;
@@ -192,7 +201,7 @@ export function useThemeController(options: {
           // not visually roll that newer choice back while its own write waits.
           if (draftRef.current === next) showDraft(result.settings, result.settings);
           setStatus("ready");
-          setError(undefined);
+          if (!putBack.current) setError(undefined);
           return true;
         } catch (cause) {
           if (!mounted.current) return false;
@@ -206,6 +215,7 @@ export function useThemeController(options: {
               putOnNewest();
               if (attempt < SAVE_ATTEMPTS) continue;
             }
+            putBack.current = false;
             setStatus("conflict");
             setError(
               "This change is shown here but not saved, because another window changed these settings at the same time. Make it again to save it.",
@@ -213,27 +223,32 @@ export function useThemeController(options: {
             return false;
           }
           // Refused without the field too, so the choice itself is at fault. A save
-          // carries the whole theme: left in the draft, a refused choice would have
-          // every later one refused with it.
+          // carries the whole theme: left in the draft, or in a change that waits
+          // behind it, a refused choice would have every later one refused with it.
           const saved = savedRef.current;
           const invalid = cause instanceof ThemeClientFailure && cause.category === "invalid";
-          const scenery =
+          const later =
             invalid &&
-            isLaterScenery(next.appBackground) &&
-            !sameValue(next.appBackground, saved?.appBackground);
-          if (
-            (scenery ||
-              (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next))) &&
-            draftRef.current === next &&
-            saved !== undefined
-          ) {
-            unsaved.current = [];
-            showDraft(saved, saved);
+            mayBeLaterBackground(next.appBackground) &&
+            !sameValue(next.appBackground, saved?.appBackground) &&
+            !overridesDroppedInAnyShownMode(next);
+          const refused =
+            saved !== undefined &&
+            (later || (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next)));
+          if (refused) {
+            readings.current += 1;
+            if (draftRef.current === next) {
+              unsaved.current = [];
+              showDraft(saved, saved);
+            } else {
+              unsaved.current = unsaved.current.filter((waiting) => waiting !== write);
+            }
           }
+          putBack.current = refused;
           setStatus("unavailable");
           setError(
-            scenery
-              ? "The Octant this window is connected to is older and does not have this scenery. Update Octant there, or choose Ridges."
+            later
+              ? LATER_BACKGROUND
               : cause instanceof Error
                 ? cause.message
                 : "Appearance settings could not be applied.",
@@ -252,6 +267,7 @@ export function useThemeController(options: {
       const write: ThemeWrite = { ...from, next, whole };
       unsaved.current = [...unsaved.current, write];
       draftFrom.current = { ...from, before: next };
+      putBack.current = false;
       // Queued behind whatever is already in flight, so this write expects the
       // version that one produced rather than the version this render saw.
       const started = queue.current;
@@ -371,6 +387,7 @@ export function useThemeController(options: {
     status,
     settings,
     draft,
+    latest,
     version,
     error,
     hasDraftChanges,
@@ -415,15 +432,24 @@ function withoutStrength(settings: ThemeSettings): ThemeSettings {
   };
 }
 
-/** What an older host may not know of a theme, newest first. */
-const WITHOUT_NEWER_FIELDS = [withoutStrength, withoutRemembered];
+/** The theme as a host from before the later backgrounds reads one that only remembers them. */
+function withoutLaterMemories(settings: ThemeSettings): ThemeSettings {
+  const appBackground = rememberingEarlier(settings.appBackground);
+  return sameValue(appBackground, settings.appBackground)
+    ? settings
+    : { ...settings, appBackground };
+}
 
-/** Whether the theme draws a landscape that a host from before there were several does not know. */
-function isLaterScenery(background: ThemeSettings["appBackground"]): boolean {
+/** What an older host may not know of a theme, newest first. */
+const WITHOUT_NEWER_FIELDS = [withoutLaterMemories, withoutStrength, withoutRemembered];
+
+/** Whether the theme's ground is a landscape or a picture, which an older host may not have. */
+function mayBeLaterBackground(background: ThemeSettings["appBackground"]): boolean {
   return (
-    background.kind === "pixels" &&
-    background.scene !== "ridges" &&
-    landscapeOf(background.scene) !== undefined
+    background.kind === "builtin" ||
+    (background.kind === "pixels" &&
+      background.scene !== "ridges" &&
+      landscapeOf(background.scene) !== undefined)
   );
 }
 

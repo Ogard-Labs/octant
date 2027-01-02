@@ -632,6 +632,11 @@
   font-size: var(--oct-text-sm);
 }
 
+/* Wide enough to judge a colour by. */
+.zen-appearance__swatch {
+  width: 56px;
+}
+
 .zen-appearance__readout {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
@@ -644,10 +649,6 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.zen-appearance__segments[data-disabled] {
-  opacity: var(--oct-disabled-opacity);
-}
-
 /* A part's rows stand clear of its heading and of the next part. */
 .zen-appearance .page-section {
   gap: var(--oct-space-3);
@@ -657,113 +658,6 @@
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.zen-appearance__group,
-.zen-appearance__preset-grid {
-  min-width: 0;
-}
-
-/* A tile keeps room round its picture for its ground and border, so the grid
-   reaches out by that much and the pictures start on the headings' edge. */
-.zen-appearance__preset-grid {
-  margin-inline: calc(-1 * (var(--oct-space-1) + 1px));
-}
-
-.zen-appearance__group {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.zen-appearance__group h4 {
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
-  text-transform: capitalize;
-}
-
-/* One box for every tile, whether a button or the label round a file input:
-   the column fills it, not the longest word in it, so App background and Your
-   picture stand on the same grid as the pictures under them. */
-.zen-appearance__preset-grid > .zen-appearance__preset {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  height: auto;
-  min-width: 0;
-  min-height: 0;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-1);
-  justify-items: stretch;
-  text-align: left;
-}
-
-.zen-appearance__thumb {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border-radius: var(--oct-radius-sm);
-  object-fit: cover;
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
-}
-
-.zen-appearance__preset:hover .zen-appearance__thumb {
-  outline-color: var(--oct-hairline-strong);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
-}
-
-.zen-appearance__thumb--app {
-  color: var(--oct-muted);
-  background:
-    radial-gradient(color-mix(in srgb, var(--oct-fg) 18%, transparent) 1px, transparent 1.5px) 0 0 /
-      6px 6px,
-    var(--oct-bg);
-}
-
-.zen-appearance__thumb--upload {
-  color: var(--oct-muted);
-  background: color-mix(in srgb, var(--oct-fg) 5%, transparent);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline-strong);
-}
-
-.zen-appearance__upload {
-  /* The room a button's border takes. */
-  border: 1px solid transparent;
-  cursor: default;
-}
-
-/* The native control is still the one that opens the file picker and names
-   the choice; the tile is what shows. */
-.zen-appearance__file {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.zen-appearance__preset[aria-pressed="true"] .zen-appearance__preset-name,
-.zen-appearance__upload[data-selected="true"] .zen-appearance__preset-name {
-  color: var(--oct-fg);
-}
-
-.zen-appearance__preset-motion {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.zen-appearance__custom > summary {
-  cursor: default;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.zen-appearance__custom[open] {
-  display: grid;
-  gap: var(--oct-space-2);
 }
 
 .zen-research__resize--w {

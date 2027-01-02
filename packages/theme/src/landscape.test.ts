@@ -5,14 +5,37 @@ import {
   printLandscape,
   type LandscapePrint,
   type PrintedLandscape,
+  type QuietPlace,
 } from "./landscape";
 import { filling, landOf } from "./landscapeFrame";
+import { ORBIT, orbit } from "./landscapeOrbit";
 
-const KINDS = ["ridges", "dunes", "aurora", "fjord", "lighthouse", "undersea", "signal"] as const;
+const KINDS = [
+  "ridges",
+  "dunes",
+  "aurora",
+  "fjord",
+  "lighthouse",
+  "undersea",
+  "pines",
+  "snowfall",
+  "skyline",
+  "clouds",
+  "orbit",
+  "signal",
+] as const;
 /** The ones whose light is a sun, a moon or the sky's own. */
 const SKIES = ["ridges", "dunes", "aurora", "fjord"] as const;
 /** The ones with a lamp in them, in the colour of what waits. */
-const LAMPS = ["lighthouse", "undersea"] as const;
+const LAMPS = [
+  "lighthouse",
+  "undersea",
+  "pines",
+  "snowfall",
+  "skyline",
+  "clouds",
+  "orbit",
+] as const;
 const SHADES = 8;
 
 const RISEN: LandscapePrint = {
@@ -224,6 +247,11 @@ const ONE_INK = {
   fjord: "7010c3d89f24c654",
   lighthouse: "799b2acd1f28beaf",
   undersea: "463dc3b2b8f729cd",
+  pines: "4c450f3340a22cdb",
+  snowfall: "fbdde46bda93614f",
+  skyline: "f29f96070bef2df3",
+  clouds: "324c6c5b97e3e5d0",
+  orbit: "2cc4c424bda069f4",
 };
 
 describe("Signal", () => {
@@ -408,6 +436,20 @@ describe("the quiet place", () => {
       );
     }
   });
+
+  it("leaves a tree that stands there as it is, unless the words lie over the tree", () => {
+    const tree = { x: 180, y: 800, across: 80, down: 60 };
+    const darkest = (quiet: QuietPlace) => {
+      const picture = printLandscape({ ...START, kind: "pines", dark: false, quiet });
+      const lights: Array<number> = [];
+      for (let y = tree.y - 40; y < tree.y + 40; y += START.cell)
+        for (const dot of dotsIn(picture, Math.round(y / START.cell)))
+          if (Math.abs(dot.column * START.cell - tree.x) < 60) lights.push(lightOf(dot));
+      return Math.min(...lights);
+    };
+    expect(darkest(tree)).toBeLessThan(100);
+    expect(darkest({ ...tree, through: true })).toBeGreaterThan(178);
+  });
 });
 
 describe("openLandscape", () => {
@@ -460,6 +502,24 @@ describe("openLandscape", () => {
     // Told the same beat again, it draws them where they were.
     for (let again = 0; again < 30; again += 1) picture.step(60);
     expect(samePicture(picture.rgba, openLandscape(print, 60).rgba)).toBe(true);
+  });
+
+  it.each(KINDS)("has nothing in a still picture of %s that only comes and goes", (kind) => {
+    const large = { width: 2560, height: 1440, composed: 792, sky: 648 };
+    for (const frame of [{}, large])
+      expect(openLandscape({ ...START, ...frame, kind }).rest()).toEqual([]);
+  });
+
+  it("lets a glint along Orbit's limb run out before the next, however large the picture is", () => {
+    const frame = { columns: 40, rows: 40, middle: 20, above: 10, aside: 1, day: false };
+    for (const unit of [60, 124, 300, 480]) {
+      const { parts } = orbit({ ...frame, unit, waits: false }, ORBIT.whole);
+      const passing = parts.filter((part) => part.away !== undefined);
+      expect(passing).toHaveLength(2);
+      for (const { away, pose } of passing)
+        for (let beat = 1; beat <= 3000; beat += 1)
+          if (pose(beat) < pose(beat - 1)) expect(pose(beat)).toBe(away);
+    }
   });
 
   it.each(KINDS)("draws %s at a beat as it would have come to it", (kind) => {

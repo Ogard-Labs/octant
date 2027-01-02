@@ -39,10 +39,13 @@ export function landOf(kind: LandscapePrint["kind"], wanted: number): number {
   return kind === "signal" ? Math.min(wanted, 0.62) : wanted;
 }
 
+/** The ones with their light over the middle and nothing of their own at the sides. */
+const OPEN: ReadonlySet<LandscapePrint["kind"]> = new Set(["ridges", "dunes", "aurora", "fjord"]);
+
 /**
  * Whether a landscape is composed for where its frame ends: things stand at its
  * sides, or a ribbon runs from one to the other.
  */
 export function endsAtItsSides(kind: LandscapePrint["kind"]): boolean {
-  return kind === "lighthouse" || kind === "undersea" || kind === "signal";
+  return !OPEN.has(kind);
 }

@@ -2714,7 +2714,7 @@ describe("SettingsView", () => {
       "scenery, which the page itself draws the glass over",
       { kind: "pixels", scene: "undersea" },
       undefined,
-      "How much of the scenery shows through the side panels.",
+      "How much of the background shows through the side panels.",
     ],
     [
       "a background drawn in the theme's ink",
@@ -2836,7 +2836,9 @@ describe("SettingsView", () => {
     // The overlay lies on a background, and this sidebar has none of its own.
     expect(screen.queryByLabelText("Sidebar overlay color")).toBeNull();
     expect(screen.queryByRole("slider", { name: "Sidebar overlay opacity" })).toBeNull();
-    expect(screen.getByText(/scenery lies behind the whole window, the sidebar too/)).toBeVisible();
+    expect(
+      screen.getByText(/background lies behind the whole window, the sidebar too/),
+    ).toBeVisible();
     expect(applyPatch).not.toHaveBeenCalled();
   });
 
@@ -2860,7 +2862,7 @@ describe("SettingsView", () => {
       navigateTo("Sidebar");
       expect(screen.getByRole("combobox", { name: "Sidebar background type" })).toBeEnabled();
       expect(
-        screen.queryByText(/scenery lies behind the whole window, the sidebar too/),
+        screen.queryByText(/background lies behind the whole window, the sidebar too/),
       ).not.toBeInTheDocument();
     },
   );
@@ -3242,7 +3244,7 @@ describe("SettingsView", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it("opens Appearance on Scenery for a link written when Background was a page", () => {
+  it("opens Appearance on Background for a link written when it was a page", () => {
     renderSettings({
       initialDeepLink: { section: "background", setting: "app-background" },
       themeController: {
@@ -3252,9 +3254,8 @@ describe("SettingsView", () => {
     });
 
     expectOpen("Appearance");
-    expect(screen.getAllByRole("heading", { name: "Scenery" })).toHaveLength(1);
-    const tiles = screen.getByRole("radiogroup", { name: "Scenery" });
-    expect(tiles).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getAllByRole("heading", { name: "Background" })).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Scenery" })).toHaveFocus();
   });
 
   it("says on Appearance why a background change was not saved", () => {
@@ -3319,7 +3320,7 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
     expect(headings()).toEqual([
       "Theme",
-      "Scenery",
+      "Background",
       "Glass, accent and density",
       "Colors",
       "Accessibility",

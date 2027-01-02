@@ -11,6 +11,7 @@ import {
   type SidebarBackgroundId,
   type SidebarBackgroundMetadata,
 } from "@octant/contracts";
+import { misnamedPicture } from "../image/misnamedPicture";
 
 export class SidebarBackgroundTooLarge extends Error {
   override readonly name = "SidebarBackgroundTooLarge";
@@ -41,6 +42,13 @@ const WEBP_RIFF = "RIFF";
 const WEBP_MAGIC = "WEBP";
 const FINALIZED_FILE = "finalized.bin";
 const SIDECAR_FILE = "finalized.meta.json";
+
+/** Read by the person who added the file, whether its name or its bytes say so. */
+export const NOT_A_PHOTO = "That file is not a PNG, JPEG or WebP photo.";
+
+function damaged(): SidebarBackgroundInvalidFormat {
+  return new SidebarBackgroundInvalidFormat("That file is damaged, so Octant cannot read it.");
+}
 
 type BgMediaType = (typeof SIDEBAR_BACKGROUND_MEDIA_TYPES)[number];
 
@@ -74,7 +82,7 @@ function detectMediaType(bytes: Uint8Array): BgMediaType | null {
 
 function decodePngDimensions(bytes: Uint8Array): { width: number; height: number } {
   const buf = Buffer.from(bytes);
-  if (buf.length < 24) throw new SidebarBackgroundInvalidFormat("PNG too short for IHDR.");
+  if (buf.length < 24) throw damaged();
   const width = buf.readUInt32BE(16);
   const height = buf.readUInt32BE(20);
   return { width, height };
@@ -109,9 +117,9 @@ function decodeWebpDimensions(bytes: Uint8Array): { width: number; height: numbe
   if (fourcc === "VP8 ") {
     // VP8 (lossy): RIFF header (12) + "VP8 " (4) + chunk size (4) = offset 20.
     // Frame tag at 20-22, start code 0x9d012a at 23-25, width at 26-27, height at 28-29 (14-bit LE).
-    if (buf.length < 30) throw new SidebarBackgroundInvalidFormat("WebP too short for VP8 header.");
+    if (buf.length < 30) throw damaged();
     if (buf[23] !== 0x9d || buf[24] !== 0x01 || buf[25] !== 0x2a) {
-      throw new SidebarBackgroundInvalidFormat("WebP VP8 start code is missing.");
+      throw damaged();
     }
     const width = buf.readUInt16LE(26) & 0x3fff;
     const height = buf.readUInt16LE(28) & 0x3fff;
@@ -172,26 +180,17 @@ export class SidebarBackgroundStore {
     readonly displayName: string;
   }): Promise<SidebarBackgroundStaged> {
     if (input.bytes.length === 0) {
-      throw new SidebarBackgroundInvalidFormat("Sidebar background must not be empty.");
+      throw new SidebarBackgroundInvalidFormat("That file is empty.");
     }
     if (input.bytes.length > MAX_SIDEBAR_BACKGROUND_BYTES) {
       throw new SidebarBackgroundTooLarge(input.bytes.length);
     }
     const detected = detectMediaType(input.bytes);
-    if (detected === null) {
-      throw new SidebarBackgroundInvalidFormat(
-        "Sidebar background magic bytes are not recognized.",
-      );
+    if (detected === null || !SIDEBAR_BACKGROUND_MEDIA_TYPES.includes(detected)) {
+      throw new SidebarBackgroundInvalidFormat(NOT_A_PHOTO);
     }
     if (detected !== input.mediaType) {
-      throw new SidebarBackgroundInvalidFormat(
-        `Sidebar background media type ${input.mediaType} does not match detected ${detected}.`,
-      );
-    }
-    if (!SIDEBAR_BACKGROUND_MEDIA_TYPES.includes(detected)) {
-      throw new SidebarBackgroundInvalidFormat(
-        `Sidebar background media type ${detected} is not supported.`,
-      );
+      throw new SidebarBackgroundInvalidFormat(misnamedPicture(detected));
     }
     const dims =
       detected === "image/png"
@@ -199,14 +198,10 @@ export class SidebarBackgroundStore {
         : detected === "image/jpeg"
           ? decodeJpegDimensions(input.bytes)
           : decodeWebpDimensions(input.bytes);
-    if (
-      dims.width <= 0 ||
-      dims.height <= 0 ||
-      dims.width > SIDEBAR_BACKGROUND_MAX_WIDTH ||
-      dims.height > SIDEBAR_BACKGROUND_MAX_HEIGHT
-    ) {
+    if (dims.width <= 0 || dims.height <= 0) throw damaged();
+    if (dims.width > SIDEBAR_BACKGROUND_MAX_WIDTH || dims.height > SIDEBAR_BACKGROUND_MAX_HEIGHT) {
       throw new SidebarBackgroundInvalidFormat(
-        `Sidebar background dimensions ${dims.width}x${dims.height} exceed the maximum.`,
+        `That photo is ${dims.width}×${dims.height}. It can be up to ${SIDEBAR_BACKGROUND_MAX_WIDTH}×${SIDEBAR_BACKGROUND_MAX_HEIGHT}.`,
       );
     }
 

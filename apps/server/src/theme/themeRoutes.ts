@@ -1,4 +1,11 @@
-import { decodeThemeCommand, type ThemeFailure } from "@octant/contracts";
+import {
+  decodeThemeCommand,
+  LATER_BACKGROUNDS_MEDIA_TYPE,
+  type ThemeCommand,
+  type ThemeFailure,
+  type ThemeSettings,
+} from "@octant/contracts";
+import { earlierBackground, keepingLater } from "@octant/domain/theme-policy";
 import { authenticateRouteWindowId } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -43,6 +50,10 @@ export function createThemeRouteHandler(dependencies: {
         origin,
       );
     }
+    // An Octant that does not ask for the later backgrounds refuses a theme that names one.
+    const readsLater = request.headers.get("accept") === LATER_BACKGROUNDS_MEDIA_TYPE;
+    const readable = <Answer extends { readonly settings: ThemeSettings }>(answer: Answer) =>
+      readsLater ? answer : withEarlierBackground(answer);
     try {
       if (url.pathname === "/api/theme/bootstrap") {
         if (request.method !== "GET")
@@ -52,7 +63,7 @@ export function createThemeRouteHandler(dependencies: {
             400,
             origin,
           );
-        return json(dependencies.service.bootstrap(), 200, origin);
+        return json(readable(dependencies.service.bootstrap()), 200, origin);
       }
       if (request.method !== "POST")
         return failure("unsupported", "HTTP method is not supported for this route.", 400, origin);
@@ -62,12 +73,18 @@ export function createThemeRouteHandler(dependencies: {
       } catch {
         return failure("invalid", "Theme command body must be valid JSON.", 400, origin);
       }
+      let command: ThemeCommand;
       try {
-        decodeThemeCommand(body);
+        command = decodeThemeCommand(body);
       } catch {
         return failure("invalid", "Theme command is invalid.", 400, origin);
       }
-      return json(dependencies.service.execute(body), 200, origin);
+      if (!readsLater) {
+        const saved = dependencies.service.bootstrap().settings.appBackground;
+        const appBackground = keepingLater(command.settings.appBackground, saved);
+        command = { ...command, settings: { ...command.settings, appBackground } };
+      }
+      return json(readable(dependencies.service.execute(command)), 200, origin);
     } catch (error) {
       if (error instanceof ThemeServiceError) {
         const status =
@@ -88,6 +105,13 @@ export function createThemeRouteHandler(dependencies: {
       return failure("unavailable", "Octant theme service is unavailable.", 503, origin);
     }
   };
+}
+
+function withEarlierBackground<Answer extends { readonly settings: ThemeSettings }>(
+  answer: Answer,
+): Answer {
+  const appBackground = earlierBackground(answer.settings.appBackground);
+  return { ...answer, settings: { ...answer.settings, appBackground } };
 }
 
 function failure(
