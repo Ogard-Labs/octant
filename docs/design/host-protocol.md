@@ -191,8 +191,9 @@
   `remembered`; how a hidden thread row fact is drawn, `hiddenDisplays`; how wide
   a section on Home is, `width`), the window sends them again without it, the
   newest field first. Once they are saved it leaves the field out until it is
-  loaded again. A theme refused every time goes back to the saved one, so a
-  refused choice never stops the next (2026-12-28).
+  loaded again. A theme refused every time goes back to the saved one, and what
+  was chosen meanwhile is put on that, so a refused choice never stops the next
+  (2026-12-28).
 - **It still reads, too.** Such a host refuses the word that says a list of pull
   requests was opened (`occasion`), and the Pull requests page then goes by the
   first visit's rule without saying that anything failed. It refuses the word

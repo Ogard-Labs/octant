@@ -450,6 +450,58 @@ describe("useThemeController", () => {
     },
   );
 
+  const pines: ThemeSettings["appBackground"] = {
+    ...DEFAULT_THEME_SETTINGS.appBackground,
+    scene: "pines",
+  };
+  const plain: ThemeSettings["appBackground"] = {
+    ...DEFAULT_THEME_SETTINGS.appBackground,
+    kind: "none",
+    previous: { kind: "pixels" },
+  };
+  const choices: ReadonlyArray<readonly [string, Partial<ThemeSettings>, Partial<ThemeSettings>]> =
+    [
+      ["None", { appBackground: { ...plain, scene: "pines" } }, { appBackground: plain }],
+      ["another setting", { density: "compact" }, { density: "compact" }],
+    ];
+  it.each(choices)(
+    "saves %s chosen before an older host refused a scenery, and every change after it",
+    async (_, chosen, expected) => {
+      const { client } = refusingClient((theme) => JSON.stringify(theme).includes('"pines"'));
+      const view = mount(client);
+      await waitFor(() => expect(view.result.current.status).toBe("ready"));
+
+      await act(async () => {
+        const first = view.result.current.applyPatch({ appBackground: pines });
+        const second = view.result.current.applyPatch(chosen);
+        expect(await Promise.all([first, second])).toEqual([false, true]);
+      });
+      const saved = { ...DEFAULT_THEME_SETTINGS, ...expected };
+      expect(view.result.current.settings).toEqual(saved);
+      expect(view.result.current.draft).toEqual(saved);
+      expect(view.result.current.error).toBeUndefined();
+
+      await act(async () => {
+        expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
+      });
+      expect(view.result.current.settings).toEqual({ ...saved, mode: "dark" });
+    },
+  );
+
+  it("does not call the host older when it is a colour that it refuses", async () => {
+    const { client } = refusingClient(({ semanticOverrides }) => semanticOverrides.length > 0);
+    const view = mount(client);
+    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+    // The dark page's own colour, so text in it could not be read there.
+    const unreadable = { role: "text-primary", color: "#131417", mode: "dark" } as const;
+
+    await act(async () => {
+      expect(await view.result.current.applyPatch({ semanticOverrides: [unreadable] })).toBe(false);
+      expect(await view.result.current.applyPatch({ appBackground: pines })).toBe(false);
+    });
+    expect(view.result.current.error).toBe("Theme command is invalid.");
+  });
+
   it("puts a choice back that is refused without that too, so the next one is saved", async () => {
     const saved = { ...DEFAULT_THEME_SETTINGS, appBackground: flowingAfterPixels };
     const { client, sent } = refusingClient(({ density }) => density === "compact", saved);

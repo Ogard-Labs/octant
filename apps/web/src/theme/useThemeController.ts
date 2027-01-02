@@ -13,8 +13,9 @@ import {
   serializeOctantTheme,
   type MissingThemePhoto,
 } from "@octant/theme/import";
-import { currentAppBackground, landscapeOf } from "@octant/domain/theme-policy";
+import { currentAppBackground, landscapeOf, rememberingEarlier } from "@octant/domain/theme-policy";
 import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@octant/theme/export";
+import { overridesDroppedInAnyShownMode } from "@octant/theme/fallback";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reapplyChange, sameValue, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { sendWithNewField } from "../lib/sendWithNewField";
@@ -110,9 +111,9 @@ export function useThemeController(options: {
   // user chose last. Writes queue, and each reads the version as it goes out.
   const versionRef = useRef(0);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  // Counts the times this window read settings another one had saved. A change
-  // made from an earlier reading, queued or still a draft, is put onto the
-  // newer settings before it goes out.
+  // Counts the times this window read settings another one had saved, or had a
+  // choice refused. A change made before that, queued or still a draft, is put
+  // onto what is saved before it goes out.
   const readings = useRef(0);
 
   const accept = useCallback((saved: ThemeSettings, savedVersion: number) => {
@@ -214,22 +215,27 @@ export function useThemeController(options: {
             return false;
           }
           // Refused without the field too, so the choice itself is at fault. A save
-          // carries the whole theme: left in the draft, a refused choice would have
-          // every later one refused with it.
+          // carries the whole theme: left in the draft, or in a change that waits
+          // behind it, a refused choice would have every later one refused with it.
           const saved = savedRef.current;
           const invalid = cause instanceof ThemeClientFailure && cause.category === "invalid";
           const later =
             invalid &&
             mayBeLaterBackground(next.appBackground) &&
-            !sameValue(next.appBackground, saved?.appBackground);
+            !sameValue(next.appBackground, saved?.appBackground) &&
+            !overridesDroppedInAnyShownMode(next);
           if (
             (later ||
               (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next))) &&
-            draftRef.current === next &&
             saved !== undefined
           ) {
-            unsaved.current = [];
-            showDraft(saved, saved);
+            readings.current += 1;
+            if (draftRef.current === next) {
+              unsaved.current = [];
+              showDraft(saved, saved);
+            } else {
+              unsaved.current = unsaved.current.filter((waiting) => waiting !== write);
+            }
           }
           setStatus("unavailable");
           setError(
@@ -416,8 +422,16 @@ function withoutStrength(settings: ThemeSettings): ThemeSettings {
   };
 }
 
+/** The theme as a host from before the later backgrounds reads one that only remembers them. */
+function withoutLaterMemories(settings: ThemeSettings): ThemeSettings {
+  const appBackground = rememberingEarlier(settings.appBackground);
+  return sameValue(appBackground, settings.appBackground)
+    ? settings
+    : { ...settings, appBackground };
+}
+
 /** What an older host may not know of a theme, newest first. */
-const WITHOUT_NEWER_FIELDS = [withoutStrength, withoutRemembered];
+const WITHOUT_NEWER_FIELDS = [withoutLaterMemories, withoutStrength, withoutRemembered];
 
 /** Whether the theme's ground is a landscape or a picture, which an older host may not have. */
 function mayBeLaterBackground(background: ThemeSettings["appBackground"]): boolean {
