@@ -63,6 +63,15 @@ describe("modules kept off the first load", () => {
     ).toEqual(["apps/web/src/home/homeGround.ts"]);
   });
 
+  it("allows finding a provider's program at startup and flags what Settings says about providers", () => {
+    expect(
+      keptOffModulesInFirstLoad([
+        "/checkout/apps/web/src/providers/providerDetection.ts",
+        "/checkout/apps/web/src/providers/providerSettingsPresentation.ts",
+      ]),
+    ).toEqual(["apps/web/src/providers/providerSettingsPresentation.ts"]);
+  });
+
   it("names the Canvas contract when the first load renders it", () => {
     expect(
       keptOffModulesInFirstLoad([

@@ -107,7 +107,6 @@ import {
   driverLabel,
   providerRefusalCopy,
   providerRefusalGuidance,
-  providerWithheldReason,
   formatProbeTimestamp,
   incompatibleReadinessFacts,
   protocolLabel,
@@ -121,10 +120,13 @@ import {
   providerRowReadinessLabel,
   titleCase,
   claudeAuthenticationLabel,
+} from "./providerSettingsPresentation";
+import {
   isAbsenceProven,
   isDetectedLocally,
   providerBinaryPath,
-} from "./providerSettingsPresentation";
+  providerWithheldReason,
+} from "./providerDetection";
 import type { ProviderSettingsViewProps } from "./ProviderSettingsView";
 import type { LocateBinaryOutcome } from "./useDiscoveryController";
 

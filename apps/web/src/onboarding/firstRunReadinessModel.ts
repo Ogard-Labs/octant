@@ -11,7 +11,7 @@ import {
   isAbsenceProven,
   isDetectedLocally,
   providerBinaryPath,
-} from "../providers/providerSettingsPresentation";
+} from "../providers/providerDetection";
 
 /**
  * How one configured provider looks to a user completing first run.

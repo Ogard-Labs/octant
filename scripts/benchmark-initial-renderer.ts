@@ -45,6 +45,9 @@ export const KEPT_OFF_FIRST_LOAD: ReadonlyArray<string> = [
   // Home's outline needs the page's columns. Only the page has words for a background to keep
   // clear of, and it brings the long mask that does so.
   "apps/web/src/home/homeGround.ts",
+  // First run and the provider controller need what `providerDetection.ts` holds. Only the views
+  // that describe a provider need its words.
+  "apps/web/src/providers/providerSettingsPresentation.ts",
 ];
 
 /** The kept-off modules among the ids of modules that render code in the first load. */

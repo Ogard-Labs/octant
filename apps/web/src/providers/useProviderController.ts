@@ -60,7 +60,7 @@ import { parseClaudeAccountAccent } from "./configuration/claudeAccountValues";
 import { runProviderOAuthCommand } from "./providerOAuthClient";
 import type { ProviderOAuthCommand } from "./ProviderOAuthSignIn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { providerWithheldReason } from "./providerSettingsPresentation";
+import { providerWithheldReason } from "./providerDetection";
 import { samePollingData } from "../polling/samePollingData";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { isKeyringAdvice } from "@octant/domain/keyring-advice";
