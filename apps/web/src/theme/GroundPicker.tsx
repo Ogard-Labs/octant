@@ -52,9 +52,11 @@ export function GroundPicker<Kind extends string>(props: {
 }) {
   const { inUse, kinds } = props;
   const [open, setOpen] = useState<Kind>(inUse ?? kinds[0].id);
-  // A background chosen elsewhere, or brought back by Undo, is shown among its own.
+  const amongTiles = useRef(false);
+  // A background chosen elsewhere, or brought back by Undo, is shown among its own. One
+  // that is refused leaves a person where they pressed it, to choose another there.
   useEffect(() => {
-    if (inUse !== undefined) setOpen(inUse);
+    if (inUse !== undefined && !amongTiles.current) setOpen(inUse);
   }, [inUse]);
   return (
     <OctantTabs
@@ -76,7 +78,17 @@ export function GroundPicker<Kind extends string>(props: {
         {props.plain}
       </div>
       {kinds.map(({ id, tiles }) => (
-        <OctantTabsPanel className="ground-picker__tiles" key={id} value={id}>
+        <OctantTabsPanel
+          className="ground-picker__tiles"
+          key={id}
+          onBlur={() => {
+            amongTiles.current = false;
+          }}
+          onFocus={() => {
+            amongTiles.current = true;
+          }}
+          value={id}
+        >
           {tiles}
         </OctantTabsPanel>
       ))}

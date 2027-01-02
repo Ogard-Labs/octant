@@ -34,9 +34,10 @@ function show(
   dials: Partial<ZenAppearance> = {},
 ) {
   const onUpdateAppearance = vi.fn();
-  const panel = (next: ZenBackground) => (
+  const panel = (next: ZenBackground, now: typeof props = {}) => (
     <ZenAppearancePanel
       {...props}
+      {...now}
       appearance={{
         ...DIALS,
         reducedMotion: false,
@@ -53,7 +54,7 @@ function show(
     onUpdateAppearance,
     user: userEvent.setup(),
     /** The same panel once the space has saved another background. */
-    as: (next: ZenBackground) => rerender(panel(next)),
+    as: (next: ZenBackground, now?: typeof props) => rerender(panel(next, now)),
   };
 }
 
@@ -207,6 +208,18 @@ describe("the Zen appearance panel", () => {
       dimming: 20,
       background: { ...own, overlay: 20, fill: "cover" },
     });
+  });
+
+  it("leads on to adding a picture when the one that was pressed is gone", async () => {
+    const onUploadBackground = vi.fn();
+    const view = show(drawn("pines"), { ownPicture: OWN_PICTURE, onUploadBackground });
+    await view.user.click(kind("Photo"));
+    await view.user.click(tile("Your picture"));
+    view.as(OWN_PICTURE);
+
+    view.as(drawn("pines"), { ownPicture: undefined });
+    expect(screen.queryByRole("radio", { name: "Your picture" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add your own" })).toHaveFocus();
   });
 
   it("offers no upload where the space cannot take one", () => {

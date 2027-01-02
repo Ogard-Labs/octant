@@ -241,6 +241,17 @@ describe("AppBackgroundSettings", () => {
     expect(tile("Burst")).toBeChecked();
   });
 
+  it("leaves a person among the tiles where they pressed one the host then refused", async () => {
+    const view = show(DEFAULT_APP_BACKGROUND);
+    await choose(view.user, "Tide");
+    view.as({ ...DEFAULT_APP_BACKGROUND, kind: "builtin", presetId: "tide" });
+    expect(tile("Tide")).toBeChecked();
+
+    view.as(DEFAULT_APP_BACKGROUND);
+    expect(tile("Tide")).not.toBeChecked();
+    expect(tile("Tide")).toHaveFocus();
+  });
+
   it.each([
     ["a landscape", { kind: "pixels", scene: "fjord" }, ["dots", "strength", "motion", "scope"]],
     [

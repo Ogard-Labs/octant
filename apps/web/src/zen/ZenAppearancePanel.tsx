@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   ZenAppearance,
   ZenBackground,
@@ -158,7 +158,16 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
 
   const chosenIn = (kind: GroundKind) => (chosen?.kind === kind ? chosen.tile : "");
   const own = background.kind === "image" ? background : props.ownPicture;
-  const photosInPlace = useTilesInPlace(own !== undefined);
+  const hasOwn = own !== undefined;
+  const photosInPlace = useTilesInPlace(hasOwn);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const pressedOwn = useRef(false);
+  // A picture whose file is gone takes the tile that was pressed with it, so the focus
+  // goes to the one beside it, which adds another.
+  useEffect(() => {
+    if (!hasOwn && pressedOwn.current && document.activeElement === document.body)
+      addButton.current?.focus();
+  }, [hasOwn]);
   const drawnTile = ({ id, label }: { readonly id: ZenScene; readonly label: string }) => (
     <DrawnTile
       ground={resolveZenScene(asScene(id), { mono, reducedMotion: true })}
@@ -232,11 +241,13 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
                     disabled={props.onUploadBackground === undefined}
                     inputLabel="Choose a photo to upload"
                     onPick={(file) => props.onUploadBackground?.(file)}
+                    ref={addButton}
                   />
                   <OctantRadioGroup
                     aria-label="Photo"
                     className="ground-tiles__choices"
                     onValueChange={(next) => {
+                      pressedOwn.current = next === OWN_PICTURE;
                       const shown = PHOTOGRAPHS.find(({ id }) => id === next);
                       if (shown !== undefined) choosePicture(shown.id);
                       // It comes back in the fill it had, unless a picture in use says another.
