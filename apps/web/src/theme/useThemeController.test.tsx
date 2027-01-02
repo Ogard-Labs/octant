@@ -1,5 +1,9 @@
 import { ThemeClientFailure, type ThemeClient } from "@octant/client-runtime/theme-client";
-import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import {
+  decodeThemeSemanticOverrides,
+  DEFAULT_THEME_SETTINGS,
+  type ThemeSettings,
+} from "@octant/contracts/theme";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { overridesForAccent } from "./accentSwatches";
@@ -493,10 +497,12 @@ describe("useThemeController", () => {
     const view = mount(client);
     await waitFor(() => expect(view.result.current.status).toBe("ready"));
     // The dark page's own colour, so text in it could not be read there.
-    const unreadable = { role: "text-primary", color: "#131417", mode: "dark" } as const;
+    const unreadable = decodeThemeSemanticOverrides([
+      { role: "text-primary", color: "#131417", mode: "dark" },
+    ]);
 
     await act(async () => {
-      expect(await view.result.current.applyPatch({ semanticOverrides: [unreadable] })).toBe(false);
+      expect(await view.result.current.applyPatch({ semanticOverrides: unreadable })).toBe(false);
       expect(await view.result.current.applyPatch({ appBackground: pines })).toBe(false);
     });
     expect(view.result.current.error).toBe("Theme command is invalid.");

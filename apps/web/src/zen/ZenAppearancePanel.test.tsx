@@ -211,7 +211,11 @@ describe("the Zen appearance panel", () => {
 
   it("offers no upload where the space cannot take one", () => {
     show(LOFOTEN);
-    expect(screen.getByRole("button", { name: "Add your own" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add your own" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.getByLabelText("Choose a photo to upload")).toBeDisabled();
   });
 
   it("keeps a person's own colors in a kind of their own, and applies them when asked", async () => {

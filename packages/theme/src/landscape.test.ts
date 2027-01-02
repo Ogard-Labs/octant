@@ -441,10 +441,11 @@ describe("the quiet place", () => {
     const tree = { x: 180, y: 800, across: 80, down: 60 };
     const darkest = (quiet: QuietPlace) => {
       const picture = printLandscape({ ...START, kind: "pines", dark: false, quiet });
-      const dots = Array.from({ length: 20 }, (_, row) => dotsIn(picture, 190 + row)).flat();
-      return Math.min(
-        ...dots.filter(({ column }) => column >= 30 && column < 60).map((dot) => lightOf(dot)),
-      );
+      const lights: Array<number> = [];
+      for (let y = tree.y - 40; y < tree.y + 40; y += START.cell)
+        for (const dot of dotsIn(picture, Math.round(y / START.cell)))
+          if (Math.abs(dot.column * START.cell - tree.x) < 60) lights.push(lightOf(dot));
+      return Math.min(...lights);
     };
     expect(darkest(tree)).toBeLessThan(100);
     expect(darkest({ ...tree, through: true })).toBeGreaterThan(178);
