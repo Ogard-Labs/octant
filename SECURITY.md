@@ -47,11 +47,11 @@ branches.
   you check by hand, connections you set up and an optional Gravatar lookup.
   **Package downloads** controls provider version checks, provider downloads
   and downloads of pinned Connector packages.
-- **Server-side authority.** Chat, Work, and Code are enforced by the server
-  before any side effect; the renderer never grants itself capability. Chat
-  Projects have no filesystem or shell authority. Work binds one confined
-  folder. Code binds one confined folder and starts approval-gated; Plan access
-  is read-only.
+- **Server-side authority.** What a thread was given to work in is enforced by the
+  server before any side effect; the renderer never grants itself capability. A
+  thread without a folder has no filesystem or shell authority. A folder thread
+  binds one confined folder. A checkout thread binds one confined folder and
+  starts approval-gated; Plan access is read-only.
 - **Approvals.** Tool calls, promotions from Work to Code, pairing, and
   extension installs require explicit user approval on the host, not only in
   the renderer.

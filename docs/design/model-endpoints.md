@@ -30,7 +30,7 @@ unavailable switch; an already-enabled endpoint can still be turned off after
 it becomes unsupported. Turning it off blocks new submissions and requests
 cancellation of known active jobs, without promising remote termination.
 
-The Code thread's separate disclosure reviews the exact text and asks for
+The checkout thread's separate disclosure reviews the exact text and asks for
 remote execution and cost consent per job. No key is entered in that review.
 A local window or a paired device changes the setting or submits a job
 (maintainer decision, 2026-11-12; built for a device the host's own person
@@ -64,7 +64,7 @@ missing runtime](provider-runtimes.md#installing-a-missing-runtime)). Every
 other runtime still says to install it from its maker, then look again. The page
 also holds the runtime's own Providers & Models card (an endpoint links to its
 own page under Octant Harness instead). It says its state (Available, Enabled, Signed in,
-and Ready, each in words), What it can do (Chat, Work, Code, and Agent loop in
+and Ready, each in words), What it can do (text, folder and checkout threads, and Agent loop in
 plain sentences, which also say whether Octant's sandbox or the runtime's own
 confines a runtime, as the confinement matrix in the architecture records it),
 and Package (Bundled with Octant, installed, trusted and by whom it was
@@ -562,7 +562,7 @@ do not carry them.
 Every Claude Code card's details carry one host-scoped switch, **Enable Claude
 artifacts**, off for every account until the person enables it (maintainer
 requests, 2026-10-27 and 2026-10-28). It makes the choice available; it switches
-no thread. Its help says what it does: the account's Work and Code threads may
+no thread. Its help says what it does: the account's folder and checkout threads may
 publish documents, reports, and pages to the person's claude.ai account instead
 of making an Octant artifact; Octant's own stay the default and each thread
 chooses for itself; a published page leaves this computer; below Full access
@@ -601,7 +601,7 @@ telemetry exception in
 Under the Claude artifacts and Claude Design rule ([Claude Code
 runtime](runtime-claude.md) and [Approval
 policies](approvals.md#approval-policies); maintainer decision, 2026-11-16) the
-switch alone offers the tool in the account's Work and Code threads, with every
+switch alone offers the tool in the account's folder and checkout threads, with every
 action so Claude Design works, the telemetry follows the person's own settings
 outside Strict, and each account keeps its own switch ([several Claude
 accounts](runtime-claude.md)).
@@ -612,8 +612,7 @@ accounts](runtime-claude.md)).
 account, on a row that says it is the account ("Account: Claude Code"), off
 until the person enables it. The local account details show its state and open
 Experimental. A paired browser or another computer's provider page without that
-destination keeps the same switch in account details. It opts the account's Work
-and Code threads outside Plan and Strict into Claude Code's experimental Code
+destination keeps the same switch in account details. It opts the account's folder and checkout threads outside Plan and Strict into Claude Code's experimental Code
 Mode on Claude Code 2.1.330 or later, without lifting Octant's telemetry guards.
 A warning beside the switches says that Code Mode is experimental and may change
 or fall back to ordinary tools in any Claude Code release, that generated
@@ -735,7 +734,7 @@ keys and sign-in credentials.
 
 **Use first message** keeps the locally derived title. When a model is selected,
 the host makes one background, tool-free request for the first person-authored
-turn of a new Chat, Work, or Code thread whose title was derived from that
+turn of a new thread whose title was derived from that
 message. The request contains at most 2,000 characters of the message, with
 recognizable secrets redacted. It includes no attachments or thread history.
 The chosen endpoint can be different from the thread's model, satisfies any
@@ -747,7 +746,7 @@ If the endpoint or model cannot be used, exceeds its deadline, or returns
 no title, the locally derived title stays. Each request uses only the
 selected source and model.
 
-In Chat, retrying a failed first send can generate a title when it is the
+In text threads, retrying a failed first send can generate a title when it is the
 thread's only recorded turn and the title endpoint has yet to receive a
 request. Retrying the first send after a later turn keeps the current title.
 
@@ -784,7 +783,7 @@ lesson](octant-instructions.md#repository-lessons).
 
 - **Any provider's models.** A role may hold a model from any enabled provider,
   grouped by provider in the chooser, because coordinator workers run as
-  ordinary Code threads (maintainer decision, 2026-11-15) and a helper is a
+  ordinary checkout threads (maintainer decision, 2026-11-15) and a helper is a
   managed child run on its own provider's runtime. The page is not limited to
   harness endpoints.
 - **A role's name.** A role of the person's own carries an optional name of at
@@ -801,11 +800,11 @@ lesson](octant-instructions.md#repository-lessons).
   named model where the person asked for orchestration: in a thread that reads
   as a coordinator (a named coordinator, the [Project
   conversation](coordinator-threads.md#project-owned-conversation), a designated
-  planner, a Work Project's coordinator) and in a worker a coordinator started,
+  planner, a folder Project's coordinator) and in a worker a coordinator started,
   so the helpers of both follow the roles (maintainer decision, 2026-12-23). A
   worker is known by the lineage the host recorded when its coordinator started
   it, and keeps it after that coordinator stops coordinating. In every other
-  Chat, Work or Code thread, one a routine started included, such a helper runs
+  thread, one a routine started included, such a helper runs
   on the thread's own provider, model and options. That model is judged as a
   model the agent names is judged, and when it cannot run the helper the
   delegation is refused with the reason: no role is walked, so no role's breaker
@@ -843,7 +842,7 @@ lesson](octant-instructions.md#repository-lessons).
   It is saved through the record's versioned command and journaled with its
   principal, a change that does not name it keeps the stored value, and a paired
   computer's Orchestration page edits that computer's switch, all as
-  `helpersOfStartedThreads` is. With it on, a Chat, Work or Code thread a person
+  `helpersOfStartedThreads` is. With it on, a thread a person
   started may keep a choice on its own record, the optional field `helperModel`:
   absent (use Settings), `thread-model`, `model-roles`, or `model` with one
   provider account, one model and an optional reasoning level. The [Agents

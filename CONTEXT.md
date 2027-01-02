@@ -79,12 +79,12 @@ The private folder the host makes for one thread started with **No Project**.
 _Avoid_: Default folder, default Project
 
 **Plain folder**:
-A Code checkout that is the bound folder itself, with no Git repository behind
+A checkout that is the bound folder itself, with no Git repository behind
 it and therefore no revision. Allowed only when the Git requirement is off.
 _Avoid_: Unborn checkout, detached folder, non-repo worktree
 
 **Project status**:
-The `STATUS.md` at the top of a Work Project folder that opted into a status
+The `STATUS.md` at the top of a folder Project's folder that opted into a status
 file: where the work stands, with dated follow-ups and deadlines. The agent
 keeps it; Octant reads it into every turn and backfills only what changed. Off
 by default and never offered for the default folder.
@@ -99,9 +99,11 @@ _Avoid_: Reminder, digest, catch-up
 
 **Thread binding**:
 What a thread was given to work in: nothing, a folder, or a checkout. The host
-decides from it what the thread can do. Code and some pages still write Chat,
-Work, and Code for the three.
-_Avoid_: Mode
+decides from it what the thread can do. A **text thread** has nothing, a **folder
+thread** a folder and a **checkout thread** a checkout. All three are the same
+kind of thread. The person never chooses between them. Chat, Work, and Code are
+their old names and survive only in stored, wire, and published names.
+_Avoid_: Mode, thread type, Chat thread, Work thread, Code thread
 
 **Thread states**:
 Needs you, Working, Finished, Waiting, and Paused: the one set every list shows.

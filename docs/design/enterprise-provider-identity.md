@@ -78,7 +78,7 @@ These follow from current specifications and are not reopened here:
   only to the credential broker and is never returned. A peer host and an
   agent grant cannot. Any other device session can do none of it either; it
   may run turns on an instance that is
-  already signed in, under the same mode, Project, and approval gates as an
+  already signed in, under the same binding, Project, and approval gates as an
   API-key instance ([host-driven provider sign-in](provider-registry.md#provider-sign-in-and-account-usage)).
 - `delegated-oauth` (a runtime's own login) is untouched: Octant never reads,
   stores, or injects those tokens. This design adds host-driven kinds only.
@@ -358,7 +358,7 @@ Rules slice 1c resolved, each the most conservative reading:
 
 - **Request credential.** A directory bearer lives only in the headers of the
   one send that carries it. It does not join the turn's resolved credential
-  values (an API key does not either: those values are a Code root's own
+  values (an API key does not either: those values are a checkout root's own
   secrets), because no transcript, `journal-lookup` excerpt, or fork copy
   records request headers. The secret-absence suite proves the journal's
   stored bytes, a lookup, a fork copy, events, readiness, and failures carry
@@ -792,12 +792,11 @@ three layers:
   redacts it; Add endpoint offers Sign in beside the key with tenant and client
   id fields; [Providers and model endpoints](model-endpoints.md), architecture,
   and the user guide are updated. _Acceptance:_ a Foundry instance signed in
-  against fakes runs a Chat, Work, and Code turn; readiness states render;
+  against fakes runs a turn; readiness states render;
   secret-absence passes. _Verification:_ server tests, web component test,
   rendered QA of the Settings states. _Evidence:_ the real Foundry driver passes
   every driver-facing `runDirectoryOAuthConformance` case and
-  `runHarnessEndpointConformance` while signed in; a signed-in instance runs a
-  Chat, a Work, and a Code turn with a bearer on every request and no key; a
+  `runHarnessEndpointConformance` while signed in; a signed-in instance runs a text, a folder and a checkout turn with a bearer on every request and no key; a
   token from another tenant reads `incompatible` and a 401 naming a missing
   role `not-authorized`, neither renewed; an API-key instance never sends a
   stored pointer; the route signs in from the instance's own binding, keeps an
@@ -817,7 +816,7 @@ three layers:
   echoed scope sits under `https://cognitiveservices.azure.com`, `tid` matches,
   and Settings names the account; the bearer is accepted by the OpenAI v1
   endpoint on both an `.openai.azure.com` and a `.services.ai.azure.com`
-  address for the model list and a Chat, a Work, and a Code turn; an account
+  address for the model list and a text, a folder and a checkout turn; an account
   without a role is answered with the code the transport reads as
   `not-authorized` (`PermissionDenied`, or record the actual code and status);
   a token from another tenant is answered with `InvalidAuthenticationTokenTenant`
@@ -864,7 +863,7 @@ the opt-in on save and drops it when unchecked.
   Linux host with an unlocked Secret Service: `octant provider sign-in`
   prints a page on the closed list (record the `verification_uri` the
   directory returns); entering the code on another device signs the endpoint
-  in, Settings names the account, and a Chat turn runs; a code left to expire
+  in, Settings names the account, and a text turn runs; a code left to expire
   and a declined sign-in read as such; and a registration without public
   client flows, and a tenant whose conditional access blocks device-code
   sign-in, are refused (record the codes the directory returns).
@@ -877,8 +876,7 @@ capable; a real gateway smoke needs the maintainer. _Verification:_
 provider-sdk, host-runtime, domain, server, and web tests. _Evidence:_ the
 real OpenAI-compatible and Anthropic-compatible drivers each pass every
 driver-facing `runDirectoryOAuthConformance` case for an issuer fixture and
-`runHarnessEndpointConformance` while signed in, run a Chat, a Work, and a Code
-turn with a bearer on every request and no key, read a 403 as `not-authorized`
+`runHarnessEndpointConformance` while signed in, run a text, a folder and a checkout turn with a bearer on every request and no key, read a 403 as `not-authorized`
 without renewing, read a missing broker as `unavailable` and a stored key as no
 sign-in, sending nothing; the reference driver passes the issuer cases and one
 that binds to its pointer fails them; an HTTP fake issuer drives sign-in
@@ -901,7 +899,7 @@ registered with the loopback redirect URI `http://127.0.0.1/oauth/callback` on
 any port; the issuer's discovery document passes the same-origin rule (record
 the provider if it does not); sign-in completes, the echoed scope names the
 gateway scope, and Settings names the account; the gateway accepts the bearer
-for its model list and a Chat, a Work, and a Code turn on both an
+for its model list and a text, a folder and a checkout turn on both an
 OpenAI-compatible and an Anthropic-compatible endpoint; an account without
 access is answered with 403 (or record the actual status); a refresh after the
 access token expires keeps the endpoint ready; and Sign out leaves the
@@ -936,9 +934,9 @@ token, or role key; the reference driver passes every driver-facing
 `runCloudIamConformance` case and drivers that bind to the pointer, send a
 body other than the one signed, give up on refused credentials, or echo the
 signature fail it; the real Bedrock driver passes every driver-facing case,
-`runHarnessEndpointConformance`, and the provider and Chat conformance
+`runHarnessEndpointConformance`, and the provider and text conformance
 runners; end to end, with the real broker, the host-local route signs an
-instance in, a Chat, a Work, and a Code turn each go out with a signature the
+instance in, a text, a folder and a checkout turn each go out with a signature the
 broker made, and no broker answer, event, failure, readiness, journal record,
 or pointer carries a cloud secret, nor a child environment the broker's
 coordinates or a signature; a sign-in finished after its instance was removed

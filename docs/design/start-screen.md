@@ -1,7 +1,7 @@
 # Start screen
 
 This is the detailed specification for the two screens a person starts from
-in Chat, Work and Code: **New thread**, a blank page that holds only what starts
+in every thread: **New thread**, a blank page that holds only what starts
 a thread, and **Home**, one page over every Project for what waits, works and has
 finished. The rule set a contributor needs first is in
 [Workspace: New thread and Home](workspace.md#new-thread-and-home); the
@@ -12,7 +12,7 @@ Update this specification with an approved change, following the
 
 ## Decided
 
-The maintainer's wishes for these screens. One Home for every mode, New thread
+The maintainer's wishes for these screens. One Home for every thread, New thread
 as a blank page and Coordinator as a choice on it are in
 [DESIGN.md](../../DESIGN.md#decided).
 
@@ -69,9 +69,9 @@ computer. **Optional setup** opens a page of its own, with **Back** to this one.
 
 ## First-run provider folder scan
 
-On first run, the **Project** step (in Code mode) offers a host-side, read-only
+On first run, the **Project** step offers a host-side, read-only
 scan of folders the person already used with Claude Code, Codex, OpenCode, and
-Pi, so they can tick existing folders and import them as Code Projects in one
+Pi, so they can tick existing folders and import them as checkout Projects in one
 click (continuing existing sessions is already built per provider; bringing them in is the optional
 [next step](#first-run-bring-in-past-sessions)).
 
@@ -100,17 +100,17 @@ click (continuing existing sessions is already built per provider; bringing them
   and returns already-discovered folders while wall-clock time remains, and
   reports explicitly that the scan stopped early and which limit was reached.
 - **Import and authority.** Discovery grants no authority and ticks nothing by
-  default. While Code requires a Git repository, plain non-Git folders remain
+  default. While a checkout thread requires a Git repository, plain non-Git folders remain
   listed with a note directing the person to **Choose a folder…** to initialize
   Git explicitly rather than initializing Git silently; the host also refuses
   direct import of plain folders while Git is required. Importing ticked opaque
   IDs re-verifies each directory's canonical path and inode (refusing symlink
   redirects or replaced directories), issues one-time folder receipts, and
-  creates Code Projects at the first-run access level (`current-session`,
+  creates checkout Projects at the first-run access level (`current-session`,
   inheriting Settings defaults and trusting no native providers) through the
   existing `create-code-project` path. Selections exceeding one request's
   64-folder cap are sent in sequential batches, and **Scan again** refreshes
-  expired listings. Already imported Code Projects are marked and never
+  expired listings. Already imported checkout Projects are marked and never
   duplicated. Only a local window may scan or import; remote and paired
   sessions are refused.
 - **Strict.** When Strict is active on the host, the server hides the scan
@@ -123,7 +123,7 @@ click (continuing existing sessions is already built per provider; bringing them
 On **Your first thread**, **Optional setup** can offer **Bring in past
 sessions** above **Memory and capabilities**. It starts closed and adds no
 counted step or readiness requirement. It appears only in a local window
-outside Strict when the first thread is a Code thread with a chosen Project.
+outside Strict when the first thread is a checkout thread with a chosen Project.
 It brings in the sessions Claude
 Code, Codex, OpenCode and Pi (with Oh My Pi) already hold for that Project as
 Octant threads. Importing
@@ -152,7 +152,7 @@ all** on a thread.
   keeps only selections still listed for the same Project and account. The whole
   row toggles its checkbox. An action that would leave every checkbox unchanged
   is disabled. A listing is capped at 200 sessions per Project and says when
-  more match. An account with no Code model for its provider is named as
+  more match. An account with no checkout model for its provider is named as
   unavailable rather than listed, with its reason shown even when it is the only
   account. A session's size is shown when its provider's list reports one
   (Claude Code's does, as its transcript's size on disk); the other providers'
@@ -258,7 +258,7 @@ window's pane. The page is the draft. Sending its first message turns the pane
 into the thread, with nothing opened in between. Every mode, every Project and
 every way in opens the same page, and Home or any other page over the workspace
 closes as it opens. Windows without a saved layout open directly on the
-general-purpose Code composer with no Project selected. Restored windows keep
+general-purpose checkout composer with no Project selected. Restored windows keep
 their saved layout and permissions. Built-in welcome pane titles read **New
 thread**, including for assistive technology. A custom pane title stays as
 written.
@@ -267,16 +267,16 @@ If there is an unfinished draft, the action returns to it with its original kind
 and puts the keyboard in its prompt. **Today:** otherwise a searchable list of
 folders stands over the page first. It offers the current Project first when
 present, then **No Project**, then the other enabled local and server folders.
-Server folders come from the same catalog as the composer's. A server Work
+Server folders come from the same catalog as the composer's. A server folder
 Project needs a binding revision to start a thread. The person can add a Project
 there. Each folder shows its computer and directory name, and its full path on
 request. Cmd+1 to Cmd+9 select the first nine folders. Option+Cmd+N selects **No
 Project** when offered. A search puts names that start with the typed letters
 first, then words inside a name, then the rest, here and in the draft's own
 picker. Scratch folders never appear as suggestions. Escape opens the draft
-directly. **New coordinator** (the palette, its key and a Code Project's own
+directly. **New coordinator** (the palette, its key and a checkout Project's own
 menu) opens this same page with its [Coordinator
-option](#the-coordinator-option) on. It requires a Code Project, and Escape
+option](#the-coordinator-option) on. It requires a checkout Project, and Escape
 cancels its picker.
 
 Without a Project, a local draft can start a private thread when the host
@@ -297,7 +297,7 @@ without a folder. Plan can inspect authorized files and cannot edit them.
    and one started from a branch list only their own kind. Changing Projects
    keeps the draft in place with its words and files, Create from, named
    threads, the model and the models added beside it, and an open Environment
-   card. Code's branch and Where choices start over, since they belong to the
+   card. A checkout thread's branch and Where choices start over, since they belong to the
    Project they were made in. The window moves to the Project picked, as it does
    for a thread opened there, and its panes are drawn again, so the draft keeps
    all of this with the window rather than the pane.
@@ -321,7 +321,7 @@ tour](workspace-presentation.md#guided-tour) has been seen.
 
 Until Send can work, the page explains what it needs in one short line.
 
-**Choosing a computer in Code.** In a new desktop Code draft, the page names the
+**Choosing a computer in checkout threads.** In a new desktop checkout draft, the page names the
 computer once there are several, and the name opens the list of computers the
 Project can run on, which marks the current one. With one computer the page does
 not name it, and **Pair another computer…** is in the plus menu. **Pair another
@@ -329,8 +329,8 @@ computer…** opens pairing and returns to the list. **Reconnect** retries an
 offline computer. Neither action switches the draft. Before choosing a Project
 the person can still open a computer's own list of Projects.
 
-With a local Code Project selected, choosing an available match opens that
-computer's Code start screen with its Project selected. For several matches,
+With a local checkout Project selected, choosing an available match opens that
+computer's checkout start screen with its Project selected. For several matches,
 show their folder paths. **Clone here…** opens the existing clone review with
 the source and destination fixed. Switch only after the receiving computer
 creates its Project. Cancellation or failure leaves the draft in place. See
@@ -349,7 +349,7 @@ rules](workspace-presentation.md#right-dock-and-bottom-panel). In a narrow pane,
 where it is the side sheet, its close or Escape returns to the same draft. It
 shows a thread's own rows ([Environment
 tool](workspace-presentation.md#environment-tool)): the computer, the Project
-with its folder and, in Code, the branch and whether the thread starts on a new
+with its folder and, in checkout threads, the branch and whether the thread starts on a new
 worktree or in the Project's folder, following the composer's Where. It says
 that nothing starts until the message is sent. There is no Open in, nothing
 running, no usage and nothing to add, because no thread exists yet. It is read
@@ -366,7 +366,7 @@ first, marked **Editing**, followed by saved drafts, newest first. Each row
 shows the first words, Project when known, attachment count when present and age
 for a saved draft. One click reopens the draft in its Project, including
 immediately after **Save draft**. If that Project is archived, open a compatible
-draft on this computer in the same mode with no Project selected. If the draft
+draft on this computer with the same binding and no Project selected. If the draft
 has selections tied to the archived Project, explain how to restore the Project
 and leave both the saved draft and any open edits in place. Restoring replaces
 the empty recovery record and removes the saved entry in one move. If the
@@ -374,7 +374,7 @@ composer recovers other edits first, keep them open and leave the chosen draft
 in the list. Sending or discarding a draft clears its recovery before the next
 composer reads it.
 
-A plain message saved on Chat welcome can open here.
+A plain message saved on text welcome can open here.
 A welcome draft with files or selected context stays in **Saved drafts** for
 a compatible composer.
 
@@ -398,9 +398,9 @@ a compatible composer.
   open draft in the window instead.
 
 **Placement.** The question and the message box stand at one place and one width
-in every mode, and nothing that arrives later moves them, so pressing New
+in every thread, and nothing that arrives later moves them, so pressing New
 thread, choosing a Project or switching mode moves nothing. One stylesheet rule
-places them for all three modes. Once a thread exists, its composer is docked at
+places them for all three bindings. Once a thread exists, its composer is docked at
 the pane's foot.
 
 Switching to a mode opens no draft of its own, and a draft left with no text or
@@ -415,7 +415,7 @@ words stay for assistive technology, which cannot see the shape.
 
 **Coordinator** is a choice about the thread that starts, so it is one option on
 this page and not a page or a button of its own (maintainer decision,
-2026-12-27). It is offered wherever the window can start one: in a Code Project
+2026-12-27). It is offered wherever the window can start one: in a checkout Project
 of this computer.
 
 - **On**, the page says "One thread plans the work and hands it to workers.",
@@ -433,7 +433,7 @@ of this computer.
 ### Access
 
 The line shows the level a thread in the Project the draft names would start
-at: that Project's own, else the default from Settings for Work or Code, and
+at: that Project's own, else the default from Settings for folder or checkout threads, and
 never that of the Project the window has open. A level the person picks stays
 with the draft when they choose another Project; an untouched one follows the
 Project. Where the pick is above the Project's
@@ -442,15 +442,15 @@ and the pick is back in a Project that allows it. The pick goes where its draft
 goes: to Saved drafts and back, with a thread that starts in the background, and
 back to the page with a message that never started. The next draft starts without
 it. The thread starts at the level the line shows. Until the settings and the
-Project have been read the line names no level (a Work Project's own needs only
+Project have been read the line names no level (a folder Project's own needs only
 the Project), and Send starts nothing and says that threads are still loading. A
-Work draft for a paired computer names no level: that computer's own applies.
+folder draft for a paired computer names no level: that computer's own applies.
 
 ### The agents' model
 
 With **Choose agent models per thread** on, a start screen's model picker
 offers the [Agents row](thread-view.md#agents-row) as an open thread's does: on
-Chat's welcome and on the Chat, Work and Code drafts (maintainer decision,
+a text thread's welcome and on the text, folder and checkout drafts (maintainer decision,
 2026-12-23). There is no thread to save on yet, so the window holds the choice
 for that start screen. It stays while the screen is covered by Settings or
 another pane, and it is not part of a saved draft. The creation command
@@ -483,7 +483,7 @@ never sends a message automatically.
   dispatch. Reuse the same thread and worktree, even if the thread is empty.
   If creation never began or was refused, restore to Saved drafts, with the
   access level the person had picked for the thread. If a
-  Chat thread was created but switching to the selected account stopped
+  text thread was created but switching to the selected account stopped
   before dispatch, name that thread and restore only to Saved drafts.
   Keep newer edits and attachments intact.
 - **Check again** repeats the read when delivery is uncertain or the host
@@ -495,7 +495,7 @@ never sends a message automatically.
 Home is where the person sees what waits, from every Project and every kind of
 thread.
 
-There is one Home. Chat, Work and Code open the same page in the same
+There is one Home. Text, folder and checkout threads open the same page in the same
 arrangement, and the Project the window has open changes nothing on it: what it
 lists and counts comes from every active Project on the computer. It is read and
 not written in: **New thread** opens the [page to write on](#new-thread).
@@ -518,13 +518,13 @@ not written in: **New thread** opens the [page to write on](#new-thread).
   on this computer, whichever computer the picker last held: an assigned or
   open issue to be attached as the thread's Create from, a pull request as a
   review with nothing attached, a Linear issue as words with its Create from
-  and the Project its team is bound to, and Start a fix as a Code draft.
+  and the Project its team is bound to, and Start a fix as a checkout draft.
 
 **What opens at launch** (maintainer decision, 2026-12-04). A window that puts
 back no thread opens Home when the host has threads, and New thread when it
 has none, since Home would then have nothing to show. A window that puts back a thread or a page, and first-run
 setup, stay as they are. The choice is made once, before paint as soon as the
-Chat, Work and Code thread lists are read. While a list that could hold the
+thread lists are read. While a list that could hold the
 first thread still loads, the window stays on New thread, and a person who
 presses or types meanwhile keeps what they are using rather than having Home
 put over it. A list that cannot be read counts as holding none.
@@ -638,7 +638,7 @@ when the page opens and once per **Refresh Home**, however many sections show
 it, and keeps its last answer on screen while it reads again. A section the
 person hid reads nothing. **Recent work**, **Pinned threads** and the facts of
 the rows in Working and in Finished since you looked share one read of the
-host's board, made while Home is open and again when a Code or Work thread
+host's board, made while Home is open and again when a checkout or folder thread
 moves. Needs you and Working cover the same enabled thread kinds whichever
 conversation is underneath Home. A read returns only what the window's own
 authority returns. Home's code, its widgets and their reads load with the page
@@ -673,7 +673,7 @@ then eleven in the gallery.
 #### Needs you
 
 **Needs you** lists the approvals and questions a provider is waiting on, the
-decisions finished Work and Code turns asked, and the host's waiting asks, from
+decisions finished folder and checkout turns asked, and the host's waiting asks, from
 the window's own pending-request read, the one the Inbox badge and the sidebar
 list from, so Home neither asks the host again nor disagrees with them. That
 read holds the Projects the window has open. Every other thread the sidebar
@@ -750,8 +750,8 @@ thread's title, with the child's task and the request text; its **Review
 request** opens the parent thread on its Agents tab with that child selected. If
 the window's thread list does not hold the parent yet, it reads the list once
 more and, when the parent is still missing, says it could not open the thread
-rather than doing nothing. This pending-request projection lists Work and Code
-children only; Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does
+rather than doing nothing. This pending-request projection lists folder and checkout
+children only; a text thread's [Agents dock](workspace-tool-lifecycles.md#subagents) does
 not extend that scope.
 
 The widget holds no authority. An answer goes through the mode's own command
@@ -761,13 +761,13 @@ thread's ordinary next turn: its words, followed by the note when the person
 added one, go through the mode's own send command, kept as prompt evidence,
 with the authority the composer has in this window. An option is words, never
 an action: "merge it" is sent to the agent and merges nothing. The commands
-each mode uses are listed in
+each binding uses are listed in
 [Host reads and commands](host-reads-and-commands.md#answering-a-waiting-request).
 After an answer the read looks again and the row leaves with it. A refused
 answer (a stale version, a turn that ended, a turn that cannot take it, such as
 one with Plan access, an unreachable host) says why in the row; a row the host no
 longer lists stays until the next read or the next minute so the line can be
-seen. A Code answer the provider received counts as answered even when the
+seen. A checkout answer the provider received counts as answered even when the
 host then stopped the turn. A list the host refused says "Octant could not read what waits for you." with
 **Try again**. A window with no pending-request reader has no section to fill,
 and Customize says why ("This window cannot see what waits for you.").
@@ -778,14 +778,14 @@ and Customize says why ("This window cannot see what waits for you.").
 projects as `working`, the sidebar's Working rule, so a snoozed or completed row
 is never listed) and the agent runs in progress from the AgentRun projection,
 most recently moved first. A run joins a running thread only when both its kind
-and thread id match. The host's Code board supplies activity and plan details
-only for Code rows. A row names the thread, its Project and a time. It also says
+and thread id match. The host's checkout board supplies activity and plan details
+only for checkout rows. A row names the thread, its Project and a time. It also says
 what the thread does now, for screen readers too, and that is the most live
 thing the host knows, in this order: the running turn's own step in the words
 the sidebar's row says it in ("Running bun run test", "Editing notes.md"), or
 **Permission** or **Input** while the turn waits for an answer ([DESIGN.md: the
 state table](../../DESIGN.md#colour-roles-and-surfaces)), the board's activity
-line on Code, the task of the agent run working in the thread, how far its plan
+line on checkout threads, the task of the agent run working in the thread, how far its plan
 has come, or the Project name when the host said nothing. A turn the host
 reports a start time for says how long it has run, as does an agent run; a
 thread whose host reports none (an older host) says when it last moved. A fact
@@ -797,7 +797,7 @@ only when its thread is resting. A row opens its thread. The section reads what
 the window's controllers already hold, so it is full on the page's first frame;
 the run list is one read when the page opens and again when the thread lists
 change, so it adds no timer. Working and Computers share that one read: at most
-one is in flight, and the changes that arrive meanwhile (a streaming Chat reply
+one is in flight, and the changes that arrive meanwhile (a streaming text reply
 moves the thread lists on every delta) become one more read once it lands. The
 turn start and step ride on the same navigation rows as the executing flag (see
 [Architecture: persistence](../architecture.md#persistence), fast thread reads),
@@ -808,7 +808,7 @@ so a remote window sees them for exactly the threads it can already list.
 **Finished since you looked** lists the threads the sidebar counts as Finished,
 latest first: a turn that ended and that the person has not opened since ([what
 Finished means](workspace.md#what-finished-means); maintainer decision,
-2026-12-23). It is the sidebar's own rule over the same rows, Chat threads and
+2026-12-23). It is the sidebar's own rule over the same rows, text threads and
 threads with No Project included, whichever thread is under Home, so a thread is
 on Home exactly when its row in the sidebar says Finished. Opening a thread
 takes its row off Home as it leaves the sidebar's group. Before them stand the
@@ -822,12 +822,12 @@ stand, opened or not.
 
 A row says how the thread ended, its title, its Project, or **No Project**, and
 its age. The window knows that much without asking, so the list is full on
-Home's first frame. It also says what came out of a Work or Code thread, from
+Home's first frame. It also says what came out of a folder or checkout thread, from
 facts the host's board already has: the files changed and the pull request with
-its state ("4 files changed · Pull request #41"), or what a Work thread made. An
+its state ("4 files changed · Pull request #41"), or what a folder thread made. An
 empty or a stale fact is left out rather than said as none. **Review** opens the
 thread on Review when the thread changed files; otherwise **Open** opens it. A
-Chat row, and one whose facts have not arrived, shows its Project and age and
+text row, and one whose facts have not arrived, shows its Project and age and
 offers **Open**.
 
 #### Plan limits
@@ -845,7 +845,7 @@ with it. The heading opens Settings › Usage.
 #### Pull requests
 
 **Pull requests** lists the person's open pull requests across every active
-Code Project, from the cached Project pull-request snapshot,
+checkout Project, from the cached Project pull-request snapshot,
 with those whose review was requested from the signed-in person first. A Project
 with a [GitHub login of its own](pull-requests.md) counts them by that login, as
 the Pull requests page does, and so do its failing checks. A pull request that
@@ -883,7 +883,7 @@ quiet Home. Pull requests and CI failures share one read of the snapshot.
 
 #### Recent work, New issues and Open issues
 
-**Recent work** combines the board's Code and Work threads with the Chat rows
+**Recent work** combines the board's checkout and folder threads with the text rows
 the window lists, newest activity first. A row keeps its Project, branch and
 state, the word of the [Board](workspace-presentation.md#board) lane it stands
 under (Working, Finished, Paused, or Settled for an old Done mark). Missing Git
@@ -915,7 +915,7 @@ the list is empty.
 Turns, runs and questions found in replies are counted for every Project on the
 computer, as the merged, closed and released counts are, and for the threads
 with No Project. The same numbers stand in every window. Each repository
-connected to an active Code Project is read once for each GitHub count, four at
+connected to an active checkout Project is read once for each GitHub count, four at
 a time, and its answer serves every window for a minute. When GitHub says it was
 asked too often, no more of them are asked for a minute: what was read is
 counted and said to be partial. Refresh asks again.
@@ -955,8 +955,8 @@ issue outside the pull request's own repository is not counted. Facts dedupe
 by identity, so a delivery witnessed by several threads counts once, and a
 run's first terminal state wins. A delivery title longer than 256 UTF-8 bytes
 is cut on a code-point boundary rather than dropping the record. A run counts
-as canceled when the person stopped it: Chat, Work and agent runs journal a
-cancelled outcome, and a Code turn counts as canceled when the journal recorded
+as canceled when the person stopped it: Text and folder threads and agent runs journal a
+cancelled outcome, and a checkout turn counts as canceled when the journal recorded
 the person's stop request before it was interrupted. Any other interruption,
 such as a restart, counts as failed.
 
@@ -1015,7 +1015,7 @@ A failed check leaves the checkpoint available for retry.
 
 The section offers incoming [Git handovers](code-worktrees.md#git-handover)
 on desktop before recent moves. Name the source, repository and branch.
-Match the saved notice to local Code Projects without a network fetch.
+Match the saved notice to local checkout Projects without a network fetch.
 **Continue** requires an explicit Project choice and confirmation to fetch
 the branch and open a separate paused thread. A retry opens the same
 thread. Hide the offer once continued or if its receiving grant changes.
@@ -1034,8 +1034,8 @@ is no section, and Customize says "Handovers continue in the desktop app."
 #### Local servers
 
 **Local servers** lists the dev servers and other listeners running in the
-host's Code Projects: the Code Environment's Local servers read host-wide,
-across every active Code Project the Project bootstrap lists, which today does
+host's checkout Projects: the checkout thread Environment's Local servers read host-wide,
+across every active checkout Project the Project bootstrap lists, which today does
 not vary by window (see
 [Architecture: security and authority](../architecture.md#security-and-authority),
 Local servers and Running services). A row is the server's name (its framework,
@@ -1102,7 +1102,7 @@ its last run went ("Last run: finished"), in the state table's words. A row open
 
 **CI failures** lists the failing checks the pull-request refresh already
 recorded, on the signed-in person's open pull requests and on the current
-branches of Code Projects, most recently failed first. A current branch is the
+branches of checkout Projects, most recently failed first. A current branch is the
 branch of an active thread's available checkout; the read does not observe
 checkouts itself. A pull request from a fork (the list read's
 `isCrossRepository`) never matches a current branch: its head branch is a
@@ -1116,7 +1116,7 @@ merge request opens a draft whose first line is "CI is failing on merge request
 !12: <title>", followed by the same check, branch and repository lines as
 GitHub's, whose first line stays "CI is failing on PR #12: <title>". The
 refresh's rollup carries the name and the finish time; it does not carry a log,
-so a row never invents one. **Start a fix** opens a new Code task draft in that
+so a row never invents one. **Start a fix** opens a new checkout task draft in that
 Project with the failing branch as its chosen base branch and a new worktree as
 its workspace, since the current checkout may be on another branch. The pull
 request, check, branch and repository are already written in; the rollup
@@ -1136,7 +1136,7 @@ accounts can reach that are not yet on this computer, newest activity first
 (by `pushedAt` from the existing repository-catalogue listing, merging across
 multiple connected profiles and falling back to upstream order when absent;
 zero new GitHub API calls or scopes). Repositories whose `host/owner/name`
-(case-insensitive) already matches an active Code Project's connected
+(case-insensitive) already matches an active checkout Project's connected
 repository or a completed managed clone operation are left out. Each row shows
 `owner/name`, visibility (and enterprise host when not `github.com`), last
 activity age and **Clone**. Pressing **Clone** opens Octant's existing GitHub
@@ -1151,12 +1151,12 @@ pages are known to be local, **Browse repositories** still opens the catalogue.
 
 **Branches with work to push** runs one bounded, local-only host Git read with
 zero network calls (`GET /api/code/branches-to-push`, local window only) over
-every active Code Project's main checkout and active Code threads' available
+every active checkout Project's main checkout and active checkout threads' available
 checkouts, whichever Projects the window has open, counting `@{upstream}..HEAD` inside confined
 local Git. Only named branches with a remote tracking upstream and at least one
 commit ahead are returned. Each row shows the branch name, commits ahead (for
 example, "2 commits ahead"), the Project name (and thread title when an active
-Code thread owns that checkout) and **Push**. Pressing **Push** closes Home and
+checkout thread owns that checkout) and **Push**. Pressing **Push** closes Home and
 opens that thread's existing `code-git` Commit/push pane when a thread owns the
 checkout, or opens the Project when none does; Home never pushes on its own.
 The heading opens every unpushed branch in a dialog over Home. A failed read
@@ -1175,8 +1175,8 @@ the heading opens Automations.
 
 #### Pinned threads
 
-**Pinned threads** shows active sidebar pins across Chat, Work and Code. It
-reads the window's Code threads and the sidebar's Chat and Work rows regardless
+**Pinned threads** shows active sidebar pins across every thread. It
+reads the window's checkout threads and the sidebar's text and folder rows regardless
 of the selected mode. It excludes archived threads and Project conversations.
 Each row shows the thread's live state, title and last activity age, plus its
 Project and branch when present. One press closes Home and opens the thread in
@@ -1321,8 +1321,8 @@ the same host list described with [Home's Needs you](#needs-you) (the
 pending-requests read); each surface's own paragraph says when
 it reads. Each item names its mode, Project, thread and title, kind, text,
 options where the mode has them, and when it was asked, and carries the handle
-that mode's own answer command takes, so a surface answers in place through the
-commands the open thread already uses. A Code or Work approval also says
+that binding's own answer command takes, so a surface answers in place through the
+commands the open thread already uses. A checkout or folder approval also says
 what it approves (`approves`): one tool call, or a move into or out of Plan.
 Every surface answers only a tool call; an approval to enter or leave Plan
 changes the level the thread's later turns run at and, leaving Plan, accepts a
@@ -1364,10 +1364,9 @@ the host does for no kind today because each ask's card shows more than its row
 **Answer…**, which opens the thread; on Home these rows follow the requests in the same section, and
 the Inbox lists them among the requests and counts them under All and Stuck,
 except a memory or routine proposal, which the person decides and Decide lists.
-Each ask's thread counts once toward the Inbox's count. Code's Board, the
+Each ask's thread counts once toward the Inbox's count. A checkout thread's Board, the
 command palette and the Review page list requests only. What the list includes
-and leaves out is in [Architecture: pending requests across
-modes](approvals.md#pending-requests-and-turn-decisions).
+and leaves out is in [Architecture: pending requests across threads](approvals.md#pending-requests-and-turn-decisions).
 With every window closed, the desktop menu bar carries the same waiting threads
 as its **Needs you** section, beside **Working** and **Finished since you looked**;
 a row opens the thread. It is described in
@@ -1380,14 +1379,14 @@ front and the places
 detailed with its mode, what it waits on, and how long, and Enter opens the
 thread (when every request on a thread is a subagent's, Enter opens that
 child's Agents tab). A waiting subagent gets one **Review request** command and
-no Approve or Deny; an agent's own approval, or a Work agent's own question,
+no Approve or Deny; an agent's own approval, or a folder agent's own question,
 is only its thread's row, which opens the thread, and so is an approval to
 enter or leave Plan, or one whose host does not say it approves one tool call.
 Each other approval also gets a **Deny** command, and an **Approve** command
 when its row says the whole ask: one line of at most 64 characters that names a
 tool Octant knows and its call. That row wraps and is never cut. A longer ask,
 one with line breaks, a question of Octant's own, a connector's tool, a call
-under an agent's own title, a file or folder in Work, which is named without
+under an agent's own title, a file or folder in folder threads, which is named without
 where it is, and one the host cut or hid part of (a path, an address, a secret,
 files it did not list) get no Approve, because an answer covers what the
 person was shown. Typing
@@ -1405,7 +1404,7 @@ composer `/` list never carries it.
 
 ## Welcome screen
 
-Chat, Work, and Code start a thread on the same screen, [New
+Every thread starts on the same screen, [New
 thread](#new-thread): one question and one composer. With no Project it asks
 "What are we building today?"; with one chosen it asks "What should we build in
 **Octant**?", where the name is the Project's picker. A surface that has fixed
@@ -1413,16 +1412,16 @@ its Project names it the same way without a picker. A long name is shortened and
 stays whole for assistive technology. The page is open to the
 [picture behind the window](application-ground.md), which is chosen in Settings ›
 Appearance, and **None** there gives the plain page. An empty
-Code Project conversation renders the same headline, and outside sessions
+checkout Project conversation renders the same headline, and outside sessions
 discovered in the folder appear in a quiet, dismissible strip above the
 composer.
 
 A start screen, with a Project chosen or not, has no tools of its own but
 Environment, which a draft shows as its one tool (see [New
 thread](#new-thread)), and nothing opens another (no switch, shortcut or menu
-item). Choosing the Project keeps the draft. Send on a Code start screen with no
-Project chosen stays live and answers "Choose a Project first. A Code task works
-in a folder.", rather than being off with no reason. The message field keeps its
+item). Choosing the Project keeps the draft. Send on a checkout start screen with no
+Project chosen stays live and answers "Choose a Project before starting a
+thread.", rather than being off with no reason. The message field keeps its
 accessible name.
 
 The question belongs to a new task only. When the same composer serves a
@@ -1435,7 +1434,7 @@ A mode with nothing chosen shows New thread with no Project. **Home** is a page
 of its own ([Home](#home)). Adding a folder lives in the Project's picker. The
 rules are in [Workspace](workspace.md#new-thread-and-home).
 
-In Code the **Where** control joins the line under the box once a Project is
+In checkout threads the **Where** control joins the line under the box once a Project is
 chosen. It says where the thread will work, and opens "Where this thread works"
 (arrow keys move, Escape closes and returns focus to the control): **This
 checkout**, with its branch and the folder's path, or **New worktree**, with the
@@ -1469,7 +1468,7 @@ and the reason a name was refused is tied to the field. Every popup of the line
 keeps its place and its width while its list loads
 ([DESIGN.md](../../DESIGN.md#principles), principle 7). Choosing only sets the
 draft's workspace; the worktree is created with the thread. Existing worktrees
-are not offered: the host cannot start a new thread in one. Work keeps its
+are not offered: the host cannot start a new thread in one. A folder thread keeps its
 working-folder control. The computer is the create-facing presentation of
 Octant's authoritative host federation: its menu selects This computer, devbox,
 or another healthy capable host without creating a second environment model. A
@@ -1504,7 +1503,7 @@ hosts that require a Git repository always need a Project. While any of those
 answers is missing, the folder stays a requirement, so setup cannot promise an
 unsupported draft or overlook a folder the person added.
 
-With **No Project**, choosing **Start a thread** opens the normal Code draft.
+With **No Project**, choosing **Start a thread** opens the normal checkout draft.
 Sending the first message creates the private folder and starts the turn.
 If the person leaves the final step while settings are being saved, setup stays
 open and the draft is not opened.
@@ -1522,7 +1521,7 @@ is selected and Auto shows the reason it is unavailable. Full access reads
 "Nothing is asked. No sandbox, still recorded", is never pre-selected and
 shows the usual warning. Start accepts the access on screen and waits for the
 host to record it. Skip leaves an untouched default alone. The choice applies to
-new Work and Code threads until the person changes it in Settings › Threads, in a
+new folder and checkout threads until the person changes it in Settings › Threads, in a
 Project or in the composer.
 
 Setup also asks once whether Octant may check for updates, and does not ask
@@ -1536,7 +1535,7 @@ step's controls. Skipping preserves settled answers, waits for pending writes,
 grants no authority, and creates no thread: provider, Project, model, and
 permission readiness are checked again when work is requested. After Skip, or
 in a later session with no ready instance, **Set up a provider** in the
-composer opens Providers & Models and returns to the same draft. In Code it
+composer opens Providers & Models and returns to the same draft. In checkout threads it
 is the primary action when both provider and Project are missing. Once a model
 is available, a draft that requires a Project explains that Send starts a
 thread in the chosen folder.
@@ -1544,10 +1543,10 @@ thread in the chosen folder.
 The Project picker groups saved Projects, folder and repository creation,
 and a route to Code settings beside the Git requirement when it applies.
 Clearing a selection where **No Project** is allowed keeps the draft without
-creating a folder. **Create from** appears with the Code Project, or earlier
+creating a folder. **Create from** appears with the checkout Project, or earlier
 if the draft already holds a source.
 
-Profile, the mode switches, and Navigator are not first-run steps. Profile lives
+Profile, the thread visibility switches, and Navigator are not first-run steps. Profile lives
 in Settings › General, Appearance in Settings › Appearance, and Navigator's
 models in a section of Settings › Navigator & background tasks. No display name
 is inferred from the OS account.
@@ -1563,7 +1562,7 @@ scrolls. Each page has one main action. On Providers Continue takes the accent o
 provider is ready; until then a row's own button leads. **Set up a provider** and
 **Check again**, which repeats the check, stand under the list.
 
-The Project step offers active folders in a single list. It leaves out Chat
+The Project step offers active folders in a single list. It leaves out memory
 Projects, hidden private folders and disabled kinds. An existing folder keeps
 its binding and its model defaults. **Choose a folder…** uses the same Project
 creation surface as New thread. Git initialization stays an explicit choice.
@@ -1581,7 +1580,7 @@ that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
 The message box on First thread takes a first message in the person's own words. With a
 selected Project and model it also offers three starting points for the selected
-workspace. Code can suggest reviewing recent changes when a connected repository is
+workspace. Checkout threads can suggest reviewing recent changes when a connected repository is
 known. Choosing one writes it in the box, where it can be edited. A different
 Project or folder binding never inherits a suggestion. **Start a thread** opens the draft with
 what the box holds, if anything, and a draft without a Project holds it too. The page says that nothing is sent until the person presses Send in
@@ -1612,12 +1611,12 @@ Merely opening it requests no access. Progress survives relaunch.
 sample. Changes use the usual appearance settings and settle before setup
 finishes. **Import appearance…** opens the existing theme import in Settings.
 Closing Settings returns to setup. This is separate from adding selected
-provider folders as Code Projects on the Project step.
+provider folders as checkout Projects on the Project step.
 
 **Check capabilities** waits for **Check now**. It reports the selected model’s
 tool support and the window’s live Browser support. It asks only to list running
 terminals for the selected Project. It neither binds a folder nor starts a
-shell. A refused list is distinct from a missing reading. For Code, only a
+shell. A refused list is distinct from a missing reading. For checkout threads, only a
 connected repository confirms a Git remote. A fallback host alone leaves it
 **Not reported**. Changing the Project, binding or model invalidates pending
 results. Both disclosures are optional and add no counted step.

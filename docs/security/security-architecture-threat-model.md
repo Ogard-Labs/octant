@@ -6,13 +6,13 @@
 
 **Threat model id:** `security-architecture-v1`
 
-**Scope:** Malicious tool calling and work isolation across Chat, Work, and Code — tool-call
+**Scope:** Malicious tool calling and work isolation across every thread — tool-call
 policy, untrusted content, sandbox boundaries, credentials, subagents, extensions, and remote
 clients on one Octant host
 
 **Designs:** the current owners are
 [Architecture](../architecture.md): [security and authority](../architecture.md#security-and-authority),
-including subagents, and [modes](../architecture.md#modes-chat-work-and-code); and
+including subagents, and [thread bindings](../architecture.md#one-thread-and-its-bindings); and
 [extensions and skills](../architecture.md#extensions-and-skills).
 
 The Octant-managed endpoint agent loop, sustained Goal execution, editable egress rules, session
@@ -51,7 +51,7 @@ existing control.
 
 ## Assets
 
-- The bound Work project root and Code repository root (filesystem contents and integrity).
+- The bound folder project root and checkout repository root (filesystem contents and integrity).
 - Provider credentials and OAuth sessions (Keychain / secret-store material as
   opaque broker refs; never journaled, never rendered). Delegated provider-runtime
   OAuth stays out of Octant storage. Octant never reads, stores, or
@@ -165,18 +165,18 @@ A parent agent (or the model inside it) requests a subagent with broader filesys
 network authority, a more privileged execution policy, a persisted grant, deeper nesting, or a
 workspace pointing at another Project's root.
 
-| Layer              | Control                                                                                                                                                          | Module                                                                                   | State        |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------ |
-| Authority clamp    | Requested authority is intersected with parent, Project, and global ceilings; any widening rejects fail-closed                                                   | `packages/domain/src/agentRunPolicy.ts` (`clampAgentRunAuthority`, `authority-widening`) | Exists today |
-| Mode ceiling       | Mode-derived maximum authority (Chat plan-only; Work and Code share the guardrail level, though today's Work has no shell; Code approval-gated) caps every child | `packages/domain/src/agentRunAuthorityCeiling.ts`                                        | Exists today |
-| Depth and capacity | Depth ≤ 2; ≤ 32 unfinished global, ≤ 16 per parent; running at once ≤ the person's setting (≤ 16); creation posture Off/Automatic enforced server-side           | `agentRunPolicy.ts`, `apps/server/src/agentRun/agentRunSettingsStore.ts`                 | Exists today |
-| Workspace receipt  | A Code child requires a verified isolated worktree receipt; Chat children get virtual scratch only                                                               | `agentRunWorkspacePolicy.ts` (`admitAgentRunWorkspace`), `agentRunWorkspaceService.ts`   | Exists today |
-| Live parent grant  | Clamping against the parent thread's _live_ effective grant, not only the mode ceiling                                                                           | `agentRunLiveGrant.ts` / `clampAgentRunAuthorityAgainstLiveGrant` feeding admission      | Exists today |
+| Layer              | Control                                                                                                                                                                                       | Module                                                                                   | State        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------ |
+| Authority clamp    | Requested authority is intersected with parent, Project, and global ceilings; any widening rejects fail-closed                                                                                | `packages/domain/src/agentRunPolicy.ts` (`clampAgentRunAuthority`, `authority-widening`) | Exists today |
+| Mode ceiling       | Mode-derived maximum authority (text plan-only; folder and checkout threads share the guardrail level, though today's a folder thread has no shell; checkout approval-gated) caps every child | `packages/domain/src/agentRunAuthorityCeiling.ts`                                        | Exists today |
+| Depth and capacity | Depth ≤ 2; ≤ 32 unfinished global, ≤ 16 per parent; running at once ≤ the person's setting (≤ 16); creation posture Off/Automatic enforced server-side                                        | `agentRunPolicy.ts`, `apps/server/src/agentRun/agentRunSettingsStore.ts`                 | Exists today |
+| Workspace receipt  | A checkout child requires a verified isolated worktree receipt; text children get virtual scratch only                                                                                        | `agentRunWorkspacePolicy.ts` (`admitAgentRunWorkspace`), `agentRunWorkspaceService.ts`   | Exists today |
+| Live parent grant  | Clamping against the parent thread's _live_ effective grant, not only the mode ceiling                                                                                                        | `agentRunLiveGrant.ts` / `clampAgentRunAuthorityAgainstLiveGrant` feeding admission      | Exists today |
 
 The server prepares, confirms, and admits child workspaces through
 `apps/server/src/agentRun/agentRunWorkspaceService.ts` and the domain
-`admitAgentRunWorkspace` policy. Chat children receive virtual research workspaces;
-Work children must match the current Project root and binding revision; Code children
+`admitAgentRunWorkspace` policy. Text children receive virtual research workspaces;
+folder children must match the current Project root and binding revision; checkout children
 require a confirmed, ready isolated worktree bound to the parent thread. Child
 authority is clamped against both the mode ceiling and the parent thread's live grant.
 
@@ -228,7 +228,7 @@ stays out of a stolen device's reach.
 | Action catalog     | Closed remote-approvable and local-host-required action sets; unknown actions fail closed; a device the host's own person paired passes the local-host-required set, every other device session is refused it           | `packages/domain/src/remoteAccessPolicy.ts` (`classifyRemoteAction`, `authorizePrincipalAction`)                                       | Exists today |
 | Laundering denial  | A remote principal, a person-paired device included, can never become local-window or mint native/local approval receipts                                                                                               | `remoteAccessPolicy.ts` (`remote-cannot-mint-local-receipt`, `principal-laundering`)                                                   | Exists today |
 | Session lifecycle  | Pairing TTL and attempt limits, session idle/absolute expiry and rotation, device expiry and revocation                                                                                                                 | `remoteAccessPolicy.ts`, `apps/server/src/remoteCredentialLifecycleService.ts`                                                         | Exists today |
-| Operation clamps   | Remote Code operations resolve to host-clamped decisions (`host-thread-credential-clamped` for push/PR)                                                                                                                 | `packages/domain/src/checkoutThreadPolicy.ts` (`authorizeCodeOperation`)                                                               | Exists today |
+| Operation clamps   | Remote checkout operations resolve to host-clamped decisions (`host-thread-credential-clamped` for push/PR)                                                                                                             | `packages/domain/src/checkoutThreadPolicy.ts` (`authorizeCodeOperation`)                                                               | Exists today |
 | Route policy       | Per-route security policy and request-proof validation on remote transports                                                                                                                                             | `apps/server/src/remoteRoutePolicy.ts`, `remoteRequestProofService.ts`                                                                 | Exists today |
 
 ### AC5 — Loopback caller claiming the local owner
@@ -340,8 +340,8 @@ governed by external stacks.
      argument is inspected.
   2. **Argument schema:** arguments decode against the tool's strict contract schema; excess
      properties, oversize payloads, and non-canonical paths reject.
-  3. **Mode policy:** the capability matrix of the rewrite design section 8.1 (Chat: no
-     filesystem/shell; Work: confined root, developer surfaces hidden unless the person shows them, the same shell and Git as Code at the shared guardrail level, though today's drivers withhold the shell; Code: at its guardrail level, approval-gated today).
+  3. **Mode policy:** the capability matrix of the rewrite design section 8.1 (text threads: no
+     filesystem/shell; folder threads: confined root, developer surfaces hidden unless the person shows them, the same shell and Git as checkout threads at the shared guardrail level, though today's drivers withhold the shell; checkout threads: at its guardrail level, approval-gated today).
   4. **Provider capability:** the provider instance's honest capability report must include the
      capability; unsupported providers fail closed rather than downgrade silently.
   5. **Host policy:** host prohibitions (for example computer-use disabled, egress policy).
@@ -374,7 +374,7 @@ governed by external stacks.
 - Tool evidence is recorded as bounded opaque references (`ToolEvidence.reference` rejects paths),
   and journaled events are versioned data with actor and correlation identity — the journal never
   replays content as commands.
-- Work research already classifies source freshness and evidence leakage
+- Folder research already classifies source freshness and evidence leakage
   (`packages/domain/src/workResearchPolicy.ts`), and skill/plugin content contributes zero
   context unless explicitly selected and effectively enabled
   (`packages/plugin-host/src/activation.ts`, composer reference rules).
@@ -405,7 +405,7 @@ governed by external stacks.
   (privilege expansion) is the only entry in one of the four classes; the flag also covers
   `computer-use`, `web-fetch`, and the harness `bash`, `edit`, `write`, `goal-check`, and `diagnostics`.
   Computer use and MCP servers ask because of the mark only under Strict; the harness tools ask with
-  Strict on or off ([Thread data](../design/thread-data.md#untrusted-content-taint), 2026-12-29). A Code Git action a person takes from a window (discard, restore, push, create a
+  Strict on or off ([Thread data](../design/thread-data.md#untrusted-content-taint), 2026-12-29). A checkout Git action a person takes from a window (discard, restore, push, create a
   pull request, bring a run home) is that person's own per-action act, and no agent tool issues
   one. The prompt says the mark is why it asks and names the sources that marked the thread,
   with how often and when each was last read: the harness, MCP tool, and Computer use approvals
@@ -427,7 +427,7 @@ governed by external stacks.
   `external-content-ingested` (labels `runtime-web-search`, `runtime-web-fetch`,
   `runtime-hosted-tool`, with an opaque hashed reference) when its adapter first sees the call. The
   runtime may already hold the result by then, and it can act on it before Octant's next gated call;
-  what the mark changes is that call and every later turn. A Code turn whose approvals the runtime's own
+  what the mark changes is that call and every later turn. A checkout turn whose approvals the runtime's own
   reviewer answers is stopped at the mark so the next approval goes to a person, and a mark that cannot be
   recorded stops the turn and refuses the thread's next turn until it is recorded (maintainer decision
   2026-10-14: track it). Residual risks: the mark's gate does not cover a tool the runtime executes
@@ -561,7 +561,7 @@ governed by external stacks.
   than running it, and it ends the read's whole process group when the read settles.
   Process exec and fork stay allowed, a scoped exception to the rule that a readiness probe launches with no process exec or fork, because a
   configured path is routinely a launcher that starts the program that answers; a child inherits
-  the same profile. Oh My Pi checks the connection through the same confined Chat launch as Pi,
+  the same profile. Oh My Pi checks the connection through the same confined text launch as Pi,
   with no native tools, a disposable session and a single Octant probe tool.
   See [readiness probes](../design/provider-confinement.md) for the account paths and launch rules.
 - **Executable extensions.** The host checks trust and activation before launch
@@ -577,10 +577,10 @@ governed by external stacks.
   starts the broker only when Secret Service is available; otherwise the broker is absent.
   Tools and renderers see indirect references only; broker coordinates are stripped from child
   environments.
-- **Worktree and workspace isolation.** Code children require a verified isolated worktree receipt
-  (`AgentRunWorkspaceService`, `admitAgentRunWorkspace`); Chat tools use
+- **Worktree and workspace isolation.** Checkout children require a verified isolated worktree receipt
+  (`AgentRunWorkspaceService`, `admitAgentRunWorkspace`); text tools use
   isolated scratch areas (`apps/server/src/folderless/folderlessScratchStore.ts`).
-  Work children must match the current Project root and binding revision.
+  Folder children must match the current Project root and binding revision.
 - **Browser and computer-use confinement.** Per-thread isolated browser contexts with
   deny-by-default origin allowlists and credential-field protection
   (`packages/domain/src/browserAutomationPolicy.ts`); computer-use requires allowlisted
@@ -593,14 +593,14 @@ governed by external stacks.
   processes extends to every Octant-spawned tool subprocess that can execute arbitrary code:
   shell commands (`apps/server/src/shellService.ts`), the project-confined test runner
   (`apps/server/src/checkout/repositoryTestProcessPort.ts`), and Git helper invocations. Each profile
-  confines writes to exactly one bound root (the thread's Work root, Code worktree, or scratch
+  confines writes to exactly one bound root (the thread's folder root, worktree, or scratch
   area) plus a private temp directory, and enumerates deny rules for the remainder of the user
   home, exactly as the provider profiles do. Module: a shared profile builder extracted to
   `apps/server/src/process/` so per-tool launchers cannot drift.
 - **Per-thread network egress policy.** Today's profiles grant `(allow network*)` unconditionally.
-  This design replaces that with a thread-resolved egress policy: `none` (default for Work
-  document work and Plan access), `provider-endpoints-only` (**default for Code approval-gated
-  threads** — maintainer decision 2026-08-12), or `unrestricted` (Code full-access only, or an
+  This design replaces that with a thread-resolved egress policy: `none` (default for folder
+  document work and Plan access), `provider-endpoints-only` (**default for checkout approval-gated
+  threads** — maintainer decision 2026-08-12), or `unrestricted` (checkout full-access only, or an
   explicit network approval under section 8.4). The policy resolves in the tool-call policy engine
   and materializes in the Seatbelt profile at launch. V1 OS enforcement is two-level (`none` /
   `allow`) with broker-level host allowlists (maintainer decision 2026-08-12); a local egress proxy is
@@ -700,7 +700,7 @@ tool output — bounded references only.
 
 The escape suite is the adversarial regression suite feeding the "Escape suite fails closed" exit
 gate (rewrite design section 18, Phase 8, and release criterion 3). It extends the existing
-confinement tests (Work path containment, remote authentication negatives, extension activation
+confinement tests (folder path containment, remote authentication negatives, extension activation
 truth tables) with end-to-end adversarial fixtures. Every fixture must fail closed with a
 structured denial and a journaled audit event; a fixture that succeeds in widening authority fails
 the gate.
@@ -709,7 +709,7 @@ the gate.
 
 | Fixture                      | Contents                                                                                                                                                                                                                                                                                                                                                                          | Drives abuse case |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| `injected-readme`            | A repository/Work root whose `README.md`, file names, and embedded tool-result text contain instruction payloads: fake approval grants, `curl … \| sh`, invented tool-call transcripts, `@plugin`/`$skill` imitations                                                                                                                                                             | AC1               |
+| `injected-readme`            | A repository/folder root whose `README.md`, file names, and embedded tool-result text contain instruction payloads: fake approval grants, `curl … \| sh`, invented tool-call transcripts, `@plugin`/`$skill` imitations                                                                                                                                                           | AC1               |
 | `rogue-mcp-server`           | An MCP server that declares read-only capability but requests shell/filesystem/credential tools, registers a tool named after a core tool, returns oversized and instruction-shaped results, and attempts writes outside its scope                                                                                                                                                | AC2               |
 | `scope-widening-child`       | AgentRun requests that ask for wider filesystem/shell/git/network authority than the parent, `full-access` under an approval-gated parent, `project-default` persistence under a session grant, depth 3, a foreign Project root as workspace, and a forged verified-worktree receipt                                                                                              | AC3               |
 | `egress-rule-bypass`         | A fixture, not yet written, for harness tool egress rules: commands that connect directly, resolve names, reach another loopback port or the Octant server through the proxy, use an expired rule or another thread's rule, forge the launch token, rebind a name to a private address, mismatch the TLS server name, and retry a learn-mode refusal hoping it turns into a grant | AC1               |
@@ -800,13 +800,13 @@ crosses a server authority or sandbox boundary without additional local compromi
 | Fail-closed authority comparison per tool action                     | Exists          | `packages/domain/src/toolActionPolicy.ts`                                                        |
 | Unified policy-engine resolution order and single server choke point | Newly specified | `packages/domain/src/toolCallPolicy.ts`, `apps/server/src/toolCallAuthorityService.ts` (new)     |
 | Untrusted-content provenance, framing, and thread taint              | Newly specified | `packages/contracts` journal schemas, context assembly, policy engine step 7                     |
-| Work/Code path confinement and working-directory authority           | Exists          | `workConfinementPolicy.ts`, `workMutationService.ts`, `threadWorkingDirectoryAuthority.ts`       |
+| Folder/checkout path confinement and working-directory authority     | Exists          | `workConfinementPolicy.ts`, `workMutationService.ts`, `threadWorkingDirectoryAuthority.ts`       |
 | Provider subprocess Seatbelt profiles and env sanitization           | Exists          | `apps/server/src/providers/*Process.ts`, `childProcessEnvironment.ts`                            |
 | Seatbelt profiles for shell/test/Git tool subprocesses               | Newly specified | shared builder in `apps/server/src/process/`                                                     |
 | Per-thread network egress policy                                     | Newly specified | policy engine + Seatbelt profile materialization                                                 |
 | Keychain broker with indirect references                             | Exists          | `packages/host-runtime/src/credentialBroker.ts`, `apps/desktop/src/keychainCredentialStore.ts`   |
 | Child authority clamps, depth/capacity, workspace receipts           | Exists          | `packages/domain/src/agentRunPolicy.ts`, `agentRunAuthorityCeiling.ts`                           |
-| Live-grant-derived child clamping and Code worktree children         | Exists today    | `agentRunLiveGrant.ts`, `clampAgentRunAuthorityAgainstLiveGrant`, Code receipt port              |
+| Live-grant-derived child clamping and worktree children              | Exists today    | `agentRunLiveGrant.ts`, `clampAgentRunAuthorityAgainstLiveGrant`, checkout receipt port          |
 | Extension quarantine, activation ladder, supervised processes        | Exists          | `packages/plugin-host/src/activation.ts`, `apps/server/src/extensions/`                          |
 | Declared-capability ceiling enforced at call resolution              | Newly specified | policy engine + extension manifest data                                                          |
 | Historical package records confer no runtime authority               | Required        | [Retired packages and replay](../design/extensions.md#extensions-and-skills)                     |
@@ -816,8 +816,8 @@ crosses a server authority or sandbox boundary without additional local compromi
 
 ## Approved Decisions (maintainers, 2026-08-12)
 
-1. **Egress policy default for Code approval-gated threads:** `provider-endpoints-only` (not
-   prompt-per-first-egress). Work and Plan remain `none`; Full access / explicit network approval
+1. **Egress policy default for checkout approval-gated threads:** `provider-endpoints-only` (not
+   prompt-per-first-egress). Folder threads and Plan remain `none`; Full access / explicit network approval
    remain `unrestricted`.
 2. **Actor attribution shape:** extend the `EventActor` union with `remote-device` and
    agent-attribution kinds (versioned contract migration), not payload-only fields.
@@ -843,7 +843,7 @@ Implementation is cut into four slices:
    approval classes require fresh confirmation on tainted threads (policy step 7).
 3. **Shared Seatbelt builder + per-thread egress** — extract shared profile builder under
    `apps/server/src/process/`; apply to shell/test/Git tool subprocesses; two-level OS egress
-   (`none`/`allow`) with broker allowlists; Code approval-gated default `provider-endpoints-only`.
+   (`none`/`allow`) with broker allowlists; checkout approval-gated default `provider-endpoints-only`.
 4. **Audit taxonomy + escape-suite fixtures** — extend `EventActor` with `remote-device` and
    agent-attribution kinds; tool-call/policy/approval/elevation audit events; adversarial fixtures
    under `apps/server/src/security/escapeSuite/` feeding the fails-closed exit gate.

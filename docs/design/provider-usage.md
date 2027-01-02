@@ -71,14 +71,14 @@ a device the host's own person paired sends them under the same rule within its 
 follows open in the same way: it answers a local window only for the context
 subject of a chat, work, or code thread that window can open, or for a
 `project` subject naming a Project it can open. A window can open a Project by
-the rule that decides which of its threads it can open: a Chat Project only
-while it is the window's Chat context, any active Work Project, and a Code
-Project the Code Project access rule admits (the window's own bound Project).
+the rule that decides which of its threads it can open: a memory Project only
+while it is the window's text context, any active folder Project, and a checkout
+Project the checkout Project access rule admits (the window's own bound Project).
 A paired device is admitted to inspect as a `project.overview.read` and judged
 by the same rules under its own device scope, so it reaches only what its
-overview reads already cover: threads in active Work and Code Projects and
-those Projects themselves. It holds no Chat context, so it inspects no Chat
-thread or Chat Project. Every other subject, including one that does not exist
+overview reads already cover: threads in active folder and checkout Projects and
+those Projects themselves. It holds no text context, so it inspects no text
+thread or memory Project. Every other subject, including one that does not exist
 or names no thread or Project, is refused `unauthorized` (403, "Context subject
 is not available to this window.") before the harness is read, in the same
 words whether or not the subject exists. Inspecting a subject the caller may
@@ -88,7 +88,7 @@ model and service limit provenance and inspection metadata in the journal-backed
 plan projection. Inspection restores those saved facts after a host restart
 without querying the provider; saved observation timestamps remain unchanged.
 Older plans without inspection metadata remain unavailable until a new turn
-establishes it. Work includes native instructions, Browser guidance, and tool
+establishes it. A folder thread includes native instructions, Browser guidance, and tool
 definitions in its planned input, checks available provider-reported context bounds
 before dispatch, and reconciles reported usage with the dispatched plan. Maximum
 output is optional: an unknown limit stays unavailable rather than being inferred
@@ -96,7 +96,7 @@ from a response reservation. Emergency admission budgets are explicitly marked a
 conservative fallbacks. A matching runtime window from the same provider, model,
 and request shape is retained across restart and participates in subsequent
 planning; it replaces emergency estimates while conflicting model facts retain
-the more conservative bound. The Chat emergency window is 256,000 tokens: large
+the more conservative bound. The text emergency window is 256,000 tokens: large
 enough that an ordinary thread is sent whole, small enough to remain an
 estimate. A limit whose source is `conservative-fallback` is never the model's
 window (`hasKnownContextWindow` in the domain policy says so). The composer meter
@@ -129,10 +129,10 @@ else the family's `maxOutput` from the profile, found on the model's id or the
 model its endpoint served, and applied whichever source fixed the window,
 including a window a driver reported without a maximum. A figure larger than
 the window is dropped. Only a model nothing matches is planned with the
-Chat fallback's 1,024-token maximum, labelled `conservative-fallback`, and a
+text fallback's 1,024-token maximum, labelled `conservative-fallback`, and a
 profile that lists no maximum (as the DeepSeek-V4.1-Flash entry) leaves it
 unstated rather than guessed. The opt-in reviewed model manifest (`OCTANT_REVIEWED_MODEL_MANIFEST=1`)
-keeps its existing role as Chat's last fallback before the estimate and shares
+keeps its existing role as a text thread's last fallback before the estimate and shares
 the `reviewed-catalog` source, so it is also labelled "Profile". Profiles match on a normalized name (case, separators, a routing
 prefix, a `:` tag, a release date, and `-latest` are ignored; a version is
 not), and also on the `model` a direct endpoint names in its responses, so an
@@ -173,11 +173,11 @@ send a turn's PNG, JPEG, GIF, or WebP attachments in its user message (an
 `image_url` part on Chat Completions, an `input_image` part on Responses, a
 base64 `image` block on Messages); admission still checks the turn's own
 model, and refuses any other attachment type rather than drop it on the wire.
-Amazon Bedrock does not claim it. A Chat, Work, or Code turn whose model
+Amazon Bedrock does not claim it. A turn whose model
 cannot take an attached image gets [Sees images](provider-runtimes.md#sees-images)' description
 of it instead. There is no
 per-model image-input override yet.
-Provider-managed Code turns also contribute their journaled token reports to the
+Provider-managed checkout turns also contribute their journaled token reports to the
 usage ledger. A runtime that compacts its own session may report where, as
 `autoCompactThreshold` on the usage report (tokens of the window the last request
 filled); the meter derives its automatic-compaction line from that and from the
@@ -192,15 +192,15 @@ the host does not depend on it. Codex and every other runtime report no
 point and stay `unknown`.
 
 **Provider capacity.** One in-memory `ProviderCapacityScheduler` per host admits
-every Chat turn, managed child, Automation dispatch, and context compaction
+every text turn, managed child, Automation dispatch, and context compaction
 against each provider instance's service limits and its observable concurrency
-(two requests at once for Chat turns). Work holds a slot from dispatch until its
+(two requests at once for text turns). A folder thread holds a slot from dispatch until its
 owner reports how it ended. A reported end frees the slot at once, whether the
 work completed, failed, was cancelled, or timed out, and whether or not the
 provider reported usage: usage it did not report stays counted at the estimate
 (`ambiguous`) until it is reconciled or newer provider facts replace it. Only
 work whose end nobody saw keeps its slot: work running at shutdown, a managed
-child whose provider never confirmed it stopped, and a Chat turn the host
+child whose provider never confirmed it stopped, and a text turn the host
 abandoned (cancelled, timed out, over its event budget) whose provider refused
 the stop, since that request may still be executing. Holding the slot of
 every turn that ended without usage leaked it: two failed turns, or two replies
@@ -216,8 +216,7 @@ again while waiting leaves nothing behind. Ended work that reached the provider
 stays counted, one record per request that ran, while a bucket the provider
 reports still counts it: until that bucket's window resets, or, with no reset
 time, until the next scheduled reading was due after the scheduler received its
-facts or newer provider facts stop counting it. Work counted only in
-buckets the provider does not report changes no admission and is forgotten
+facts or newer provider facts stop counting it. A folder thread counted only in buckets the provider does not report changes no admission and is forgotten
 like the rest. After
 a record is forgotten, a repeated end signal for its id is refused as unknown. Nothing removed
 them before, and a routine run that withdrew and asked again on every pass
@@ -241,31 +240,31 @@ exhausted windows still holds, each by its own rule: until its reset time, or
 with none, until the next reading was due. If the provider then refuses a
 request, that refusal is its own answer.
 
-A Chat turn reads the provider before it starts, and the usage reading the host
+A text turn reads the provider before it starts, and the usage reading the host
 already takes every five minutes hands each provider's own scheduled reading to
 the scheduler as well, for providers whose reading answers on that schedule, so
 a routine run, managed child or compaction is held at most until that reading,
-never until a person sends a Chat turn. A reading a person asked for is not
+never until a person sends a text turn. A reading a person asked for is not
 handed on by the pass that took it, since it can come from a costlier source a
-Chat turn never reads. For a provider read through its account-usage endpoint,
+text turn never reads. For a provider read through its account-usage endpoint,
 that reading fills the shared cache, and the next scheduled pass hands it on
 like any other. A reading no newer than the facts held is ignored rather than
-refused, so a Chat turn that read the provider just before the scheduled
+refused, so a text turn that read the provider just before the scheduled
 reading still starts, and keeps its two requests at once; a newer reading the
 scheduler cannot take is refused with its own cause. A newer reading that lifts
-a hold starts queued work and tells those waiting at once. Only a Chat turn
+a hold starts queued work and tells those waiting at once. Only a text turn
 refreshed facts before, so on a host that ran only routines an exhausted window
-held every run past its reset, with no retry time, until the person sent a Chat
+held every run past its reset, with no retry time, until the person sent a text
 turn on that provider.
 
 Holding work while the provider reports its quota exhausted is an existing
 rule, which names no hard line; the scheduled reading changes only when the
-scheduler learns of it, so it can hold work before any Chat turn would have,
+scheduler learns of it, so it can hold work before any text turn would have,
 work the provider would refuse anyway. That hold ends with its window, or, with
 no reset time, once the next reading was due after the scheduler received it, or
 with the next reading that no longer reports it exhausted.
 
-Only a capacity answer backs a provider off. When a Chat turn fails on a rate
+Only a capacity answer backs a provider off. When a text turn fails on a rate
 limit, or on an overloaded endpoint that named a `Retry-After`, the scheduler
 refuses all work on that provider for the wait the provider named, at most 60
 seconds, or for 10 seconds when it named none. Those are the bounds of a direct
@@ -288,7 +287,7 @@ text, so a provider's own `waiting` message that reads the same is not one.
 A helper does not queue inside the scheduler: a queued helper would stand ahead
 of every later turn on its provider and refuse them all as waiting on earlier
 work, so a helper nobody is watching would hold up the person's own chat.
-Person-started turns keep a head start instead, not strict precedence. A Chat
+Person-started turns keep a head start instead, not strict precedence. A text
 turn is refused at once when the provider is full and never waits, so a helper
 does not take a freed slot straight away: after any turn, helper or compaction
 frees one on a provider, that provider's helpers leave it alone for two
@@ -310,7 +309,7 @@ needs a check after a restart keeps waiting until the person lets it go.
 Nothing the helper was admitted under is trusted when its slot frees. The
 host reads the parent again, with no request to carry it: if the helper-agent
 setting is off, the parent thread has read untrusted content where the
-delegation rule ([Modes](../architecture.md#modes-chat-work-and-code)) does not let it delegate
+delegation rule ([One thread](../architecture.md#one-thread-and-its-bindings)) does not let it delegate
 (judged at the level the parent runs at, its Strict value, and its journaled
 `delegation` standing answer, `outsideContentGatesHelpers`), is archived or
 moved to another Project than the helper was routed under, or its live grant
@@ -338,7 +337,7 @@ the other typed start refusals (spend ceiling, workspace, provider, context)
 are not capacity: those end the child Interrupted at once under their own
 reason, and a process death is recorded only for a failure nothing typed.
 
-A Work or Code routine run that has its thread but finds its provider full when
+A folder or checkout routine run that has its thread but finds its provider full when
 it is about to start its first turn does not queue inside the scheduler either.
 It withdraws the request, holds no slot while it waits, and stays
 `dispatching`. The routine scheduler offers it again on every pass, at most a
@@ -357,7 +356,7 @@ the provider's request allowance: no launch claim was taken, the run was
 cancelled first, the launch threw while preparing, the turn path refused it
 before sending (a missing binding or checkout, retained input that no longer
 matches, file input it could not record), or the turn path answered that the
-provider is full. Any other end is counted like a finished turn. When the Work turn path answers that the
+provider is full. Any other end is counted like a finished turn. When the folder turn path answers that the
 provider is full after the admission, the run's launch claim stays live, and
 the run is offered again when that claim's five-minute lease ends, not on the
 next pass. An admission held longer than that lease belongs to a launch that
@@ -372,11 +371,11 @@ without saying why it does not start. A throw after its launch returned never
 fails the run, since that launch may have reached the provider; lease recovery
 picks it up.
 
-Only a Chat lead holds a slot while it works, so a Chat helper counts against
-the two-request limit together with its lead and any other Chat turn, such as
-one waiting for a person's answer; a Work or Code lead holds none. A lead that
+Only a text lead holds a slot while it works, so a text helper counts against
+the two-request limit together with its lead and any other text turn, such as
+one waiting for a person's answer; a folder or checkout lead holds none. A lead that
 blocked on a helper waiting for its slot would keep the slot the helper needs:
-two Chat leads holding both slots, each waiting on its own helper, would wait
+two text leads holding both slots, each waiting on its own helper, would wait
 for each other. The `wait` operation of the agents tool therefore answers at
 once for a helper that waits for a request slot, with the reason and the
 instruction to end the turn or continue other work, and the helper's result is
@@ -413,7 +412,7 @@ Octant sent inside the prompt is counted. Per runtime:
   a `usage_update`'s context ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
   A runtime that reports no usage through the driver (Vibe before
   3.0.3) has a context meter that says the runtime reports no usage (from
-  integration `context.usage`) rather than that none has arrived yet. That holds in every mode: a Work or Chat thread is planned by
+  integration `context.usage`) rather than that none has arrived yet. That holds in every thread: a folder or text thread is planned by
   Octant, so its meter still shows Octant's own estimate, and the line stands
   where a window's share would be. Lists of tools, MCP servers, skills or instruction
   files exist in some runtimes but carry no token weight, so they are not parts.
@@ -494,7 +493,7 @@ in the popover's bar and key and on the inspector's entries; Free space and
 Reserved have none ([context meter](thread-view.md#context-meter)).
 
 One operation contributes one request; a later report replaces its
-previous totals. Code conversation usage also preserves optional cache-read and cache-write
+previous totals. Checkout conversation usage also preserves optional cache-read and cache-write
 counters. Codex native-thread totals are normalized to turn usage before recording;
 missing cache reports remain unknown. Direct-endpoint (native harness) usage is
 normalized from every wire protocol into the same buckets: `inputTokens` is all input,
@@ -516,9 +515,8 @@ Claude Code, Codex, and OpenCode resume cursors carry a durable task binding
 (provider instance, Octant session, Project root, mode, and the model the session
 started on), written by the driver when the session starts and journaled with the
 turn, and resume supplies the currently allowed tool catalogue without
-reconstructing native history. Chat and Work reuse provider-owned sessions across
-follow-ups; Chat retries retain that identity and native scratch files. Chat,
-Work and Code threads rewind instead of editing, so no turn replaces the
+reconstructing native history. Text and folder threads reuse provider-owned sessions across
+follow-ups; text retries retain that identity and native scratch files. All threads rewind instead of editing, so no turn replaces the
 conversation behind the user's back (Modes, "Rewind and fork instead of
 edit"). Resume refuses as `stale-resume` when the
 cursor's binding names another provider instance, Octant session, Project
@@ -529,7 +527,7 @@ still checked by the driver against the runtime's own session (its folder and
 history). A child run's completed turn restates the native id without the
 binding; the run keeps the bound cursor it started with. At most one live or
 starting process may own a native session per provider instance, refused before
-spawn otherwise. A separate replay checkpoint imports existing Code reports on
+spawn otherwise. A separate replay checkpoint imports existing checkout thread reports on
 upgrade without replaying unrelated purged usage. The provider and model are
 those recorded when the turn started, including after a later handoff. These
 turns have no Octant planning estimate or variance: APIs omit those fields and
@@ -541,7 +539,7 @@ child path, so the turn is journaled as a planless `context.usage-reconciled@1`
 (request shape `agent-run-turn`) on a per-run `agent-run-usage` aggregate; the
 `agent-run` aggregate's versions belong to its lifecycle commands. The row has
 no planning estimate or variance, its usage is accumulated and priced exactly
-as a Chat or Work turn's is, and a child turn that reached the provider and
+as a text or folder turn's is, and a child turn that reached the provider and
 reported nothing is recorded as unreported. A child run belongs to its parent
 thread's Project: every Project-scoped usage read (the Usage dashboard, the
 Project overview, and Project spend ceilings) resolves it through the parent
@@ -559,7 +557,7 @@ per-thread `background-summary-usage` aggregate, priced as a thread title is,
 and recorded under the thread whether or not the summary is used.
 
 **Turn speed and full usage, for every provider.** Every runner that watches a
-provider's events (Chat, Work, Code) feeds each normalized runtime event to one
+provider's events (text, folder and checkout threads) feeds each normalized runtime event to one
 pure policy in `@octant/domain` (`turnMetricsPolicy`); no driver measures
 anything. A turn is timed from the moment its prompt is sent, not from starting
 the provider's session. The wait for a first token ends at the first text or
@@ -630,8 +628,8 @@ only active ID filters. Closing the disclosure leaves them in force.
 The query omits `turnMetrics` when it filters on a dimension
 only the ledger carries (request shape, category, host, quality). A harness
 turn record carries the same usage, timing, start and stop reason, and the
-session's `usage` and `metrics` totals fold them, so a Code turn on a direct
-endpoint no longer records zero tokens. Chat, Work and Code on every provider
+session's `usage` and `metrics` totals fold them, so a checkout turn on a direct
+endpoint no longer records zero tokens. Text, folder and checkout threads on every provider
 journal the frame; the harness additionally keeps its own record. The native
 record is written at final host settlement, after provider completion and
 cleanup. If cancellation wins that interval, the record carries the final
@@ -726,7 +724,7 @@ run whose parent thread belongs to the Project now, whichever thread started
 it, at admission and in the Project overview. The Project a run's routing
 receipt named at delegation does not count, so a thread moved to another
 Project takes its children's spend with it. A child run is admitted against
-its parent thread's ceiling and that thread's Project ceiling; a Chat child's
+its parent thread's ceiling and that thread's Project ceiling; a text child's
 workspace names no Project, so its route's Project is used. Turns and run time come from journaled
 `spend.turn-recorded@1` facts, one per admitted turn or child run, charged its
 actual admitted-to-settled time; a turn still in flight counts its elapsed time,
@@ -754,8 +752,8 @@ table (`packages/domain/src/localUsagePricing.ts`, the same table and rule the
 composer's cost line uses) is recorded as an `api-estimate`. On a subscription
 plan both are API-rate equivalents, not the bill: Claude Code reports
 `total_cost_usd` at API rates on a Claude plan too. The cost is fixed when the
-usage is journaled: Chat, Work, and child runs carry it in the usage
-reconciliation, and Code carries it in the turn's `usage` operation frame
+usage is journaled: Text and folder threads, and child runs carry it in the usage
+reconciliation, and a checkout thread carries it in the turn's `usage` operation frame
 (`cost`). Projections read the journaled cost and never price, so a rebuild
 reproduces the ledger exactly: a later price-table revision does not re-price
 history, and usage journaled before it carried a cost stays unpriced.
@@ -794,11 +792,11 @@ report replaces them, and the sum has a cost only when every request in it
 reported one. The Claude mapper reports the turn so far after each model call,
 summed by message id. Every turn that reached the provider leaves exactly one
 ledger row however it ended — completed, failed, cancelled, or interrupted —
-and Work keeps usage the provider reports after a cancel. A Code row keeps the
+and a folder thread keeps usage the provider reports after a cancel. A checkout row keeps the
 turn's latest usage report, so a runtime whose reports cover one request each
 reports the whole turn once more before it ends: the Octant Harness does so
 when a turn of several requests completes or is interrupted during its tool
-phase, and Chat and Work let that whole-turn report replace their per-request
+phase, and text and folder threads let that whole-turn report replace their per-request
 sum, so no request counts twice. A token ceiling sums input and output:
 reasoning is part of output for every runtime, OpenCode's included, whose
 mapper adds the reasoning it reports apart into output; the rows OpenCode
@@ -806,9 +804,9 @@ wrote before that are kept by id at the upgrade
 (`usage_reasoning_outside_output`) and their reasoning is added, by the
 ceiling's sum and by every read of the ledger (the Usage dashboard, the usage
 list and the exports), so an output total means the same for old and new rows.
-A Code row carries the same reasoning and
-cache read and write tokens a Chat or Work row does, NULL where the report
-named none; Code rows projected before they were filled stay NULL, since a
+A checkout row carries the same reasoning and
+cache read and write tokens a text or folder row does, NULL where the report
+named none; checkout rows projected before they were filled stay NULL, since a
 purged thread's operation events are gone and a rebuild would drop its spend.
 A Pi turn whose process disconnects or breaks its protocol reports the usage
 its finished requests summed to before the failure, when every request
@@ -819,7 +817,7 @@ last report sent before it. A turn that reached
 the provider and reported nothing (an ACP agent whose reply carries no usage) is
 recorded as unreported and unpriced; whether token and money ceilings refuse
 after it depends on its provider (below). A turn refused or failed before the
-provider leaves no row. A Code turn
+provider leaves no row. A checkout turn
 reaches the provider once its `provider-session-ready` frame is journaled,
 just before the prompt is sent, or when it completes. Any unpriced row in the
 window — a model with no price, a provider that reports no cost, an unreported
@@ -848,7 +846,7 @@ ledger therefore records no level: an upgrade drops the per-turn Full access
 column and its replay boundary that the earlier rule read, keeping every other
 column of each row, and the turn's level stays in the `executionPolicy` its
 `conversation-turn-started` event journals. The upgrade first keeps the ids of
-the unreported turns the earlier rule read below Full access, and of the Code
+the unreported turns the earlier rule read below Full access, and of the checkout
 turns still open then whose latest start it would have read so, since restart
 recovery settles those afterwards (`usage_unreported_guarded_turn`, which a
 rebuild keeps): such a turn stays
@@ -911,7 +909,7 @@ flooring remaining cents from exact remaining micro-dollars so readouts never
 overstate available budget. If the
 model, option, or custom source has no known rate, admission fails closed with
 `unknown-spend` without calling the provider. Live monetary reservations track
-the thread's current Project dynamically (including Work threads moved via
+the thread's current Project dynamically (including folder threads moved via
 `thread.updated@1`), and any job that waited in the queue is reconciled
 and re-admitted in FIFO order against the current thread and Project ceilings
 before calling the provider so newly installed ceilings or Project moves gate

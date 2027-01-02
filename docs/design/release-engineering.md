@@ -411,7 +411,7 @@ stable or candidate builds.
   disables alternate Node/loader entry paths. Its existing scoped terminal MCP
   command runs through a fixed bundled role. Stable uses a separately identified
   Node worker for host/tool execution and its fixed physical scoped terminal CLI;
-  Code confinement does not acquire GUI-service permissions. This is a prerequisite for peer admission, not
+  checkout confinement does not acquire GUI-service permissions. This is a prerequisite for peer admission, not
   evidence that a signed Nightly peer or embedded Browser bridge is usable;
   the owning [fixed-entry rules](nightly-app.md#fixed-packaged-entry)
   preserve authenticated registration and the functional publication gate.

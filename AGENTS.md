@@ -26,6 +26,20 @@
   stops is never changed as part of a visual change. When in doubt, the rule stands.
 - Keep tracker IDs and status out of code, comments, test titles and specifications.
 
+## One Kind Of Thread
+
+- Octant has one kind of thread. What a thread can do follows from what it was
+  given to work in, its [binding](docs/architecture.md#one-thread-and-its-bindings):
+  nothing, a folder or a checkout.
+- Never present Chat, Work and Code as thread types or modes: not in answers, UI
+  text, specifications, issues or PRs. Where the difference matters, write text
+  thread, folder thread or checkout thread and say what the thread has.
+- The old names remain only in stored, wire and published names (`threadWire.ts`,
+  journal events, routes, CLI values), for installed clients and saved data, and in
+  older comments and test titles. They describe no product concept. Don't add new ones.
+- Build a thread feature for every binding that can carry it. If it works with only
+  one, say so as a gap, with the reason.
+
 ## Implementation Discipline
 
 - Use Octant naming, `@octant/*` and `OCTANT_*`. Never copy another product’s

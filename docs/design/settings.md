@@ -517,8 +517,7 @@ sources](native-harness.md#next-message-predictions) for eligibility and
 fallback. The [composer](thread-view.md) accepts a suggestion with Tab or Right
 Arrow and hides all choices with Escape. Alt or Option with Up or Down cycles
 through the available choices. The group also has **While a turn runs** (Steer
-or Queue, Steer by default, kept on this device only), which says what a Chat,
-Work or Code message sent during a turn does (Chat since maintainer decision,
+or Queue, Steer by default, kept on this device only), which says what a text, folder or checkout message sent during a turn does (text threads since maintainer decision,
 2026-12-13) ([Thread view](thread-view.md#message-queue-and-stop)).
 
 **Notifications** opens with **Desktop notifications** (Banner, Sound, Banner
@@ -669,8 +668,8 @@ or credential store and how many items it holds, with the service names behind
 tooltip, and is never cut without a way to the whole. What leaves this computer
 has a sentence for each kind. The map has two parts, **Octant's own files** and
 **Projects**, each saying how much it holds. Journal growth shows the totals and
-opens to its table, with each kind named in words ("Code thread", not
-"code-thread").
+opens to its table, with each kind named in words, never by its stored
+name.
 
 On Permissions what is rarely opened is folded: Remembered websites and
 Remembered tool approvals, Built-in protections, Safe networks while limits are
@@ -1058,7 +1057,7 @@ one sender. Name an existing selection before allowing a switch. Show
 when the two permissions differ and let the person reconcile them.
 
 **Load balancing** is off by default in each desktop client. For ordinary new
-Code drafts the person may link specific local and remote Projects and choose
+checkout drafts the person may link specific local and remote Projects and choose
 Preferred, Normal, Less often or Manual only per computer. Only currently ready,
 authorized, matching Projects qualify. Use fresh free CPU and memory
 measurements and locally observed availability. A manual choice wins. Explain
@@ -1115,7 +1114,7 @@ computer. The connected-computers strip names a known reason in words after the
 state ("Not allowed · credential expired") and leaves out a code it cannot name.
 **New agent grant** asks for the Name and Days until it ends, the Projects, the
 Modes, the two levels, and what else it may do. Why **Make grant** waits is said
-beside it ("Add a name for this grant.", "Choose a Project for Code or Work.",
+beside it ("Add a name for this grant.", "Choose a Project for general or folder threads.",
 "Fix the number of days."), and a number of days it cannot take is said under
 its field. **Connect to** a computer from a watching thread says a refused
 pairing code under its field, and why **Connect** waits, the same way. A
@@ -1493,7 +1492,7 @@ A deep-linked setting reveals its enclosing details before receiving focus.
 group says that the browser does not update itself, and **Update all
 computers…** stands apart from that, under the computers it updates. A computer
 that can check but not install says to install new versions there yourself.
-General's **What a check sends** says what an update check sends. Text's **Code
+General's **What a check sends** says what an update check sends. Text's **Checkout
 typography**, **Terminal typography** and each **Custom font stack** are folds,
 and so is Appearance's **Theme file**. A pasted theme that is refused (not JSON,
 too large or not a theme) says why under the field, which is marked invalid,
@@ -1557,7 +1556,7 @@ connection** is the main action until the host reports Ready. **Skip for now**
 leaves the saved account unconfirmed. A failed check keeps the host's reason and
 retry action available.
 
-Chat and Navigator defaults use the same model chooser as composers, with the
+Text threads and Navigator defaults use the same model chooser as composers, with the
 current selection in the row and the searchable catalog in a popup. Unconfigured
 defaults say Choose model.
 
@@ -1700,11 +1699,11 @@ or filter that leaves nothing says **No tools match.** with **Clear search**
 Inline provider, extension, and Browser permission requests use
 `OctantApprovalCard` in the thread column. The requesting feature supplies the
 scope, choices, and callbacks; the existing host or server still decides whether
-an action may proceed. Native Code approvals keep their isolated host-owned
+an action may proceed. Native checkout approvals keep their isolated host-owned
 document. The extension tool request names the plugin, its server, and the tool,
 and its choices follow what the host says an approval covers (maintainer
 decision, 2026-11-12). Where the approval is kept for the Project (for the
-account on a Chat thread outside a Project), the main action is "Allow all tools
+account on a text thread outside a Project), the main action is "Allow all tools
 of this server", the detail says a server is asked about once, and a local
 window also offers "Allow only this tool". For a network server on a thread that
 has read outside content the action is "Allow this server in this thread", and
@@ -1714,8 +1713,8 @@ acts as the host's own person. Settings › Permissions lists those
 answers by Project, each with Revoke, under **What you have allowed**, beside
 Remembered websites. Taking a remembered answer back narrows what an agent may
 do, so **Forget** and **Revoke** there run at once. Settings › Threads shows the
-global guardrail level with one-click change, which governs Work and Code alike;
-a Work or Code Project overrides it from its overview (Default access, and
+global guardrail level with one-click change, which governs folder and checkout threads alike;
+a folder or checkout Project overrides it from its overview (Default access, and
 [Highest access](approvals.md#a-projects-highest-level) for the most its threads
 may do), and each thread's header shows the level in force and the scope it came
 from ("Auto · set by this Project"). The levels, top to bottom, are Ask first,
@@ -1823,9 +1822,9 @@ cannot authorize themselves. Backend coverage and rollout are owned by the
 [security specification](../architecture.md#security-and-authority).
 
 **Worktrees** has its own page, Settings › Worktrees, which earlier `code` deep
-links still open. It has a **Scope** section when Code Projects exist (**Applies
+links still open. It has a **Scope** section when checkout Projects exist (**Applies
 to**: Every Project, with a summary count when any Project overrides the
-defaults, or a single Code Project labeled `(custom)` when overridden, with
+defaults, or a single checkout Project labeled `(custom)` when overridden, with
 **Use its own rules** and **Follow every Project**; per-Project overrides can
 explicitly disable globally-enabled inactivity/settled rules or reset a global
 custom location back to the default sibling folder via `null`), then
@@ -1882,7 +1881,7 @@ running in the thread) is said in the section's feedback line and the row stays.
 With none kept it says so in one line; a device the host's own person paired
 uses the section as a local window does, from Permissions in the paired
 browser's Computer settings (maintainer decision, 2026-11-12; the server refuses
-unproved devices) ([rules](../architecture.md#modes-chat-work-and-code)).
+unproved devices) ([rules](../architecture.md#one-thread-and-its-bindings)).
 
 **Cleaned-up worktrees** appears only when the host has cleaned one up, or when
 a link or a search result names it, where it then says that none has been: a row
@@ -1933,12 +1932,12 @@ hosts, domains, address ranges, and private-network tags), and **Servers**
 optional notes file), and, with the memory distiller's model, the account
 choices under **Automatic model calls** (each thread's provider with its
 smallest model, or one configured account and model). The rules behind them are
-in [Octant Shield](shield.md#octant-shield-1). Built for Code and Work: Auto
+in [Octant Shield](shield.md#octant-shield-1). Built for checkout and folder threads: Auto
 reviewer in Settings › Threads, under Access and in the fold for folder threads,
 **Automatic model calls** on Settings › Navigator & background tasks (one choice
 per job, a plain note of where the work goes, and the account's problem when it
 has one; second opinions start at **Off**, and thread titles start at **Use
-first message**), and the reviewer override on a Code or Work Project's
+first message**), and the reviewer override on a checkout or folder Project's
 overview; **Your servers** is on two pages, one for each question. Settings ›
 Computers & devices sets them up: **Your servers** there adds one and has a
 **Project** picker that says whether the chosen Project uses the account's
@@ -2028,14 +2027,14 @@ Deploy commands (one per line, shown for Operate and Admin), and Runbook path. A
 refusal from the host shows inline in the alert role.
 
 Below it, **Projects on your servers** lists each server Project as its name and
-its kind and `alias:folder` (`Work · web-1:/srv/notes`) with Remove, and a form
-of Project kind (Code, the default, or Work), Project name, Server
+its kind and `alias:folder` (`Folder threads · web-1:/srv/notes`) with Remove, and a form
+of Project kind (checkout threads, the default, or folder threads), Project name, Server
 (`user@alias`), and Folder on the server whose button reads **Bind folder** and
 **Checking the folder…** while the host checks it over SSH; with no registered
 server the form is replaced by a line asking for one ([Server
-Projects](server-projects.md)). A Work Project's **Developer tools** switch is
+Projects](server-projects.md)). A folder Project's **Developer tools** switch is
 presentation, not a permission, so it lives on that Project's overview, not here
-([Workspace](workspace.md)). A Browser request from a CLI in a Code thread's
+([Workspace](workspace.md)). A Browser request from a CLI in a checkout thread's
 terminal names the origin and the thread and says a program in the terminal
 asked, not the thread's agent ([Terminal Browser
 grant](terminal-browser-grant.md#the-window)).
@@ -2080,7 +2079,7 @@ happen keeps the row and says so.
 name, then its Project, account and op version, its command line behind the
 name, and **Remove binding**). New command… opens the fields, their checks and
 the trust note in a dialog, with Cancel and **Save command binding**. Save is
-never held: pressed with no Project chosen, "Choose a Code Project." stands
+never held: pressed with no Project chosen, "Choose a Project." stands
 under the Project field.
 
 Every sentence about what a person links, there and elsewhere, says password
@@ -2393,6 +2392,6 @@ reason. A wrong address in **Add a search service** is said under its own field
 and keeps what was typed. A key is asked for only once the list holding its
 entry is saved; it goes to the host's credential store and the field empties.
 The SearXNG address stands here alone: a link to its old row opens this page,
-and a Chat save carries the stored address unchanged. The page says the policy
+and a text save carries the stored address unchanged. The page says the policy
 covers only its backends: a provider's own search and a key provider's own web
 search and fetch are not locked by it.

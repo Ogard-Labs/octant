@@ -1,6 +1,6 @@
 # Terminal Browser grant
 
-This topic specification owns how a provider CLI that a person types into a Code
+This topic specification owns how a provider CLI that a person types into a checkout
 thread's terminal can drive that thread's Browser. Architecture owns the
 boundary: the grant is one more transport for the Browser family, with no new
 authority ([Architecture: app-managed tool transport](provider-runtimes.md#managed-runtime-tool-transport)
@@ -30,11 +30,11 @@ it exactly that one tool family, as that thread, and nothing wider.
   **no terminal is started**, so a shell never
   looks as if it has what it lacks. A running shell cannot be given the variables,
   so the grant applies to a terminal session started with it on.
-- **Code threads only.** The thread must be an active Code thread this window can
-  open under the rule Code already uses (`not-a-code-thread` covers an unknown id
-  and a Work or Chat thread alike; `thread-not-active` an archived or completed
+- **Checkout threads only.** The thread must be an active checkout thread this window can
+  open under the rule a checkout thread already uses (`not-a-code-thread` covers an unknown id
+  and a folder or text thread alike; `thread-not-active` an archived or completed
   one; `window-cannot-open-thread` a window that does not hold the Project). The
-  grant is built for Code terminals only; a Work thread is refused even though it has a shell. The thread-less Project terminal has no way to ask: its command
+  grant is built for checkout terminals only; a folder thread is refused even though it has a shell. The thread-less Project terminal has no way to ask: its command
   schema refuses the field and its launch carries no credentials.
 - **Browser only.** The endpoint serves the Browser tool and its `help` operation,
   built by the same factory a managed turn uses, for this thread. It offers no
@@ -177,7 +177,7 @@ the app can point a CLI at `octant mcp`.
   mode with the fixed neighboring `octant.mjs` entry. It finds both relative to
   itself so moving or translocating the app preserves the command. It never
   imports the trusted GUI entry and cannot be admitted as a desktop peer. The
-  sealed GUI role aborts under the real Code profile during GUI registration;
+  sealed GUI role aborts under the real checkout profile during GUI registration;
   using the Node command preserves the profile without new Mach permissions.
   Nightly's existing fixed app role is a development foundation, not proof of
   confined-terminal parity. See the owning
@@ -203,9 +203,9 @@ the app can point a CLI at `octant mcp`.
 
 ## The window
 
-- **The switch.** A Code thread terminal's actions menu (the floating button
+- **The switch.** A checkout thread terminal's actions menu (the floating button
   and the right-click menu) offers **Let this terminal use the Browser…** when
-  the terminal belongs to a Code thread this window can restart and the thread
+  the terminal belongs to a checkout thread this window can restart and the thread
   is not in Plan. A running shell cannot be given the variables, so a confirmation
   says first that the terminal restarts and anything running in it stops, and
   that the CLI reaches the Browser through `octant mcp` (the macOS app adds
@@ -227,23 +227,23 @@ the app can point a CLI at `octant mcp`.
   running. The notice that follows says a CLI that used the Browser stops at its
   next call and has to be started again after the Browser is switched back on.
 - **A Full person-paired browser.** In a paired browser acting as the host's
-  own person (Full, not read-only), a Code thread's **Terminal** tool mounts
+  own person (Full, not read-only), a checkout thread's **Terminal** tool mounts
   the same terminal pane with **Let this terminal use the Browser…** and
   **Switch off**, backed by the host's live grant state and journaled under the
   device actor. Restricted, read-only, unproved, and agent-grant sessions
   are offered no Terminal tool and are refused both `start-terminal` with
   `browserGrant: "on"` (`not-local-window`, before any terminal starts) and
   `revoke-terminal-browser-grant` (`403`).
-- **The approval card.** The Code thread lists the host's Browser approvals
+- **The approval card.** The checkout thread lists the host's Browser approvals
   for that thread (mode `code`) and shows the first as a Permission card in the
   stack above its composer, labelled **Browser request from a terminal**: it
   asks whether to let the terminal open the origin in the Browser, and says a
-  program in a terminal of the named thread asked, not the thread's agent. In Code only a terminal grant asks through the host's Browser approval
-  service, because a managed Code turn asks through its own operation approval,
-  so every Code entry there came from a terminal. If that ever changes, the
+  program in a terminal of the named thread asked, not the thread's agent. In checkout threads only a terminal grant asks through the host's Browser approval
+  service, because a managed checkout turn asks through its own operation approval,
+  so every checkout entry there came from a terminal. If that ever changes, the
   approval view must carry who asked before this card may keep its wording. The
   card answers, in a dialog's order, **Deny** with an edge, **Always allow**
-  quiet (the host's remembered origin, the same one Work offers), and **Approve
+  quiet (the host's remembered origin, the same one folder thread offers), and **Approve
   once** last in the ink; an answer the host no longer accepts is reported as an
   ended request, never as a silent no-op.
 
@@ -315,7 +315,7 @@ that the shipped `octant` runs `octant mcp` and nothing else;
 `apps/server/src/checkout/terminalProcessPort.test.ts`, and
 `apps/server/src/serverConfig.test.ts` that only a launch carrying the launcher
 gets the `PATH` entry and the read-only grants, and which grants those are.
-Native validation must exercise the current scoped command under the real Code
+Native validation must exercise the current scoped command under the real checkout
 terminal profile, including read-only launcher, nested worker executable and
 Frameworks access derived from the actual host runtime path. A mismatched
 launcher cannot nominate another app. The earlier primary-app Node-mode launcher result does not
@@ -333,15 +333,15 @@ approval card's wording and scope.
 
 ## Terminal Browser grant
 
-- **Terminal Browser grant.** A person may start a Code thread
+- **Terminal Browser grant.** A person may start a checkout thread
   terminal with a Browser grant, so a provider CLI they type there can drive
   that thread's Browser and nothing else. It is off by default, asked for per
   terminal, and honored only from the person, at a local window or a paired
   device: a routine, an agent, or a restricted, read-only, or unproved
   device is refused and no terminal starts (maintainer decision, 2026-11-12;
   built for local windows and Full person-paired browsers, journaled under the
-  calling actor). Only an active Code thread has
-  one; Work has no thread terminal, and the Project terminal cannot ask. The host mints a
+  calling actor). Only an active checkout thread has
+  one; a folder thread has no thread terminal, and the Project terminal cannot ask. The host mints a
   grant bound to one host run, thread, terminal session, and window, holds it in
   memory only, and starts the terminal with two variables through its brokered
   credential path: the address of a loopback endpoint of that grant's own

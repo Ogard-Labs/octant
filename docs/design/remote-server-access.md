@@ -12,12 +12,12 @@
   inventory. On Linux a Node main thread renames itself `MainThread`, so the
   scan names such a listener from `/proc/<pid>/cmdline` (program and script)
   before classifying; a command line it cannot read stays unclassified. The
-  Code Environment reads it per thread. The start screen's
+  checkout thread Environment reads it per thread. The start screen's
   Running services reads the same service host-wide (`list-running-services`
   on the same authenticated route; no thread or Project in the command) and
   adds one filter before anything is probed: a listener is published only when
-  its working directory sits inside an active Code Project the Project
-  bootstrap lists (today every active Code Project on the host, the same set
+  its working directory sits inside an active checkout Project the Project
+  bootstrap lists (today every active checkout Project on the host, the same set
   the per-thread route resolves against; it does not vary by window), or inside
   the worktree of one thread of such a Project, which a host-written ownership
   receipt vouches for. A listener outside those roots gets no row and no health
@@ -46,7 +46,7 @@
   only; see Desktop pairing above), and opens its servers only live (below),
   never as one of its own Browser tabs; while that computer is not connected
   the card reads nothing and says so, never this computer's rows. A thread on
-  a paired computer that the window follows (the Code start screen for that
+  a paired computer that the window follows (the checkout start screen for that
   computer) lists the thread's own servers that computer can open (one
   Octant started, in the thread's own worktree; any other row says why it
   opens only there). **Preview** opens the page beside the thread, rendered
@@ -119,7 +119,7 @@
     most 4 KiB of its body read, 413 above, and one source holds at most four
     such requests at once (429). Before every request, which gets its
     own upstream connection, the host checks again: the grant is open and bound
-    to this device, credential generation, and proxy session; Code is on; the
+    to this device, credential generation, and proxy session; checkout threads are on; the
     thread is active and this device can still read it; and the process the
     grant was minted for (pid, untruncated name, and port, from one `lsof`
     narrowed to the port) still holds the port under an Octant terminal, and
@@ -158,7 +158,7 @@
     place in the device's proxy budget until its response ends; closing the
     grant closes the upstream socket and cuts the response before the call
     that closed it returns. `OPTIONS` is not relayed. The listener admits
-    bodies up to the relay's 8 MiB, and up to 10 MiB on each mode's
+    bodies up to the relay's 8 MiB, and up to 10 MiB on each binding's
     attachment upload route; every other route keeps its own budget. The
     host's own streamed answers on the product surface (NDJSON, framed
     octet-stream and server-sent events: a Simulator's frames, a terminal's
@@ -245,7 +245,7 @@
     session's end closes it from the host, and closing the host's pages or
     stopping the forwarder closes it here. Any other answer reaches the page as
     the request's failure status, and no frame is sent.
-  - **On the phone.** The phone app opens a server of a Code thread's Local
+  - **On the phone.** The phone app opens a server of a checkout thread's Local
     servers from Environment in the thread's panes, in its own web view, under
     the same `local-servers` grant (maintainer request, 2026-12-26). The host
     decides exactly as for a paired desktop and nothing on it changed: the

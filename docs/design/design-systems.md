@@ -4,7 +4,7 @@ A Project's design system is a `DESIGN.md` file in its folder. People and
 agents both read it: prose rules for how the product looks, reads, and behaves,
 with optional named tokens for colour, type, radii, and spacing. Octant lists
 these files, draws them, edits and creates them, gives the governing one to
-every Work and Code turn, and lends its tokens to Canvas: designs draw with
+every folder and checkout turn, and lends its tokens to Canvas: designs draw with
 them as a brand and typed blocks (charts, tables, metrics, diagrams) take
 their colours from them. A person chooses which design system a Project
 follows and can switch a single Canvas to another. This topic owns those
@@ -17,9 +17,9 @@ this sense too.
 ## The file
 
 - **Name and place.** A design system is a regular file named exactly
-  `DESIGN.md` in a Work or Code Project's main folder or one of its extra
+  `DESIGN.md` in a folder or checkout Project's main folder or one of its extra
   folders. A `DESIGN.md` governs the files under its own folder, and the
-  nearest one above a file wins, so a monorepo can keep one per app. A Chat
+  nearest one above a file wins, so a monorepo can keep one per app. A memory
   Project has no folder and keeps using its
   [brand kit](canvas.md#presentation-and-schema-versions).
 - **The Project's own.** Which design system speaks for the whole Project is
@@ -27,13 +27,13 @@ this sense too.
   at the top of the main folder, else the only one the Project has. A person
   may instead choose any of its `DESIGN.md` files, found by the search or
   deeper, or turn design systems off (`none`). The choice is a Project setting
-  (`designSystem` on a Work or Code Project: `{ kind: "file", folder, path }`
+  (`designSystem` on a folder or checkout Project: `{ kind: "file", folder, path }`
   or `{ kind: "none" }`, absent for the automatic rule), set with
   `change-project-design-system` and journaled as
   `project.design-system-changed@1`; the domain refuses a folder the Project
-  does not lend and any choice for a Chat Project. A chosen file that is gone
+  does not lend and any choice for a memory Project. A chosen file that is gone
   leaves the Project with no design system until it is back or another is
-  chosen, rather than silently following a different one. A Code turn maps a
+  chosen, rather than silently following a different one. A checkout turn maps a
   choice in the main folder onto its worktree, so it reads the same path
   there. Like the brand kit, the choice grants no authority.
 - **Front matter.** Tokens go in YAML front matter between `---` lines:
@@ -68,7 +68,7 @@ this sense too.
 
 ## Where it is used
 
-- **Work and Code turns.** Every turn in a Work or Code Project with a design
+- **Folder and checkout turns.** Every turn in a folder or checkout Project with a design
   system carries a standing instruction to follow it for anything a person sees
   (interface code, styles, components, and every Canvas document, deck, design,
   or diagram), to use its tokens rather than invent values, that the nearest
@@ -79,7 +79,7 @@ this sense too.
   when it changed ([Held standing
   context](provider-sessions.md#held-standing-context)). A file longer than
   16,000 characters is cut there with a note to read the rest from the file. A
-  Code turn reads from the folder its runtime works in, so a worktree's own
+  checkout turn reads from the folder its runtime works in, so a worktree's own
   `DESIGN.md` is the one it follows. A server Project's folder is on another
   machine, so the host adds nothing and the runtime reads the file there. Octant
   reads it as product context. Each runtime loads its own [Project instruction
@@ -150,8 +150,7 @@ this sense too.
 
 ## The Design system panel
 
-The Project overview's Context group has a **Design system** row on Work and
-Code Projects. It lists every `DESIGN.md` (name and path, the Project's own
+The Project overview's Context group has a **Design system** row on folder and checkout Projects. It lists every `DESIGN.md` (name and path, the Project's own
 marked), opens one, and draws its colours, type, radii and spacing. It says
 which tokens were adjusted, which ones an artifact does not use and why, and
 which front-matter keys are left for reading, and lists the sections. It says
@@ -178,7 +177,7 @@ that exists.
   4,000 directories per folder, and 64 files, and says when it stopped early.
   A read or write refuses a folder that no longer resolves to itself, any
   linked directory on the way, and a name that is a link or not a regular file.
-  Opens use `O_NOFOLLOW` and `O_NONBLOCK`, as the Work status file does.
+  Opens use `O_NOFOLLOW` and `O_NONBLOCK`, as the folder status file does.
 - **Bounded.** Files over 256 KiB are left to the person's editor. A path must
   be relative, end in `DESIGN.md`, and hold no `.` or `..` segment.
 - **The file is the source.** A design system's content is never stored on
@@ -195,10 +194,10 @@ that exists.
   turn rule.
 - `apps/server/src/designSystemRoutes.test.ts`: listing (with a skipped
   dependency tree, and the primary system's component catalog), create, stale saves, linked directories, unlent folders,
-  bad paths, Chat Projects, and missing capability, on a real folder.
+  bad paths, memory Projects, and missing capability, on a real folder.
 - `apps/server/src/folder/folderTurnService.test.ts` and
   `apps/server/src/checkout/codeOperationRuntime.test.ts`: the keyed context and
-  instruction in Work and Code turns.
+  instruction in folder and checkout turns.
 - `apps/server/src/canvas/canvasAgentTools.test.ts`: `describe` returns the
   design system and guidance that names every design kind, and a Canvas the
   agent creates carries it.
@@ -230,15 +229,15 @@ journaled as `project.brand-kit-changed@1`; absent means no kit. The domain
 validates every value with the same rule a design's own brand passes
 (`designBrandTokenRefusal`), so nothing a kit holds can end a stylesheet
 declaration or load a resource. A kit carries no filesystem, shell, or provider
-authority, so Chat Projects hold one too. See [Canvas](canvas.md) for how
+authority, so memory Projects hold one too. See [Canvas](canvas.md) for how
 it reaches an agent and a frame.
 
-A Work or Code Project's **design system** is a `DESIGN.md` in its folder,
+A folder or checkout Project's **design system** is a `DESIGN.md` in its folder,
 whose content is read from the file and never stored on the record or
 journaled. Which file speaks for the Project (or none) is the person's choice,
 kept on the record as `designSystem` and journaled as
 `project.design-system-changed@1`; without one, the top-level file does. Every
-Work and Code turn is told to follow it and carries the Project's own file as
+folder and checkout turn is told to follow it and carries the Project's own file as
 keyed standing context; Canvas designs draw with its tokens, which take the
 place of the brand kit when present, and a Canvas that follows it (Canvas
 schema version 28) draws its typed blocks' colours from it. A local window or a device the host's own person paired lists, reads, creates, or saves one (maintainer decision, 2026-11-12), a save replaces only the revision it was opened at, and no read or

@@ -12,9 +12,9 @@
 - A curated workspace preset may name skills, and naming is all it does: the
   host reports each named skill's state (in use, installed but not enabled,
   not installed) and installs, trusts or enables nothing.
-- A selected MCP server component reaches Chat, Work, and Code turns through
+- A selected MCP server component reaches all turns through
   the provider's app-managed tool transport. The host resolves the selection
-  against the thread's own mode scope, connects the supervised session for
+  against the thread's own binding scope, connects the supervised session for
   that scope, offers only the selected tools, and refuses the turn when the
   provider or model cannot carry Octant's tools. A turn starts only the
   sessions of the servers it places (named with `@`, pinned or marked, after
@@ -74,11 +74,11 @@
   - A local window answers its own turns' prompts, and any prompt raised by
     a host-owned turn or by a paired device's turn on a thread that window
     may drive (bound to the Project the prompt recorded; no window binding
-    holds a Chat thread, so every local window may drive one while it is
-    still active and in the Chat Project the prompt recorded, or in none).
+    holds a text thread, so every local window may drive one while it is
+    still active and in the memory Project the prompt recorded, or in none).
   - Such another device session answers only the prompts its own turns raised, approve
     once or deny, and only while the thread is still active and bound in
-    that Project (a Chat thread: still active and in the same Chat Project,
+    that Project (a text thread: still active and in the same memory Project,
     or still in none). It never sees or answers a local window's, another
     device's, or the host's prompt. `/api/extensions/tool-approvals` is
     forwarded to paired devices as `extension.tool-call.answer-once`; the
@@ -104,7 +104,7 @@
   turn, every local window that may drive the thread (maintainer decision,
   2026-11-13). Each new prompt is also told to the paired phones as an
   approval-needed notification. No MCP tool call runs without a scope: a
-  Chat turn the host sends with no window (a usage-limit retry replaying
+  text turn the host sends with no window (a usage-limit retry replaying
   the turn's selections) runs its tool calls under the host's own scope, so
   its prompts wait and are listed the same way; before, such a call reached
   no window and was refused.
@@ -203,7 +203,7 @@
   changing a connector or other non-built-in tool refuses
   continuation. A thread copies the connectors marked **Offer in every new
   thread** when it is created, so marking or unmarking one later never changes
-  a saved thread's tool set and never asks for this choice by itself. Chat and Work refuse before accepting the draft. Code parks the
+  a saved thread's tool set and never asks for this choice by itself. Text and folder threads refuse before accepting the draft. A checkout thread parks the
   recorded, unsent turn and restores the draft. **Continue with updated tools**
   stands in the composer's pill and explicitly
   sends that draft in a fresh session through the existing bounded, journaled
@@ -326,12 +326,12 @@
     that holds a wider update, and the confined launch
     ([threat model, AC7](../security/security-architecture-threat-model.md)).
   - A Plan turn is asked for every call, and the answer covers that call
-    alone. A Chat thread outside a Project remembers a grant for the
+    alone. A text thread outside a Project remembers a grant for the
     account (maintainer request, 2026-11-12): the same events with no
     Project, on one fixed account aggregate
     (`EXTENSION_TOOL_GRANT_ACCOUNT_AGGREGATE_ID`). Only a thread outside a
     Project uses an account grant; a Project's thread keeps to its own
-    Project's grants, so an answer given in Chat never spares a prompt where
+    Project's grants, so an answer given in text threads never spares a prompt where
     a Project's files and shell are in reach. An answer that asks to be
     remembered where it cannot be is refused and the call keeps waiting.
   - Below Full access, on a thread that has taken in outside content, a grant holds for a
@@ -374,13 +374,13 @@
     revokes one through `/api/extensions/tool-grants`, which
     lists and revokes and has no request that adds a grant. Settings ›
     Permissions lists them by Project with Revoke, a whole server's grant as
-    "All tools of" that server and the account's under "Chat outside a
+    "All tools of" that server and the account's under "text threads outside a
     Project", and the prompt offers "Allow only this tool" to a local window
     and a device the host's own person paired (maintainer decision,
     2026-11-12; no other device session is offered it).
   - This covers only the tools Octant itself calls. An MCP server that a
     provider runtime starts from the person's own configuration (for example
-    a Codex Work or Code thread using `~/.codex/config.toml`) is called
+    a Codex folder or checkout thread using `~/.codex/config.toml`) is called
     inside that runtime, is never seen by Octant, and stays under the
     runtime's own approvals.
 - Core capabilities (browser/computer use, tests, Apple validation, approvals,
@@ -395,9 +395,9 @@
   [Disposable desktops](disposable-desktops.md). The lease contract,
   the `desktop-provider` seam with its conformance suite, the host lease
   service, the host-local provider (a virtual X display in a dedicated
-  Bubblewrap launch, Linux only), artifact transfer, a Code send's binding
-  of `octant_computer` to one of its thread's leases, the Work and Code dock's
-  Desktop tool, a Work or Code Project's stored desktop recipe with its settings
+  Bubblewrap launch, Linux only), artifact transfer, a checkout send's binding
+  of `octant_computer` to one of its thread's leases, the folder and checkout dock's
+  Desktop tool, a folder or checkout Project's stored desktop recipe with its settings
   editor (where a local window or a device the host's own person paired enters
   the key a cloud recipe's provider reads, kept only in the host credential
   store's desktop-provider namespace), and E2B, the first of the two named cloud
@@ -524,7 +524,7 @@ with the call and draws it under the tool row
   nothing else, and its proxy is direct for them alone. The host grants only
   the declared permissions
   ([Canvas: design block](canvas.md#design-block)).
-- **Phone.** Opening a Chat, Work or Code call starts its app in a private
+- **Phone.** Opening a tool call in a text, folder or checkout thread starts its app in a private
   WebView under the same gate. Folded calls start no WebView. With
   `pairedPage: true` the phone redeems a single-use ticket through
   `GET /api/canvas/design-page-document` on the authenticated device
@@ -633,7 +633,7 @@ with the call and draws it under the tool row
     ([Thread data: connector apps](thread-data.md#connector-apps)), records an
     ingestion (`sourceLabel: "mcp-app-note"`) under the connection it came
     from, as the app's call results and reads do, before it is kept, and every
-    later turn of the thread, on a Chat branch or Code fork too, sends the
+    later turn of the thread, on a text branch or checkout fork too, sends the
     thread's notes as one context block framed as outside content, the apps'
     words and not the person's, newest first and at most 64 KiB of them
     together: past that the oldest notes are left out of the turn, though
@@ -773,7 +773,7 @@ listing or the saved package; the row names it (`unsupportedPlaceholders`).
 A variable the environment lacks is named on the row rather than invented
 (`needsValues`). The server refuses to add either kind before writing
 anything, and the row's switch is held with the reason beside it; the person adds such
-a server by hand. Active local Work and Code Projects' root `.mcp.json` files
+a server by hand. Active local folder and checkout Projects' root `.mcp.json` files
 are read the same way (`origin: "project-mcp-json"`, carrying the Project's
 name, symlink-confined inside the Project root, bounded at 256 KiB): listing
 starts nothing and grants no authority, and turning its switch on imports
@@ -871,7 +871,7 @@ own servers.
 
 ### Project overrides (Default · Always offer · Only with @)
 
-Each active Work or Code Project can override how an installed non-bundled
+Each active folder or checkout Project can override how an installed non-bundled
 connector or plugin is offered, from one shared 3-way control (**Default** ·
 **Always offer** · **Only with @**) rendered under **Use in a Project** on both
 its MCP server row in **Settings › MCP servers** and its installed Connector
@@ -882,7 +882,7 @@ command and disable **Only with @** with an explanation.
 
 - **Default (`inherit`)**: uses each thread's original offer (captured in
   `offeredExtensionIds` when the thread was created).
-- **Always offer (`pin`)**: offers the package on every Work or Code turn in
+- **Always offer (`pin`)**: offers the package on every folder or checkout turn in
   that Project without typing `@`. Whole-package semantics still apply (if any
   component in the package is ineffective, the package is skipped), and a model
   that cannot carry Octant's tools skips Project pins just like inherited offers
@@ -900,13 +900,13 @@ while `extension.project-pin-changed@1` stays frozen (`pinned: true -> pin`,
 `pins` pin-only and adds optional `overrides` (`pin` and `suppress`); a legacy
 `{ kind: "set", pinned: false }` unpins `"pin" -> "inherit"` and preserves
 `"suppress"`. Only a local window or a device the host's own person paired at
-Full sets an override; Chat and archived Projects are refused. Archiving a
+Full sets an override; text threads and archived Projects are refused. Archiving a
 Project preserves its overrides; purging a Project erases its
 `extension-project-pin` journal events and projection rows in the same
 transaction. Uninstalling a package clears both `"pin"` and `"suppress"` rows
 everywhere.
 
-Placement precedence on every Work or Code turn (and in composer sign-in
+Placement precedence on every folder or checkout turn (and in composer sign-in
 notices, thread diagnostics, and `octant_connectors`) is computed by one shared
 passive read-only planner: (1) explicit `@` selections, (2) Project `"pin"`
 overrides, (3) `thread.offeredExtensionIds` minus explicit, pinned, Project
@@ -916,10 +916,9 @@ extension id increments its installation generation so older threads' historical
 `offeredExtensionIds` are not silently reactivated without renewed intent (a
 Project pin or explicit `@`). A Project override grants nothing: Agent access,
 remembered approvals, server-Project transport checks, and Strict still govern
-every call. Chat has no Project and no Project overrides.
+every call. A text thread has no Project and no Project overrides.
 
-**Thread connector visibility and `octant_connectors`.** Every Chat, Work, and
-Code thread carries an on-demand **Connectors** popover inside **Thread info**,
+**Thread connector visibility and `octant_connectors`.** Every thread carries an on-demand **Connectors** popover inside **Thread info**,
 backed by passive read-only `POST /api/extensions/thread-diagnostics`. Reading
 diagnostics never starts, probes, connects, polls OAuth, opens an approval,
 writes the journal, or prunes session caches; runtime state is inspected strictly
@@ -937,12 +936,12 @@ capabilities are true only when the caller acts as the host's person; restricted
 and read-only devices inspect threads they can reach with edit and sign-in
 controls withheld, and outside agent grant sessions are refused.
 
-Attended Chat, Work, and Code lead turns (never child runs, host-owned/routine
+Attended text, folder and checkout lead turns (never child runs, host-owned/routine
 turns, or restricted devices) also receive the narrowed `octant_connectors`
 platform tool. `inspect` returns only thread-relevant, host-redacted connector
 eligibility and reasons (never unrelated disabled, untrusted, or
 Agent-access-Off installations, other Projects, sibling threads, raw commands,
-paths, URLs, headers, secrets, or unfiltered stderr). In attended Work and Code
+paths, URLs, headers, secrets, or unfiltered stderr). In attended folder and checkout
 turns, Plan-safe `suggest` accepts either 1 Project override change or a strict
 1-for-1 substitution (1 effective removal plus 1 effective addition), records an
 ephemeral expiring window-scoped proposal with zero config mutations, and surfaces a
@@ -962,8 +961,8 @@ off, in the question that turns on a found server and in Add an MCP server.
 A server added by hand has no Agent access or earlier connector data to set, so
 the Agent access route answers it for the mark alone and refuses the rest; its
 tools ask as they did.
-When it is on, every Chat, Work and Code thread created afterwards, including
-a Chat branch or a Work or Code fork, starts with that connector or server as if the
+When it is on, every thread created afterwards, including
+a text branch or a folder or checkout fork, starts with that connector or server as if the
 person had named it with `@`. The mark is journaled as its own aggregate per
 connector (`extension.new-thread-offer-changed@1`) and projected like pins.
 The creating service copies the marked ids into the thread
@@ -974,10 +973,10 @@ before marks existed has none. Each turn places the copied ids as pins are
 placed, against the same catalog and only while every component is effective,
 so a disabled, removed or signed-out connector is skipped rather than failing
 the turn; a connector pinned and marked is offered once, and one named with
-`@` keeps exactly the components chosen. A Work or Code thread whose model
+`@` keeps exactly the components chosen. A folder or checkout thread whose model
 cannot carry Octant's tools starts without its marked connectors rather than
-refusing every turn because of them, and so does a Chat turn on such a model.
-A moved Chat thread starts with none.
+refusing every turn because of them, and so does a text turn on such a model.
+A moved text thread starts with none.
 The mark grants nothing: Agent access and approvals decide every call as they
 do for `@`, and a connector whose Agent access is Off is not offered at all
 (nor is a pin of it). Only a local window or a device the host's own person
@@ -992,7 +991,7 @@ Codex thread from asking to continue with updated tools; a connector that was
 not usable at creation and becomes usable later joins at that later turn, as a
 pin or catalog change does.
 
-**Connectors on a server.** A Work or Code thread in a Project on a server
+**Connectors on a server.** A folder or checkout thread in a Project on a server
 may use connectors reached over an address (hosted MCP servers), named with
 `@` or pinned (maintainer decision, 2026-12-14). The host tells them apart by
 the installed server entry: an address (`url`) counts, a command does not, and
@@ -1009,7 +1008,7 @@ person paired sets a pin; any other paired device
 may read the list. Uninstalling a package forgets its pins everywhere.
 
 **Where a package works, in its details.** Each installed server's details say in words where it works, derived from the same data and rules the host applies
-at activation: the manifest's modes, narrowed per mode to the components that
+at activation: the manifest's modes, narrowed per binding to the components that
 `isExtensionComponentModeSafe` allows there, and the provider families it
 names, or every provider when it names none; a package with MCP servers adds
 that a provider which cannot carry Octant's tools refuses a turn that selects
@@ -1126,7 +1125,7 @@ destination provider account. Off is the initial choice. The host records
 the binding behind each managed connector result before a model receives
 it. Before sending text, summaries or context to another provider, the host
 checks the conversation's bindings, including history through the selected
-turn of a branch, fork, or Code merge-back. A thread mention checks the
+turn of a branch, fork, or checkout merge-back. A thread mention checks the
 destination before sharing its source snapshot across provider accounts.
 The receiving thread retains the snapshot's connector binding digests for
 later handoffs, even when the source changes or its outside-content warning
@@ -1572,8 +1571,8 @@ A thread says so itself when its next turn would get a server that reads Needs
 sign-in, and carries the same sign-in control
 ([Thread view](thread-view.md#server-sign-in)). The host decides which
 servers those are (`/api/extensions/connections`, `thread-sign-in`) from the
-thread's mode and id, the selections the next turn would carry, and the `@` names
-its draft could not select: the Project's pins (Work and Code), the connectors
+thread's binding and id, the selections the next turn would carry, and the `@` names
+its draft could not select: the Project's pins (folder and checkout threads), the connectors
 the thread was created with because they were marked for every new thread, those
 selections and those names, each put through the checks the turn itself makes against the
 thread's own activation. It reads the listing of those servers alone, and
@@ -1582,7 +1581,7 @@ server's, so the composer selects only those again once it is signed in. It does
 not ask the sessions, because a turn drops a
 server whose connection failed, the composer refuses it, and a missing sign-in is
 what makes it fail. A thread whose turns carry no extension tools (Strict on
-Windows, or in Work and Code a model known not to carry Octant's tools) names
+Windows, or in folder and checkout threads a model known not to carry Octant's tools) names
 none, and a thread in a Project on a server names only servers reached over an
 address. The answer is told only to a principal the sign-in routes admit, a local
 window or a device the host's own person paired; every other device session is
@@ -2044,7 +2043,7 @@ refresh and withdrawal.
 ## Cloud document access
 
 Choose **Settings → Connectors → Cloud documents**
-in an active local Work or Code thread. The page says when a sign-in is waiting, refused or
+in an active local folder or checkout thread. The page says when a sign-in is waiting, refused or
 cancelled, and offers **Cancel sign-in** while it waits. The connect dialog asks for the account type, the access and the client ID;
 **Where to get this ID** gives the steps to that ID.
 Choose the account in **Document** to browse, search or open an
@@ -2054,11 +2053,11 @@ unavailable when service terms, identity or operation guarantees cannot
 be established. This protects account isolation and prevents unintended
 external changes even with Strict off.
 
-In Work and Code the person chooses an account and an existing item. The
+In folder and checkout threads the person chooses an account and an existing item. The
 provider owns the document and its history. Opening, previewing, editing,
 saving and recovery create no Canvas, artifact record, mirror, replica or
 share link. Import and artifact export are separate actions. Keep these
-operations out of Chat and leave Bots off.
+operations out of text threads and leave Bots off.
 
 ### Google transport and tool references
 
@@ -2239,7 +2238,7 @@ Do not expose unrestricted MCP calls under a document grant.
   generation, provider, tenant/account, drive or library, stable item ID and
   actual version on the host. Mail also binds mailbox, message and attachment.
   A title, path, link or view position is never proof of identity.
-- Check the live principal, Work or Code mode, Project, active thread, Done,
+- Check the live principal, folder or checkout thread, Project, active thread, Done,
   applicable folder or checkout binding, turn and tool constraints, effective
   connector, account, item selection and operation permission before dispatch,
   after waits and before returning content. Refuse a stale pane selection

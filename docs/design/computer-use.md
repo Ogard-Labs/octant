@@ -12,13 +12,13 @@ the moment of action. A Browser or Computer selection left in an older draft or
 queued message still decodes, is kept with the turn as journaled, and is
 ignored; the composers drop it from a restored draft with a note.
 
-- **Browser** is offered in Work and Code when the provider carries app-managed
-  tools, and in Chat for Private pages only. The first effect on each origin asks inline; at Full
+- **Browser** is offered in folder and checkout threads when the provider carries app-managed
+  tools, and in text threads for Private pages only. The first effect on each origin asks inline; at Full
   access only a signed-in profile page asks
   ([the Full access rule](approvals.md#guardrail-levels-and-strict)). In Plan
   the definition is present, the reads of the page already open still run
   under every other gate, and every effect is refused.
-- **Computer** is offered in Chat, Work, and Code only when all of these hold:
+- **Computer** is offered in every thread only when all of these hold:
   the bundled plugin is enabled, there is a screen bridge or a leased desktop,
   the provider carries app-managed tools, the tool is not constrained out, and
   the turn is not in Plan or a Side Chat's. Otherwise no definition is offered
@@ -64,7 +64,7 @@ content. These rules put the person's intent at the moment of action:
   content marks the thread without making later actions ask again. The level
   and Strict state are read from the thread as they stand when the action is
   asked, so lowering a thread or turning Strict on brings the ask back on its
-  next action, and a Code turn sent below its thread's level asks.
+  next action, and a checkout turn sent below its thread's level asks.
 - The approval card shows the agent's stated reason, quoted as its words, and
   the outside sources with their last read.
 - The person approves (including **Remember for this Project**) and stops
@@ -79,7 +79,7 @@ content. These rules put the person's intent at the moment of action:
 
 **Computer use plugin.** The bundled Computer component supplies
 `octant_computer` through the provider's existing app-managed tool transport on
-every eligible Chat, Work, and Code turn, under the offer and approval rules in
+every eligible turn, under the offer and approval rules in
 [Browser and Computer are tools, not mentions](#browser-and-computer-tool-admission); no composer
 selection exists. The public plugin capability is bound to one task, window,
 provider, model, and access posture, and may pass the agent's one-line reason
@@ -112,8 +112,8 @@ at every level but Plan, no approval is asked (maintainer decision, 2026-12-07).
 authority, or disable revokes
 control. Observations carry window and element identities, with screenshots
 for image-capable models. Application content remains untrusted.
-Lifecycle evidence retains the exact tool authority: Chat may have no Project;
-Work and Code still require one. Projectless evidence is isolated from
+Lifecycle evidence retains the exact tool authority: Text threads may have no Project;
+folder and checkout threads still require one. Projectless evidence is isolated from
 Project-scoped evidence. If recording startup or approval evidence fails,
 the session fails closed, clears pending approval, and cleans up owned resources
 without executing a native action. Terminal sessions leave the in-memory list

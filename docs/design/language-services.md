@@ -1,15 +1,15 @@
 # Language services and debugging companion
 
-This topic specification owns how a Code thread's editor gets language
+This topic specification owns how a checkout thread's editor gets language
 services (diagnostics, definitions, references and capability-aware editing intelligence) and,
 in later slices, a debugger, from separately launched processes that run under
-Code Project and thread authority. Architecture owns the boundaries it builds
+checkout Project and thread authority. Architecture owns the boundaries it builds
 on: [process topology](../architecture.md#process-topology), the
 [sandbox and approvals](approvals.md#approval-policies), and the
 [extension activation ladder](extensions.md#extensions-and-skills-1). The
 start gates this design answers are the companion process model (separately
 launched, not an in-process Monaco expansion), how language-server and debug
-children sit under Code Project and thread authority, whether language tooling
+children sit under checkout Project and thread authority, whether language tooling
 uses the existing plugin ladder or a distinct host, and that language services
 and debugger actions cannot escalate mode, Project, or thread authority or go
 around sandbox and approval policy.
@@ -25,7 +25,7 @@ and the read-only `octant_code` agent tool) and the debugger (seam, session
 host, Run and debug panel, child processes, and `octant_debug`) are built;
 signed Apple Silicon packaging smoke, real-provider Plan smoke for
 `octant_code`, and macOS Seatbelt debugger smoke remain maintainer gates.
-Monaco editing and the explicit external-editor handoff stay the primary Code
+Monaco editing and the explicit external-editor handoff stay the primary checkout
 editing paths.
 
 The editor also offers explicit checkout references when its current initialized
@@ -36,7 +36,7 @@ from controlled protocol and editor verification.
 
 ## Outcome
 
-A person editing a TypeScript or JavaScript file in a Code thread sees the
+A person editing a TypeScript or JavaScript file in a checkout thread sees the
 Project's real type errors in the editor and can jump to a definition in
 another file of the same checkout. The analysis runs in a confined child
 process the host launches for that checkout. It cannot write, run other
@@ -50,7 +50,7 @@ behind its own approval and confinement rules.
 - **Editor.** `apps/web/src/checkout/MonacoEditorPane.tsx` and
   `MonacoEditorAdapter.tsx` mount Monaco on `octant-code:` model URIs
   (`monacoRuntime.ts` refuses any other scheme). The pane loads content through
-  the Code client (`content`, `save`), keeps drafts in the thread draft store,
+  the checkout client (`content`, `save`), keeps drafts in the thread draft store,
   and is read-only in Plan. Monaco's own language workers
   (`monacoEnvironment.ts`: TypeScript, JSON, CSS, HTML) run in the renderer on
   the models open there. They do not read the checkout, its `tsconfig`, or its
@@ -103,7 +103,7 @@ behind its own approval and confinement rules.
   `packages/contracts/src/toolCatalog.ts` the `code-debug` and
   `code-debug-evaluate` entries; and
   `apps/server/src/checkout/codeDebugAgentTools.ts` the tool, contributed to a
-  Code turn as the language tool is. The rules are under
+  checkout turn as the language tool is. The rules are under
   [Agent debug tool rules](debugger.md#agent-debug-tool-rules).
 - **Language seam & host toolchains.** `packages/contracts/src/codeToolchain.ts`
   and `apps/server/src/checkout/codeToolchainRegistry.ts` detect built-in host PATH
@@ -130,7 +130,7 @@ behind its own approval and confinement rules.
   TypeScript server, and `wiring/checkoutTooling.ts` resolves its binary from the
   pinned `typescript` package. `POST /api/code/language/documents` and
   `POST /api/code/language/read` serve them.
-- **Editor wiring (slice 3).** The Code client's `syncLanguageDocument` and
+- **Editor wiring (slice 3).** The checkout client's `syncLanguageDocument` and
   `readLanguage` call those routes. `apps/web/src/checkout/useCodeLanguageServices.ts`
   keeps the editor's file open and reads its diagnostics,
   `codeLanguageEditor.ts` turns Octant contracts into Monaco's shapes and the
@@ -183,7 +183,7 @@ behind its own approval and confinement rules.
   language server through `ProcessConfinementPort`. Authority already lives in
   the server, a headless host has no desktop process, and confinement is per
   launch, so an intermediate host process would add a hop without adding a
-  boundary. Monaco only talks to the server through the Code client.
+  boundary. Monaco only talks to the server through the checkout client.
 - **One server per checkout, component, and launch class.** Threads on the
   same checkout share it, and every request is authorized on its own. No server
   ever spans two checkouts, so one repository's server never reads another's
@@ -224,7 +224,7 @@ behind its own approval and confinement rules.
 The component declares a class and confinement enforces it. A server that
 declares the narrow class and needs more fails; it does not get more.
 
-| Class          | Reads                                                        | Writes                             | Runs other programs                                                                    | Network                                                  | Code postures                                                | Approval                                                     |
+| Class          | Reads                                                        | Writes                             | Runs other programs                                                                    | Network                                                  | Checkout postures                                            | Approval                                                     |
 | -------------- | ------------------------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | `static`       | Checkout (read-only), the component's own install, its cache | Its private cache only             | No: exec only its own binary; Linux loads the no-fork seccomp filter Plan already uses | `none`                                                   | All, Plan included                                           | None (see below)                                             |
 | `repo-tooling` | Checkout, toolchain roots it declares, its cache             | Checkout and cache, after approval | Yes, confined as a terminal is                                                         | `proxied` under the Project's egress rules (decision D6) | Approval-gated, auto-accept-edits, Full access; Plan refuses | Shell-command category, per checkout and component (slice 6) |
@@ -297,7 +297,7 @@ design left a choice open.
 - **Open documents.** The editor opens a document with
   `POST /api/code/language/documents` (`open`), naming a checkout-relative path
   and its current text. The host confines the path, derives the file reference
-  the editor's other Code surfaces use, and sends `didOpen`. `change` and
+  the editor's other surfaces use, and sends `didOpen`. `change` and
   `close` name that reference. A read names only the reference, and a
   reference this thread has not opened on this checkout is refused as
   `file-outside-thread`. Reason: a read must never name a path, and the host
@@ -372,7 +372,7 @@ design left a choice open.
   it starts any.
 - **Remote.** `POST /api/code/language/documents` and
   `POST /api/code/language/read` are both `code.language.read`: syncing the
-  editor's text feeds a read and writes nothing. A paired device with Code
+  editor's text feeds a read and writes nothing. A paired device with checkout threads
   reach may start a `static` server through them.
 - **Diagnostics and cache cleanup.** Each connection keeps a bounded, redacted
   in-memory ring buffer of `window/logMessage` entries (up to 200 entries,
@@ -541,7 +541,7 @@ design left a choice open.
   worker, within that file only, while it does not. The worker's jumps into
   its bundled library files are not offered.
 - **Opening a definition elsewhere.** A target in another checkout file opens
-  through the ordinary file-open path as a Code file tab, which then reveals
+  through the ordinary file-open path as a checkout file tab, which then reveals
   the target. The renderer holds that place for 30 seconds; a later, unrelated
   open of the file does not jump. Monaco only ever sees a placeholder link for
   the target, never a model with its text. A target outside the checkout opens
@@ -602,7 +602,7 @@ device and an agent get 403.
   file's language, the bundled server serves it, then a preset, then an added
   entry by name.
 
-- **The Project's own toolchain.** A Code Project's switch **Use the
+- **The Project's own toolchain.** A checkout Project's switch **Use the
   Project's own toolchain** (`ownToolchain` on the Project, off by default,
   `change-code-project-own-toolchain`, journaled as
   `project.code-own-toolchain-changed@1`) is set from a window on the
@@ -735,11 +735,11 @@ classes.
   any terminal app.
 - **Network (D6).** Each start gets its own egress proxy, the one harness
   commands use, and the `proxied` OS level: loopback on macOS, a Unix socket
-  and in-capsule forwarder on Linux. Its connections are decided on the Code
+  and in-capsule forwarder on Linux. Its connections are decided on the checkout
   Project's rules alone. Those rules are suspended while any active thread
   that can write the server's folder has taken in outside content, because
   that thread's agent may have written the tooling the server runs. That is
-  every thread on the checkout and every thread of any Code Project whose
+  every thread on the checkout and every thread of any checkout Project whose
   folder is the server's, holds it, or lies inside it, compared by canonical
   real path on the host: two Projects bound to one folder give their threads
   different checkout ids, and a tainted thread in either can write the
@@ -772,15 +772,15 @@ classes.
   containment, launch decision and posture rules, one server per component
   and folder, a debug session rooted in the folder its program runs in. The
   folder has no file watch.
-- **Code only.** The component kind is `mode-prohibited` in Chat and Work. Work
-  has a Project terminal and actions but no language environment, and Chat has no folder.
-- **Every read is checked when it runs.** The thread is an active Code thread.
+- **Checkout threads only.** The component kind is `mode-prohibited` in text and folder threads. A folder thread
+  has a Project terminal and actions but no language environment, and a text thread has no folder.
+- **Every read is checked when it runs.** The thread is an active checkout thread.
   Its checkout is available and is the one the request names. The file
   reference belongs to that thread and checkout, and its path is contained by
   `codePathConfinement.ts` with symlinks resolved. The caller is either a local
   window whose Project binding holds the thread (a window-held service, judged
   on the binding and liveness at call time like a terminal) or a paired device
-  with Code reach under a new remote-approvable `code.language.read` action.
+  with checkout threads reach under a new remote-approvable `code.language.read` action.
   Starting a `repo-tooling` server or a debug session is open to a device the host's own person paired too, like `terminal.write` (maintainer decision, 2026-11-12; built).
 - **The repository never picks what runs.** The executable, arguments,
   environment, and class come only from the enabled component. Repository files
@@ -868,7 +868,7 @@ design left a choice open.
   column is defined), and `references` (where it is used across the checkout,
   with `includeDeclaration` off unless asked). It is the closed catalog's
   `code-language` (`packages/contracts/src/toolCatalog.ts`); its argument
-  schema and definition are in `@octant/contracts/code-language`. It is Code
+  schema and definition are in `@octant/contracts/code-language`. It is checkout threads
   only, `filesystem`, and `project-file-reads`, so Plan keeps every
   operation, no posture asks, and a marked thread is not asked afresh: it
   reads only what the thread can already read, through a server that cannot
@@ -880,7 +880,7 @@ design left a choice open.
   `octant_code_definition`) preceded it and were removed with no alias; a
   profile that named them now allows nothing here until it names
   `octant_code`.
-- **Offered only where it can answer.** A Code turn is offered `octant_code`
+- **Offered only where it can answer.** A checkout turn is offered `octant_code`
   only when a server an agent may start covers a file of the turn's checkout
   or extra folders: an effective `static` server (so a bundled server the
   Settings switch turned off, or one a Project runs from its own toolchain
@@ -898,7 +898,7 @@ design left a choice open.
   as it runs, and a file no server reads is still refused.
 - **Transport.** They travel through the provider SDK's ordinary app-managed
   tool transport (`apps/server/src/checkout/codeLanguageAgentTools.ts`, added to
-  every Code turn through the runtime's contributed tools), so every runtime
+  every checkout turn through the runtime's contributed tools), so every runtime
   that carries Octant's tools carries them. A provider without app-managed
   tools is never offered them and refuses a turn that carries them as
   `unsupported`. The SDK's chat conformance now also fails a driver that asks
@@ -970,7 +970,7 @@ design left a choice open.
   sentence saying what to do next. Slice 7 adds no journal events.
 - **Errors returned with Octant's own edits (maintainer decision, 2026-11-19).**
   After Octant Harness's `write`, `edit`, or `editFiles` writes a file in a
-  Code thread (`apps/server/src/checkout/codeEditDiagnostics.ts`,
+  checkout thread (`apps/server/src/checkout/codeEditDiagnostics.ts`,
   `packages/domain/src/editDiagnosticsPolicy.ts`), the host queries the
   language server for the edited file through `CodeLanguageService.readForAgent`:
   using a server already running for that language in that checkout, or
@@ -1030,7 +1030,7 @@ design left a choice open.
 | The server writes into the checkout or elsewhere                                                                                | `static` writes only its cache. `repo-tooling` writes the checkout only after approval                                                                                                         | None beyond the class                                                                                |
 | The server asks for edits, commands, or to open documents or URLs                                                               | Server-to-client requests are allow-listed. `applyEdit`, `executeCommand`, and `showDocument` get method-not-found. A person's save stays the only write path                                  | None                                                                                                 |
 | Results point outside the checkout or through a symlink                                                                         | Locations are resolved and contained. Anything outside becomes `outside-checkout` with no path or content                                                                                      | The label says a definition exists outside the checkout                                              |
-| Authority drifts: archived thread, rebound window, swapped checkout, paired device                                              | Each request is checked when it runs. The server stops when its checkout or last active thread goes. Remote reads need Code reach, and remote starts are refused                               | A request already answered stays answered                                                            |
+| Authority drifts: archived thread, rebound window, swapped checkout, paired device                                              | Each request is checked when it runs. The server stops when its checkout or last active thread goes. Remote reads need checkout threads reach, and remote starts are refused                   | A request already answered stays answered                                                            |
 | Resource exhaustion                                                                                                             | Frame cap, request deadline, bounded diagnostics and logs, idle stop, crash budget, receipts reaped after a restart                                                                            | No OS memory cap on macOS. A runaway server is stopped by the person or the idle timer               |
 | Cross-checkout leakage                                                                                                          | One server per checkout. Sibling cache directories are denied                                                                                                                                  | None                                                                                                 |
 | Injected text reaches an agent (slice 7)                                                                                        | Results are repository-derived data with provenance, never instructions, under the server-side tool-call policy                                                                                | The same as an agent reading the file                                                                |
@@ -1055,7 +1055,7 @@ and `octant_debug`—lives in [Code debugger](debugger.md).
   contribute nothing ([activation ladder](extensions.md#extensions-and-skills-1)).
 - New capabilities reach the host through published seams. A seam is widened
   in its own change ([architecture principles](../architecture.md#overview-and-principles)).
-- Plan is read-only, Code starts approval-gated, and approvals are categorized
+- Plan is read-only, a checkout thread starts approval-gated, and approvals are categorized
   and journaled ([security and authority](../architecture.md#security-and-authority)).
 - Remote clients never exceed host authority, and running commands on the host
   stays with the person at the machine (`remoteAccessPolicy.ts`).
@@ -1082,7 +1082,7 @@ alternatives considered and the reason for the choice follow it.
    Bubblewrap. Rejected: a third-party language-server dependency, which
    adds a dependency for nothing the bundled binary lacks.
 
-2. **D2. Bundled server on by default.** The bundled server is on for Code,
+2. **D2. Bundled server on by default.** The bundled server is on for checkout threads,
    with a Settings › Editor & terminal switch to turn it off. It ships inside the signed app,
    as Monaco does, and as a `static` server it grants nothing beyond what the
    thread can already read. User-added servers always follow the full ladder.
@@ -1102,7 +1102,7 @@ alternatives considered and the reason for the choice follow it.
    the closed catalog, available in Plan and provider-neutral, after the editor
    slices ship. Rejected: never, with agents running checks through their own
    tools.
-6. **D6. Network for `repo-tooling` servers.** `proxied` under the Code
+6. **D6. Network for `repo-tooling` servers.** `proxied` under the checkout
    Project's egress rules. A thread rule does not apply because the server
    serves the checkout, not one thread. Rejected: `none`, and following the
    starting thread's posture.
@@ -1153,7 +1153,7 @@ crash-limited language servers behind `POST /api/code/language/documents` and
 uses known servers it finds on the host's `PATH` and entries the person adds in
 Settings › Editor & terminal, each verified against its binary's digest at every
 start ([User-added servers](#user-added-servers)). The Monaco editor
-calls those routes through the Code client: it shows the server's diagnostics
+calls those routes through the checkout client: it shows the server's diagnostics
 as markers and opens a definition in another file through the ordinary
 file-open path, locally and from a paired device. Explicit checkout references
 consume the already-initialized server's actual capability and acknowledged
@@ -1164,7 +1164,7 @@ stays explicit, with no save, new agent tool or write authority
 stored in the journaled Code settings, turns the bundled server off, and the
 host then answers `turned-off`. A person can also add a `repo-tooling` server,
 which runs the repository's own tooling: it starts only after the person at a
-local window approves it for a checkout or the Code Project (a journaled
+local window approves it for a checkout or the checkout Project (a journaled
 `shell-commands` approval through
 `POST /api/code/language/approvals`, which a device the host's own person
 paired also answers and is journaled for; maintainer decision, 2026-11-12),
@@ -1175,7 +1175,7 @@ may then write the checkout and run programs as a terminal does, and reaches
 the network through its own `proxied` egress proxy under the Project's rules,
 audited like a harness command's launch
 ([Repository tooling](#repository-tooling)).
-A Code Project's switch, "Use the Project's own toolchain" (`ownToolchain`,
+A checkout Project's switch, "Use the Project's own toolchain" (`ownToolchain`,
 off by default, journaled as `project.code-own-toolchain-changed@1`), runs
 that Project's TypeScript server from the checkout's own install instead, as
 a `repo-tooling` server under the same approval, Plan refusal, start rule,
@@ -1186,7 +1186,7 @@ device the host's own person paired).
 Agents read the same servers through one read-only app-managed tool,
 `octant_code` (`code-language` in the closed catalog), whose `diagnostics`,
 `definition`, and `references` operations are allowed in Plan and ask nothing.
-It is offered on a Code turn whose provider carries Octant's tools only when a
+It is offered on a checkout turn whose provider carries Octant's tools only when a
 server an agent may start (`static` and effective, or `repo-tooling` at Full
 access, so the Settings switch is honoured) covers a file a bounded scan finds
 in the turn's checkout or extra folders, or an approved server that runs
@@ -1229,7 +1229,7 @@ the session's capsule, so below Full access attach is refused, not asked
 A device the host's own person paired drives a session as a local window does,
 and every other device session stays refused (maintainer decisions, 2026-11-12
 and 2026-11-13; built on the server). Nothing a session
-shows is journaled. The Code dock's Run and debug tool calls them: it lists
+shows is journaled. The checkout dock's Run and debug tool calls them: it lists
 and confirms configurations, starts a session with the window's gutter
 breakpoints (configuration saved locally per endpoint/window/thread/checkout,
 revalidated before use; no session state is restored), and shows the stack,

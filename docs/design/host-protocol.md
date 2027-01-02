@@ -121,7 +121,7 @@
   that start off keep its telemetry and self-update closed where it has a guard
   Octant can set; some have none, and may send telemetry all the same
   ([Provider channels](provider-runtimes.md#provider-channel-switches)).
-  Git traffic is the last kind: the host fetches each active local Code
+  Git traffic is the last kind: the host fetches each active local checkout
   Project's delivery remotes in the background (on by default, every 30
   seconds; Settings › Worktrees › Fetch in the background, 0 for off). It
   reaches only the remotes the repository already names, with the person's
@@ -158,8 +158,8 @@
   unknown field there refuses the whole answer, so a person is never shown less
   than the ask authorizes. So an ask gains a field only for a reader that asks
   for it: a reader that sends the query word `reads=approval-answers` on a
-  Code operation stream, conversation or conversation-window read, or on the
-  Work request list or command, is sent what an approval can be answered with
+  checkout operation stream, conversation or conversation-window read, or on the
+  folder request list or command, is sent what an approval can be answered with
   (`answers`), and on the operation stream what a turn's tool call sent to
   other threads (`sentMessages`); an agent's grant never is, and every other
   reader gets both as before. A helper's ask gains no field: which longer answer
@@ -176,7 +176,7 @@
   client that sends it to an older host, which answers 400 (or 404 from its
   remote listener, which allows no query on the path), reads again without it,
   and keeps the paired computer's client so each later poll sends one request. A list read may
-  also take a query word: `reads=pages` on Chat navigation asks for `truncated`
+  also take a query word: `reads=pages` on text navigation asks for `truncated`
   and a cursor, and a reader that does not ask is sent neither. An older host
   refuses the word, so a client that sends it reads again without it. A thread's service offers are the one list read in
   two steps: the list decodes each offer's envelope only (its id, kind, thread
@@ -228,13 +228,13 @@
 ## Question and questionnaire contracts
 
 - **A provider question has one answer identity.** Each question in a provider
-  flat question set reaches Chat, Work, and Code with a distinct request id. The
+  flat question set reaches text, folder and checkout threads with a distinct request id. The
   adapter collects answers in the provider's original question order, rejects
   duplicate answers, and settles the underlying callback only when complete.
   A native grouped form instead carries the shared bounded questionnaire under
   one request identity, with its entire structural response validated before
   settling the one-use callback. Provider wire shapes stay in the adapter;
-  Work keeps its sanitized text and no-path/no-URL response boundary.
+  a folder thread keeps its sanitized text and no-path/no-URL response boundary.
 - **App-owned questionnaires stay in their thread.** The provider-neutral
   `ask-user` tool can collect a bounded group of single- or multiple-choice
   answers and an optional comment. The host validates the complete response
@@ -244,11 +244,11 @@
   retain their existing callback contracts.
 - **Files on written answers.** Clients that can display files request
   `application/vnd.octant.question-files+json` on Harness session reads and
-  Chat views, windows, event streams and command responses. A pending
+  text views, windows, event streams and command responses. A pending
   request reader opts in with `application/vnd.octant.pending-question-files+json`,
   which includes approval subjects. The host omits `attachmentKinds`,
   `imageMediaTypes` and `answerAttachments` for older clients. The session
-  question POST and Chat's `POST /api/chat/question-files` accept up to four
+  question POST and a text thread's `POST /api/chat/question-files` accept up to four
   inline attachments in addition to the existing encoded answer. Each
   names the answering thread, pending request, individual question, file
   name and media type, and carries base64 data. The host validates the
@@ -257,16 +257,16 @@
   an unsupported format and an image the lead cannot read. A successful
   answer returns host-issued file IDs and receipts grouped by question.
   Replaying a request cannot deliver a second copy. Only those two
-  routes take the 8 MiB question envelope. The Chat route accepts only a
+  routes take the 8 MiB question envelope. The text route accepts only a
   file-bearing `answer-chat-turn-question` from a local window or Full paired
   device, with the usual thread version, turn, attempt and request checks.
-  A text answer still goes to `/api/chat/commands`. A restored Chat request
+  A text answer still goes to `/api/chat/commands`. A restored text request
   without a live tool can take text only. The attempt records the written
   answer and receipts. The separate file payload never enters replay.
 
 ## Operation events
 
-A Code operation's events are read after a cursor
+A checkout operation's events are read after a cursor
 (`GET /api/code/threads/{threadId}/operations/{operationId}/events?afterCursor=N`).
 The host answers at once with the frames that follow the cursor, at most 100.
 When none follows it yet and a turn still runs under the operation (it is
@@ -285,7 +285,7 @@ next one five seconds late. The response shape is unchanged (NDJSON stream
 frames), and a client that reads again after an empty answer needs no change.
 Five seconds stays inside the shortest channel such a read travels: a paired computer's thirty-second request
 channel. A waiting read holds one of the window's connections to the host, as a
-Chat thread's event stream does for up to eight seconds when idle; it bypasses
+text thread's event stream does for up to eight seconds when idle; it bypasses
 the window's request queue like every other long-lived read.
 
 A client that reads its answer as it arrives, as the phone does, asks for a
@@ -298,9 +298,11 @@ later read of the journal refuses or the reader loses its access, and after
 1,000 frames or 4 MiB. The client then asks again from its last frame's cursor,
 and gets the status a refusal carries.
 
-## Work turn stream
+<a id="work-turn-stream"></a>
 
-`GET /api/work/turns/stream/{threadId}?afterSequence=N` sends a Work thread's
+## Folder turn stream
+
+`GET /api/work/turns/stream/{threadId}?afterSequence=N` sends a folder thread's
 live frames (reply text, tool steps, tasks, notices and the settled turn) as
 NDJSON for as long as the client listens. The feed lives in the host process
 and counts from one each time the host starts; the transcript and its newest
@@ -319,7 +321,7 @@ like any other response, each frame as it is sent.
 
 A client that wants to know that a quiet host is still there names
 `application/vnd.octant.held-stream+x-ndjson` in `Accept`, beside
-`application/x-ndjson`. The operation events and the Work turn stream know the
+`application/x-ndjson`. The operation events and the folder turn stream know the
 name. The answer then opens with a blank line, since the headers leave with the
 first bytes, and carries another about every five seconds while nothing else is
 sent. Readers of NDJSON skip blank lines: they tell a turn that thinks from a

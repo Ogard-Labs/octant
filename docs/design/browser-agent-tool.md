@@ -18,7 +18,7 @@ scheme), the sign-in handoff, person and agent together (the person's input
 kept, Take over and Hand back), diagnostics with a cursor, and accessibility and
 performance audits are built on the headless and desktop Browsers, and so is
 recording a call as a WebM video. Flows (recording a run, saving it in the
-Project, and replaying it by name) are built in Work and Code; the person can
+Project, and replaying it by name) are built in folder and checkout threads; the person can
 list, delete, review and run a Project's flows in Settings, or ask the agent to
 run one. [Page-declared tools](#page-declared-tools) are experimental and off by
 default.
@@ -50,9 +50,9 @@ on the host disables downloads while keeping local and cached browsers usable.
 ## One tool for every provider
 
 - Every provider that carries Octant's tools gets the same `octant_browser`
-  definition in Work, Code, and (Private pages only) Chat, through the transport
-  its adapter verified. Work, Code, and Chat threads read an operation's
-  arguments and shape its answer the same way; Chat admits only Private pages
+  definition in folder and checkout threads, and (Private pages only) text threads, through the transport
+  its adapter verified. All threads read an operation's
+  arguments and shape its answer the same way; a text thread admits only Private pages
   and never stored profiles.
 - Local dev-server navigation accepts `port` (with optional `path` and
   `protocol`) as shorthand for loopback URLs (`http://127.0.0.1:<port><path>`).
@@ -72,7 +72,7 @@ on the host disables downloads while keeping local and cached browsers usable.
   navigates and to act by ref, and, to show a reviewer a UI change, to run the
   short flow as `steps` with `record: true`. The full usage stays behind `help`.
 - Stored-profile selection through `navigate`, and a task's default Browser
-  profile, are wired in both Work's and Code's adapters, each through the
+  profile, are wired in both a folder thread's and a checkout thread's adapters, each through the
   stored-profile site approval. See
   [Browser profiles](browser-profiles.md#choosing-a-profile).
 - Every operation runs on the server's admission path: the thread's authority,
@@ -83,7 +83,7 @@ on the host disables downloads while keeping local and cached browsers usable.
 
 Plan may look and propose but changes nothing
 ([Architecture: principles](../architecture.md#overview-and-principles)). In
-both adapters (Code's, and Work's, which a terminal grant also uses), Plan
+both adapters (a checkout thread's, and a folder thread's, which a terminal grant also uses), Plan
 admits a Browser operation that only reads the page
 already open in the thread's own Browser, or the Project's saved flows, and
 sends no request; it refuses every other one as `plan-mode-read-only` before
@@ -107,7 +107,7 @@ the page, the workspace, or the person is reached.
   thread was not approved for still asks, and a declined answer reads
   nothing), the person's hold, the stale check, and outside-content taint. A
   read never opens a page: with none open it answers `browser-navigation-required`.
-- Code re-asks after every wait (an approval, the action itself), so a thread
+- A checkout thread re-asks after every wait (an approval, the action itself), so a thread
   that moves into Plan while a click is in flight is still refused it and the
   page released, while a read in flight finishes. A terminal grant decides Plan
   once per call; an approval answered for an effect after its thread moved into
@@ -366,7 +366,7 @@ the page, the workspace, or the person is reached.
   this refusal is left to profile pages, which keep their site approval at
   every level ([the Full access rule](approvals.md#guardrail-levels-and-strict)).
   Below Full access a Private page now asks nothing per origin either. Built,
-  in Work and Code:
+  in folder and checkout threads:
   - The agent tool, the desktop app's Browser pane and the Zen research dock
     open a Private page with one allowlist entry, `*`, which stands for every http and https
     site, this computer and its network included. The browser service admits
@@ -463,8 +463,8 @@ the page, the workspace, or the person is reached.
   a one-use `browser-type-secret` handle returned by `octant_request_secret`
   (`delivery: "handle"`, `purpose: "browser-type-secret"`), without returning
   the value, a screenshot, or page text to the model (maintainer decisions,
-  2026-12-04 and 2026-12-09). Available in attended Work and Code turns outside
-  Plan; Chat, Plan, routines, child runs, and terminal grants refuse it, and
+  2026-12-04 and 2026-12-09). Available in attended folder and checkout turns outside
+  Plan; text threads, Plan, routines, child runs, and terminal grants refuse it, and
   `steps` batches refuse it. Each Browser handle is bound to the exact HTTP(S)
   origin shown on the secret card; `type-secret` refuses any other top-level
   origin (`origin-mismatch`), refuses cross-origin or opaque/sandboxed `<iframe>`
@@ -531,7 +531,7 @@ request, 2026-11-12). An unanswered ask waits for its answer and never
 expires into a refusal (maintainer decision, 2026-11-13).
 
 - `upload` puts files into one file field. `files` names them relative to the
-  thread's workspace: the Work thread's Project folder, or the Code thread's
+  thread's workspace: the folder thread's Project folder, or the checkout thread's
   checkout. An absolute path, a path that climbs out, and a path that is not a
   plain file are refused before anyone is asked.
 - A symbolic link is refused, at the file and anywhere between the workspace
@@ -571,11 +571,11 @@ expires into a refusal (maintainer decision, 2026-11-13).
   device below Full, a restricted device and an unproved device answer for
   one transfer only, and a read-only device is refused the Browser prompts.
   An answer given on a Private page is stored as one and covers Private pages alone. An answer remembered before the page was recorded names neither a profile nor a Private page: it was given for the site and the folder on any page, so it keeps covering every profile and Private pages, shown as "on any page" in Settings, until the person forgets it (maintainer decision, 2026-11-13). It was not narrowed because that would ask again for what the person already answered, and it cannot be confused with a newer answer, which always names its page. An unanswered ask waits in Needs
-  you. At Full access nothing is asked. Work and Code both ask in the
+  you. At Full access nothing is asked. Folder and checkout threads both ask in the
   thread's Browser approval card ("Deny", "Always allow" or "Upload once"),
   through one host function that reads the remembered answer and raises the
-  card, so the key of a remembered answer is the same in both modes
-  (maintainer decision, 2026-11-13). A Code thread's workspace folder is its
+  card, so the key of a remembered answer is the same in both
+  (maintainer decision, 2026-11-13). A checkout thread's workspace folder is its
   checkout.
 - Only the agent tool can upload: it resolves the files and holds the answer,
   and the server's Browser service refuses an upload that did not come with
@@ -593,12 +593,12 @@ expires into a refusal (maintainer decision, 2026-11-13).
 ### Recurring upload manifests
 
 Settings › Browser › Automation permissions › Upload permission… lets a local person review a
-separate file permission for one enabled local Work/Code routine, its current
+separate file permission for one enabled local folder/checkout routine, its current
 definition/model/authority, stored Browser profile, exact HTTPS origin and one
 approved Project folder. Main and extra folders use their current host-issued
 folder identities; an agent cannot supply an absolute root or choose another
 folder implicitly. The selected files are relative to that folder, which stays
-explicit even when a Code run has its own checkout. The profile's account-use
+explicit even when a checkout run has its own checkout. The profile's account-use
 permission remains separate and must also be current.
 
 A manifest names up to five plain files, their exact content digests, sizes and
@@ -732,7 +732,7 @@ window.
   names the file, its size, its type, the requesting page and the attested
   source origins separately. Without a native receipt, it says "Download
   source: unverified." A page address is never substituted as source proof.
-  The card carries the whole attested chain, in Code as in Work; Code refuses
+  The card carries the whole attested chain, in checkout threads as in folder threads; a checkout thread refuses
   a review whose chain cannot fit its approval-summary byte limit rather than
   dropping an origin. The answer covers that file
   once, or, with "Always allow", later saves from that site into that folder
@@ -740,11 +740,11 @@ window.
   (maintainer decision, 2026-11-12). Built: "Always allow" covers later saves
   from that site into this thread's workspace, remembered and forgotten as an
   upload's is, keyed by profile as an upload's is. At Full access the save is not asked and the checks, the
-  destination rules and the journal record still apply. Work and Code both ask in the thread's
+  destination rules and the journal record still apply. Folder and checkout threads both ask in the thread's
   Browser approval card ("Deny", "Always allow" or "Save once"), through the same host
   function an upload asks through (maintainer decision, 2026-11-13).
 - **Where it lands.** In `downloads/` at the root of the thread's workspace:
-  the Work thread's Project folder, or the Code thread's checkout, the same
+  the folder thread's Project folder, or the checkout thread's checkout, the same
   root an upload reads from. The name is the safe basename (no path part, no
   leading dot, at most 120 characters); a name already taken becomes
   `report (2).pdf`, and a file is never overwritten. A symbolic link at
@@ -904,7 +904,7 @@ runs, not when it was recorded.
   fragment) and title after it, the facts behind the `changed` line, and no page
   text.
 - **Saving.** `flow-save` with a `name` of 1 to 80 characters saves the current
-  run as a flow of the thread's Project (Work or Code), replacing a flow of the
+  run as a flow of the thread's Project (folder or checkout threads), replacing a flow of the
   same name. A Project keeps at most 50 flows, each at most 256 KiB stored.
 - **Listing.** `flow-list` answers the Project's flow names with their step
   counts and first address.
@@ -926,14 +926,14 @@ runs, not when it was recorded.
   steps are recorded like any other operation of the agent. `flow-run` with
   `record: true` keeps a video recording of the replay, as a `steps` batch
   does ([Results](#results)); a saved flow never holds a recording.
-- **Who may.** The thread's own agent in Work and Code saves, lists, and runs. A
+- **Who may.** The thread's own agent in folder and checkout threads saves, lists, and runs. A
   paired device's turn saves and runs as a local window's does (maintainer
   decision, 2026-11-12; built for person-paired devices under [A paired device
   holds the page](#a-paired-device-holds-the-page); restricted and unproved
   devices remain refused), and Plan access lists but refuses to save or run
   ([Plan access](#plan-access)). A routine or a subagent may run a flow, on a
   Private page only, because the profile rules apply to each replayed step as to
-  any call; it may not save one. A terminal grant and a Chat have no flows.
+  any call; it may not save one. A terminal grant and a text thread have no flows.
 - **Where flows live.** Flows are host data per Project, journaled as
   `browser.flow-saved@1` and `browser.flow-deleted@1` on one aggregate per
   Project, not files in the Project folder. They are erased with the Project.
@@ -944,7 +944,7 @@ runs, not when it was recorded.
   Project's flows with step count and first address and deletes one after a
   confirmation, from a local window or a person-paired device (`/api/browser/flows`;
   maintainer decision, 2026-11-12; built under
-  [A paired device holds the page](#a-paired-device-holds-the-page)). A person may also select an existing active, idle Work or Code task,
+  [A paired device holds the page](#a-paired-device-holds-the-page)). A person may also select an existing active, idle folder or checkout task,
   review its fixed steps and run-specific text, and start through that task's
   current model and authority. Settings supplies no authority of its own.
 - **Reviewed run.** The server binds the local window, flow version, task/model,
@@ -1165,7 +1165,7 @@ A late native creation is closed after timeout rather than made active.
   idle deadline if later). The staged upload copies and the held download
   file are deleted on any outcome but approval. Every question about an open
   page, its site approval, a script, a sign-in, an upload or a download, also
-  ends when its page closes or is stopped, in Work, Code and a terminal's
+  ends when its page closes or is stopped, in folder and checkout threads and a terminal's
   Browser grant alike, so the turn goes on and a question that waits holds
   nothing after it is withdrawn. The first navigate's site approval has no
   page yet, so only its call or turn ends it.
@@ -1206,8 +1206,8 @@ needed.
   live view, and typing into its password field is refused like any other
   relayed typing, so there it is refused (`sign-in-needs-the-app-browser`).
 - The person sees a card in the thread: "The agent asks you to sign in on
-  example.com", the reason, and **Continue** and **Cancel**. Work shows it with
-  the thread's Browser approvals and Code with the Browser requests in its
+  example.com", the reason, and **Continue** and **Cancel**. A folder thread shows it with
+  the thread's Browser approvals and checkout threads with the Browser requests in its
   thread; both are the same host approval, never remembered, and it waits until
   the person answers it, as every ask does under [Unattended
   work](approvals.md#guardrail-levels-and-strict) (maintainer request,
@@ -1291,7 +1291,7 @@ other without saying so, and the server, not the pane, decides.
 ### Recurring download manifests
 
 Settings › Browser › Automation permissions › Download permission… lets a local person review a
-separate file permission for one enabled local Work/Code routine, its current
+separate file permission for one enabled local folder/checkout routine, its current
 definition/model/authority, stored Browser profile, exact requesting-page HTTPS
 origin and complete allowed source-origin set. Account access remains a
 separate permission, and the local host's download switch must stay on.
@@ -1456,7 +1456,7 @@ control path was removed with this build.
   device's take-over is refused `browser-page-held-elsewhere`, and the device
   that holds it may hold no other page on the host. A host has no cap on how
   many pages devices hold at once. A lease never reaches another tab, another
-  thread's page, a Chat page or a dedicated page; a tab the page opens is
+  thread's page, a text page or a dedicated page; a tab the page opens is
   offered to the device as a new take-over, not added to the lease.
 - **A take-over waits for the agent's step.** Take over asked while the
   agent's action runs on the page is not refused: the page is reserved at
@@ -1670,7 +1670,7 @@ Hand back reuse `/api/browser/contexts/take-over` and `/hand-back`, which the
 gateway then admits for a person-paired device; input is `POST
 /api/browser/remote-control/input`; frames and status are one long-lived NDJSON
 response from `POST /api/browser/remote-control/stream`, the shape the phone's
-Chat subscription already streams over its pinned connection; a chooser's
+text subscription already streams over its pinned connection; a chooser's
 file goes through `POST /api/browser/remote-control/file`. A duplicate or
 out-of-order sequence number is refused, so a retried request never types
 twice.
@@ -1922,26 +1922,25 @@ Several threads of one Project may each drive their own page at the same time.
 ## Bounded page scripts
 
 `run-script` reaches the same owned page as the fixed actions, in the desktop
-app or headless, when a local Code or Work thread has Full access, or holds a
-scoped script permission (Work at Full access: maintainer request, 2026-11-12).
+app or headless, when a local checkout or folder thread has Full access, or holds a
+scoped script permission (folder threads at Full access: maintainer request, 2026-11-12).
 It takes `source` and the `expectedObservationRevision` from a fresh page read.
 It opens no page or profile and takes no additional script approval at Full
 access. Existing site, profile, model, window, Project and thread authority
 still apply. Paired, routine, managed-subagent and terminal-grant callers are
-refused. Work
-below Full access outside Strict runs it with no card, as Code does
-(maintainer decision, 2026-12-07); where its Strict cannot be read it asks Code's one-use
+refused. A folder thread below Full access outside Strict runs it with no card, as a checkout thread does
+(maintainer decision, 2026-12-07); where its Strict cannot be read it asks a checkout thread's one-use
 script permission below (under
 [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
 built): both tools ask through one shared function, so the card, who may be
 asked and what invalidates the answer cannot differ, and under the thread's
-Strict, read at the call, Work below Full access is refused as before
-(`script-needs-full-access`). A Work turn runs a
+Strict, read at the call, a folder thread below Full access is refused as before
+(`script-needs-full-access`). A folder turn runs a
 script only while the thread still holds the level its turn began with: a
 level changed mid-turn, either way, refuses the script and withholds a result
 already on its way. Scripts cannot enter `steps` or saved/replayed flows.
 
-Below Full access, unless the thread is outside Strict, a local Code or Work
+Below Full access, unless the thread is outside Strict, a local checkout or folder
 task may request a separate one-use
 script permission; the page's own site and profile approval must already
 stand. The prompt shows the exact source and HTTPS origin, names the task
@@ -2121,7 +2120,7 @@ hold either way.
   shell. A new process renders another preview with downloads disabled. The
   paired Canvas job also runs the connector fixture against that same cache.
   The script removes the temporary package and browser after the checks.
-- The provider checks are opt-in. Each makes one live request per mode
+- The provider checks are opt-in. Each makes one live request per binding
   with the installed, signed-in CLI in a temporary Project. A natural request
   asks for an interactive comparison. Each case saves the HTML tool's reply
   in a disposable thread, reopens the store and finds the visual by title.
@@ -2195,8 +2194,8 @@ hold either way.
   at a renamed button, a different title, and an ambiguous element, asks again
   for an origin a replay opens, refuses a save or a run with Plan access and for a
   paired device, and lists with Plan access.
-- `browserAppManagedTools.test.ts` (Work) and `codeAppManagedTools.test.ts`
-  (Code) run one call of every operation in Plan from
+- `browserAppManagedTools.test.ts` (folder threads) and `codeAppManagedTools.test.ts`
+  (checkout threads) run one call of every operation in Plan from
   `browserToolPlanCalls.test-support.ts`, keyed like `BROWSER_OPERATION_EFFECT`:
   each read (`audit` included) runs on the open page without asking, each
   refused operation reaches neither the page nor the person, a recorded batch
@@ -2210,7 +2209,7 @@ hold either way.
 
 ## Pointed-at product feedback
 
-A local person can choose an element in an exposed Code or Work Browser and
+A local person can choose an element in an exposed checkout or folder Browser and
 inspect a static crop, bounded DOM neighborhood, computed style and capture
 time before adding a comment. The native surface consumes the selected click
 only while its explicit pointing mode is armed; a renderer overlay does not
@@ -2299,7 +2298,7 @@ it is offered) are owned by
 ## Browser flows
 
 - **Browser flows.** An agent's Browser run can be saved as a named flow in the
-  thread's Work or Code Project and replayed by name with no model turn between
+  thread's folder or checkout Project and replayed by name with no model turn between
   steps, each step admitted like a call of its own. The host keeps up to 50 flows
   of up to 50 steps per Project as `browser.flow-saved@1` and
   `browser.flow-deleted@1` events on one aggregate per Project. A step holds the

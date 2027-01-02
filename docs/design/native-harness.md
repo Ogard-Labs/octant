@@ -13,9 +13,9 @@
   observed, with a settled send refusal checked after each polling read.
 
 - **CLI model selection.** An explicit `octant agent --model` selects the
-  provider account and model for a new Chat thread before its first prompt.
-  Work and Code also list enabled text providers, including native coding runtimes.
-  Code and Work read their host-configured provider/model defaults. The Code
+  provider account and model for a new text thread before its first prompt.
+  Folder and checkout threads also list enabled text providers, including native coding runtimes.
+  Checkout and folder threads read their host-configured provider/model defaults. The checkout
   first-run model choice and the Default model on Settings › Threads are saved in Code settings (`defaultModel`), shared
   with the terminal; the app's current draft choice remains a local preference.
   Without a usable default,
@@ -55,20 +55,20 @@ and remove the endpoints.
   ends "to continue here", for there is no other model to choose. Any other
   thread without a folder can be made and read, since its model can still be
   changed. Its send is refused, or runs on another account's model: one of the
-  thread's own pool, or Chat's fallback where the thread has no pool or the
+  thread's own pool, or a text thread's fallback where the thread has no pool or the
   pool's model cannot take the message.
   A refused message leaves a snoozed or settled thread as it was, and one from
   the thread's queue stays there, held as refused, until the person resumes it.
-  Compact on a Code thread would open its session, so it is refused as
+  Compact on a checkout thread would open its session, so it is refused as
   `provider-unavailable`.
-- **A Chat with several models goes by those.** With Use multiple models on, they
+- **A text thread with several models goes by those.** With Use multiple models on, they
   answer whichever model the thread shows, so that model's account has no say. A
   message is refused for the switch only where none of them can take it now and
   one could with the harness on: its endpoint is on, and no rule of the pool's
   own, such as what a fallback may cost, keeps it out. The sentence then ends
   "or turn off Use multiple models", since another model on the thread would
   change nothing. A pool that waits for anything else says so as it does with
-  the harness on. Neither the model the thread shows nor Chat's fallback steps
+  the harness on. Neither the model the thread shows nor a text thread's fallback steps
   in for a pool without a model. A routine or a follow-up into the thread goes
   by the pool as well. While a turn the host keeps offering waits, the
   conversation says so once, not on every try. Where another of the pool's
@@ -79,7 +79,7 @@ and remove the endpoints.
   is recorded, also before its session has opened. It stays on the model it has:
   its Advisor and a [lead fallback](#native-harness) would start another
   endpoint, so neither is there for the rest of it. The same request sent again
-  gets that turn as its answer. Code refuses a repeat in two cases: while the
+  gets that turn as its answer. A checkout thread refuses a repeat in two cases: while the
   first request still waits for its answer, and where the turn ended without a
   word from the model, since the repeat would start it anew. A turn the host
   would carry on after a restart says the sentence instead.
@@ -124,7 +124,7 @@ and remove the endpoints.
   A default model in Settings that waits says so under its row. Where the
   computer has no other provider, a start screen asks for one as it does with
   none. Its button opens Providers & Models, where the harness has its switch.
-- **Where another model answers, nothing is held.** Chat works out who answers
+- **Where another model answers, nothing is held.** A text thread works out who answers
   by the host's own rules for the pool and the fallback. Send stays open, and the
   message box names that model and its account before anything goes there. What
   the message may carry, a picture or a web search, is that model's as well.
@@ -191,7 +191,7 @@ Octant runs itself to prove a goal are not the model's tool and still run.
 
 A turn on Octant Harness carries the repository's own instruction files, as the
 other agents read theirs by themselves. The host reads them as each turn starts,
-in Code and Work threads, their helpers and server Projects. A thread without a
+in checkout and folder threads, their helpers and server Projects. A thread without a
 folder has none.
 
 - **Which files.** One in each folder, `AGENTS.md` or else `CLAUDE.md`, from the
@@ -202,10 +202,10 @@ folder has none.
   opened.
 - **How much.** At most 32 KB of one file and 64 KB in all, and no more than
   about a quarter of what the turn can carry: a small context window, or the
-  24,000 tokens a Work turn is planned to. The turn always names every file
+  24,000 tokens a folder turn is planned to. The turn always names every file
   there is, so the model can read one whose text was cut or left out.
 - **When a turn is too large.** Their text gives way last, after the earlier
-  conversation and, in Work, whatever else a turn can go without, such as person
+  conversation and, in folder threads, whatever else a turn can go without, such as person
   and Project memory. On a model it was not cut to, one whose window nothing
   names or the fallback a turn moved to, it gives way first, for the rest of
   that turn.
@@ -220,7 +220,7 @@ folder has none.
   working folder comes before one further out, and none of them allows a file, a
   command or an approval.
 - **Counted.** The context inspector lists them as Repository instructions, part
-  of the workspace context, in Work. Code counts one copy of them, as memory
+  of the workspace context, in folder threads. A checkout thread counts one copy of them, as memory
   files.
 
 ### Prices
@@ -286,15 +286,15 @@ the model at another size.
   endpoint is shrunk in the request only — older tool results first, then
   whole earlier exchanges behind a note — and refused if the latest message
   alone does not fit. The text of a repository's instruction files gives way
-  too ([Repository instruction files](#repository-instruction-files)). On a Chat, Work, or Code connection, before any whole
+  too ([Repository instruction files](#repository-instruction-files)). On a text, folder or checkout connection, before any whole
   exchange is left out, the loop first compacts: it summarizes the turns before
-  the running turn exactly as a Code connection's `compact` does (below),
+  the running turn exactly as a checkout connection's `compact` does (below),
   journals the marker, emits `context-compacted` with `trigger: "automatic"`,
   and rebuilds the request from the summary and the turns after it. Every
-  mode's session continues its journaled conversation, so every mode
+  session continues its journaled conversation, so every thread
   summarizes the same way: on the session's own endpoint, provider and model,
-  with no tools, so a Chat summary request has no file, shell, or network
-  reach. A fresh Chat or Work session carries the host's planned history,
+  with no tools, so a text summary request has no file, shell, or network
+  reach. A fresh text or folder session carries the host's planned history,
   which the host already compacted when it dropped any, inside its first
   message; that is the running turn and is never summarized, and a continued
   session whose plan would leave conversation out is rebuilt fresh by the host
@@ -306,7 +306,7 @@ the model at another size.
   before the running turn, or the summary does not come back, the ladder
   continues as before. The summary's text and reasoning never reach the
   turn's events, but its streaming is forwarded as content-free `liveness`
-  (at most once every five seconds), because the Chat, Work, and Code turn
+  (at most once every five seconds), because the turn
   runners interrupt a turn that is silent for its inactivity window and a summary over a long
   session can stream for longer. The summary request's usage joins the turn's total and
   cost (an endpoint retry of it leaves the turn's estimated cost unknown, as
@@ -317,9 +317,9 @@ the model at another size.
   task, decisions and open work in view at the cost of one tool-less
   request, so a long session survives an overflow more often than a
   single ladder step lets it. When the ladder still cuts exchanges, the note tells the lead that its task list (and,
-  in Work and Code, the files on disk; a Chat thread has no folder) still
+  in folder and checkout threads, the files on disk; a text thread has no folder) still
   reflects that work, and the journal keeps the full
-  conversation for people, replay, and export. A lead in any mode can also
+  conversation for people, replay, and export. A lead in any thread can also
   read a cut exchange back: it is offered `journal-lookup`, a read-only
   harness read of its own `native-harness-transcript`. The note then names the journal
   message numbers before the first message it kept (`Messages 0 to N`), and
@@ -329,12 +329,12 @@ the model at another size.
   running turn) or an earlier cut does not shift it. A lookup takes `from` (and an optional
   `count`, at most 20, and `offset`) and nothing else: it cannot name a thread or a session.
   The host reads the conversation of the session the thread's running turn
-  recorded in its own journal (a Chat thread's newest attempt, which a
-  regenerated earlier turn may hold rather than the tail; a Work thread's
-  newest turn; a Code thread's newest `provider-session-ready`), and refuses
+  recorded in its own journal (a text thread's newest attempt, which a
+  regenerated earlier turn may hold rather than the tail; a folder thread's
+  newest turn; a checkout thread's newest `provider-session-ready`), and refuses
   (`journal-unavailable`) when that session is not a harness session of the
-  thread's provider in the thread's own mode; a number past the end refuses
-  as `journal-message-missing`. A Chat or Work session the host rebuilt
+  thread's provider in the thread's own binding; a number past the end refuses
+  as `journal-message-missing`. A text or folder session the host rebuilt
   because the previous one could not continue (a host compaction, a retry
   or rewind, a regenerated earlier turn, or a model or provider change) is a
   new conversation, so a lookup reads only the one the
@@ -355,10 +355,10 @@ the model at another size.
   redacts them, plain and JSON-escaped, before a message is split into parts,
   so a value straddling two parts never leaves a piece at a time; nothing but the conversation's own
   messages leaves, so no approval or other journal record rides along. A
-  Code lead is not offered the tool without that secret list; Chat and Work
+  checkout lead is not offered the tool without that secret list; text and folder
   turns resolve no credential values, so theirs is empty. The read is
   `thread-local` in the catalog, so it needs no approval, is allowed in Plan,
-  and gives a Chat thread no file, shell, or network reach. A Side Chat, not
+  and gives a text thread no file, shell, or network reach. A Side Chat, not
   being a lead, is not offered it. When the endpoint still rejects a request as too large,
   the loop recognises the refusal as a filled context window (OpenAI's
   `context_length_exceeded`, Anthropic's "prompt is too long", or the 400 or
@@ -419,10 +419,10 @@ the model at another size.
   `createNativeHarnessConnection`, refusing a connection with no product mode,
   and whose conversations are host-owned (`host-resumable` when the host
   wiring says so: the OpenAI-compatible, Anthropic-compatible, and Azure AI
-  Foundry endpoints continue a Chat or Work follow-up in its session, while
+  Foundry endpoints continue a text or folder follow-up in its session, while
   Ollama stays `host`). Every product caller names a mode; the packaged
-  OpenAI-compatible smoke sends its turns as Chat. These drivers once read a
-  missing mode as Chat, and the port refuses it instead because the harness
+  OpenAI-compatible smoke sends its turns as text threads. These drivers once read a
+  missing mode as text threads, and the port refuses it instead because the harness
   scopes its tools by mode. Before the driver's `admitTurn` is
   asked, the host refuses a turn offering tools to a model without a Verify
   tools record on the instance, so a driver's own verdict cannot hand tools
@@ -448,8 +448,8 @@ the model at another size.
 - **OpenCode Go request identity.** On the official Go OpenAI-compatible
   endpoint, the harness identifies itself with `User-Agent: octant-harness/<host version>`.
   Responses and Chat Completions requests carry the transcript's opaque ID in
-  `x-opencode-session`. Tool results, retries, resume and Code's in-place
-  compaction keep that ID. A fork has its own transcript. Chat and Work
+  `x-opencode-session`. Tool results, retries, resume and a checkout thread's in-place
+  compaction keep that ID. A fork has its own transcript. Text and folder
   start a new transcript when they rebuild history after host compaction. Each Verify tools
   check gets a fresh ID shared by all attempts of that check. Listing models
   identifies the client only. The host matches the Go base URL, including
@@ -458,7 +458,7 @@ the model at another size.
   each step as it happens (`native-harness-transcript`, one aggregate per
   session): the user message once the request is known to fit, each reply,
   and each tool call the moment it settles. Sessions therefore report
-  `resume: supported` and return a resume cursor, which is how a Code thread
+  `resume: supported` and return a resume cursor, which is how a checkout thread
   continues the same conversation on its next turn. A single-use `start`
   journals nothing and returns no cursor: its conversation lives only as long
   as the session. `start` under an existing id begins a new generation. A resume first closes any call the process
@@ -473,20 +473,20 @@ the model at another size.
   Opening an endpoint belongs to the pending start or resume: if that operation
   is cancelled or its connection closes before opening finishes, the late
   endpoint is released without admitting a session or changing its transcript.
-  It cannot restore an active-session count after cleanup. Chat and Work
+  It cannot restore an active-session count after cleanup. Text and folder
   continue the same way: a new message resumes the previous turn's session
   from its cursor, whether the process restarted in between or the turn was
-  cancelled (each Chat or Work turn stops its live session when it ends, and
+  cancelled (each text or folder turn stops its live session when it ends, and
   the next one resumes it from the journal), and the host rebuilds the history
   in a fresh session only when the session cannot be taken up as it stands
-  (see "Chat and Work handoff").
-- **Forks.** A Code fork on a harness model starts its first session from a
+  (see "Text and folder handoff").
+- **Forks.** A checkout fork on a harness model starts its first session from a
   copy of the source's transcript through the fork point
   (`seedCodeForkHarnessSession`), resumed like any other: the lead keeps its
   own messages, tool calls, and results instead of a text summary. A turn
   begins with the one user message `send` journals for it, and the copy is cut
   at the turn after the named one; the copy refuses — and the fork reads the
-  journaled text handoff instead (see "Fork handoff (Code)") — unless the
+  journaled text handoff instead (see "Fork handoff (checkout threads)") — unless the
   copy's binding is the fork's provider instance and model, the turn is
   still admitted, and the transcript holds exactly the turns the
   source ran on that session, the named turn finished, and its last step
@@ -504,7 +504,7 @@ the model at another size.
   `native-harness-tasks-replaced` frame (a list rewritten unchanged adds
   none), rebuilt on replay, and carried in the session view as `tasks`, so
   the web card, the phone's Agents pane, and the terminal show each item as pending,
-  in progress, or done in every mode. Each accepted list is also reported as
+  in progress, or done in every thread. Each accepted list is also reported as
   task events, so the thread's Tasks panel shows it as it shows any runtime's
   checklist ([Agent task display](thread-view.md#agent-task-display)). It never proposes, revises, or advances
   a thread plan and raises no plan review, because the plan's approval policy
@@ -515,14 +515,12 @@ the model at another size.
   the harness reads as one `AppManagedToolSet`, trimmed by mode through the
   closed tool catalog (`harness-*` capability ids). `web-fetch` and
   `web-search` are offered only where the host has them (`web-search` needs a
-  web search backend the data policy leaves eligible). A Chat thread gets them only while its
-  research is on, because research is its grant to reach the web; Work and
-  Code need no such grant, and a child gets them only with network authority.
-  `web-search` is Octant's one search definition, the one a Chat thread on
+  web search backend the data policy leaves eligible). A text thread gets them only while its
+  research is on, because research is its grant to reach the web; folder and checkout threads need no such grant, and a child gets them only with network authority.
+  `web-search` is Octant's one search definition, the one a text thread on
   any other provider is offered too ([Web search](web-search-backends.md#web-search)), so a harness
-  Chat thread carries it once.
-  `context-remaining` and `second-opinion` are offered to the lead in every
-  mode and reach no file, shell, or network of the thread: `context-remaining`
+  text thread carries it once.
+  `context-remaining` and `second-opinion` are offered to the lead in every thread and reach no file, shell, or network of the thread: `context-remaining`
   reads the thread's own capacity snapshot, and `second-opinion` sends only
   the lead's written question to the `advisor` slot's model as a one-shot,
   tool-less request, so it answers nothing while that slot is empty. Under
@@ -531,14 +529,13 @@ the model at another size.
   follows; at Full access and outside Strict, outside content does not refuse
   it. A child is offered neither.
   The harness has no child-run tool of its own: a lead delegates through
-  `octant_agents`, which each mode adds beside the harness set as it does for
+  `octant_agents`, which each binding adds beside the harness set as it does for
   every runtime (see the AgentRun rules above).
   A tool that was not offered refuses as `tool-unavailable` if the model calls
   it anyway. Every call decodes its
   arguments, wraps a `ToolActionRequest` under the thread's current authority,
   and passes `ToolCallAuthorityService.authorize` before any port runs. The
-  thread's authority comes from the same resolver the browser tools use, in
-  every mode: a Chat thread holds it with or without a Project; a Work or Code
+  thread's authority comes from the same resolver the browser tools use, in every thread: a text thread holds it with or without a Project; a folder or checkout
   thread holds it only on its Project's current binding. When none resolves,
   every call refuses as `tool-authority-stale` with a message the model
   relays to the person; nothing renews it except the thread becoming usable
@@ -605,7 +602,7 @@ the model at another size.
 - **Reviewed workflow commands.** On macOS and Linux a
   [workflow command](workflows.md#reviewing-commands) uses this same shell
   and process group without a model turn. The host resolves the Project or
-  the run's own Code step checkout and checks the canonical folder, directory
+  the run's own checkout step checkout and checks the canonical folder, directory
   identities, access, declared environment and network policy again at spawn.
   A script can supply values for reviewed names. The shell text always comes
   from the enabled revision.
@@ -710,7 +707,7 @@ the model at another size.
   that cannot say reads as Strict). Under Strict it is a
   guard, not a privacy rule, so the person lowers it with the
   outside-content gate above: choosing Full access for a thread, or for a
-  Project's new threads, in Work and Code alike, turns the refusal off and
+  Project's new threads, in folder and checkout threads alike, turns the refusal off and
   leaves the mark recorded, and choosing a lower level turns it back on
   (built: `resolveToolCall` skips it where `outsideContentRecordedOnly`
   holds). It refuses with a named
@@ -724,13 +721,13 @@ the model at another size.
   hosted third-party search provider ships. A tool the thread was not offered
   refuses as `tool-unavailable` without reaching policy or a person. A harness
   `bash`, `goal-check`, or `diagnostics` command on an approval-gated or
-  auto-accept-edits Work or Code thread runs on the `proxied` OS level: the OS
+  auto-accept-edits folder or checkout thread runs on the `proxied` OS level: the OS
   rules deny it direct egress and
   open only its launch's loopback proxy, its environment names that proxy, and
   the host proxy decides each outside connection by the thread's and Project's
   per-host rules, with expiry and learn-mode proposals a person confirms. A
   launch whose proxy or start record is missing never runs its command. Full
-  access keeps `allow`, and Plan, Chat, and a child without network
+  access keeps `allow`, and Plan, text threads, and a child without network
   authority keep `none`. [Harness tool egress rules](network-egress.md#harness-tool-egress-rules)
   owns the design. `nativeHarnessEgress.hostile.test.ts` holds the
   adversarial proofs, including its `commands on proxied network` probes under
@@ -762,10 +759,10 @@ the model at another size.
   driver is given has no writer for it. An "unsupported" result also removes the
   model from the persisted record when the current observation is a failed check
   with no catalog to persist, or was cleared during the run, so the next
-  successful check cannot restore it. A probe or a Chat turn after a restart
+  successful check cannot restore it. A probe or a text turn after a restart
   restores the record from a catalog that no configuration change invalidated.
   Admission, the AgentRun transport check, the harness endpoint port, and the
-  Chat preflight read that set per model, so verifying one model
+  text preflight read that set per model, so verifying one model
   never offers tools to its siblings; an unverified model is admitted with no
   tool, the echo included, since Verify tools sends it outside any session. A
   tool call in a real turn widens nothing either:
@@ -775,17 +772,17 @@ the model at another size.
   the endpoint lists or the profile configures, and only a Foundry profile's
   configured deployments, because its catalogue lists base models that are not
   deployments. The model picker marks an unverified model "No tools" with a "Verify
-  tools" action (in Chat, on the selected model), and Settings → Orchestration says the same for a slot's chosen model. The host also runs the
+  tools" action (in text threads, on the selected model), and Settings → Orchestration says the same for a slot's chosen model. The host also runs the
   verification by itself the first time a model is used, because it is a
   capability probe, not a grant; the manual action stays (maintainer request,
   2026-11-12). `verifyModelToolsOnFirstUse` on the provider service is that
   run: the same host-run check, writing the same record, called once where a
-  use starts (a Chat send, a Code provider turn's start, and a Work thread's
-  model selection, which is where Work first needs the tools). An endpoint
+  use starts (a text thread send, a checkout provider turn's start, and a folder thread's
+  model selection, which is where folder first needs the tools). An endpoint
   the host has not looked at since it started has its connection checked
   first. It never fails the use: a model that does not call the test tool, or
   a run that fails or is interrupted, leaves the model unverified, so the
-  turn runs without tools (and Work refuses the selection) exactly as for an
+  turn runs without tools (and a folder thread refuses the selection) exactly as for an
   unverified model. Uses that arrive together share one request. A run that
   did not finish is tried again at the next use. A model that answered
   without calling the tool is not asked again by the host until its
@@ -807,13 +804,13 @@ the model at another size.
   goal — objective, each criterion's status, budget left — in front of every
   harness turn as per-turn content after the stable instructions. The `goal`
   tool reads it and lets the lead write criteria once, only while the goal has
-  none; a person revises them afterwards. `goal-check` (Code, policed exactly
+  none; a person revises them afterwards. `goal-check` (checkout threads, policed exactly
   as `bash`, approval naming the command) runs a criterion's own check — the
   command comes from the goal, never the call, is at most 200 characters so
   the approval shows it whole, and is fixed when approval is asked; a check
   changed while the approval was open runs nothing — and records the observed
   outcome with `record-thread-goal-check` as `test` evidence, met only on a
-  zero exit. For an open Code goal a later file change on that thread makes
+  zero exit. For an open checkout goal a later file change on that thread makes
   earlier automated passes unmet again. The last result stays visible and a
   person's confirmation stands. The host uses the same journal signals as
   [finished receipts](thread-lifecycle.md), including successful editing tools,
@@ -826,7 +823,7 @@ the model at another size.
   each pass's original journal position with later edits. A confirmation or
   revision that carries the same evidence forward cannot renew it. Older evidence
   without a turn ID still loads and completed goals stay complete.
-  The last passing check completes a Code goal only if every criterion
+  The last passing check completes a checkout goal only if every criterion
   still holds. A model saying it is done completes nothing. This rule
   applies with Strict off under the [hard lines](../architecture.md#hard-lines)
   because a stale check cannot prove the current files. A window may confirm
@@ -834,14 +831,14 @@ the model at another size.
   treats a goal with criteria as complete only when all are met, and a round
   whose own checks completed the goal takes no further spend. Every surface
   reads the same goal from the journal-backed goal routes and lists each
-  criterion with its check, its latest evidence, and its state: the Work
-  Goal panel, a read-only Goal row in a Code thread's Environment that appears
+  criterion with its check, its latest evidence, and its state: the folder thread
+  Goal panel, a read-only Goal row in a checkout thread's Environment that appears
   once a goal exists, the phone's Goal sheet, which follows the same split
   ([Mobile maturity](mobile-maturity.md#goals-and-side-chat)), and `/goal` in
   the terminal. The ledger is a view; it adds no write path and no authority.
   The goal and loop routes serve only the host's own person, at a window or on
   a device they paired at Full (maintainer request, 2026-12-26).
-- **Diagnostics.** `diagnostics` (Code only; not offered in Plan) runs the
+- **Diagnostics.** `diagnostics` (checkout threads only; not offered in Plan) runs the
   checkout's typecheck, lint, or both (`which`, both when omitted) and returns
   the problems as `file`, `line`, `column`, `severity`, `message`, and an
   optional `code`. Without an explicit `command` it reads the `scripts` of the
@@ -900,7 +897,7 @@ the model at another size.
   checks the version and records the device on a remote change. Project
   overrides and the Sees images check stay on that host's own windows.
   A slot's candidates may name a
-  model of any enabled provider, since coordinator workers run as ordinary Code
+  model of any enabled provider, since coordinator workers run as ordinary checkout
   threads and a helper runs on its own provider's runtime. The router routes
   two kinds of call. For a model call the harness makes itself (the Advisor's
   review and second opinion, and a harness thread carrying on with Builder once
@@ -981,7 +978,7 @@ the model at another size.
   Turn start and settlement are recorded for every provider so a crash or host
   restart can expose [conversation recovery](workspace.md#continuing-after-a-restart).
   The same server admission holds a recovered session until a person resumes it,
-  or until the host lifts it to continue a turn a restart cut off (Code restart
+  or until the host lifts it to continue a turn a restart cut off (checkout restart
   recovery, on by default): a turn whose last effect is uncertain still waits
   for the person (maintainer request, 2026-11-12);
   recording lifecycle facts does not enable harness tools, routing, or advisor
@@ -997,14 +994,14 @@ the model at another size.
   cannot both send them. A person redirects running work only through these
   ordered notes and through goal revisions checked against the goal's
   version (a stale one is refused, never merged); Side Chat is a separate
-  read-only Chat and can do neither. The terminal and the web queue notes
+  read-only text threads and can do neither. The terminal and the web queue notes
   through the same `steering` route: the web shows its note input beside
-  the composer in every mode, only while a turn runs (a note reaches the lead inside a tool result,
+  the composer in every thread, only while a turn runs (a note reaches the lead inside a tool result,
   so between turns the composer sends an ordinary message), mints each note's
   id once per send so a retry lands once, and labels a queued note the lead
   never reached as not reached, with a way to discard them. After a turn
   settles, the web takes unreached notes and enqueues their text, in order,
-  as the next ordinary message in that thread's mode. It leaves the composer
+  as the next ordinary message in that thread's binding. It leaves the composer
   draft and attachment selections alone. Paused, approval-waiting,
   budget-limited and recovery-required sessions do not auto-continue, and a
   paused or held message queue must be resumed first. The queue rechecks the
@@ -1031,8 +1028,8 @@ the model at another size.
   windows and paired devices that may already answer the thread's questions,
   and the web adds no authority to it. A turn's start is journaled
   (`native-harness-turn-started`) and closed by its completed record or a
-  `native-harness-turn-settled` frame, which every mode's turn path writes
-  however the turn ended. A Code turn a clean shutdown cut off before it
+  `native-harness-turn-settled` frame, which every binding's turn path writes
+  however the turn ended. A checkout turn a clean shutdown cut off before it
   journaled its end writes neither: it stays open, as a crash leaves it, so
   the next start reads the session the same way whenever the stop landed.
   A person's pause drains: the running turn and the
@@ -1042,24 +1039,23 @@ the model at another size.
   replayed journal still holds an open turn or a pending approval or
   question is `recovery-required` after a restart: it admits nothing, and
   only a resume clears it, after the host checks the lead's provider instance
-  is present and enabled, a Code thread's checkout has been confirmed
+  is present and enabled, a checkout thread's checkout has been confirmed
   available since the restart (a restart leaves every checkout waiting until a
-  window's bootstrap revalidates it), and a Work Project's folder still exists
+  window's bootstrap revalidates it), and a folder Project's folder still exists
   at the path it was bound to (`not-ready` names what is missing). That resume journals the lost turn as
   `lost-in-restart` and the dead approvals and questions as expired, so the
-  next restart does not raise the recovery again. For a Code thread whose turn
+  next restart does not raise the recovery again. For a checkout thread whose turn
   the restart cut off, the host performs that resume itself, with the same
   checks, after revalidating checkouts as a window's bootstrap would, and then
-  continues the turn (see Code restart recovery under Persistence); a blocked
+  continues the turn (see checkout restart recovery under Persistence); a blocked
   resume holds the thread for its person. Also journaled:
   the questions a lead asked with how each was
   settled, and — on each turn record — the last calls the lead made (tool,
   what it asked for, ok/refused/failed, duration), noted live on the session
   while the turn runs and journaled with the record when it ends. `NativeHarnessQuestionStore` blocks an `ask-user` call until an
   answer arrives from any surface (`POST /api/native-harness/sessions/:thread/questions`,
-  or the Code thread's own inline question path), or until the turn is
-  interrupted. Chat parks the question on its own live attempt. A Chat,
-  Work or Code lead can receive up to four files with
+  or the checkout thread's own inline question path), or until the turn is
+  interrupted. A text thread parks the question on its own live attempt. A text, folder or checkout lead can receive up to four files with
   [written answers](workspace.md#inline-questionnaires). UTF-8 text is
   limited to 32 KiB per file. Image-capable leads can also receive PNG,
   JPEG, GIF or WebP up to 1,500,000 bytes each. The host checks type and
@@ -1077,19 +1073,19 @@ the model at another size.
   turn (settled `cancelled`), or with its thread's archive or deletion, which
   the host hears from the journal and settles `cancelled` too, because a
   thread may be archived while its turn is still parked on the wait. The
-  journaled `expired` status remains only for what a restart cut off. A Code thread's inline copy of a question is
+  journaled `expired` status remains only for what a restart cut off. A checkout thread's inline copy of a question is
   withdrawn whenever the question settles, however it settled. The lead's own
   approval is the same wait a question is: while a turn is blocked on it, the
-  thread reads as parked on the person, not running, in every mode. Work's and
-  Code's boards file it under Waiting with the awaiting-input reason; Work's
-  navigation row carries `awaitingInput` with the `approval` kind, Chat's carries
-  it with `executing` false and the `approval` kind, and Code's carries
+  thread reads as parked on the person, not running, in every thread. A folder thread's and
+  a checkout thread's boards file it under Waiting with the awaiting-input reason; a folder thread's
+  navigation row carries `awaitingInput` with the `approval` kind, a text thread's carries
+  it with `executing` false and the `approval` kind, and a checkout thread's carries
   `awaitingInput` with `executing` false and `awaitingKind` naming what a live
   turn asks, its provider's question (`user-input`) included, so the sidebar row, and
   in a split the pane's header, say **Needs you** and not **Working**, the row's name
   says what it asks for (permission or input), and the thread's attention signal reads
   "Waiting for your approval". The pending-requests read lists it as a `lead-approval` row (see
-  [pending requests across modes](approvals.md#pending-requests-and-turn-decisions)), and the thread
+  [pending requests across threads](approvals.md#pending-requests-and-turn-decisions)), and the thread
   shows the approval as a card in the stack above its composer, with the same
   choices, host ticks, and outside-content note as the Agents tab. Deny comes
   first and Allow once last. Allow for this session is a secondary choice
@@ -1117,29 +1113,29 @@ the model at another size.
   only **Resume**. An answer sent to it anyway settles it `cancelled`, never
   approved, and returns `lost-in-restart`; resuming expires it, and the lead asks
   again if it still wants the call. The lead's own `ask-user` question raises
-  the same attention while a turn is blocked on it. A Chat lead's question
-  parks the Chat attempt like any provider question (below), and Chat's
+  the same attention while a turn is blocked on it. A text lead's question
+  parks the text attempt like any provider question (below), and a text thread's
   navigation row carries `awaitingInput` with `executing` false and
   `awaitingKind` naming the wait (`approval` or `user-input`) for any turn
-  parked on a question this process can still answer, so a Chat question,
+  parked on a question this process can still answer, so a text question,
   the lead's or a provider's, reads as waiting for input in the sidebar row's
-  name and the Inbox, and in a split the pane's header says **Needs you**. A Work lead's question waits in
-  `NativeHarnessQuestionStore`: Work's board files the thread under Needs you
+  name and the Inbox, and in a split the pane's header says **Needs you**. A folder lead's question waits in
+  `NativeHarnessQuestionStore`: A folder thread's board files the thread under Needs you
   and its navigation row carries `awaitingInput` with the `user-input` kind,
-  exactly as for a pending Work question (a pending Work request, then the
+  exactly as for a pending folder question (a pending folder request, then the
   lead's approval, names the wait first), so the same sidebar mark and Inbox
-  entry follow. The pending-requests read lists it as a Work-only
+  entry follow. The pending-requests read lists it as a folder-only
   `lead-question` row, and the thread shows the question as a card in the stack
   above its composer, with its options and a field for a typed answer, as the Agents
   tab's session card offers. The card decides nothing: it posts to
   `POST /api/native-harness/sessions/:thread/questions`, the route the Agents
   tab answers through, so the host checks the window and the principal first.
-  Code shows it through its inline question path. Only a question with a live waiter
+  A checkout thread shows it through its inline question path. Only a question with a live waiter
   counts: one a restart left pending reaches no turn, the session already
   asks to be resumed, and the cut-off turn raises its own attention. An
   answer, an expiry, or a cancellation from any surface clears it. The
-  question and its answer stay journaled on the session (Work, Code) or the
-  attempt (Chat) and nowhere else. Under Strict, at most 32
+  question and its answer stay journaled on the session (folder and checkout threads) or the
+  attempt (text threads) and nowhere else. Under Strict, at most 32
   questions and 32 approvals wait at once across the whole host
   (`MAX_WAITING_NATIVE_HARNESS_QUESTIONS`, `MAX_WAITING_NATIVE_HARNESS_APPROVALS`);
   a Strict thread's ask past it is refused at once as
@@ -1180,11 +1176,10 @@ the model at another size.
   carries the thread's follow-up suggestions for the surfaces that read it,
   joined in from their own store (below).
 - **Terminal.** `octant agent` in `packages/cli` is the same thread on a
-  terminal: `agentThread.ts` is the mode-neutral thread port (Chat, Work,
-  and Code adapters over the modes' own routes, plus creation), `agentHost.ts`
+  terminal: `agentThread.ts` is the mode-neutral thread port (text, folder and checkout adapters over the modes' own routes, plus creation), `agentHost.ts`
   the harness calls, `agentTuiModel.ts` the pure presentation (transcript,
   footer, palette projected from `@octant/theme` tokens), and `agentTui.ts`
-  the OpenTUI screen. The terminal reads each mode's lightweight navigation
+  the OpenTUI screen. The terminal reads each binding's lightweight navigation
   projection, preserves its mode when switching, and opens the destination
   through the host's window commands. At 100 columns it shows the thread list;
   at 140 it also shows thread information. `/threads` remains available at
@@ -1203,7 +1198,7 @@ the model at another size.
   The native-renderer benchmark exercises a growing 2,000-line reply with a
   16 ms p95 refresh/render budget; this is measured in its recorded environment,
   not promised for every terminal or host.
-  Source-path mentions remain prompt context for Code and Work, whose runtimes
+  Source-path mentions remain prompt context for checkout and folder threads, whose runtimes
   read their bound Project. Image mentions stage through their attachment routes
   and the next turn carries those identifiers. The screen is loaded only when
   stdout is a terminal and `--plain` or
@@ -1229,12 +1224,12 @@ the model at another size.
   the Project and then the thread in that window before driving it, because
   Checkouts, goals, and harness approvals are authorized against what a
   window has open. `agentLiveFeed.ts` follows the thread's own live feed
-  under that same window capability — the Chat events stream, the Work
-  turn stream, or back-to-back replays of the running Code operation's
+  under that same window capability — the text events stream, the folder
+  turn stream, or back-to-back replays of the running checkout operation's
   events — and only uses it as a wake-up: every redraw still reads the
   thread through the mode's routes, so the stream never becomes a second
   source of truth. Harness questions and approvals have no stream and are
-  picked up by a one-second fallback read. On a Code thread `/diff` observes
+  picked up by a one-second fallback read. On a checkout thread `/diff` observes
   the bound checkout through the host and resolves its bounded diff evidence.
   The view labels this as current checkout changes, which may include work
   outside the thread, and names truncation and changed paths without diff text.
@@ -1242,24 +1237,24 @@ the model at another size.
   review so that the request is visible. A Browser site ask is not a
   harness approval, so `agentSiteApprovals.ts` reads it on the same tick
   from the route the app's thread view uses: `/api/browser/approvals` for
-  Work, and for Code the `/api/pending-requests` approvals that carry
-  `browserOrigin` (answered with `answer-provider-approval`). A Code
+  folder threads, and for checkout threads the `/api/pending-requests` approvals that carry
+  `browserOrigin` (answered with `answer-provider-approval`). A checkout
   approval without `browserOrigin` is a provider's own tool approval and is
-  never offered as a site ask. A Chat lead's question is not in the harness
-  session: Chat parks the turn on it and journals it on the attempt, so the
-  Chat thread port reads it from the thread (`pendingQuestion` on the snapshot)
+  never offered as a site ask. A text lead's question is not in the harness
+  session: A text thread parks the turn on it and journals it on the attempt, so the
+  text thread port reads it from the thread (`pendingQuestion` on the snapshot)
   and answers it with `answer-chat-turn-question` against the thread's current
   version, the command the transcript card sends. Line mode prompts for it and
   closes the prompt with a note when the app answers first; the terminal UI
-  shows it in its question panel. Work and Code questions still come from the
-  harness session. The full screen reads each pending Work request's detail
+  shows it in its question panel. Folder and checkout questions still come from the
+  harness session. The full screen reads each pending folder request's detail
   from `/api/work/requests`, because the pending-request list flattens a
   questionnaire to its prompt and drops an approval's level change and plan. It
   asks a questionnaire's questions in turn and submits the whole response with
   `resolve-work-request`, and shows the level and plan before a level-changing
   approval is answered
   ([Workspace: inline questionnaires](workspace.md#inline-questionnaires)).
-  Line mode does not show Work provider requests.
+  Line mode does not show folder provider requests.
   A terminal whose stdin has ended denies the
   ask instead of leaving the turn waiting. The thread's helper agents are read through the
   Agents Center list filtered to the thread (`/api/agent-runs/center`) and a
@@ -1272,7 +1267,7 @@ the model at another size.
   it, and the host authorizes each call against the window that opened the
   thread.
 - **Scripted callers and other agents.** `octant agent --prompt … --detach`
-  starts a Work or Code turn and waits for the host to list it. For Work,
+  starts a folder or checkout turn and waits for the host to list it. For folder threads,
   the CLI and local MCP client keep their window open until the final
   provider send check passes or the turn stops earlier. The host lists the
   turn as `accepted` through session setup and the final check. A restart
@@ -1286,11 +1281,11 @@ the model at another size.
   `octant agent status <thread>` reads where a thread got to: its newest
   turn, whether it is running, the questions open on it, and what waits on
   the person in Octant (the `/api/pending-requests` rows for that thread). A
-  Chat send answers only when its turn ends, so `--detach` refuses Chat
+  text thread send answers only when its turn ends, so `--detach` refuses text threads
   before creating anything. `octant agent mcp` is the same client as a stdio
   MCP server, so another agent (a coding CLI, a bot) can start work in
   Octant and follow it: `start_work` (a prompt and a folder or Project name;
-  the folder's Project decides Code or Work, none means Chat), `send_message`,
+  the folder's Project decides checkout or folder threads, none means text threads), `send_message`,
   `read_thread`, `answer_question`, `stop_turn`, `archive_thread`,
   `restore_thread`, `set_thread_model`, `list_projects`, `add_project`, `list_threads`, and `list_waiting` (the host's whole Needs
   you list, each row marked whether `answer_question` may answer it). Without a grant, `archive_thread`, `restore_thread` and `set_thread_model` act on any thread the
@@ -1298,7 +1293,7 @@ the model at another size.
   through `restore_thread` or Restore in Octant, and `set_thread_model` takes
   effect on the thread's next turn. Under a grant, `restore_thread` rides on the
   `archive_thread` tick. The
-  host lists a Work or Code Project's requests only to a window that has
+  host lists a folder or checkout Project's requests only to a window that has
   that Project open, so `list_waiting` opens each active Project in turn and
   merges what each read lists, and a thread's own read happens in the
   window that opened it. A read that fails or comes back cut off is reported
@@ -1310,7 +1305,7 @@ the model at another size.
   window that started it is revoked. The caller is another agent, not the
   person, so the server keeps three rules of its own: it never answers an
   approval or any other request listed for the person (only a harness
-  question or a Chat turn's question, through the routes line mode uses);
+  question or a text turn's question, through the routes line mode uses);
   it refuses `full-access`, which would save Full access on the Project (the
   person's own per-run flag, `octant agent --full-access`, starts that run's
   new thread alone at Full access and journals `fullAccessRunFlag` on it,
@@ -1324,8 +1319,7 @@ the model at another size.
   access for that grant, and give it to the thread alone, never the Project;
   maintainer decision, 2026-11-13); and
   it adds a folder as a Project only when the call says the person asked to
-  work there (`addProject`). A folder must be an absolute path, and a Work or
-  Code thread needs a folder or Project named: the server's own working
+  work there (`addProject`). A folder must be an absolute path, and a folder or checkout thread needs a folder or Project named: the server's own working
   directory is the MCP client's, never the caller's, so it is never guessed
   from. A call that finds the host stopped starts it as `octant agent`
   does, one start at a time. Remote callers have no path here: the MCP
@@ -1334,7 +1328,7 @@ the model at another size.
   `/api/native-harness/sessions/:threadId` serve the web, desktop, phone, and
   `octant agent` / `octant harness` from one `NativeHarnessSessionView`. A
   thread pane reads that view once for everything that shows it (the lead's
-  approval card and a Work lead's question card in the stack above the
+  approval card and a folder lead's question card in the stack above the
   composer, and the steering notes and the notice after a restart interrupted
   a turn, which ask nothing and stand in the pills above the box; while a card waits
   above, the note field is that card's row under its answers and folds away with
@@ -1345,7 +1339,7 @@ the model at another size.
   handed on, and not at all for a thread whose lead is not the harness unless
   the thread list says it waits on the person. A pane that switches threads
   reads the new thread at once, even while a read for the last one is out.
-  `WorkspaceView.test.tsx` pins the single read when a Work thread opens and
+  `WorkspaceView.test.tsx` pins the single read when a folder thread opens and
   `ThreadHarnessQuestion.test.tsx` the single timer while every card shows.
 
 ### Parity checklist
@@ -1355,28 +1349,27 @@ the model at another size.
   `context-remaining` in only some modes, raised no attention for a pending
   approval, and trapped terminal keyboard focus, none of which the Claude and
   Codex paths did. A Harness lead counts as at parity with those first-class
-  runtimes only while every item below holds in Chat, Work, and Code. Each
+  runtimes only while every item below holds in every thread. Each
   release's acceptance runs this checklist, and a release does not claim
   Harness parity while any item is open. A tool [the person
   blocked](#tools-the-person-blocks) is offered nowhere, and the sets below are the ones without a block.
   1. **Offered tools.** Always offered: `todo-write`, `context-remaining`,
-     and `second-opinion` in every mode; `read`, `grep`, `glob`, `edit`,
-     `write`, `bash`, and `goal-check` in Work and Code; `diagnostics` in
-     Code only (Work and Chat have no checkout to check);
-     `journal-lookup` in every mode when the host supplies the journal (and,
-     in Code, the turn's secret list). Offered
-     when the host supplies the port: `ask-user` and `goal` (every mode),
-     `skill` (every mode, Plan included, since it only reads; see
+     and `second-opinion` in every thread; `read`, `grep`, `glob`, `edit`,
+     `write`, `bash`, and `goal-check` in folder and checkout threads; `diagnostics` in
+     checkout threads only (folder and text threads have no checkout to check);
+     `journal-lookup` in every thread when the host supplies the journal (and,
+     in checkout threads, the turn's secret list). Offered
+     when the host supplies the port: `ask-user` and `goal` (every thread),
+     `skill` (every thread, Plan included, since it only reads; see
      [on-demand skills](extensions.md#extensions-and-skills-1)),
-     and `web-fetch` and `web-search` (Work and Code; Chat only while its
+     and `web-fetch` and `web-search` (folder and checkout threads; text threads only while its
      research is on, and `web-search` only with a search endpoint). Its one
-     child-run tool is `octant_agents`, added beside the harness set in
-     every mode, so a lead is never offered two. A Side Chat is the
+     child-run tool is `octant_agents`, added beside the harness set in every thread, so a lead is never offered two. A Side Chat is the
      exception: a side conversation about
      another thread is not the lead of a thread the person is steering, so it
      is offered only `context-remaining`, `second-opinion`, and (while its
      research is on) the web tools, never `todo-write`, `ask-user`,
-     `goal`, or `skill`, and not the `octant_agents` child-run tool either. A Code thread in Plan is offered only what Plan allows:
+     `goal`, or `skill`, and not the `octant_agents` child-run tool either. A checkout thread in Plan is offered only what Plan allows:
      `read`, `grep`, and `glob`, the web tools, and the rest of the lead
      set above, with no `edit`, `write`, `bash`, `goal-check`, or
      `diagnostics`. Plan does
@@ -1388,8 +1381,8 @@ the model at another size.
      stored as approval-gated, auto-accept-edits, or Full access has its
      write, edit, command, or check refused as `plan-mode-denied`, including
      a call from tools composed before the narrowing. A turn's posture only
-     narrows the thread's, never widens it. Chat has no Plan posture (it is
-     approval-gated), so no narrowed turn reaches it; a Work thread in Plan
+     narrows the thread's, never widens it. A text thread has no Plan posture (it is
+     approval-gated), so no narrowed turn reaches it; a folder thread in Plan
      runs every turn at Plan, and its harness calls are judged by the level
      the running turn holds, so its writes and commands are refused the same
      way. A child agent
@@ -1401,27 +1394,27 @@ the model at another size.
      posture that cannot be read counts as Plan. A managed
      child admitted in Plan is offered the same reduced set.
      `nativeHarnessComposition.test.ts` pins the full
-     set per mode with every port supplied, that a lead's final set holds
-     exactly one child-run tool, the Code set under each access
+     set per binding with every port supplied, that a lead's final set holds
+     exactly one child-run tool, the checkout set under each access
      posture, the Side Chat set, the reduced set without them, and that the
      composition call site still supplies each port.
   2. **Approval and question attention.** A pending approval, and the lead's
      own pending question, raise the same attention as a pending provider
      question: the thread's state, the Inbox, and the sidebar mark, and each
      shows in the thread. `folderBoardService.test.ts` pins
-     that a Work thread parked on the lead's approval, live or after a
+     that a folder thread parked on the lead's approval, live or after a
      restart, reads exactly as one parked on a question (same state, same
      board column), differing only in naming the wait an approval, and that
-     one parked on the lead's question reads exactly as one parked on a Work
+     one parked on the lead's question reads exactly as one parked on a folder
      question; `leadApprovalAttention.test.ts` pins when the lead's question
      counts (asked until answered, cancelled, or expired; never a
      subagent's, nor one a restart left behind); `folderlessThreadService.test.ts` and
-     `checkoutThreadService.test.ts` pin the Chat and Code
+     `checkoutThreadService.test.ts` pin the text and checkout
      navigation rows, `leadApprovalAttention.test.ts` and
      `pendingRequestRoutes.test.ts` the approval's Inbox row,
-     `leadApprovalAttention.test.ts` the Work lead question's row (listed
+     `leadApprovalAttention.test.ts` the folder lead question's row (listed
      until answered, cancelled, or expired; never a subagent's, one a restart
-     left behind, or a Code or Chat lead's), `fleetActivityRoutes.test.ts`
+     left behind, or a checkout or text lead's), `fleetActivityRoutes.test.ts`
      both rows in the menu bar, `requests.test.tsx` (Home's Needs you),
      `needsYouCommands.test.ts`, and `InboxView.test.tsx` that Home, the
      palette, and the Inbox list them once,
@@ -1429,7 +1422,7 @@ the model at another size.
      approval and a question, `machineChangeFeed.test.ts` that asking or
      settling either refreshes the navigation reads, and
      `ThreadHarnessApproval.test.tsx` and `ThreadHarnessQuestion.test.tsx` the
-     approval and Work question cards in the stack above the composer.
+     approval and folder question cards in the stack above the composer.
   3. **Task list.** `todo-write` records pending, in-progress, and done
      without a plan approval, and the thread's Tasks panel shows it. Not yet
      pinned at the offered-set level beyond item 1; the progress states are
@@ -1454,7 +1447,7 @@ the model at another size.
 ### Next-message predictions
 
 All providers use the same follow-up parser
-(`apps/server/src/followUps`). Every Chat, Work, and Code turn, on any
+(`apps/server/src/followUps`). Every turn, on any
 provider, carries one fixed instructions block that has the model end a reply
 with an `octant-follow-ups` fenced block: up to three suggestions, and `next`,
 its prediction of the message the person will send next, in their words on
@@ -1466,7 +1459,7 @@ conversation that had ended (measured 2026-11-18). So the empty composer
 usually has something to offer at no extra request; an unreadable suggestion
 list leaves the prediction standing. Settings › Threads › Composer's **Suggest
 my next message** (`nextMessageSuggestions` in shell settings) defaults to **In reply**
-in every mode. **Off** or switching off a mode asks only for action cards and
+in every thread. **Off** or switching off a mode asks only for action cards and
 discards any prediction returned for that mode.
 
 **Prefer provider** additionally allows a request against the same account
@@ -1513,8 +1506,8 @@ starting on the thread spends the prediction
 just sent again while the next turn runs. The shared
 message parser leaves the block out of the reply a person reads.
 `/api/follow-up-suggestions/:threadId` reads the set, previews what one
-suggestion would create — a new thread in the same mode and Project, or a
-worktree only for a Code thread in a Project — and activates it with an
+suggestion would create — a new thread in the same Project, or a
+worktree only for a checkout thread in a Project — and activates it with an
 explicit confirmation, refusing a repeat before anything is created. It also
 dismisses the set, named by its turn so a late click never dismisses a newer
 one, journaled as `thread-follow-ups-dismissed@1`. A
@@ -1526,8 +1519,8 @@ the top of the composer of each local thread pane.
 ### Side tasks
 
 Side tasks are the mid-turn counterpart (`apps/server/src/sideTasks`). On any
-provider that runs app-managed tools, every Chat, Work, and Code turn's tool
-set includes `octant_offer_side_task`; Work and Code turns also carry browser
+provider that runs app-managed tools, every turn's tool
+set includes `octant_offer_side_task`; folder and checkout turns also carry browser
 and computer use. The model offers work that should run as a task of its own:
 out-of-scope work it noticed, a piece the person asked to split off or run
 separately, or a real next step its reply recommends. An offer carries a
@@ -1538,10 +1531,10 @@ The tool's description tells the model that the card lets the person choose
 whether an agent of this thread runs the task or this thread does it, that it
 must neither wait for the answer nor do the work itself, and that an agent's
 result comes back to this thread as a child result. One sentence for the mode
-says what such an agent can do: in Chat it only reads and researches and
-changes nothing, in Work it works in this thread's Project folder, and in Code
+says what such an agent can do: in text threads it only reads and researches and
+changes nothing, in folder threads it works in this thread's Project folder, and in checkout threads
 it works in its own worktree from the last commit. The host stamps the
-offering turn's own identity (`turnId`: a Chat turn, a Work turn, or a Code
+offering turn's own identity (`turnId`: a text turn, a folder turn, or a checkout
 operation). The call only journals the offer (`thread-side-tasks`, at most five
 open per thread) and returns at once; it grants nothing. The tool takes no
 target except the designated planner's `board`
@@ -1606,11 +1599,10 @@ context. Three answers are possible, and each is the person's confirmation:
     as `thread.standing-answer-recorded@1`) and goes on to start. The yes is
     journaled when it is given, so it stands for the thread even when a later
     check then refuses that start, as after the agent's own ask. The host
-    records it only where that gate applies, and from no other field. A Work
-    or Code thread in Plan is offered no yes: its own agent asks nobody there
+    records it only where that gate applies, and from no other field. A folder or checkout thread in Plan is offered no yes: its own agent asks nobody there
     and is refused, so the start answers `target-unavailable` with a sentence
     that says so, and an `allowOutsideContent` sent anyway is not taken and
-    records nothing. A Chat thread's person is asked at every level, as its
+    records nothing. A text thread's person is asked at every level, as its
     agent asks.
   - _Other refusals._ Every other refusal leaves the offer open and answers
     `side-task-refused` with reason `target-unavailable` and a sentence a
@@ -1658,9 +1650,9 @@ only on the person's click: an agent takes it as its task, and only Do it here
 sends it as a message for the person.
 
 A side-task agent is an agent of the offering thread, not a thread of its own,
-and it can do less than a thread. In Chat it only reads and
-researches and changes nothing. In Work it works in the thread's Project
-folder, beside the thread and its other agents. In Code it always works in its
+and it can do less than a thread. In text threads it only reads and
+researches and changes nothing. In folder threads it works in the thread's Project
+folder, beside the thread and its other agents. In checkout threads it always works in its
 own managed worktree from the last commit (or the current-edits snapshot the
 person selected for the thread's agents), has no pull-request or finish tools
 of its own, and its work comes home through the thread. Its conversation is
@@ -1678,7 +1670,7 @@ that start gave it. Its `side-task-started@1` settlement still replays, naming
 parent and child, and `ThreadFollowUpSuggestionStore` replays it into the
 lineage the sidebar and Project overview nest by. Its receipt keeps the link to
 the thread, the child's live state (working, needs input, or finished, read
-from the same mode navigation projections the sidebar rows read, so receipt
+from the same navigation projections the sidebar rows read, so receipt
 and row never disagree, and absent for a child the window's navigation does not
 list), and the Stop reporting / Resume reporting control. A started task names
 `startedRunId` or `startedThreadId`, never both.
@@ -1694,9 +1686,9 @@ Stop/Resume control on the receipt journals `side-task-reporting-stopped` /
 `-resumed` on the same record; a stopped child owes nothing. A
 `SideTaskReportDeliveryService` watches the journal for owed events and armed
 parents, coalesces owed reports per offering thread (bounded per delivery),
-and asks the mode's port to begin a turn carrying the `side-task-report`
-delivery mark — Chat through `deliver-chat-side-task-report`, Work and Code
-through their ordinary start commands. Delivery admission in each mode service
+and asks the thread's port to begin a turn carrying the `side-task-report`
+delivery mark — text threads through `deliver-chat-side-task-report`, folder and checkout threads
+through their ordinary start commands. Delivery admission in each thread service
 verifies every named report is still owed to that thread, so a forged or
 replayed mark cannot mint a delivery, and records the batch as outside content
 as its last step before journaling the turn: a parent that is still busy is
@@ -1705,18 +1697,18 @@ unmarked, and a mark that cannot be recorded refuses the turn. Only the
 parent's latest turn can hold a report back; one that stopped at a usage limit
 stops counting once a newer turn takes over. A turn that already carries the
 mark settles its reports without a second dispatch. A refused dispatch is tried
-again when the parent commits (a Work turn's end among them) and on a timer,
+again when the parent commits (a folder turn's end among them) and on a timer,
 because every refusal but one names a standing a person can change: busy,
 archived, marked Done, paused, the mode off, or a sign-in that runs only turns
 a person sends. A parent that no longer exists is the exception: its reports
 settle as `side-task-report-refused` with the reason journaled. Purging either
 thread erases the child's report aggregate and drops whatever was still owed;
-deleting a Chat child settles its owed reports as refused.
+deleting a text child settles its owed reports as refused.
 
 The parent's rest follows the report only once it is admitted, in the same step
 that records the outside-content mark: a settled parent comes back, a person's
 snooze stays (`restAfterReport`), and a refused retry changes neither.
-`SideTaskReportFailureWake` reads each mode's journaled turn end and drops that
+`SideTaskReportFailureWake` reads each binding's journaled turn end and drops that
 snooze when the turn a report started failed. Every settle asks
 `createThreadUnfinishedWork` first: the host's own read of the started children
 (the facts the receipt shows, past the bounds a window's list keeps), the

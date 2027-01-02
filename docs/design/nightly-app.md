@@ -11,7 +11,7 @@ DESIGN.md owns Settings presentation.
 Status: Octant Nightly is a usable second client. A compatible signed Octant
 registers an ordinary Nightly window, gives its bundled renderer a short-lived
 host capability and admits its native main per window; Nightly's local native
-surfaces, its pickers, file handoffs, provider keys and Code approvals through
+surfaces, its pickers, file handoffs, provider keys and checkout approvals through
 that admission, the embedded Browser (popups, fields, frames and
 accessibility), lifecycle and reconnect, the full `octant-nightly` command,
 roll-forward rollback, the app-named feed and Linux client trust are built.
@@ -219,7 +219,7 @@ Nightly runs a host of its own on data that is never Octant's:
   (on Linux, under `$XDG_STATE_HOME/octant-nightly/logs`), passed to its host
   as `OCTANT_LOGS_DIR`, so it never shares Octant's log.
 - Its default folder is `~/Octant Nightly` rather than `~/Octant`, passed as
-  `OCTANT_DEFAULT_FOLDER`, so Work and Code without a Project, the artifact
+  `OCTANT_DEFAULT_FOLDER`, so folder and checkout threads without a Project, the artifact
   mirror and managed repository clones never touch Octant's files. Its Keychain
   family reaches the host as `OCTANT_KEYCHAIN_SERVICE_FAMILY`, so the data map
   names the services it really uses; any other value refuses host startup.
@@ -321,12 +321,12 @@ Nightly can bring Octant's work into its own data, and bring it again later
 (maintainer decisions, 2026-11-27). Status: built, not yet exercised in a
 packaged app; the window preference copy runs only there. Not built yet: the
 thread view does not show that uncommitted changes stayed in Octant's folder
-(the move records it), and before an imported Code thread's first turn in
+(the move records it), and before an imported checkout thread's first turn in
 Nightly, its files, terminal and Git actions still act in Octant's folder;
 only a turn moves it. Side Chat notes do not come over, and a held-back
 extension install leaves its package files in Nightly.
 
-- **What comes over.** Threads in every mode with their content and files,
+- **What comes over.** Threads in every thread with their content and files,
   Projects, instructions, settings and the window preferences on a fixed
   allowlist (keybindings, model favorites and recent choices, editor and
   layout choices). Keys and other saved secrets come over only when the person
@@ -369,7 +369,7 @@ extension install leaves its package files in Nightly.
   Projects Nightly left alone. Work done only in Nightly stays. A thread both
   apps changed since the last import arrives as a second copy beside
   Nightly's, built from Octant's own journal with every frame and titled
-  "(from Octant)", and a later import continues that copy. A Code thread both
+  "(from Octant)", and a later import continues that copy. A checkout thread both
   apps changed is held back instead and listed in the summary, because its
   file and checkout ids derive from its thread id (maintainer decision,
   2026-11-27); Octant's version stays in Octant. A setting or Project both
@@ -388,19 +388,19 @@ extension install leaves its package files in Nightly.
   belonging to another host, and goal loops paused, each through the event
   the host already writes for that state, so nothing imported runs until the
   person starts it. Restart continuations stay behind.
-- **Code checkouts stay Octant's.** Nightly never removes a worktree folder
+- **Checkouts stay Octant's.** Nightly never removes a worktree folder
   that came from Octant: reclaim, archive cleanup and purge refuse it. A purge
   deletes the receipt but keeps a digest of the folder's path, so Disk cleanup
   still refuses the folder as Octant's. Nightly's own host keeps its managed
   worktrees under `.octant-nightly-worktrees` beside the repository, where
   Octant keeps `.octant-worktrees`, because a worktree's folder is fixed by its
   thread id and the two apps would otherwise share a path (maintainer
-  decision, 2026-11-27). Continuing an imported Code thread in Nightly first
+  decision, 2026-11-27). Continuing an imported checkout thread in Nightly first
   gives it its own branch and worktree there, made from the thread's current
   branch, and starts a fresh provider session with a text handoff, since
   Octant's session is tied to Octant's checkout. This holds whether the thread
   was on a worktree of Octant's or on a checkout both apps reach, such as the
-  Project's own folder; the import's record lists the Code threads it brought,
+  Project's own folder; the import's record lists the checkout threads it brought,
   since such a checkout has no receipt. Uncommitted changes in Octant's folder
   do not come over, and the thread says so. With Octant's folder gone, the
   branch is used; with the branch gone too, the turn refuses and says why. A
@@ -1021,7 +1021,7 @@ channel is missing from it:
 
 - Nightly's main refuses to start if it answers a channel its table does not
   mark `local`, or leaves a `local` channel unanswered. The exceptions are the
-  channels it only sends to the renderer (menu commands, Code links, the
+  channels it only sends to the renderer (menu commands, checkout links, the
   resolved sidebar material) and the Data channels where Nightly does not offer
   Data. An unlisted channel counts as Octant-only.
 - Brokered channels stay refused until Nightly has a broker for them. Opening
@@ -1033,13 +1033,13 @@ channel is missing from it:
   - the Project, plugin, skill and runtime-binary pickers and the support
     bundle save (`project-root-receipts`, `local-folder-receipts`,
     `runtime-binary-receipts`, `support-bundle-save`);
-  - opening a Code file in the external editor, a checkout in one of the
+  - opening a checkout file in the external editor, a checkout in one of the
     Open in apps, and a preview handoff (`code-external-editor-target`,
     `code-checkout-open-target`, `preview-handoff`);
   - provider key status, set and clear (`provider-credentials`) and the API
     key pool: list, add, rename, replace, remove, set active and move
     (`provider-api-keys`). The keys stay in the host app's credential store;
-  - Code operation approvals in the owner-only native approval view Octant
+  - Checkout operation approvals in the owner-only native approval view Octant
     uses (`code-operation-approval`).
 
   Where the host's feature list lacks the flow, or the window has no
@@ -1056,7 +1056,7 @@ channel is missing from it:
     credentials leave the app.
   - Attention notifications and the Dock badge, summed across Nightly's
     windows.
-  - `octant-nightly://` Code links. Nightly claims the scheme. Its entry
+  - `octant-nightly://` checkout links. Nightly claims the scheme. Its entry
     holds the newest eight links from its first step, because macOS delivers
     a launch link while Nightly is still checking Octant's host and the link
     is not in the launch arguments. The client keeps each link until a window
@@ -1092,7 +1092,7 @@ them on every Nightly run:
       reset bounds, sidebar material, window capture and the Open in list.
 - [x] Native-main token admission on the host's closed route allowlist, with
       negative tests, and a host feature list in the window bootstrap.
-- [x] Pickers and file handoffs, provider credentials and API keys, and Code
+- [x] Pickers and file handoffs, provider credentials and API keys, and checkout
       operation approvals through that admission.
 - [x] "Needs a newer Octant" driven by the host's feature list (see
       [native-main admission](#native-main-admission)).
@@ -1136,7 +1136,7 @@ that has no preflight and builds as before.
 
 1. **Channels.** Every desktop channel has a class in Nightly's table, no
    class names a channel that is gone, and every core channel (pickers,
-   provider credentials and API keys, Code approvals, external links and
+   provider credentials and API keys, checkout approvals, external links and
    Open in, notifications and the badge, the application menu, `octant-nightly://`
    links, and the Browser's presentation, commands and tabs) is `local`. A
    `brokered` channel in that table is one Nightly still refuses, so it cannot
@@ -1213,8 +1213,8 @@ shipped code.
 It checks, each timed: the renderer loads as Octant Nightly (its shell is drawn
 and the window holds that product name); an API key
 added through Nightly main reaches a local OpenAI-compatible endpoint during a
-Chat turn; a Project folder pick and an API key list through native-main
-admission, and a real Code approval on a Code thread over a throwaway Git
+text turn; a Project folder pick and an API key list through native-main
+admission, and a real checkout approval on a checkout thread over a throwaway Git
 repository: the host prepares the challenge for Nightly main's native-main
 token (never a bridge secret), the owner-only view shows its prompt, and
 cancelling it leaves a challenge the host then refuses to confirm; an embedded Browser page that
@@ -1255,11 +1255,11 @@ Both desktop executables disable Electron's Node-mode, Node-options environment
 and Node inspection entry paths. It requires ASAR-only loading and embedded ASAR integrity
 validation, with fuse readback on the artifact before signing. Its application
 entry accepts a bounded set of launch arguments: ordinary startup, one macOS
-Launch Services process token, its own valid Code link, or the fixed scoped
+Launch Services process token, its own valid checkout link, or the fixed scoped
 terminal role. Stable also accepts its fixed Canvas prototype-host and host-only roles;
 Nightly accepts the Canvas prototype-host role only while its stored Data choice
 makes it its own test host, because only the host-owning desktop starts that child.
-The host-only role cannot be combined with a Code link or another role. It
+The host-only role cannot be combined with a checkout link or another role. It
 refuses unknown positional entries, loader options and
 Chromium remote-debugging options before importing host or client-registration
 code.
@@ -1283,11 +1283,11 @@ debugging endpoint during startup; native startup checks cover that separately.
 
 Nightly's bundled terminal `octant mcp` and help entry remains a fixed role, without
 loading the host-owning GUI module or accepting a caller-selected script. It is
-not evidence of Code-terminal parity. Nightly's full `octant-nightly` command is a
+not evidence of checkout-terminal parity. Nightly's full `octant-nightly` command is a
 separate resource run by its worker runtime
 ([below](#the-octant-nightly-command)), never by this role.
 Stable's public terminal command instead runs the existing standalone scoped CLI
-bundle through its separate Node runtime. A real Code-profile check showed that
+bundle through its separate Node runtime. A real checkout-profile check showed that
 the sealed GUI role aborts during LaunchServices/WindowServer registration; the
 Node command preserves confinement without granting GUI services. Its script is
 an ordinary signed bundle resource, never trusted desktop code for peer admission.
@@ -1437,10 +1437,10 @@ window must name that window. The list lives in one host module with a test
 that pins it:
 
 - Project, plugin, skill and runtime-binary picker receipts
-- Code external editor target and Code checkout open target
+- Checkout external editor target and checkout open target
 - preview handoff
 - support bundle save
-- Code operation approval prepare, confirm and cancel
+- Checkout operation approval prepare, confirm and cancel
 - provider key status, set and clear
 - the API key pool: list, add, rename, replace, remove, set active and move
 
@@ -1468,7 +1468,7 @@ accepts. Neither direction of version skew refuses a window.
 
 Two rules bind the brokered flows built on this admission:
 
-- **A person confirms an approval in Nightly's main.** Nightly confirms a Code
+- **A person confirms an approval in Nightly's main.** Nightly confirms a checkout
   operation approval only from the owner-only native approval view its main
   shows, the one Octant uses, after the person's own click, exactly as Octant
   does. Only a decision from that view's own web contents with its one-time
@@ -1529,7 +1529,7 @@ principal. Stronger signed-code admission would require a
 separate worker identity and sealed desktop entry; it is not implied by this
 kernel boundary. Native and packaged positive/negative lifecycle evidence must
 pass before the Windows client port is considered usable. Windows test-data
-hosts, installation/update integration and Work/Code confinement retain their
+hosts, installation/update integration and folder/checkout confinement retain their
 separate gates.
 
 ### Starting a closed Octant on Windows
@@ -1601,7 +1601,7 @@ the same as on macOS; only the transport and the peer check differ.
   development build never loads it and reports the window protocol
   unavailable (`native-unavailable`).
 - **Launch arguments.** Packaged Linux Octant applies the same fixed
-  launch-argument check as packaged macOS (ordinary startup, one Code link,
+  launch-argument check as packaged macOS (ordinary startup, one checkout link,
   the fixed terminal, Canvas and host-only roles) before it imports any host
   code, so it accepts `--octant-host-only` and refuses anything else,
   `--no-sandbox` included, apart from the closed Linux display flags in

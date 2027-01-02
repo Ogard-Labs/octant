@@ -30,25 +30,27 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
 - `chat_turn_projection.turn_json` — turn rows incl. `$.extensionSelections` and `$.failure`.
 - Attempt lifecycle: `attempt-updated` events carry `outcome` (`queued|completed|failed|interrupted|waiting`) and `failure.code`.
 - `provider_catalog_projection.catalog_json` — discovered models only; runtime capabilities (e.g. appManagedTools) are NOT journaled there.
-- Code/Work threads journal differently from Chat: expect `runtime-work-updated` events (`$.work.state`) plus per-cursor stream events where the payload lives under `$.event` (e.g. `$.event.kind="tool-activity"`, `$.event.toolName="octant_browser"`), NOT flat `turn-updated` rows.
+- Checkout and folder threads journal differently from text threads: expect `runtime-work-updated` events (`$.work.state`) plus per-cursor stream events where the payload lives under `$.event` (e.g. `$.event.kind="tool-activity"`, `$.event.toolName="octant_browser"`), NOT flat `turn-updated` rows.
 - Browser tool evidence: `tool-activity`/`tool-result` events with `octant_browser`, and `browser-observation` evidence events (recorded only on successful acts). Observation bodies are referenced by `contentReference` (`browser-observation-<uuid>`) but the body store is not in an obvious sqlite table or disk path — verify via the live Browser surface + assistant reply instead.
 
 ## Browser-surface and approval UI quirks
 
-- Code/Work threads render an app-managed Browser surface in the right dock ("Shared live page" when the agent drives it; "Open a private Browser session" placeholder otherwise). Its address field truncates URLs — don't read the full URL from it.
-- Work-mode approval banners ("Approval required for this action") can render an EMPTY side card with no Approve/Deny buttons. Clicking the thread tab or waiting for a re-render makes the buttons appear — retry before calling it broken.
+- Checkout and folder threads render an app-managed Browser surface in the right dock ("Shared live page" when the agent drives it; "Open a private Browser session" placeholder otherwise). Its address field truncates URLs — don't read the full URL from it.
+- Approval banners on a folder thread ("Approval required for this action") can render an EMPTY side card with no Approve/Deny buttons. Clicking the thread tab or waiting for a re-render makes the buttons appear — retry before calling it broken.
 - Browser origin approvals appear as an inline transcript card ("Allow Browser to open …?" / "isolated browser session") — approve via the inline Approve button.
 - External localhost fixtures (python http.server) can die mid-session — `curl` the fixture URL before attributing "blank page"/"action failed" results to the app under test.
 
-## Mode switching
+## One kind of thread
 
-- Sidebar header does not switch Chat/Work/Code; use Cmd+K command palette → "Switch to Chat" / "Switch to Code" / "Switch to Work".
+- There is no Chat/Work/Code switch, in the sidebar or in the command palette. Every conversation starts with **New thread** and stands in one list.
+- What a thread can do follows from its binding. To get a text thread, a folder thread or a checkout thread, choose the Project (or **No Project**) the draft starts in, then check which binding it got before you judge a missing tool.
+- The three still run on separate services, so check each binding a change touches. The journal keeps the old names (`chat.*` is a text thread, `work.*` a folder thread, `code.*` a checkout thread). Report results by binding, never as Chat, Work or Code threads.
 
 ## UI automation quirks (computer-use tool)
 
 - The thread composer textarea sits BELOW the "Tip:" status line — click ~y=585 (at 1024×768), not on the tip row, or keystrokes land nowhere.
-- The `@` mention popup contents are mode-dependent and version-dependent (e.g. one build offered Computer+Browser in Code but only Computer in Chat/Work). Always screenshot the popup per mode rather than assuming parity.
-- The `@` mention popup appears in open threads AND in project-bound draft composers (verified: Work new-task draft under a project). If it doesn't appear, check that a project is selected in the draft. Typing `@` into a field that already contains `@` yields `@@` and no popup — Cmd+A then BackSpace first.
+- The `@` mention popup contents depend on the thread's binding and on the version (e.g. one build offered Computer+Browser in a checkout thread but only Computer in text and folder threads). Always screenshot the popup per binding rather than assuming parity.
+- The `@` mention popup appears in open threads AND in project-bound draft composers (verified: a folder thread's draft under a Project). If it doesn't appear, check that a project is selected in the draft. Typing `@` into a field that already contains `@` yields `@@` and no popup — Cmd+A then BackSpace first.
 - Draft-composer provider/model pickers can be flaky in open threads; select the model in a NEW draft composer instead (it works reliably there).
 - A blocked composer send ("cannot accept native attachments") latches: remove selection chips via their `x`, clear text, and re-add to retry.
 
@@ -72,7 +74,7 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
 
 - `OCTANT_DATA_DIR=/path/to/dir <app>/Contents/MacOS/Octant` — the `open` command drops env vars, so launch the MacOS binary directly.
 - The host validates the dir: it must be mode 0700 ("must not be accessible to other users"), or the app shows a validation dialog and quits. `mkdir -p` makes 755 → `chmod 700` it.
-- Fresh dir = first-run wizard (About you → Workspace → Providers → Default model → Navigator → first thread). Codex CLI auto-detects Ready; pick GPT-5.6-Luna at the model step. Project picker: "Add a Code folder" → Create Project dialog → macOS picker, navigate with Cmd+Shift+G.
+- Fresh dir = first-run wizard (About you → Workspace → Providers → Default model → Navigator → first thread). Codex CLI auto-detects Ready; pick GPT-5.6-Luna at the model step. Project step: "Choose a folder…" ("Add another folder" once there is a Project) → macOS picker, navigate with Cmd+Shift+G.
 - CuaDriver versions are downloaded per data dir into `<dir>/computer-use/versions/`; the first session may run the bundled `Resources/native/cua-driver`, later ones a newer downloaded build.
 
 ## Computer-use testing
@@ -82,7 +84,7 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
 - Journal evidence for a decision: `computer-use-observation` evidence rows with `$.evidence.detail` — "One-time approval is required" / "User approved this action once" / "User denied the proposed action" / "Visible host action completed". Approvals carry a real 5-minute TTL (post-#779) — an unanswered prompt expires and the turn can die with "Provider completed the turn while tool items were still active."
 - The embedded cua-driver socket + HTTP broker can be probed directly: server pid env has `OCTANT_COMPUTER_USE_BROKER_URL`/`..._TOKEN` (`ps eww <server-pid>`); `cua-driver list-tools --socket <sock>` and `call ... check_permissions '{}'` / `get_accessibility_tree '{}'` answer whether a failure is driver-side or app-side.
 
-## Android emulator surface (Code-thread dock, "Android emulator")
+## Android emulator surface (checkout-thread dock, "Android emulator")
 
 - Opened via the dock's `+`/`Add tool` menu or the surfaces rail; bound per thread+checkout.
 - Discovery (`emulator -list-avds`) runs through `RepositoryTestProcessPort` under deny-default seatbelt.
@@ -101,7 +103,7 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
   `~/Library/Application Support/Octant/android-runtime/artifacts/<threadId>/<checkoutId>/android-log-*`
   (contains e.g. "emulator did not become ready"). Device ops are NOT journaled as event_journal aggregates.
 
-## iOS Simulator surface (Code-thread dock, "iOS Simulator")
+## iOS Simulator surface (checkout-thread dock, "iOS Simulator")
 
 - The dock menu item appears ONLY when the checkout root lists a `.xcodeproj`/`.xcworkspace`
   (`apps/web/src/apple/useAppleProjects.ts`). A fixture needs a REAL parseable pbxproj — a stub fails
@@ -149,9 +151,9 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
   successful removal.
 - The composer's provider/model picker only lists providers whose catalog has models — a freshly-created
   provider stays hidden until its first probe populates `provider_catalog_projection`.
-- Vibe does NOT carry Octant's app-managed Browser tool: Code refuses at send-time
-  ("This provider cannot carry Octant's Browser tool…"); Work dispatches then fails in-band with
-  failure.category="unsupported". Plain turns work in both modes.
+- Vibe does NOT carry Octant's app-managed Browser tool: a checkout thread refuses at send-time
+  ("This provider cannot carry Octant's Browser tool…"); a folder thread dispatches, then fails in-band with
+  failure.category="unsupported". Plain turns work in both.
 
 ## Settings → Image generation — image providers (post-#840/#841 on 696647fb)
 
@@ -197,16 +199,16 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
 
 ## Usage-limit state injection (journal-level)
 
-- `ProviderUsageLimit` facts ride ON the journaled stop rows, not a dedicated event: a Chat attempt
-  persists `outcome:"waiting"` + `usageLimit:{kind,resetsAt?}`; Work turns and Code operations carry
+- `ProviderUsageLimit` facts ride ON the journaled stop rows, not a dedicated event: a text thread's attempt
+  persists `outcome:"waiting"` + `usageLimit:{kind,resetsAt?}`; folder turns and checkout operations carry
   the same field beside their outcome. UPDATE `event_journal.payload_json` directly — the journal has
   no hash chain so payload edits are safe; restart after editing so in-memory projections re-read
   (persisted projections need the same edit in their own table).
-- Code's snooze gate reads STANDALONE `provider-turn-state` frames — an `operation-result` frame
+- A checkout thread's snooze gate reads STANDALONE `provider-turn-state` frames — an `operation-result` frame
   carrying the field nested is seen by the renderer but honestly refused by the server.
-- A waiting+limited Work turn cannot survive restart injection: `markInterruptedOnRestart` rewrites
-  all non-terminal work turns to `interrupted`. Prove Work through the Chat path (shared machinery)
-  and verify Work/Code at render level.
+- A waiting+limited folder turn cannot survive restart injection: `markInterruptedOnRestart` rewrites
+  all its non-terminal turns to `interrupted`. Prove a folder thread through the text-thread path
+  (shared machinery) and verify folder and checkout threads at render level.
 - Offer vs gate: the client offers "Snooze until reset" on any usageLimit-bearing resumable stop, but
   the server requires the latest stop to be `waiting` — a failed+limited stop shows a button that can
   only refuse.
@@ -247,7 +249,7 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
 - Was: every Codex turn failed instantly "Codex returned an invalid protocol response." because
   codex-cli 0.157.x app-server emits `"error": null` in turn/start results and turn/completed
   notifications — `Schema.optional` accepted absent/undefined but not null, so healthy turns died
-  in decode. #844 decodes null as absent for `turn.error`/`codexErrorInfo`. Verified: Chat turn
+  in decode. #844 decodes null as absent for `turn.error`/`codexErrorInfo`. Verified: a text turn
   with GPT-5.6-Luna completes in ~2s; journal shows `chat.turn-created → attempt-updated →
   context.usage-reconciled` with no protocol-error payloads.
 - If the signature returns on a future codex bump, suspect a new nullable field — reproduce via
@@ -279,8 +281,8 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
   coding-agent/custom-API kinds — its options end at "Ollama native HTTP" (press End inside the
   open select to confirm the last option). Image providers (OpenAI/Gemini/BFL/Ideogram) are NOT
   listed there; they live exclusively under Settings → Image generation → "Add image provider".
-- Chat-mode composer DOES offer Codex models: model picker → type "luna" in "Search models…"
-  → "GPT-5.6-Luna — Codex" selects it. Codex turns work in Chat, not just Code.
+- A text thread's composer DOES offer Codex models: model picker → type "luna" in "Search models…"
+  → "GPT-5.6-Luna — Codex" selects it. Codex turns work in text threads too, not just checkout threads.
 
 ## Navigation/surface notes
 

@@ -333,7 +333,8 @@ export class ConnectorOfferProposalService {
       return {
         status: "refused",
         error: "invalid",
-        message: "Project connector overrides are only available in active Work and Code Projects.",
+        message:
+          "Project connector overrides are only available in active Projects with a folder or checkout.",
       };
     }
     if (!this.#options.threadActiveInProject(input.mode, input.threadId, input.projectId)) {

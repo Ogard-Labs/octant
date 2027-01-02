@@ -42,7 +42,7 @@ is a bot's permission ([Bots](bots.md)). This design uses:
 
 | ID    | Requirement                                                                                                                                                                                                                                                                                                                                                                      |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR-1  | An outside agent on another machine on the person's private network can start a Chat, Work, or Code thread in a Project its grant names, send further prompts, read the result, answer the thread's questions, and stop a turn.                                                                                                                                                  |
+| FR-1  | An outside agent on another machine on the person's private network can start a thread in a Project its grant names, send further prompts, read the result, answer the thread's questions, and stop a turn.                                                                                                                                                                      |
 | FR-2  | Telling a bot "open an agent in my repo in Octant and fix x" works with one tool call, as it does locally (`start_work` with a Project).                                                                                                                                                                                                                                         |
 | FR-3  | The person creates a grant, sees every grant with its last use, and revokes or changes it from a local window, the CLI or a device the host's own person paired (maintainer decision, 2026-11-12; built: a device the host's own person paired creates and changes grants over `/api/agent-grants/commands`; any other paired device sees and revokes them).                     |
 | FR-4  | Approvals and other requests a thread raises wait on the person in Octant's Needs you list, named as coming from the agent's thread, and reach the person's phone like any other.                                                                                                                                                                                                |
@@ -191,8 +191,8 @@ An agent grant records:
 | Field         | Values                                                                                                                                                             | Default                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | Name          | Shown on its threads and in Needs you                                                                                                                              | Required                                                           |
-| Projects      | An explicit list of active Projects                                                                                                                                | Required for Work and Code                                         |
-| Modes         | Any of Chat, Work, Code; Chat threads it starts are filed under no Project unless one is named                                                                     | The listed Projects' types                                         |
+| Projects      | An explicit list of active Projects                                                                                                                                | Required for folder and checkout threads                           |
+| Modes         | Any; text threads it starts are filed under no Project unless one is named                                                                                         | The listed Projects' types                                         |
 | Highest level | Ask first, Accept edits, Auto, Plan, or Full access when the person chooses it for this grant; never above the Project's own                                       | Ask first                                                          |
 | Threads       | Its own threads only, or every thread in its Projects                                                                                                              | Its own                                                            |
 | Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_projects`, `list_threads`, `list_waiting`, `archive_thread`, `set_thread_model` | All but `answer_question`, `archive_thread` and `set_thread_model` |
@@ -227,11 +227,11 @@ archived thread back under the same tick and the same rule, as the person's
 Restore does in Octant: Restore is allowed exactly where Archive is
 (maintainer decision, 2026-12-19, which replaced "an agent never restores
 one"). Lists leave archived threads out, so it reads the one thread by its id
-in each mode, including Work's single-thread read; the archive lists stay out
+whatever its binding, including a folder thread's single-thread read; the archive lists stay out
 of an agent's reach. `set_thread_model` sets the model the thread's next
 turn runs on, only to a model within the grant's models and only on a thread
 the grant may manage; a turn already running keeps its model. `start_work`
-with a model needs no `set_thread_model`: a Chat thread is created on the
+with a model needs no `set_thread_model`: a text thread is created on the
 host's default and then set to the chosen model before it takes any turn, a
 step the grant allows only on its own new thread and only within its models.
 There is no
@@ -295,16 +295,16 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   question or approval kind for journaled requests. Agents read details
   through the grant and people answer approvals in Octant.
 - `thread.turn_stopped` carries a turn ID and `interrupted` or `cancelled`:
-  an interrupted or cancelled Chat attempt, a cancelled Work turn (not a
-  fork's carried copy) and an interrupted Code provider turn. A Code turn that
+  an interrupted or cancelled text attempt, a cancelled folder turn (not a
+  fork's carried copy) and an interrupted checkout provider turn. A checkout turn that
   ends `ambiguous` emits nothing, because nobody can say whether it stopped.
 - `thread.input_resolved` carries the request ID and kind that
-  `thread.input_required` carried, for every ask that emits it: a Work
-  request resolved, cancelled, interrupted or expired; a Code approval
-  answered or settled by an owner; a Code provider question answered; a Code
-  question or approval its turn left open, or withdrawn; a Code question or
+  `thread.input_required` carried, for every ask that emits it: a folder
+  request resolved, cancelled, interrupted or expired; a checkout approval
+  answered or settled by an owner; a checkout provider question answered; a checkout
+  question or approval its turn left open, or withdrawn; a checkout question or
   approval whose answer could not be sent; a settled harness approval or
-  question; and a Chat question answered, or left when its attempt ended. The Code cases come from
+  question; and a text question answered, or left when its attempt ended. The checkout cases come from
   the `input-settled` operation event, which carries no answer text and names
   the ask (`question` or `approval`) and how it ended: `answered`,
   `unanswered` (the turn ended or the ask was withdrawn with no answer),
@@ -315,10 +315,10 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   push ignores the event, and a phone app skips an operation event kind it
   does not know when it reconciles a create retry; an app built before this
   event refuses that read. A
-  Chat attempt repeats its answered questions on later rows, so each request
+  text attempt repeats its answered questions on later rows, so each request
   keeps one event ID and a stream or webhook delivers it once. An attempt that
   ends drops its open question from the row that ends it, so the feed reads
-  the thread's previous 64 Chat rows for the question the attempt last waited
+  the thread's previous 64 text rows for the question the attempt last waited
   on; a waiting attempt writes nothing, so its waiting row sits just before.
 - `thread.pull_request_wake` is published only for a wake that started the
   thread; a refused or unmarked wake started nothing and emits nothing. It carries the repository (`owner/name`), number,
@@ -346,9 +346,9 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
   earlier cursors and webhook subscriptions keep working.
   Event IDs are stable for receiver deduplication. A cursor names a journal
   row, never a place inside one, so a poll returns at most `maxEvents`
-  events, or every event of one row when that row alone holds more (a Chat
+  events, or every event of one row when that row alone holds more (a text
   attempt row can hold several); the catalog's descriptions say so. A poll
-  keeps no record of what it delivered, so a Chat question answered on one
+  keeps no record of what it delivered, so a text question answered on one
   row can reach a poll client again from a later row, under the same event ID.
   An expired or unusable position is reported as a gap. Streams recheck access and release their
   slot when they end.
@@ -571,10 +571,9 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   grants. Each row includes its current `status` (`running`,
   `waiting-for-answer` only when the summary proves an
   external-caller-answerable question, `waiting-for-person` for approvals and
-  waits where the summary cannot prove external answerability — including
-  Work/Code waits and Chat waits whose summary does not distinguish protected
+  waits where the summary cannot prove external answerability — including a folder, checkout or text thread's waits whose summary does not distinguish protected
   secret or person-only questions from ordinary questions, leaving detailed
-  `read_thread` to classify ordinary Chat questions as `waiting-for-answer` and
+  `read_thread` to classify ordinary text questions as `waiting-for-answer` and
   protected ones as `waiting-for-person` — `idle`, or `unknown` when the summary
   lacks runtime state) and, for local stdio and loopback callers whose thread id
   is a canonical UUID, a safe local deep link `openInOctant`
@@ -597,8 +596,8 @@ dispatch a second turn, or double-charge turn budgets. Callers that omit
   bridge-secret path uses `local-cli` via the loopback desktop route
   `POST /api/desktop/agent-access/mutation-receipts`. Callers never see or
   collide with each other's keys.
-- **Mandatory correlation IDs.** Chat thread creation accepts a caller-supplied
-  UUID `threadId` (matching Work and Code) and refuses duplicate or malformed
+- **Mandatory correlation IDs.** Text thread creation accepts a caller-supplied
+  UUID `threadId` (matching folder and checkout threads) and refuses duplicate or malformed
   IDs. Every `start_work` claim pre-generates and durably records mandatory
   `threadId` (`plannedThreadId`) and `plannedTurnId` (`submissionId`, `turnId`,
   or `operationId`); every `send_message` claim records the target `threadId`
@@ -694,7 +693,7 @@ Project-binding, or approval authority:
   "<agent name> · <thread>", and to push like any other. The agent sees that
   the thread waits on the person and nothing it could answer.
 - With `answer_question` ticked, the agent may answer a harness question or a
-  Chat turn's question on a thread in scope, the questions the local tool
+  text turn's question on a thread in scope, the questions the local tool
   answers. Every other request kind is the person's.
 - Every prompt an outside agent sends is journaled as outside content, so the
   thread is marked from its first turn and every rule for marked threads
@@ -726,11 +725,11 @@ Project-binding, or approval authority:
   The turn records the agent as its sender, with the grant's name at that time
   ([Who sent a message](thread-messaging.md#who-sent-a-message)). The
   host also journals the turn by the id its turn record keeps, which the sender
-  chooses before the send: a Code turn's operation id, a Chat turn's submission
-  id, a Work turn's id. A turn start without such an id is refused, and a send
+  chooses before the send: a checkout turn's operation id, a text turn's submission
+  id, a folder turn's id. A turn start without such an id is refused, and a send
   the host refused records nothing. The label follows the prompt when the
-  person forks the Code thread or branches the Chat thread: a fork's inherited
-  turns are named under the thread that ran them, and a Chat branch's copied
+  person forks the checkout thread or branches the text thread: a fork's inherited
+  turns are named under the thread that ran them, and a text branch's copied
   turns keep their submission ids. The names come with the "Started by" list
   (`GET /api/agent-grants/threads`, the newest 2,000 turns), so a renamed grant
   renames its turns. A turn past that list keeps the name it was recorded
@@ -898,6 +897,6 @@ maintainer decision and its own threat review.
   `LOCAL_HOST_ACTIONS` action and every route off its surface.
 - The escape suite gains an `overreaching-outside-agent` fixture next to
   `overreaching-remote-client`.
-- A live smoke on two machines on one tailnet: enroll by bridge, start a Code
+- A live smoke on two machines on one tailnet: enroll by bridge, start a checkout
   thread in a granted Project, see its approval on the phone, revoke mid-turn.
 - Journal checks: no agent key or hash appears in any event or log.

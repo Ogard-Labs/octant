@@ -1,6 +1,6 @@
 # Routines and scheduled starts
 
-[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+[Architecture](../architecture.md#one-thread-and-its-bindings) states the system boundary.
 
 The editor derives the destination summary from the selected Project or
 thread. A routine keeps its explicit approval and saved authority. A wait for a
@@ -22,40 +22,39 @@ their schedules keep working either way. The "New automation" control belongs
 to Automations alone. The page title names the page that is open.
 
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
-definition that starts an ordinary Work or Code thread with a fixed task prompt
+definition that starts an ordinary folder or checkout thread with a fixed task prompt
 on a trigger: once, every N minutes (1 minute to 30 days; the scheduler
 polls every 60 seconds, so a shorter interval could not be kept), weekly at a
-local time in an IANA time zone, or matching file arrivals in a local Work or Code
-Project. A routine targets a Chat, Work, or Code
-Project; a Work or Code routine may target a Project on a registered server,
+local time in an IANA time zone, or matching file arrivals in a local folder or checkout
+Project. A routine targets a Project; a folder or checkout routine may target a Project on a registered server,
 whose turn runs there as a person-started turn would
-([Server Projects: Routines](server-projects.md#routines)). A **Chat routine** keeps Chat's authority, since a Chat thread has no
+([Server Projects: Routines](server-projects.md#routines)). A **Text routine** keeps a text thread's authority, since a text thread has no
 file, shell, or Git authority for a routine to widen: its definition binds an
-active Chat Project (the receipt names the Project and its version, with no
+active memory Project (the receipt names the Project and its version, with no
 folder or binding revision), its authority snapshot grants no filesystem,
-shell, Git, or subagents, and the contract refuses a Chat definition that
+shell, Git, or subagents, and the contract refuses a text definition that
 does. It has no level to pick, and no thread's agent proposes one that starts
 new threads. A follow-up or a scheduled routine in a thread (`same-thread`,
-below) may target a Chat thread (maintainer decisions, 2026-11-21 and
-2026-12-07): the person sets it up from the Chat thread's
+below) may target a text thread (maintainer decisions, 2026-11-21 and
+2026-12-07): the person sets it up from the text thread's
 Environment, or the thread's agent sets it up (a follow-up waits on the
 person's chip), and each run's turn goes into that thread on the thread's own
-model, as below. Every other run creates a Chat thread in the Project through
+model, as below. Every other run creates a text thread in the Project through
 `create-chat-thread`, puts it on the routine's provider and model, and sends
 the task as one `send-chat-turn` under a submission identity derived from the
 occurrence, so a retry after a crash finds the turn it already sent. The
 scheduler finds that same turn by that identity and finishes the run when the
 turn's newest attempt settles: completed, failed, or interrupted when it was
-stopped or interrupted, as a Work run does; a turn the person sends into the
+stopped or interrupted, as a folder run does; a turn the person sends into the
 thread afterwards never finishes it. Each occurrence creates
 at most one new thread (target policy `new-thread`) and runs its first turn
 through the ordinary thread and turn services; a routine cannot do anything the
 thread it creates could not do. The exceptions are a follow-up and a routine
 in a thread (target policy `same-thread`, below), which create no thread and
-send each run as a turn into one existing thread. A Chat run's turn, a follow-up's included, is sent as
-the host with no window and takes Chat's host-run tool set: the Canvas
-(maintainer decision, 2026-11-21), bound to the thread's own Chat Project
-as the host records it (an active Chat Project, else refused) or to the thread
+send each run as a turn into one existing thread. A text run's turn, a follow-up's included, is sent as
+the host with no window and takes a text thread's host-run tool set: the Canvas
+(maintainer decision, 2026-11-21), bound to the thread's own memory Project
+as the host records it (an active memory Project, else refused) or to the thread
 alone when it is in none, and the video tool where that Project keeps a choice
 ([Video generation](video-generation.md)). That is the scope a window showing
 that Project gives, never wider, and neither asks the person anything there,
@@ -67,10 +66,10 @@ choose Continue with updated tools; a person's own send still asks. The Browser 
 other window tools (Computer, the window's harness, thread dialogue, image
 generation) are keyed on the window that sends a turn, so a host-run turn
 takes none of them. A child's result delivery and a usage-limit retry into
-Chat still take no app-managed tools.
+text threads still take no app-managed tools.
 
 **Workflow triggers.** The Workflows service binds a routine trigger to a
-reviewed Work or Code workflow revision and its trigger generation. The
+reviewed folder or checkout workflow revision and its trigger generation. The
 binding keeps the exact host and Project receipt. Prompts, provider profiles,
 turn authority, Git bindings and thread controls belong to ordinary routine
 turns. A workflow binding carries none of them. A thread-finished trigger can
@@ -114,7 +113,7 @@ that commits first prevents the workflow start. After handoff the workflow owns
 the run and its cancellation. The journal migration refuses downgrade to a
 host that could miss the handoff evidence.
 
-- **File arrivals.** A person configures the existing main Work or Code Project root,
+- **File arrivals.** A person configures the existing main folder or checkout Project root,
   a relative existing input directory, included suffixes, excluded directories,
   a settling interval of 2–60 seconds and at most 1–32 automatic starts per
   explicit arm (default 8). Configuration and reviewed re-arm are the person's
@@ -140,7 +139,7 @@ host that could miss the handoff evidence.
   are rechecked after asynchronous work, before journal or dispatch admission.
   The native resolver retains the exact canonical root and input-directory
   device/inode identities. Its synchronous current proof is checked after all
-  awaited preparation at source/review commit and ordinary Work acceptance,
+  awaited preparation at source/review commit and ordinary folder acceptance,
   then again after provider session startup immediately before prompt send;
   replacement paths are never silently adopted. A filesystem without that
   native capability cannot authorize a new file admission. Run-input proof
@@ -184,10 +183,10 @@ host that could miss the handoff evidence.
   (2026-12-28). A review that loses its
   response remains unconfirmed: refresh details and run history before another
   explicit decision; the client never resends it automatically. Input paths are
-  delivered as bounded framed external data through the ordinary Work context
+  delivered as bounded framed external data through the ordinary folder context
   plan, separately from the person's fixed task, without copying file contents
   into the routine journal or prompt. Current protected-read and authority rules
-  still govern the task's actual reads. Ordinary Work acceptance journals a
+  still govern the task's actual reads. Ordinary folder acceptance journals a
   host-computed reference and digest of the exact framed input. Recovery requires
   the original request, turn, thread, Project, binding, provider, model, fixed
   task and input receipt; matching acceptance is recovered before reading or
@@ -198,13 +197,13 @@ host that could miss the handoff evidence.
   runs makes quiescence unknown rather than dropping older ownership: finish and
   review the Project's tasks and cleanup, then archive that routine and explicitly
   configure a new one; neither Resume nor Save clears this hold. Existing timed/manual
-  routines retain their behavior. A Code run copies only its selected batch
+  routines retain their behavior. A checkout run copies only its selected batch
   into `octant-routine-inputs/<run-id>` in its new managed checkout before its
   first turn. Confined reads must match every observed digest and size; a
   changed or unavailable source refuses admission. Confined exclusive writes
   never overwrite a different existing file or follow a linked destination.
   An identical partial copy may be reused after a crash. The framed input names
-  these copied paths, and the ordinary Code evidence store retains the exact
+  these copied paths, and the ordinary checkout evidence store retains the exact
   task and framed metadata. A recorded start recovers that input before any
   fresh source read or copy. These are ordinary checkout files: review them
   before committing or pushing. The copy changes neither the main checkout nor
@@ -213,7 +212,7 @@ host that could miss the handoff evidence.
   (an agent sets only a source its provider marks agent-settable, today the
   GitHub opened-item and GitLab merge request sources, under **Proposed from a thread**),
   its filters, fixed task, profile, effective authority and new-thread delivery
-  before enabling a Work or Code routine. The host binds an immutable account
+  before enabling a folder or checkout routine. The host binds an immutable account
   and repository/workspace identity through a read-only contribution in
   `@octant/plugin-api/integration`; discovery grants no authority. The scheduler
   consumes the normalized source port, never credentials or vendor clients.
@@ -274,12 +273,12 @@ host that could miss the handoff evidence.
   the event data bound by cutting the body first and then dropping labels from
   the end. With the hold switch on (off by default) a pull request from a
   reserved `automation/` branch in the same repository is held for review;
-  with it off, a Code routine that opens pull requests in the repository it
+  with it off, a checkout routine that opens pull requests in the repository it
   watches can start itself again. No level cap applies: a run starts at the
   routine's stored level with nothing asked first. The source reads
   github.com only.
   GitLab contributes **GitLab newly opened merge requests**. Choose an
-  active Code Project that resolves to one GitLab repository. Discovery
+  active checkout Project that resolves to one GitLab repository. Discovery
   offers up to 100 by name, the choice contract's limit. A path supplied
   as text grants no access. Binding uses the Project id, canonical host, instance
   prefix and repository path, numeric GitLab account and project ids, and normalized
@@ -501,7 +500,7 @@ host that could miss the handoff evidence.
   quiet check before an arrival counts again; a held batch stays held, a
   routine out of automatic starts stops for its review at that check, and the
   review that an edit, another folder or another Project access asks for stays
-  due, also behind a full history (2026-12-28). Code completion is observed from the
+  due, also behind a full history (2026-12-28). Checkout completion is observed from the
   exact recorded operation, session, prompt, checkout and provider, never from
   the thread's latest unrelated turn. Pause, restart, quiet time and ordinary Save reset no budget.
 
@@ -513,8 +512,7 @@ host that could miss the handoff evidence.
   After host absence or restart, Skip records surviving observations without a
   run; Run once retains only the newest surviving unobserved event. Coverage
   gaps remain visible. No policy reconstructs intermediate offline assignment
-  changes or unseen CI attempts. Event metadata enters the ordinary Work or
-  Code turn as framed external data and is recorded for exact-input recovery;
+  changes or unseen CI attempts. Event metadata enters the ordinary folder or checkout turn as framed external data and is recorded for exact-input recovery;
   it cannot edit the task or grant permissions. An event's data holds up to
   120,000 characters, which bounds the outside data a pending event journals;
   a larger delivery is shrunk and the paths cut are named in the data's `cut`
@@ -600,14 +598,14 @@ host that could miss the handoff evidence.
 - **Authority ceiling.** A definition captures an execution profile (an existing
   agent profile: provider, model, policy, permission persistence) and an
   authority snapshot whose effective authority never widens the requested one
-  and fits under the profile. Work routines take the shared capability set at
-  the routine's level, as Code routines do: a Work routine's authority
-  captures the shell and Git, and one saved without them (every Work routine
-  saved before Work had the shell) blocks at dispatch as `authority-mismatch`
+  and fits under the profile. Folder routines take the shared capability set at
+  the routine's level, as checkout routines do: a folder routine's authority
+  captures the shell and Git, and one saved without them (every folder routine
+  saved before folder threads had the shell) blocks at dispatch as `authority-mismatch`
   until a person saves it again under a profile that grants them, because a
-  Work turn cannot withhold them and a routine never runs above its snapshot.
-  The catalog offers an approval-gated Work-compatible profile with that same
-  filesystem, shell, and Git authority; it needs no additional Code-only
+  folder turn cannot withhold them and a routine never runs above its snapshot.
+  The catalog offers an approval-gated folder-compatible profile with that same
+  filesystem, shell, and Git authority; it needs no additional checkout-only
   profile.
   Every host also has one profile of its own for automations: fixed, never
   journaled, listed after the saved ones, approval-gated for this session, and
@@ -646,16 +644,15 @@ host that could miss the handoff evidence.
   and without failing the run, and under Strict a run at
   Full access is not refused, since its turn asks as Strict asks in any Full
   access turn. `full-access-ineligible` stays in the contract only so older
-  runs decode. With no stored level a routine asks first by default: Code runs are
-  created approval-gated, and a Work run's unattended first turn runs
-  ask-first even when the host's Work default is auto-accept-edits, unless the
+  runs decode. With no stored level a routine asks first by default: Checkout runs are created approval-gated, and a folder run's unattended first turn runs
+  ask-first even when the host's folder default is auto-accept-edits, unless the
   routine's captured effective authority is itself auto-accept-edits; the hold
   only narrows. A person may instead opt a routine into its **Project's
   level** (`projectLevel: "opted-in"` on the definition, journaled with every
   revision and copied into each run's definition snapshot): each run then
   takes the level the Project's new threads start at, read at dispatch, Full
-  access included. A Code run's thread is created at that mode (the Project's
-  own, else Settings › Threads › Access), and a Work run's turn is not narrowed
+  access included. A checkout run's thread is created at that mode (the Project's
+  own, else Settings › Threads › Access), and a folder run's turn is not narrowed
   below its thread's level, which a routine thread takes from Settings ›
   Threads. Only the host's own person sets the opt-in, at a local window or on a
   device they paired (maintainer decision, 2026-11-12): every other device
@@ -689,26 +686,26 @@ host that could miss the handoff evidence.
   **pick a level on the routine itself** (`runLevel` on the definition, one of
   Ask first, Accept edits, Auto, or Full access; at most one of this and the
   Project opt-in, journaled and copied into each run's snapshot the same way).
-  It is the level each run uses, not a ceiling: a Code run's thread is created
-  at the pick, a Code turn in an existing thread starts at the pick and keeps
+  It is the level each run uses, not a ceiling: a checkout run's thread is created
+  at the pick, a checkout turn in an existing thread starts at the pick and keeps
   it while it runs (Auto and Ask first included, whatever the thread's own
   Auto: the turn's approvals, thread tools and host shield all read the
-  turn's level, while a thread in Plan stays the exception below), and a Work
+  turn's level, while a thread in Plan stays the exception below), and a folder
   run's turn runs at the pick, above or below its
   Project's level and its thread's own. Only the dispatcher's start for that
   run carries the pick, through host-only start options no wire command
   carries, so a client cannot widen a turn this way. Only a local window or a
   device the host's own person paired sets it, every other device session is
-  refused at the route, and a Chat routine cannot carry it. An agent never
-  names one, but a Work or Code routine an agent creates (in its thread, as a
+  refused at the route, and a text routine cannot carry it. An agent never
+  names one, but a folder or checkout routine an agent creates (in its thread, as a
   follow-up, or in new threads) stores the level of the turn that created it,
   which the host reads when the call is made, never from the agent's input,
   so the agent cannot give a routine a broader level than its own; a person
   may change it in the editor afterwards (maintainer decisions, 2026-12-07 and
   2026-12-08). The editor saves **Ask first** explicitly as
-  `runLevel: "ask-first"` for Work and Code, including when a person edits and
+  `runLevel: "ask-first"` for folder and checkout threads, including when a person edits and
   saves an older definition that omitted the field. Existing omitted values
-  retain their dispatch behavior until saved; Chat keeps omitting the field.
+  retain their dispatch behavior until saved; a text thread keeps omitting the field.
   _Rationale:_ the reference product runs a scheduled task at its stored
   level and checks only managed policy when the task is saved. No hard line in
   the [principles](../architecture.md#overview-and-principles) names the
@@ -716,7 +713,7 @@ host that could miss the handoff evidence.
   2026-11-12, now replaced), the Ask first cap on finish waits and webhooks, or
   the refusal of a follow-up into a Full access thread, and the person or the
   creating turn gave the level.
-  A Code
+  A checkout
   routine may also be created with **Merge the pull requests it opens**
   (`agentMerge: "allowed"` on the definition, journaled with every revision and
   copied into each run's snapshot); only a local window or a device the host's
@@ -724,18 +721,17 @@ host that could miss the handoff evidence.
   is refused at the route, and a routine an agent proposes never has it. It
   lets the run's agent merge the pull request its own thread opened under the
   merge rules in [Git and pull requests](pull-requests.md#git-and-pull-requests), with the
-  head and required checks enforced, while the live routine is enabled. Work runs bind the Project's confined root like an
-  interactive Work thread. A Code first turn runs with
+  head and required checks enforced, while the live routine is enabled. A folder thread runs bind the Project's confined root like an
+  interactive folder thread. A checkout first turn runs with
   the `agent` initiator, so approvals wait for a person.
 - **Revalidation at every occurrence.** Before creating a thread the dispatcher
   re-reads live host facts and blocks with a typed reason when the host, the
-  Project (active, same mode, same version), the binding revision, the Code
-  checkout, the execution profile version and policy, the provider and model,
+  Project (active, same kind, same version), the binding revision, the checkout, the execution profile version and policy, the provider and model,
   the authority digest, or the saved destination template no longer
   matches. A stale definition never adopts replacement authority.
 - **Who may author.** Routes accept only an authenticated principal from the
   transport; a body cannot supply principal or origin. A create must target a
-  Project of the same mode that principal can reach, and every other command
+  Project of the same kind that principal can reach, and every other command
   must address a routine whose Project it can reach. A paired remote device may
   author only on its own host and within those Projects; its routines get the
   same ceiling. Automation-origin execution cannot create, edit, run, pause, or
@@ -757,7 +753,7 @@ host that could miss the handoff evidence.
   thread for, or one created at Full access, under the turn's window
   principal (below); and resume, edit, delete and run now, and pause and archive
   outside Strict, under a local-window principal for the turn's window.
-- **Proposed from a thread.** A Work or Code thread's agent may propose a
+- **Proposed from a thread.** A folder or checkout thread's agent may propose a
   routine with the app-managed `octant_propose_routine` tool: a name, a task
   prompt, a trigger (once at an explicit instant, every N minutes within the
   bounds above, weekly at a local time in an IANA zone, or each new event of
@@ -774,14 +770,14 @@ host that could miss the handoff evidence.
   person allows it as they do a new one (below). It names
   nothing else: the thread's own Project and mode are implied,
   and the agent cannot choose another Project, a profile, a model, or any
-  authority. A Chat thread in a Chat Project is offered it only for a
-  routine in itself, a follow-up or a repeating one (below); a Chat thread outside a Project and a Side Chat
+  authority. A text thread in a memory Project is offered it only for a
+  routine in itself, a follow-up or a repeating one (below); a text thread outside a Project and a Side Chat
   are not offered it. A turn that runs as the host (a
   routine's run, or a usage-limit resume) is refused it as
   `automation-recursion`. A turn in Plan is offered and may call it, as it
   may offer a side task: a proposal records only a suggestion the person
   confirms, and the routine takes none of the thread's posture except that a
-  Work or Code routine stores the level of the turn that created it (above),
+  folder or checkout routine stores the level of the turn that created it (above),
   so it runs at that level, asking first when none can be read, and never in
   Plan. Under Strict below Full access the agent's own suggestion of a routine
   in new threads creates nothing until the person confirms it; outside Strict,
@@ -796,7 +792,7 @@ host that could miss the handoff evidence.
   and GitLab merge request sources are marked. `octant_routines` `sources` lists each such choice of an
   enabled provider, by `integrationId/sourceId`, with its field ids, labels
   and fixed values; a disabled plugin offers none, so it has no agent path.
-  `trigger: "integration-event"` creates a Work or Code routine on one of them
+  `trigger: "integration-event"` creates a folder or checkout routine on one of them
   under **Integration events**: `source`, `filters` (field id to text, every
   required field present), `pollMinutes` (default 1) and `automaticStartLimit`.
   The host checks only that the source is listed and the keys are its fields;
@@ -850,9 +846,9 @@ host that could miss the handoff evidence.
   own thread unless it passes `inThread: false`, and a `webhook` routine runs
   in new threads unless it passes `inThread: true` (maintainer decision,
   2026-12-07). Such a routine, unless a webhook starts it (above), is created
-  at once, active and with no card, at every level, in Chat too, with two
+  at once, active and with no card, at every level, in text threads too, with two
   exceptions: a turn in Plan is refused,
-  and under Strict it waits on the card as any suggestion does. A Work or Code
+  and under Strict it waits on the card as any suggestion does. A folder or checkout
   turn whose level cannot be read also waits on the card, since the routine
   would store no level and follow whatever level its thread is raised to. The host
   setting **Confirm automations an agent repeats in its own thread**
@@ -873,12 +869,12 @@ host that could miss the handoff evidence.
   access the card's confirmation stays under Strict; outside it the routine is
   created paused with no card (maintainer decision, 2026-12-07). The level read is the one the turn
   runs at when the call is made (`decideRoutineFromAgent` in
-  `@octant/domain`): a Work turn's running access, and for a Code turn the
+  `@octant/domain`): a folder turn's running access, and for a checkout turn the
   stricter of its running posture and the thread's journaled level, so a
   thread lowered mid-turn stops skipping the card.
   **Receipt.** A call that created a routine, either way, keeps a receipt on its
   tool step (the routine's id, name, schedule, first run, and whether it is
-  paused), in a Work thread's recorded steps and a Code thread's operation
+  paused), in a folder thread's recorded steps and a checkout thread's operation
   events alike, and nowhere else: no tool input or output is captured. Every
   client shows the same receipt in the thread from it,
   saying paused or scheduled and opening the routine in Automation Center
@@ -904,7 +900,7 @@ host that could miss the handoff evidence.
   every run** again, and a change to an automation somebody changed since is
   refused as stale. **Describe with Octant** reads a sentence into the form on
   the phone itself, with no model call. The form offers what that host's
-  catalog offers, so a Code Project needs a thread with a managed worktree
+  catalog offers, so a checkout Project needs a thread with a managed worktree
   there, as in the computer's editor. A computer whose Octant has no
   automations route says it needs an update, one that refuses the device says
   that, and one out of reach keeps what it last said, marked as such.
@@ -920,11 +916,11 @@ host that could miss the handoff evidence.
   Confirm is the `POST /api/automations/proposals/decide` route, under the same transport
   principal and Project check as `commands`. On confirm the host builds the
   definition from the thread's live facts (Project version and binding, the
-  Code thread's own available checkout, the thread's provider and model, and
+  checkout thread's own available checkout, the thread's provider and model, and
   an approval-gated profile that allows that model, the thread's own when it
   qualifies and the host's own when no saved one does) and creates it through the ordinary create command as the
   confirming principal, so every ceiling and revalidation above applies
-  unchanged: filesystem, shell, Git and tools (tools alone in Chat), no network or subagents,
+  unchanged: filesystem, shell, Git and tools (tools alone in text threads), no network or subagents,
   asking first, and session-only permission kept
   session-only in both the authority receipt and the execution profile each
   run's thread is created from. A thread that left its Project, an archived
@@ -937,10 +933,10 @@ host that could miss the handoff evidence.
   the matrix under [security and authority](../architecture.md#security-and-authority): a
   provider or model without it is not offered the tool, and its degraded form
   is the person creating the routine in Automation Center.
-- **Routine tools in a thread.** A Work or Code thread's agent is also offered
+- **Routine tools in a thread.** A folder or checkout thread's agent is also offered
   the app-managed `octant_routines` tool, on the same capability and never in
-  Chat, with `help`, `list`, `get`, `pause`, `resume`, `update`, `archive`,
-  `delete`, `run-now`, and `report-result`, and `watch-merge` in Work.
+  text threads, with `help`, `list`, `get`, `pause`, `resume`, `update`, `archive`,
+  `delete`, `run-now`, and `report-result`, and `watch-merge` in folder threads.
   `list` and `get` read the routines of the thread's own Project and mode from
   the projection (a routine elsewhere reads as absent), with each routine's
   schedule, state, prompt, and recent runs (a webhook routine's endpoint,
@@ -960,7 +956,7 @@ host that could miss the handoff evidence.
   once, as `update` with `enabled: false` and `delete` do (maintainer decision,
   2026-12-07). Either way an agent may pause or archive only a routine that is
   its thread's own: `originThreadId` is this thread, or one of the
-  routine's runs started this thread. A Code turn in Plan is refused, and so
+  routine's runs started this thread. A checkout turn in Plan is refused, and so
   is every turn the host runs on its own, the routine's own run included:
   nobody is present to confirm, the card is listed only to the window that
   raised it and a host-run turn has none, and acting without a confirmation
@@ -976,7 +972,7 @@ host that could miss the handoff evidence.
   `everyMinutes`, `inThread`, `enabled: true`), resumes it, or runs it now with
   no card only when the level its runs execute at is within its own: the
   routine's stored level when it has one, otherwise the level of the thread or
-  Project it runs in (Ask first in new threads, unless a Work routine's
+  Project it runs in (Ask first in new threads, unless a folder routine's
   captured authority accepts edits; its Project's level when opted in; its
   thread's in a thread). A change that moves it in or out of this thread, or
   adds or removes its stored level, is judged by the higher of the level
@@ -989,9 +985,9 @@ host that could miss the handoff evidence.
   every lowered guardrail, with who allowed it**
   ([principles](../architecture.md#hard-lines)) requires the person to allow;
   launching a thread above the caller's level asks for the same reason. The
-  caller's level is the turn's full level, Auto included, read from the Work
-  turn or the Code thread, the stricter of its running and journaled level.
-  Where the turn's level cannot be read, as in a Work thread with no turn
+  caller's level is the turn's full level, Auto included, read from the folder
+  turn or the checkout thread, the stricter of its running and journaled level.
+  Where the turn's level cannot be read, as in a folder thread with no turn
   running, `pause`, `archive` and these four wait for the person as under
   Strict: Plan cannot be ruled out, and Plan changes no routine.
   Each runs as an Automation command with a local-window principal for
@@ -1011,8 +1007,8 @@ host that could miss the handoff evidence.
   reported summary is the run agent's own words, so a thread that reads it is
   marked as having read outside content.
 - **Stay quiet when there’s nothing to do.** A person can opt in per
-  Work or Code routine in Automation Center or when creating one from a
-  thread's Environment. Chat and workflows have no such report. The choice
+  folder or checkout routine in Automation Center or when creating one from a
+  thread's Environment. Text threads and workflows have no such report. The choice
   (`quietWhenNothingToDo`) is off when absent, including for existing
   routines. Each run keeps the choice it started with. A routine tool edit
   preserves the choice.
@@ -1022,12 +1018,12 @@ host that could miss the handoff evidence.
   alone, missing or partial observations, a file change, failure or
   interruption never qualifies. Neither do pending approvals, questions,
   decisions, queued messages, pending wake-ups or a later turn. A file batch copied into a
-  Code checkout is itself a change. Staging, unstaging or committing edits
-  counts as a change, even when the files on disk stay the same. If a Code
+  checkout is itself a change. Staging, unstaging or committing edits
+  counts as a change, even when the files on disk stay the same. If a checkout
   provider works outside the observed checkout, Octant keeps the usual
-  alerts. Code and Work compare folder metadata before and after the turn.
+  alerts. Checkout and folder threads compare folder metadata before and after the turn.
   This covers ignored files and changes inside submodules that a Git
-  checkpoint misses, and Work file events that might arrive late. The
+  checkpoint misses, and folder file events that might arrive late. The
   comparison reads no file contents. It uses the folder listing limits
   (1,000 entries and eight levels) and a two-second budget. Incomplete
   observations keep notifications on.
@@ -1041,15 +1037,15 @@ host that could miss the handoff evidence.
   archiving so the next run can wake it from this settlement. A person's
   Done or Settle still stops a routine from continuing there.
 - **Created from a thread by a person.** The person may also create a routine
-  from a Chat, Work or Code thread's Environment with
+  from a thread's Environment with
   `POST /api/automations/thread-routines` (`create-thread-routine`: thread,
   name, prompt, trigger, missed-run policy, and **Each run**: "Starts a new
   thread" or "Continues in this thread", the optional target policy). The
   host builds the definition from that thread's live facts exactly as for a
   confirmed proposal, so its Project, mode, binding, and approval-gated
   profile are the thread's and the body cannot name wider ones; a thread
-  outside the named Project refuses. A Chat thread's routine always continues
-  in that thread: a Chat routine that starts new threads is made in
+  outside the named Project refuses. A text thread's routine always continues
+  in that thread: a text routine that starts new threads is made in
   Automation Center. It is created as the requesting principal through the
   same create command.
 - **Origin thread.** A routine confirmed from a proposal, or created from a
@@ -1072,37 +1068,37 @@ host that could miss the handoff evidence.
   dispatch intent. It is made two ways, both through the create path above as a
   person's principal: the agent proposes it with `octant_propose_routine`
   (trigger `follow-up`: an instant and a prompt), which waits for the person's
-  confirmation in Plan, in Chat and under Strict as said above, or the person sets it up from the thread with
+  confirmation in Plan, in text threads and under Strict as said above, or the person sets it up from the thread with
   `POST /api/automations/follow-ups` (`schedule-follow-up`: thread, time,
   prompt), which builds the definition from the thread's live facts exactly as
-  a confirmed proposal does. A Chat thread in a Chat Project may have one too
-  (maintainer decision, 2026-11-21): the person sets it up from the Chat
-  thread's Environment, the host builds it with Chat's authority from the
-  Chat thread's live facts (`AutomationFollowUpRequest.mode` takes `chat`),
-  and the Chat dispatcher sends its one turn into that thread under the same
-  heading, on the thread's own model. The Chat thread's agent may propose
+  a confirmed proposal does. A text thread in a memory Project may have one too
+  (maintainer decision, 2026-11-21): the person sets it up from the text
+  thread's Environment, the host builds it with a text thread's authority from the
+  text thread's live facts (`AutomationFollowUpRequest.mode` takes `chat`),
+  and the text dispatcher sends its one turn into that thread under the same
+  heading, on the thread's own model. The text thread's agent may propose
   one with `octant_propose_routine` (maintainer decision, 2026-11-21): its
-  Chat definition offers only routines in that thread, a follow-up or an
+  text definition offers only routines in that thread, a follow-up or an
   interval or weekly routine, and a routine in new threads is refused as
-  `chat-in-thread-only`, again at confirmation. A Chat follow-up always waits
-  on the same chip in the Chat transcript, since Chat has no Full access and a
-  paused follow-up would never fire; a repeating Chat routine follows **In its
+  `chat-in-thread-only`, again at confirmation. A text follow-up always waits
+  on the same chip in the text transcript, since a text thread has no Full access and a
+  paused follow-up would never fire; a repeating text routine follows **In its
   own thread** above. The tool's answer is the host's own
-  receipt, so it does not mark the Chat thread as having read outside
-  content, and Chat is still offered no `octant_routines`. The proposal
+  receipt, so it does not mark the text thread as having read outside
+  content, and a text thread is still offered no `octant_routines`. The proposal
   refusals above apply. Moving it (`reschedule-follow-up`) is an ordinary
   update of its time; cancelling it is the ordinary archive. Run now is
   refused for a follow-up, because its one turn is its scheduled one. Its turn
   runs as the host: with a stored level at that level, and with none at its
-  thread's current level, which the person set themselves; a Work turn uses
+  thread's current level, which the person set themselves; a folder turn uses
   the thread's own folder, and the turn's tools refuse new routines
-  (`automation-recursion`). A Code automation that continues in a
+  (`automation-recursion`). A checkout automation that continues in a
   coordinator thread, a follow-up or a repeating one, may name one of its
   Project's playbooks (`playbookName`); each run starts that playbook before
   its turn ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
   The contract refuses the name on any other target or mode, and the host
   refuses it unless the thread coordinates and the Project keeps the playbook.
-- **After a restart.** The host forgets where every Code checkout stands when it
+- **After a restart.** The host forgets where every checkout stands when it
   starts, until something looks at it. Before it judges a run, a file trigger or
   an event trigger, it looks at the automation's own checkout itself, so an
   automation whose folder is there runs on time with no window open. A folder
@@ -1112,7 +1108,7 @@ host that could miss the handoff evidence.
 - **Follow-up revalidation.** At fire time, after the routine checks above, the
   host checks the thread itself and refuses with a typed reason rather than
   adapting: `thread-unavailable` when the thread is gone, archived, or in
-  another Project; `thread-done` when a person marked it Done (Work) or
+  another Project; `thread-done` when a person marked it Done (folder threads) or
   Complete; `execution-profile-mismatch` when its provider or model changed. A
   follow-up into a Full access thread is not refused (maintainer decision,
   2026-12-07). A
@@ -1144,9 +1140,9 @@ host that could miss the handoff evidence.
 - **Routines in a thread.** A routine with target policy `same-thread` and an
   `interval`, `weekly-local`, `file-arrival` or `integration-event` trigger
   (a webhook included) sends each run as a new turn in one continuing thread,
-  in Code and Work, with either missed-run policy (maintainer decisions,
-  2026-12-07). In Chat only scheduled triggers run in a thread; file-arrival
-  and integration-event routines do not apply to Chat because Chat has no
+  in checkout and folder threads, with either missed-run policy (maintainer decisions,
+  2026-12-07). In text threads only scheduled triggers run in a thread; file-arrival
+  and integration-event routines do not apply to text threads because a text thread has no
   filesystem (maintainer decision, 2026-12-11). Each run goes under the same host
   heading as a follow-up, on the thread's current provider and model: the
   person changed the thread's model themselves, so a changed model does not
@@ -1154,7 +1150,7 @@ host that could miss the handoff evidence.
   authority revalidation and the personal sign-in check, so a thread switched
   to a sign-in that refuses unattended runs is refused, and a provider removed
   since the routine was saved does not pause one whose thread runs on another. In a thread in Plan a run is a Plan turn, exactly as a
-  message the person queued there would be, in Code and Work: the routine's
+  message the person queued there would be, in checkout and folder threads: the routine's
   stored level never overrides Plan, and the run takes its level again once
   the person moves the thread out of Plan (maintainer decision, 2026-12-08).
   A routine that starts its own thread is unaffected. A person's routine in a thread with no stored level runs
@@ -1169,7 +1165,7 @@ host that could miss the handoff evidence.
   `thread-unavailable`, `thread-done`, and every reason the routine
   revalidation above returns (a change to the routine's own profile, provider
   instance, Project, binding or authority) fail the run and pause the routine
-  with its reason, as does a Code thread whose checkout was last seen
+  with its reason, as does a checkout thread whose checkout was last seen
   unavailable: "The thread cannot reach its folder now: it was removed or
   cleaned up, or its Project now uses another folder, so the run did not
   start." Without that, every run would fail at launch while the routine
@@ -1203,7 +1199,7 @@ host that could miss the handoff evidence.
   growing thread under spend ceilings and capacity admission.
   **Fresh session.** A routine in a thread may set `sessionPolicy:
   "fresh-each-run"` (**Start a fresh session each run**; absent, the session
-  continues), in Code, Work and Chat (maintainer decisions, 2026-12-07 and
+  continues), in every thread (maintainer decisions, 2026-12-07 and
   2026-12-08). Each run's turn then carries `freshContext`: it starts a clean
   provider session with no previous turn, no text handoff, and no prior
   transcript, and the person's next message continues that run's session.
@@ -1223,7 +1219,7 @@ host that could miss the handoff evidence.
   but changes its Project or mode is refused unless it names a thread the
   host checked in the new Project, so a definition never holds a thread
   outside its own Project; the editor stops offering **Current thread** once
-  the person picks another mode or Project. Moving a `once` routine in makes it a
+  the person picks another Project or kind of thread. Moving a `once` routine in makes it a
   follow-up with missed-run policy `run-once`, and moving one out makes it a
   one-time routine in new threads; a `thread-finished` routine is moved only
   by the host's own person. A stored level stays when a routine moves; with
@@ -1232,8 +1228,8 @@ host that could miss the handoff evidence.
 - **Follow-ups when another thread finishes.** A routine may carry a one-shot
   `thread-finished` trigger (or a scheduled routine may carry one attached
   finish wait) that starts a follow-up turn in the waiting thread
-  (`same-thread`), starts a new Work or Code thread in its Project
-  (`new-thread`), or runs an existing Work or Code routine once more when a
+  (`same-thread`), starts a new folder or checkout thread in its Project
+  (`new-thread`), or runs an existing folder or checkout routine once more when a
   specific watched thread on the same host or on a linked computer (`targetMemberId`) satisfies a closed finish condition (maintainer decision,
   2026-11-28). Two closed conditions are supported: `turn-finished` (default: a
   turn that started or was running after arming completed, and the thread is
@@ -1248,7 +1244,7 @@ host that could miss the handoff evidence.
   unproved devices, narrower paired devices, agent grants, and
   automation-origin turns are refused. An agent may only propose a finish wait
   via `octant_propose_routine` (`trigger: "thread-finished"`). Under Strict,
-  in Plan and in Chat it waits on the person's confirmation card at every
+  in Plan and in text threads it waits on the person's confirmation card at every
   level; otherwise it is armed with no card as the turn's own principal,
   through the same principal check a confirmed card takes. A tool call
   carries only its scope, so that principal is the local window the scope
@@ -1328,7 +1324,7 @@ host that could miss the handoff evidence.
   binding. The routine scope is minted per process and never registered, so no
   route, renderer, or paired device can act as it; it reaches only active
   Projects of the routine's mode, after the revalidation above, and every
-  ceiling here still applies. The thread's creation, and a Work run's first
+  ceiling here still applies. The thread's creation, and a folder run's first
   turn, are journaled as the host's `system` actor, so the journal tells a routine's thread from one a person
   started. A browser-origin approval a routine's turn raises has no window of
   its own, so it is offered to every local window that may drive that thread's
@@ -1342,12 +1338,12 @@ host that could miss the handoff evidence.
   claim commits the deterministic run before the occurrence ledger, so a crash
   repairs forward to the same run and never dispatches twice. Run-now and
   cancel are idempotent by request id.
-- **Work first-turn outcomes.** The existing scheduler observes the retained
-  Work turn request after acceptance, matching its runtime receipt, thread,
+- **Folder first-turn outcomes.** The existing scheduler observes the retained
+  folder turn request after acceptance, matching its runtime receipt, thread,
   Project, host, binding, provider and model against the run's captured snapshot.
   Only journaled terminal truth releases that run's active slot; missing or
   mismatched evidence stays active, and a changed current definition never
-  replaces the captured owner. A cancelled/interrupted Work turn records an
+  replaces the captured owner. A cancelled/interrupted folder turn records an
   interrupted run; a failed turn records runtime failure. The status commits
   before another occurrence may be claimed. Replay and notification failure
   never send the old provider call again. This observes first-turn completion,
@@ -1361,11 +1357,11 @@ host that could miss the handoff evidence.
 
 ## Wake-ups a thread's agent schedules
 
-A Work or Code thread can also ask the host to resume it once when a named
+A folder or checkout thread can also ask the host to resume it once when a named
 pull request merges (maintainer request, 2026-12-05). The request includes
 the continuation and may specify the target branch. The host records it
 before acknowledging it, releases the current turn, and checks the forge while
-the thread waits. A Code thread can also wait for a GitLab merge request.
+the thread waits. A checkout thread can also wait for a GitLab merge request.
 The versioned GitLab wait keeps the Project, host, full repository path,
 merge request ID and number, and any required target branch. It has its own
 authority and works without a GitHub connection or `gh`. The waiting row shows the repository, PR and condition.
@@ -1384,7 +1380,7 @@ The host still checks thread and Project authority during provider startup.
 The turn receives the merge revision and original instruction. Any
 checkout update, build, or assessment uses the thread's ordinary tools and
 their admission rules. See [Git and pull requests](pull-requests.md#git-and-pull-requests)
-for the Code tool.
+for the checkout tool.
 
 **Wake-ups a thread's agent schedules.** A provider runtime that can wake
 its model later (Claude Code's `ScheduleWakeup` and `CronCreate`) keeps no
@@ -1419,12 +1415,12 @@ deleted ends every wake-up it had. A purge takes the thread's wake-ups with
 the rest of its journal (each `thread-wakeup` event names its thread) and
 journals nothing new for them, so no event naming the purged thread is left
 behind.
-The agent may list and delete only its own thread's. Work and Code outside
-Plan take them; Chat runs Claude in Plan, so a Chat thread is never offered
+The agent may list and delete only its own thread's. Folder and checkout threads outside
+Plan take them; a text thread runs Claude in Plan, so a text thread is never offered
 the tools, and Plan and single-use sessions are not either. Only the
 person lists, cancels, or runs one: at a local window that can open the
-thread, or on a device the host's own person paired, which reaches a Work
-Project's thread and an active Code Project's thread as its own send would
+thread, or on a device the host's own person paired, which reaches a folder
+Project's thread and an active checkout Project's thread as its own send would
 (`/api/thread-wakeups`, forwarded for that device; built), journaled with the
 device as the actor. An unproved device and an agent grant are
 refused. Rationale: this is the usage-resume timer's shape (an

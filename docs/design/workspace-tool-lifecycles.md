@@ -25,12 +25,11 @@ confirmation does not bypass ordinary approvals. Plan may inspect these
 comparisons but cannot mutate. Unsupported binary, rename, conflict or
 unavailable bytes are explicit. After applying, Review rereads the index and
 working tree. Stale selections require a new comparison; captured run and Git
-History views do not offer mutations. When a Code thread has Plan access, its
+History views do not offer mutations. When a checkout thread has Plan access, its
 read-only Git, Pull request, Terminal, and Tests panes offer **Change access**
 with the Plan access notice. It opens the composer's Access menu so the person
 can choose a level themselves; nothing switches automatically. The authority,
-native preflight and writer rules are in [Architecture:
-Code](../architecture.md#modes-chat-work-and-code).
+native preflight and writer rules are in [Architecture: bindings](../architecture.md#one-thread-and-its-bindings).
 
 Thread utilities live in the side panel (the right dock) outside the split tree.
 Every open tool is a tab in the panel's one tab bar: the Browser is one tab that
@@ -89,7 +88,7 @@ side panel.
 The shell loads each tool through `dockModuleRegistry`; modules under
 `apps/web/src/dockModules` receive only declared inputs and contain render
 failures. Review owns local Working tree and Git History views. History reads
-through `GitHistoryReader` and the authenticated Code checkout-read boundary;
+through `GitHistoryReader` and the authenticated checkout-read boundary;
 its Git subprocesses are network-denied and its data is an ephemeral read,
 not a second journal. Git History stays read-only at every level, Plan
 included: browsing or refreshing it never fetches, checks out, stages, reverts
@@ -103,7 +102,7 @@ commits and says when older ones are not shown. **Ignore whitespace** is one
 per-person choice, kept in the browser profile and followed by every mounted view, that the Working tree and
 commit diffs apply by asking Git for `-w`. It changes only the diff text: the
 changed-path list, line totals and checkout state token are unchanged.
-Local review findings belong to the Code thread and checkout that supplied the
+Local review findings belong to the checkout thread and checkout that supplied the
 comparison. When the person resolves a finding they can add a correction note
 to propose a [repository lesson](octant-instructions.md#repository-lessons) in that
 thread. A completed turn's changed-file row opens that file in Review only
@@ -118,7 +117,7 @@ pulled in during this turn" when the whole comparison is kept
 ([Turn changes](code-worktrees.md#turn-changes-and-checkout-records)).
 Changed-file receipts and Review cover the checkout only, not extra Project folders.
 
-**Review changes since this message** on the person's own local Code prompt
+**Review changes since this message** on the person's own local checkout prompt
 compares the checkpoint immediately before that turn with a fresh snapshot of
 the same checkout. This read-only view identifies both trees and the snapshot
 time. It includes subsequent changes by any writer and omits edits since
@@ -128,7 +127,7 @@ shown. No other baseline or saved turn capture is substituted. Reopening the
 action takes a new snapshot. **Full review** returns to the ordinary checkout
 review in one action. The comparison creates no saved review or line notes.
 
-A running local Code turn can publish versioned comparisons from the durable
+A running local checkout turn can publish versioned comparisons from the durable
 working-tree checkpoint recorded when it started. Each capture names its turn,
 checkout, starting tree, captured tree, immutable journal cursor, version and
 capture time. These are checkout observations that can include another person’s
@@ -148,7 +147,7 @@ server/unreadable checkouts, changed bindings, expired authority and failed
 capture have explicit unavailable states; none silently reopens another source.
 
 A capture retains at most the existing 256 KiB diff limit in the bounded,
-deduplicating Code evidence store. Binary files, omitted paths and truncated
+deduplicating checkout evidence store. Binary files, omitted paths and truncated
 patches are visible; partial captures cannot anchor a new line finding. The last
 valid version remains readable while another capture runs or fails. A delayed
 failure notice belongs only to its own capture attempt and cannot supersede a
@@ -209,9 +208,9 @@ where the person edits or removes each one. They are this window's unsent
 drafts: they journal nothing and close with the view. **Send notes** sends them
 together as one ordinary follow-up message through the normal send path, so
 mode, access level, Plan and every host check apply unchanged. On a pull
-request's diff the person chooses which linked Code thread receives the message,
+request's diff the person chooses which linked checkout thread receives the message,
 defaulting to the first linked thread (as Auto-fix does); with no thread linked,
-notes can still be written and **Send notes** is disabled with "Link a Code
+notes can still be written and **Send notes** is disabled with "Link a checkout
 thread to send notes". Sending line notes never posts comments or reviews to
 GitHub, which stays a separate explicit action: on a pull request's diff the
 note form offers **Comment on GitHub** as well as **Add note**. It moves the
@@ -316,10 +315,10 @@ button never says that it is. The Review pane follows the same rule.
 The description on Summary is open by default and can be folded.
 
 Rules and limits are owned by
-[Architecture: modes](../architecture.md#modes-chat-work-and-code).
+[Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings).
 The side panel's toggle reveals the panel only when the active pane has a bound thread
 or a valid launchable tool. A start screen (the welcome screen, or a new task in
-Chat, Work or Code before its thread exists) has no side panel, no bottom panel,
+every thread before its thread exists) has no side panel, no bottom panel,
 no controls for them in its header and no change count, with a Project chosen as
 well, and nothing opens them; a request made there is dropped, so it cannot
 surface when a thread appears. They return once the task has a thread
@@ -344,7 +343,7 @@ panel](workspace-presentation.md#right-dock-and-bottom-panel)), and holds **Show
 bottom panel** / **Hide bottom panel** and **Show side panel** / **Hide side
 panel**. Where they stand while the side panel is open is in [DESIGN.md: Window
 frame](../../DESIGN.md#window-frame). The bottom panel's toggle is there where
-the thread can have one: not in Chat, and not in a narrow window. The panel
+the thread can have one: not in text threads, and not in a narrow window. The panel
 toggles carry `aria-expanded` and the side one `aria-controls` the panel. Hiding
 a panel closes nothing: it keeps its tabs,
 the tab in front and any split, and showing it brings back the same panel. The
@@ -363,7 +362,7 @@ something that opens a tool asks for it. Closing the card leaves it hidden too
 Hide; shown with nothing in it, it opens on the thread's Terminal (the shell
 beside the thread, if it is there, moves below), so it is never blank. In a split
 only the focused pane has these controls (maintainer decision, 2026-12-30), and
-they come from its own thread's mode: a Chat thread beside a Code thread has
+they come from its own thread's binding: a text thread beside a checkout thread has
 Environment and no bottom panel toggle. The panels on screen hold the focused
 thread's tools, so a button in another pane would stand beside a thread it says
 nothing about. A click anywhere in a pane focuses it, and its controls come with
@@ -378,11 +377,11 @@ the thread pane for inspection. The bottom panel keeps its tab strip and Add
 tool. Direct tools are Side Chat, Browser, Files, Document, Artifact,
 artifact-gated Plan, conditional Delivery, Review, Terminal, Tests, Run and
 debug ([language services](debugger.md#debugger-panel-rules)), iOS Simulator,
-Android emulator, Desktop, and Vitals, as mode and capability allow. Chat has
+Android emulator, Desktop, and Vitals, as mode and capability allow. A text thread has
 [fewer tools](workspace-presentation.md#mode-specific-utility-chrome) and no
 bottom panel.
 
-**Vitals** (Work and Code) shows the load on the host the dock is connected to,
+**Vitals** (folder and checkout threads) shows the load on the host the dock is connected to,
 local or remote, from the host-resources read: CPU with the core count, memory
 used and total, network in and out, disk throughput, disk space, GPU
 utilisation, and **Battery**. It names the machine the figures are about ("This
@@ -436,7 +435,7 @@ files that passed, then the artifacts and the whole output, folded. The reader
 Python runners, Node's own among them, and never guesses: output it cannot read
 leaves the runner's verdict and the output open.
 
-**Side Chat** is a Chat conversation about the pane's thread. It always says
+**Side Chat** is a text conversation about the pane's thread. It always says
 whose thread it is about and that it is Side Chat, in the message field too, so
 it is never taken for the thread's own. It reads that thread's conversation,
 current state, files, and subagent results, and changes none of them
@@ -445,12 +444,11 @@ the source offers once the host names the source's mode. Before the first
 question it offers three to start from; pressing one writes it in the message
 box and sends nothing.
 
-**Document** shows the Markdown or text file the Code thread's turn most
+**Document** shows the Markdown or text file the checkout thread's turn most
 recently wrote, read through the host-authorized file open. **Open in editor**
 opens that file in the thread's editor for revision. A new path clears the
 previous preview and its action until the host opens the new file. The renderer
-offers a written document, or an artifact the thread's agent authored in Work or
-Code that the thread does not draw inline, in the dock once per document, never
+offers a written document, or an artifact the thread's agent authored in folder or checkout threads that the thread does not draw inline, in the dock once per document, never
 after the person closed its tab, and never by moving focus.
 
 **Artifacts in the thread.** Every artifact a thread wrote appears at the end of
@@ -470,8 +468,8 @@ read-only at every size: it gets no layout, plan, comment, or action runtime, so
 nothing drawn there writes a version. **Show as card** folds an inline artifact,
 and the window remembers the fold and an expansion the same way; **Collapse**
 returns an inline artifact to its first frame, and **Show as card** returns an
-expanded row to its row. In Work and Code **Open in sidebar** opens the same
-artifact in the dock tool, and a row opens it there too. In Chat **Open
+expanded row to its row. In folder and checkout threads **Open in sidebar** opens the same
+artifact in the dock tool, and a row opens it there too. In text threads **Open
 artifact** and a row open it as a content tab beside
 the thread. Editing, comments, and sharing stay there. **Restore before this
 turn** and **Show as card** are in that menu too. A person who expanded or
@@ -490,8 +488,8 @@ with Tab or a click. On desktop,
 Command-Escape (Control-Escape elsewhere) moves focus from a running prototype
 to its Stop. In a browser the Run control says the prototype is not
 network-contained. An agent-authored artifact belongs to the thread's own scope
-as the host resolves it: the active Chat Project, the Work thread's confined
-root, or the Code thread's checkout; a thread whose binding the host cannot
+as the host resolves it: the active memory Project, the folder thread's confined
+root, or the checkout thread's checkout; a thread whose binding the host cannot
 resolve is refused rather than given an assumed scope.
 
 **Hand off** ([route](host-reads-and-commands.md#hand-off)) starts from the
@@ -528,10 +526,10 @@ Explicitly opening or selecting the tab in the current window session also
 requests a shell. The host still checks the thread's checkout and authority;
 Plan cannot start or stop terminals. Restored transcripts never replay commands.
 
-**Provider terminal.** A Code thread whose provider has its own command-line
+**Provider terminal.** A checkout thread whose provider has its own command-line
 program (Claude Code, Codex, and the ACP agents whose CLI has an interactive
 mode: Google Antigravity, Gemini CLI) adds **Open <provider> terminal** to a
-terminal's actions. A Work task with such a provider has the same action on its
+terminal's actions. A folder task with such a provider has the same action on its
 Project terminal card in Zen, and opens it as a Project terminal for that task,
 in the task's folder. It opens a terminal tab named for the program,
 which starts that program interactively, in its own interface, in the thread's
@@ -556,17 +554,17 @@ writable roots, so a program that must write there can fail to sign in or save
 its session; on Linux such a folder is not mounted at all. On Windows, which
 has no Octant terminal sandbox, a provider terminal that would be confined is
 refused instead: under Strict (Codex at Full access included, though its turns
-run there) and for a thread that kept its sandbox. A Work task's runs by the
+run there) and for a thread that kept its sandbox. A folder task's runs by the
 same rule at the task's own level.
 An ACP agent's program keeps every guard its turns set except the ones that
 only keep the piped ACP stream clean (`NO_COLOR`), since the terminal is a TTY:
 its self-update, telemetry and configuration guards hold (the first two lifted
 outside Strict by the person's provider switches, as for a turn; Google
 Antigravity's `--disable-telemetry` is a launch argument, which the bare program
-does not take), and a person's own `NO_COLOR` stays. A Work task's Zen card records that it runs the provider
+does not take), and a person's own `NO_COLOR` stays. A folder task's Zen card records that it runs the provider
 program, as the host says when the card is pinned, so restarting the card
 after the program ends or the host restarts asks for the program again (still
-decided by the host at that start, for the window's current Work task), and
+decided by the host at that start, for the window's current folder task), and
 the terminal's start in the journal records `program: "provider"`.
 Not built yet: the other ACP agents (offered once a CLI's interactive mode is
 confirmed), an added ACP agent, and the other providers with a command-line
@@ -580,7 +578,7 @@ whose page is already a tab opens nothing.
 
 Computer Use keeps its own activity card over the thread.
 
-**Paired desktop Code threads.** Browser opens the paired computer's shared
+**Paired desktop checkout threads.** Browser opens the paired computer's shared
 page for a device the person paired at Full. On a listed server, Preview
 opens a local page in that pane and keeps the agent page a separate choice.
 The [server preview rules](remote-server-access.md#local-servers-proxy-sessions-and-port-forwards)
@@ -602,7 +600,7 @@ A host-capability omission names the missing host capability and links to the
 existing host Settings. Neither recovery grants access by navigation.
 
 **Browser start.** A Browser with no page opens on an empty address bar, never a
-placeholder site. In a Code thread it lists the servers the host reports as
+placeholder site. In a checkout thread it lists the servers the host reports as
 openable for the thread's Project, this checkout's first and then leftovers from
 elsewhere, leaving out any the host could not reach, the same reading Local
 servers shows. A server is named by its framework, else the program that listens, and its place; two
@@ -664,7 +662,7 @@ toolbar](workspace-presentation.md#browser-toolbar) and [Side panel
 tabs](workspace-presentation.md#side-panel-tabs).
 
 **Browser captures.** The Browser's More menu holds **Screenshot**, which keeps
-the page's picture with the thread, **Record**, and, in a Work or Code thread's
+the page's picture with the thread, **Record**, and, in a folder or checkout thread's
 Browser, **Draw on page**, which keeps the same capture and opens it for
 drawing; **Add to thread** puts the marked-up picture in that thread's composer
 as an ordinary image and sends nothing. While the person records, **Stop
@@ -704,8 +702,8 @@ a key button cannot grant it. Toolbar Home, Lock, Back, and Type text share the
 ordered input queue with taps and typing. The host owns observation,
 input, and evidence safety under the [device transport contract](device-workbench.md#device-transport-and-evidence).
 
-**Desktop** is a Code thread's disposable desktops ([Disposable
-desktops](disposable-desktops.md)), always offered on Code. It names the
+**Desktop** is a checkout thread's disposable desktops ([Disposable
+desktops](disposable-desktops.md)), always offered on checkout threads. It names the
 provider and, for a provider with placements, where the desktop runs (the
 computer its recipe names, or the placement), the state in words with elapsed
 minutes and the end time (never a cost), and offers a switch between the
@@ -728,7 +726,7 @@ Dock visibility and responsive presentation follow [Right dock and bottom panel]
 
 ## Routines
 
-In Chat, Work and Code, the Environment **Automations** row shows the count of
+In every thread, the Environment **Automations** row shows the count of
 active and paused routines for the thread's Project, and is not drawn while
 there are none. The panel's **Add…** menu offers **New automation**, **Follow up
 later** and **Wait for another thread**; choosing one opens its form and gives
@@ -743,8 +741,8 @@ actions are **Change time** and **Cancel follow-up** for a follow-up here,
 because a one-time turn is moved or cancelled rather than paused, **Pause** or
 **Resume** for every other entry, and **Open in Automations** (maintainer
 request, 2026-11-17). These are the ordinary
-Automation commands. In Work the **Add…** menu also offers **Set a goal…** while the
-thread has no goal; Work's Goal group appears only once a goal exists or one is
+Automation commands. In folder threads the **Add…** menu also offers **Set a goal…** while the
+thread has no goal; a folder thread's Goal group appears only once a goal exists or one is
 being set, and a thread without one re-reads it while the window is visible,
 stopping once a read is refused. Past five entries the row shows the first five
 and **Show all**. It reads the Project's whole list, page by page, so a busy
@@ -754,7 +752,7 @@ Project cannot push this thread's older routine out of it.
 Automation Center editor's own schedule fields (once at a time, every N
 minutes, or weekly on chosen days at a time in a time zone, prefilled with
 weekdays at 9:00 in the person's zone), missed-run choice, and **Each run**:
-"Starts a new thread" or "Continues in this thread" (a Chat thread only
+"Starts a new thread" or "Continues in this thread" (a text thread only
 continues in it). Continuing offers **Start a fresh session each run**. It
 names no Project, mode, or profile: the host takes them from the thread. The
 form says each run starts a new thread in this Project with at most this
@@ -774,16 +772,16 @@ given.
 prefilled, for what to check. A pending follow-up reads "Follows up tomorrow
 at 9:00".
 
-In Chat, in Plan and under Strict, an agent's proposal, a routine or a
+In text threads, in Plan and under Strict, an agent's proposal, a routine or a
 follow-up, waits as a Proposal card in the stack above the composer, with the
 thread's other cards that ask
 ([DESIGN.md: Cards above the composer](../../DESIGN.md#cards-above-the-composer)).
-Outside Strict a Work or Code proposal is not a card that asks: it is created
+Outside Strict a folder or checkout proposal is not a card that asks: it is created
 at once, a suggested routine active at Full access unless the person's
 Settings keep it paused and paused below it, and shown as the **Created
 automation** card (maintainer decision, 2026-12-07;
 [Routines](routines.md#routines-and-the-automation-center),
-[Architecture: modes](../architecture.md#modes-chat-work-and-code)). Under its
+[Architecture: thread bindings](../architecture.md#one-thread-and-its-bindings)). Under its
 name it reads "Automation", "Runs in this thread" or "Follow-up here" (a repeating
 routine in the agent's own thread waits there only under Strict or when the
 person's setting asks for its card, and says each run is a new turn in this
@@ -816,12 +814,12 @@ the thread's **Agents** list once it has started one. Waiting runs appear first,
 then the other active runs, each with task, state, elapsed time and **Stop**
 where available. **Previous agents** holds finished and stopped runs, newest
 first, open from the start. A row opens that subagent in the Agents dock, where reading, steering,
-and every other AgentRun control stay. While a Chat thread's host connection is
-lost the list withholds Stop without repeating the connection notice. Chat
+and every other AgentRun control stay. While a text thread's host connection is
+lost the list withholds Stop without repeating the connection notice. A text thread
 admits Agents, and Tasks while the thread shows a task list or its tab is
 retained ([Mode-specific utility
 chrome](workspace-presentation.md#mode-specific-utility-chrome)); opening either
-does not expose Work or Code tools or the bottom
+does not expose folder or checkout tools or the bottom
 panel. Every subagent of the thread is one row in the same list, whether Octant
 started it through `octant_agents` or the thread's provider runtime started it
 itself, and every row says its provider, its model, its role and its state, in
@@ -894,7 +892,7 @@ journaled per-record opt-in a thread's own limit stop takes — and Stop
 scheduled resume while it is armed; the row never presents that wait as a
 finished or failed run. A thread with none says subagents appear when the agent
 hands off part of its work, or that they are turned off in Settings. The workspace-rail Agents Center is that same
-hierarchy across modes for the threads this window holds (the thread in each mode's panes, pinned ones included), because the host
+hierarchy across threads for the threads this window holds (the thread in each binding's panes, pinned ones included), because the host
 authorizes a parent's runs only to a window whose workspace contains that thread on the matching Project (a coordinator's window may also read its workers' runs as facts, without replies or controls: [Coordinator threads](coordinator-threads.md#seeing-workers-subagents)). Runs and Graph say so in one line, and that Active work shows every thread; on a wide window it can draw the current query as a
 forest of parent threads and the runs they launched, and Graph can save that forest as an artifact for the parent thread. The Agents dock shows the host's bounded, process-local child conversation read: entries are
 cursor-readable and byte- and count-bounded, with explicit complete, stale, and

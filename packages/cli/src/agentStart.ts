@@ -860,7 +860,7 @@ export async function listRecentAgentThreads(
   if (modeAllowed(THREAD_ROUTE.checkout)) {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status !== 200) {
-      return hostRefusalFromResponse(response, "Code threads are unavailable on this host.");
+      return hostRefusalFromResponse(response, "Checkout threads are unavailable on this host.");
     }
     const hasRuntime = rawRuntimeRowsPresent(response.body);
     const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
@@ -886,7 +886,7 @@ export async function listRecentAgentThreads(
   if (modeAllowed(THREAD_ROUTE.folder)) {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status !== 200) {
-      return hostRefusalFromResponse(response, "Work threads are unavailable on this host.");
+      return hostRefusalFromResponse(response, "Folder threads are unavailable on this host.");
     }
     const hasRuntime = rawRuntimeRowsPresent(response.body);
     const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
@@ -922,7 +922,7 @@ export async function listRecentAgentThreads(
           : `/api/chat/navigation?reads=pages&before=${encodeURIComponent(before)}`;
       const response = await session.send({ path, method: "GET" });
       if (response.status !== 200) {
-        return hostRefusalFromResponse(response, "Chat threads are unavailable on this host.");
+        return hostRefusalFromResponse(response, "Text threads are unavailable on this host.");
       }
       const knownStateIds = rawChatThreadsWithKnownState(response.body);
       const navigation = decodeHostAnswer(FolderlessThreadNavigation)(response.body);
@@ -942,7 +942,7 @@ export async function listRecentAgentThreads(
           return {
             kind: "refused",
             category: "unavailable",
-            message: "Chat threads were truncated without a continuation cursor on this host.",
+            message: "Text threads were truncated without a continuation cursor on this host.",
           };
         }
         break;
@@ -955,7 +955,7 @@ export async function listRecentAgentThreads(
         return {
           kind: "refused",
           category: "unavailable",
-          message: "Chat thread paging did not advance on this host.",
+          message: "Text thread paging did not advance on this host.",
         };
       }
       seenCursors.add(nextCursor);

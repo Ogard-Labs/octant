@@ -33,7 +33,7 @@ uncorrelated approval, an impossible ordering or a contradictory outcome is a
 protocol error; an unknown optional notification never promotes a
 capability, and a version string alone proves nothing. A permission request
 carrying only a tool-call id shows the latest description from that session
-and grants nothing. A Code thread journals the opaque provider session
+and grants nothing. A checkout thread journals the opaque provider session
 reference before its first prompt and resumes with only the new message,
 failing explicitly, never into a fresh session, when the reference is
 missing or rejected. A configured provider CLI is always the provider-owned
@@ -89,7 +89,7 @@ their native setup. The [Mistral Vibe profile](provider-runtimes.md#mistral-vibe
 also uses its own versioned command, session and review behavior on that bridge.
 Every ACP agent's account and thread switches work as
 the other providers' do, and a trusted Project loads that Project's own files
-in Work and Code outside Plan. Every Project the person added is trusted
+in folder and checkout threads outside Plan. Every Project the person added is trusted
 outside Strict; under Strict only one whose code the person allowed (maintainer
 decision, 2026-11-18). Each profile's `nativeSetup` releases what its launch
 otherwise holds back, and its `nativeSetupSupport` reports only those
@@ -109,18 +109,18 @@ features:
   built: telling Grok the folder is trusted at launch).
 - **Nothing held back outside Strict.** Outside Strict a session that carries
   the person's setup holds back none of the profile's `forbiddenRootEntries`,
-  `hostDeniedEntries` or home `forbiddenEntries`, in every mode, Plan and
-  Chat included, and Gemini CLI and Qwen Code start in every Project
+  `hostDeniedEntries` or home `forbiddenEntries`, in every thread, Plan and
+  text included, and Gemini CLI and Qwen Code start in every Project
   (`acpLoadsAllOwnSetup` in `apps/server/src/providers/acpProfiles.ts`,
   maintainer decision, 2026-11-21, as Google Antigravity's profile already
   did). Plan stays read-only through its OS wall. The profile's environment
-  guards still follow its `nativeSetup`. Under Strict, in Plan, in Chat and
+  guards still follow its `nativeSetup`. Under Strict, in Plan, in text threads and
   in a thread whose Project's code is not allowed, every entry the setup does
   not release stays held, and the two refusals stay; so they do outside
   Strict for an account or thread whose person turned the setup off.
 - **The person's own home.** Kimi Code reads its home `AGENTS.md` with any of
   the setup, `skills` with skills, `mcp.json` and `plugins` with tool servers,
-  and `hooks` with hooks (never in Chat or Plan). Kilo unsets
+  and `hooks` with hooks (never in text threads or Plan). Kilo unsets
   `KILO_DISABLE_EXTERNAL_SKILLS` with skills. Grok Build unsets its external
   compatibility guards (`GROK_CLAUDE_*_ENABLED` and `GROK_CURSOR_*_ENABLED`)
   for skills, tool servers, and hooks with the matching switches, and unsets
@@ -129,7 +129,7 @@ features:
   never held back.
 - **Instruction files.** A Project's instruction text is never held back:
   fx reads the Project's `AGENTS.md`, and Mistral Vibe its Project context
-  (no `VIBE_INCLUDE_PROJECT_CONTEXT` guard), in every mode, with or without
+  (no `VIBE_INCLUDE_PROJECT_CONTEXT` guard), in every thread, with or without
   the person's setup, Strict and Plan included.
 - **Not lifted.** Kilo's and Devin's managed configuration stays, because it
   carries the level's permission and the agent or mode Octant selects, which
@@ -141,9 +141,9 @@ features:
   Build's) loads as before; the switch cannot hold it back, so it is not
   reported as a setup feature.
 
-Each agent's own subagents run in Work and Code outside Plan, at every level
+Each agent's own subagents run in folder and checkout threads outside Plan, at every level
 there, wherever the person's setup carries them (maintainer decision,
-2026-11-14), as Mistral Vibe's do; Plan and Chat run none (`acpSubagentsRun`).
+2026-11-14), as Mistral Vibe's do; Plan and text run none (`acpSubagentsRun`).
 Octant releases the switch it holds: Grok Build's `GROK_SUBAGENTS` guard, and
 Devin's `subagents_enabled` in its managed configuration; these two report the
 `subagents` feature. The others keep no switch Octant sets, so their own
@@ -152,7 +152,7 @@ permission request that names a call Octant never saw is a subagent's: in a
 session whose subagents run it is shown through the ordinary approval path as
 "An agent <agent> started asks to run a tool. <agent> doesn't say which." with Allow
 and Deny under the thread's level, instead of failing the turn; in Plan and
-Chat it still fails the turn. Vibe names the child's session and
+text threads it still fails the turn. Vibe names the child's session and
 [Antigravity](#google-antigravity) reports a delegation batch. Both are
 observations. The driver cannot dispatch a child on the host's behalf, so
 `nativeChildAgents` stays unavailable for every ACP agent. The first
@@ -165,7 +165,7 @@ the subagent may have done so unseen (maintainer decision, 2026-11-14). A
 later request naming the same call adds only its card. The run stays shown
 as running, because nothing reports its end.
 
-Kimi Code's own slash commands run in every mode, Chat and Plan included, as
+Kimi Code's own slash commands run in every thread, text threads and Plan included, as
 in its own app (maintainer decisions, 2026-11-14 and 2026-11-16; built). No
 reviewed command inventory gates a release (maintainer decision, 2026-11-21;
 built): whatever commands a release lists, the readiness check keeps the
@@ -173,7 +173,7 @@ listing and passes, and a prompt opening with `/` runs a command the session
 listed, or the readiness check listed until the session lists any, at every
 level (`listedCommandsOnly`); an unlisted one is refused before it reaches the
 agent. In
-Plan and Chat the session's own mode, set for the level, decides what a
+Plan and text threads the session's own mode, set for the level, decides what a
 command such as `update-config` may do. The earlier refusal everywhere was
 Octant's default, not a protocol limit: ACP carries the command as prompt
 text.
@@ -191,7 +191,7 @@ Outside Strict an ACP agent runs on the person's real home, with the host's
    launch can write it.
 
 Every other launch keeps the profile's managed home: Strict, a session whose
-person turned the setup off, Chat, Plan, a kept or chosen sandbox, and a
+person turned the setup off, text threads, Plan, a kept or chosen sandbox, and a
 readiness check. The managed home holds an agent's own configuration back and
 is the one home folder Octant's sandbox opens for writing. A profile's own
 variable for the agent's data folder (`GEMINI_CLI_HOME`, `COPILOT_HOME`,
@@ -265,7 +265,7 @@ agent, shipped profile or added.
   and persistence `project-default` choose `allow_once`. Every ACP driver
   (shipped profile or added agent) is given the host's default persistence
   for an answer that names none; one built without it fails closed to
-  `project-default`. A Code thread keeps its own persistence, as
+  `project-default`. A checkout thread keeps its own persistence, as
   [The thread's own persistence](#the-threads-own-persistence) describes.
   Offered
   `allow_always` with no `allow_once`, any other approval is refused and
@@ -296,7 +296,7 @@ agent, shipped profile or added.
   opens with `/`, which would run an agent command no review admitted.
   The host steers through it where it steers any runtime: a person's note
   to a running child run, a finished child's result into a running parent
-  turn, and a message the person sends into a running Work or Code thread
+  turn, and a message the person sends into a running folder or checkout thread
   (maintainer decision, 2026-11-21; the queue offers it,
   [Architecture](../architecture.md#persistence)). Every other ACP agent
   offers no `steer`, so those wait for a turn of their own, and a prompt
@@ -309,7 +309,7 @@ agent, shipped profile or added.
 
 ## The thread's own persistence
 
-A Code answer carries the thread's own permission persistence through the
+A checkout answer carries the thread's own permission persistence through the
 provider SDK, so the host's default neither widens nor narrows it (built, for
 every provider). A thread set to `project-default` sends each answer as a
 one-call answer. A thread set to `current-session` sends an allow the person
@@ -320,7 +320,7 @@ agent gets its `allow_always`, Codex is answered `acceptForSession` (from its
 own sandbox only outside Strict, above), and Claude Code's gate reuses the
 answer, so the runtime is not asked again for the same action while that
 session lives. Claude Code's reuse is the live session's and is not carried
-into the session a later turn resumes. Work keeps an answer the same way
+into the session a later turn resumes. A folder thread keeps an answer the same way
 under the host's default: where it is `current-session` a plain allow is
 sent as a one-call answer, and where it is `project-default` an allow names
 neither, as before.
@@ -383,9 +383,9 @@ providers' sign-ins unreadable: one provider never reads another's
 credentials, Strict or not, as OpenCode's launch outside Strict keeps the
 Provider sign-ins group refused (`protectedFiles: "provider-sign-ins"`).
 No agent below was switched to its own sandbox. Each keeps Octant's profile
-wherever a launch below Full access has one: in Chat and Plan, under Strict,
+wherever a launch below Full access has one: in text threads and Plan, under Strict,
 with a kept or chosen sandbox, and where the agent cannot hold the level
-itself. Any other Work or Code launch outside Strict starts with no Octant
+itself. Any other folder or checkout launch outside Strict starts with no Octant
 sandbox, on the agent's own approvals
 ([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)).
 
@@ -520,9 +520,9 @@ unfinished Octant work (maintainer decision, 2026-12-11):
 
 An agent whose shell runs in-process and sends no `session/request_permission`
 or `terminal/*` request before a command leaves Octant nothing to ask about.
-Its profile sets `shellWithoutRequest`, and a Work or Code session at Guarded
+Its profile sets `shellWithoutRequest`, and a folder or checkout session at Guarded
 or Reviewed is refused as `unsupported` before its process starts, with a
-sentence pointing to Full access; Full access runs it, and Chat and Plan have
+sentence pointing to Full access; Full access runs it, and text threads and Plan have
 no shell. Rationale: an approval Octant never sees is no approval, and
 running it anyway would put a weaker guard under the level than the level
 names. No
@@ -563,13 +563,13 @@ listed model takes audio, and each recording goes as an ACP `audio` block
 with its bytes in base64 (built, 2026-11-20). The
 [Antigravity profile](#google-antigravity) also checks the selected model
 before offering an embedded video. The probe reports
-`nativeAttachments` supported when any of the three is advertised. In Work and Code any other file (an
+`nativeAttachments` supported when any of the three is advertised. In folder and checkout any other file (an
 archive, a binary, or a document to an agent without embedded context) is
 named by its path in the thread's attachments folder, which the agent's launch
 confinement reads and never writes, at every level; an ACP `resource_link`
 block is not sent, since the path in the message already reaches every agent.
-In Chat a file the agent does not take natively follows Chat's rule
-([Plan and Chat tool parity](approvals.md#approval-policies)). An
+In text threads a file the agent does not take natively follows a text thread's rule
+([Plan and text tool parity](approvals.md#approval-policies)). An
 attachment of a kind the agent advertised no block for is refused rather than
 dropped; audio to an agent without the `audio` block goes as an embedded
 resource where it advertises embedded context.
@@ -584,7 +584,7 @@ session is still running (a `tool_call` or `tool_call_update` that is
 restarts from zero when the last running call completes or fails, and the
 turn ending or being cancelled forgets calls left running. A turn that keeps
 streaming is never cut; before, a fixed ten minutes failed long agentic turns
-that were still working. It stays a hard cut-off in every mode, Strict or
+that were still working. It stays a hard cut-off in every thread, Strict or
 not, because ACP agents do leave `session/prompt` pending forever after their
 last output; the pause exists because a long build or subagent can be silent
 for longer than any quiet budget while it is still working. The stalled-turn
@@ -604,51 +604,51 @@ profile for the stated reason. The registry command is its macOS
 distribution. Since the 2026-11-21 maintainer decision a probe next agent may
 also ship as an unverified profile without the live probe (below).
 
-| Registry id               | Agent              | Registry command                                       | Octant status                                                                                       |
-| ------------------------- | ------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `cline`                   | Cline              | `npx cline --acp`                                      | Shipped (`cline`)                                                                                   |
-| `devin`                   | Devin              | `devin acp` (binary)                                   | Shipped (`devin`)                                                                                   |
-| `gemini`                  | Gemini CLI         | `npx @google/gemini-cli --acp`                         | Shipped (`gemini`)                                                                                  |
-| `github-copilot-cli`      | Copilot            | `npx @github/copilot --acp`                            | Shipped (`copilot`)                                                                                 |
-| `glm-acp-agent`           | GLM Agent          | `npx glm-acp-agent`                                    | Shipped (`glm`)                                                                                     |
-| `goose`                   | goose              | `goose acp` (binary)                                   | Shipped (`goose`)                                                                                   |
-| `grok-build`              | Grok Build         | `npx @xai-official/grok agent stdio`                   | Shipped (`grok`; Octant adds `--no-leader`)                                                         |
-| `kilo`                    | Kilo               | `kilo acp` (binary or `npx @kilocode/cli`)             | Shipped (`kilo`)                                                                                    |
-| `kimi`                    | Kimi CLI           | `kimi acp` (binary, Apple Silicon only)                | Shipped (`kimi-code`)                                                                               |
-| `mistral-vibe`            | Mistral Vibe       | `vibe-acp` (binary)                                    | Shipped (`mistral-vibe`)                                                                            |
-| `qwen-code`               | Qwen Code          | `npx @qwen-code/qwen-code --acp --experimental-skills` | Shipped (`qwen`; Octant does not pass `--experimental-skills`)                                      |
-| `opencode`, `opencode-v2` | OpenCode           | `opencode acp` (binary)                                | Shipped as the native OpenCode driver, not an ACP profile                                           |
-| `antigravity-acp`         | Google Antigravity | `agy_acp_server.par` (binary)                          | Shipped as `antigravity` on the official `agy` CLI; adding the registry server points to it         |
-| `junie`                   | Junie              | `junie --acp=true` (binary inside `junie.app`)         | Listed for adding as any ACP agent; profile needs the probe                                         |
-| `amp-acp`                 | Amp                | `amp-acp` (binary)                                     | Listed for adding as any ACP agent; profile needs the probe                                         |
-| `auggie`                  | Auggie CLI         | `npx @augmentcode/auggie --acp`                        | Listed for adding as any ACP agent; profile needs the probe                                         |
-| `factory-droid`           | Factory Droid      | `npx droid exec --output-format acp-daemon`            | Listed for adding as any ACP agent; profile needs the probe                                         |
-| `autohand`                | Autohand Code      | `npx @autohandai/autohand-acp`                         | Probe next                                                                                          |
-| `bob`                     | Bob                | `npx @ibm/bob acp`                                     | Probe next                                                                                          |
-| `codebuddy-code`          | Codebuddy Code     | `npx @tencent-ai/codebuddy-code --acp`                 | Probe next                                                                                          |
-| `cortex-code`             | Cortex Code        | `cortex acp serve` (binary)                            | Probe next                                                                                          |
-| `corust-agent`            | Corust Agent       | `corust-agent-acp` (binary)                            | Probe next                                                                                          |
-| `dimcode`                 | DimCode            | `npx dimcode acp`                                      | Probe next                                                                                          |
-| `dirac`                   | Dirac              | `npx dirac-cli --acp`                                  | Probe next                                                                                          |
-| `harn`                    | Harn               | `harn serve acp` (binary)                              | Probe next                                                                                          |
-| `kimchi`                  | Kimchi             | `kimchi --mode acp` (binary)                           | Probe next                                                                                          |
-| `minimax-code`            | MiniMax Code       | `npx @minimax-ai/code acp`                             | Probe next                                                                                          |
-| `nova`                    | Nova               | `npx @compass-ai/nova acp`                             | Probe next                                                                                          |
-| `poolside`                | Poolside           | `pool acp` (binary)                                    | Probe next                                                                                          |
-| `sigit`                   | siGit Code         | `sigit` (binary or `npx @smbcloud/sigit`)              | Probe next                                                                                          |
-| `stakpak`                 | Stakpak            | `stakpak acp` (binary)                                 | Probe next                                                                                          |
-| `claude-acp`              | Claude Agent       | `npx @agentclientprotocol/claude-agent-acp`            | Blocked: Claude Code stays on the Agent SDK driver                                                  |
-| `codex-acp`               | Codex              | `npx @agentclientprotocol/codex-acp`                   | Blocked: Codex stays on the app-server driver                                                       |
-| `pi-acp`                  | pi ACP             | `npx pi-acp`                                           | Blocked: Pi stays on the RPC driver                                                                 |
-| `cursor`                  | Cursor             | `cursor-agent acp` (binary)                            | Listed for adding as any ACP agent; profile needs the probe                                         |
-| `github-copilot`          | Copilot            | `npx @github/copilot-language-server --acp`            | Blocked: Copilot ships through the Copilot CLI entry; the language server is not a coding-agent CLI |
-| `agoragentic-acp`         | Agoragentic        | `npx agoragentic-mcp --acp`                            | Blocked: registry quarantine (postinstall script)                                                   |
-| `crow-cli`                | crow-cli           | `crow-cli acp` (binary)                                | Blocked: registry quarantine (initialize fails)                                                     |
-| `deepagents`              | DeepAgents         | `npx deepagents-acp`                                   | Blocked: registry quarantine (missing dependency)                                                   |
-| `fast-agent`              | fast-agent         | `uvx fast-agent-acp -x`                                | Blocked: registry quarantine (initialize times out)                                                 |
-| `minion-code`             | Minion Code        | `uvx minion-code acp`                                  | Blocked: registry quarantine (Python dependency)                                                    |
-| `qoder`                   | Qoder CLI          | `npx @qoder-ai/qodercli --acp`                         | Blocked: registry quarantine (initialize fails)                                                     |
-| `vtcode`                  | VT Code            | `vtcode acp` (binary)                                  | Blocked: registry quarantine (missing Windows builds) until it is lifted                            |
+| Registry id               | Agent                      | Registry command                                       | Octant status                                                                                       |
+| ------------------------- | -------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `cline`                   | Cline                      | `npx cline --acp`                                      | Shipped (`cline`)                                                                                   |
+| `devin`                   | Devin                      | `devin acp` (binary)                                   | Shipped (`devin`)                                                                                   |
+| `gemini`                  | Gemini CLI                 | `npx @google/gemini-cli --acp`                         | Shipped (`gemini`)                                                                                  |
+| `github-copilot-cli`      | Copilot                    | `npx @github/copilot --acp`                            | Shipped (`copilot`)                                                                                 |
+| `glm-acp-agent`           | GLM Agent                  | `npx glm-acp-agent`                                    | Shipped (`glm`)                                                                                     |
+| `goose`                   | goose                      | `goose acp` (binary)                                   | Shipped (`goose`)                                                                                   |
+| `grok-build`              | Grok Build                 | `npx @xai-official/grok agent stdio`                   | Shipped (`grok`; Octant adds `--no-leader`)                                                         |
+| `kilo`                    | Kilo                       | `kilo acp` (binary or `npx @kilocode/cli`)             | Shipped (`kilo`)                                                                                    |
+| `kimi`                    | Kimi CLI                   | `kimi acp` (binary, Apple Silicon only)                | Shipped (`kimi-code`)                                                                               |
+| `mistral-vibe`            | Mistral Vibe               | `vibe-acp` (binary)                                    | Shipped (`mistral-vibe`)                                                                            |
+| `qwen-code`               | Qwen Code                  | `npx @qwen-code/qwen-code --acp --experimental-skills` | Shipped (`qwen`; Octant does not pass `--experimental-skills`)                                      |
+| `opencode`, `opencode-v2` | OpenCode                   | `opencode acp` (binary)                                | Shipped as the native OpenCode driver, not an ACP profile                                           |
+| `antigravity-acp`         | Google Antigravity         | `agy_acp_server.par` (binary)                          | Shipped as `antigravity` on the official `agy` CLI; adding the registry server points to it         |
+| `junie`                   | Junie                      | `junie --acp=true` (binary inside `junie.app`)         | Listed for adding as any ACP agent; profile needs the probe                                         |
+| `amp-acp`                 | Amp                        | `amp-acp` (binary)                                     | Listed for adding as any ACP agent; profile needs the probe                                         |
+| `auggie`                  | Auggie CLI                 | `npx @augmentcode/auggie --acp`                        | Listed for adding as any ACP agent; profile needs the probe                                         |
+| `factory-droid`           | Factory Droid              | `npx droid exec --output-format acp-daemon`            | Listed for adding as any ACP agent; profile needs the probe                                         |
+| `autohand`                | Autohand checkout threads  | `npx @autohandai/autohand-acp`                         | Probe next                                                                                          |
+| `bob`                     | Bob                        | `npx @ibm/bob acp`                                     | Probe next                                                                                          |
+| `codebuddy-code`          | Codebuddy checkout threads | `npx @tencent-ai/codebuddy-code --acp`                 | Probe next                                                                                          |
+| `cortex-code`             | Cortex checkout threads    | `cortex acp serve` (binary)                            | Probe next                                                                                          |
+| `corust-agent`            | Corust Agent               | `corust-agent-acp` (binary)                            | Probe next                                                                                          |
+| `dimcode`                 | DimCode                    | `npx dimcode acp`                                      | Probe next                                                                                          |
+| `dirac`                   | Dirac                      | `npx dirac-cli --acp`                                  | Probe next                                                                                          |
+| `harn`                    | Harn                       | `harn serve acp` (binary)                              | Probe next                                                                                          |
+| `kimchi`                  | Kimchi                     | `kimchi --mode acp` (binary)                           | Probe next                                                                                          |
+| `minimax-code`            | MiniMax checkout threads   | `npx @minimax-ai/code acp`                             | Probe next                                                                                          |
+| `nova`                    | Nova                       | `npx @compass-ai/nova acp`                             | Probe next                                                                                          |
+| `poolside`                | Poolside                   | `pool acp` (binary)                                    | Probe next                                                                                          |
+| `sigit`                   | siGit checkout threads     | `sigit` (binary or `npx @smbcloud/sigit`)              | Probe next                                                                                          |
+| `stakpak`                 | Stakpak                    | `stakpak acp` (binary)                                 | Probe next                                                                                          |
+| `claude-acp`              | Claude Agent               | `npx @agentclientprotocol/claude-agent-acp`            | Blocked: Claude Code stays on the Agent SDK driver                                                  |
+| `codex-acp`               | Codex                      | `npx @agentclientprotocol/codex-acp`                   | Blocked: Codex stays on the app-server driver                                                       |
+| `pi-acp`                  | pi ACP                     | `npx pi-acp`                                           | Blocked: Pi stays on the RPC driver                                                                 |
+| `cursor`                  | Cursor                     | `cursor-agent acp` (binary)                            | Listed for adding as any ACP agent; profile needs the probe                                         |
+| `github-copilot`          | Copilot                    | `npx @github/copilot-language-server --acp`            | Blocked: Copilot ships through the Copilot CLI entry; the language server is not a coding-agent CLI |
+| `agoragentic-acp`         | Agoragentic                | `npx agoragentic-mcp --acp`                            | Blocked: registry quarantine (postinstall script)                                                   |
+| `crow-cli`                | crow-cli                   | `crow-cli acp` (binary)                                | Blocked: registry quarantine (initialize fails)                                                     |
+| `deepagents`              | DeepAgents                 | `npx deepagents-acp`                                   | Blocked: registry quarantine (missing dependency)                                                   |
+| `fast-agent`              | fast-agent                 | `uvx fast-agent-acp -x`                                | Blocked: registry quarantine (initialize times out)                                                 |
+| `minion-code`             | Minion checkout threads    | `uvx minion-code acp`                                  | Blocked: registry quarantine (Python dependency)                                                    |
+| `qoder`                   | Qoder CLI                  | `npx @qoder-ai/qodercli --acp`                         | Blocked: registry quarantine (initialize fails)                                                     |
+| `vtcode`                  | VT checkout threads        | `vtcode acp` (binary)                                  | Blocked: registry quarantine (missing Windows builds) until it is lifted                            |
 
 Decided (maintainer decision, 2026-11-16; Google Antigravity built, the
 rest designed, not built): the probe
@@ -756,10 +756,10 @@ Octant's shared ACP stack, supporting both legacy 1.x npm releases and unified
   prefers the highest semver release.
 - **Modes, permissions, and Auto-review.** Grok Build 2.0 removed
   `bypassPermissions` from `session/set_mode`, offering `default` (Agent),
-  `plan`, and `ask` (used for Chat), and carries per-session permission modes
+  `plan`, and `ask` (used for text threads), and carries per-session permission modes
   in `_meta` on `session/new`, `session/load`, and `session/resume`:
-  `yoloMode: true` for Full access outside Chat, and `autoMode: true` for
-  Grok's built-in Auto-review classifier when a Reviewed Code thread selects
+  `yoloMode: true` for Full access outside text threads, and `autoMode: true` for
+  Grok's built-in Auto-review classifier when a Reviewed checkout thread selects
   the agent's own reviewer (`ownReviewerVersions: ["2.0.31"]`). Legacy 1.x
   keeps its `session/set_mode` mapping (`default`, `plan`, `bypassPermissions`).
 - **Models, context windows, and switching.** Grok Build 2.0 returns
@@ -1001,7 +1001,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
 - **What works on personal Google sign-in now:** Direct interactive threads,
   scheduled routines, Coordinator worker selection and execution, helper runs
   (`agentRun`) in both directions, background/single-shot host model calls,
-  Chat multi-model pool and fallback routing, outside-agent grants, and manual
+  text multi-model pool and fallback routing, outside-agent grants, and manual
   cross-model handoffs all run on a personal Google sign-in without artificial
   blocks.
 - **What stays prohibited and unchanged:** Octant still never reads/replays
@@ -1025,7 +1025,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   | `refusesHelperRuns`                                         | Cross-model helper/subagent delegation (`agentRun`) in both directions                                              |
   | `refusesUnattendedRuns` (+ `routineConfirmation`)           | Coordinator workers, unattended scheduled routines, wakes, Auto-fix, goal rounds, and continuations                 |
   | `refusesBackgroundModelCalls`                               | Host background/single-shot calls (titles, Shield Judge, memory, PR reviewers, commit/PR drafts, image description) |
-  | `refusesAutomaticCrossModelRouting`                         | Chat multi-model pool selection and automatic provider fallback                                                     |
+  | `refusesAutomaticCrossModelRouting`                         | Text multi-model pool selection and automatic provider fallback                                                     |
   | `refusesOutsideAgents`                                      | Agent-grant sessions driving Antigravity threads                                                                    |
   | `refusesManualCrossModelHandoff`                            | Human-triggered cross-provider switches                                                                             |
 
@@ -1041,7 +1041,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
     and reports Ready.
   - **A thread on either sign-in:** may start helpers on other providers.
 
-- **No sandbox in Work and Code outside Strict.** There the CLI starts as the
+- **No sandbox in folder and checkout threads outside Strict.** There the CLI starts as the
   person's own terminal would start it, at every level: no Octant sandbox, no
   network allowlist, the person's environment less Octant's own variables
   and the key of the agent's own Octant account
@@ -1055,7 +1055,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   reach. Cost: below Full access the process itself may read and write
   anything the person can, and Octant's protected files and network limits do
   not bind it; only the approvals it asks for do.
-- **Where the sandbox stays.** A readiness check, Chat (which has no folder),
+- **Where the sandbox stays.** A readiness check, text threads (which has no folder),
   Plan (which writes nothing), Strict, an explicit sandbox policy, and a Full
   access thread that keeps the sandbox start inside Octant's deny-default
   sandbox. Under Strict, Network limits still reach only Google's sign-in and
@@ -1079,11 +1079,11 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   file, outside Strict"). Agent Platform signs in with the host's Application
   Default Credentials, which `gcloud auth application-default login` writes
   to `~/.config/gcloud/application_default_credentials.json`, under a
-  built-in protected path. Where the CLI starts unconfined (Work and Code
+  built-in protected path. Where the CLI starts unconfined (folder and checkout threads
   outside Strict, Full access, Windows) it reads the file as on its own. A
   sandboxed launch of an Agent Platform instance may read exactly that file,
   by its literal and resolved path, and nothing else in `~/.config/gcloud`,
-  never with a write: outside Strict (Chat and Plan, as the AWS profile is
+  never with a write: outside Strict (text threads and Plan, as the AWS profile is
   readable there, but not inside a sandbox the thread keeps or one the person
   chose) and in its readiness check, which otherwise runs Strict-shaped, so
   **Check connection** can reach Ready on macOS and Linux. On macOS the grant
@@ -1106,7 +1106,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   grant Claude Code's runtime measured as the least that reads a keychain
   sign-in (exec of `/usr/bin/security`, the `com.apple.SecurityServer` and
   `com.apple.securityd.xpc` lookups, a literal read of
-  `~/Library/Keychains/login.keychain-db`, and process-fork, which Chat and
+  `~/Library/Keychains/login.keychain-db`, and process-fork, which text threads and
   Plan otherwise deny). The rules follow the built-in secret-file denials, so
   a path the person protects in Settings still wins; nothing grants a Keychain
   write, no other file in that folder is readable, and no other profile gets
@@ -1140,8 +1140,8 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   `allow_once`, an approval chooses it only where approvals hold for the
   session. Any other approval is refused as unsupported and nothing reaches
   the CLI, so no approval is recorded that the CLI never got: the request
-  stays pending, and Code keeps the ask open for a denial, which sends the
-  reject; Work keeps the request pending and shows the person the agent's
+  stays pending, and a checkout thread keeps the ask open for a denial, which sends the
+  reject; a folder thread keeps the request pending and shows the person the agent's
   reason. A helper run's answers each cover one action (maintainer
   decision, 2026-12-29), except where the person chooses Allow for this
   session. Outside Strict, while the host's How long approvals last is Up to the
@@ -1212,10 +1212,9 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   The child is observable only through what the parent reports.
 - **Attachments.** With embedded context, Gemini models also accept MP4,
   WebM, QuickTime, MPEG and Ogg video as base64 resource bytes. The probe
-  and the sending process each check the model and negotiated inputs. Work
-  and Code keep path delivery for other models and containers. The desktop
-  Chat composer accepts native audio and video for models that list them.
-- **Fork and rewind.** CLI 1.5.28 introduced message anchors. Code records
+  and the sending process each check the model and negotiated inputs. Folder and checkout threads keep path delivery for other models and containers. The desktop
+  text composer accepts native audio and video for models that list them.
+- **Fork and rewind.** CLI 1.5.28 introduced message anchors. A checkout thread records
   the last assistant message ID only with load, fork and close support.
   A copy requires an idle source with the same instance, folder, mode and
   model. Octant replays the source under Plan and passes the assistant ID as
@@ -1251,7 +1250,7 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
 Kept, where other ACP clients of the CLI differ: the self-update guard (other
 clients both set and leave it), `--disable-telemetry` where the launch keeps
 telemetry closed, Strict and Network
-limits as the person sets them, and Chat and Plan, which those clients do not
+limits as the person sets them, and text threads and Plan, which those clients do not
 have. Google's guide says a prompt sent while a turn runs steers that turn
 instead of starting a new one, so the profile steers (`steersMidTurn`, see
 [Approvals kept for the session, and steering](#approvals-kept-for-the-session-and-steering)).
@@ -1298,7 +1297,7 @@ An untrusted agent at Full access gets the wall Accept edits has, since it
 is not yet trusted to run open. `own` is the launch every shipped ACP
 profile gets outside Strict below Full access: the agent's own settings
 decide what Strict would fix (its channels, the fixed environment, Octant's
-protected files inside its folders). In Work and Code it starts with no
+protected files inside its folders). In folder and checkout threads it starts with no
 Octant sandbox, on the agent's own approvals
 ([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)).
 A command is an absolute executable path with
@@ -1384,7 +1383,7 @@ advertises. The model is set in the spelling the session reported
 (`modelSelection: "follow-session"`): its `model` config option, or else
 `session/set_model` when it reports `models`, and not at all when the
 session already opened on that model. No mode is selected (`selectsNoMode`), since no mapping of
-Chat, Work, Code and Plan onto the agent's own modes was read; Plan's
+every thread and Plan onto the agent's own modes was read; Plan's
 read-only wall and the level's approvals are Octant's sandbox and approval
 bridge. It names no reviewed-release feature (compaction, file review,
 forms, warm reuse, unadvertised HTTP tools), so none is offered at any level,
@@ -1493,8 +1492,7 @@ Nothing is inferred from the registry entry alone.
    `loadSession`, session resume, `promptCapabilities`, and
    `mcpCapabilities.http`.
 4. **Session.** `session/new` in the project root, the models and modes or
-   config options it returns, and the mapping of Chat, Work, Code, and Plan
-   to them; a mode with no safe mapping is refused by the profile.
+   config options it returns, and the mapping of every thread and Plan to them; a mode with no safe mapping is refused by the profile.
 5. **Prompt.** A streamed reply, tool calls with their declared kinds, a
    permission request answered once, an `execute` request refused at the
    agent, and the stop reason. A shell command that runs with no request

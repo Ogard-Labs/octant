@@ -15,7 +15,7 @@ maintainer gate.
 
 ## Debugger outcome
 
-A person working in a Code thread at a local window, or on a device they
+A person working in a checkout thread at a local window, or on a device they
 paired, picks a debug configuration, presses Start, and the program stops at their breakpoints in
 the Monaco editor. They see the call stack and variables, step, continue,
 evaluate an expression they type, and stop. The adapter and the program run in
@@ -164,7 +164,7 @@ format nobody has).
   when the thread is at Full access outside Strict, while keeping confirmation
   required below Full access.
 - **Launch decision.** A pure `decideDebugSessionStart` takes the host platform,
-  the thread's mode, posture and Strict value, who caused the start, the
+  the thread's binding, posture and Strict value, who caused the start, the
   approval, and whether the configuration's paths still resolve. It returns a
   launch shape (confinement `none` and the open network on Windows outside
   Strict) or the first refusal in this order: `unsupported-platform` (Strict on
@@ -363,7 +363,7 @@ frame ends the session. Each request has a 10-second deadline and reports
   result, marked as outside content. No subagent, hook, or other tool
   reaches a session. Built
   ([Agent debug tool rules](#agent-debug-tool-rules)).
-- **Code only, macOS and Linux, and Windows outside Strict.** As the
+- **Checkout threads only, macOS and Linux, and Windows outside Strict.** As the
   companion: on Windows the adapter and program run with confinement `none`
   on the open network after the level's confirmation, a child connecting on
   loopback, and a session ends when Strict turns on.
@@ -435,8 +435,8 @@ is described in [Attach to a running process](#attach-to-a-running-process).
   text, variables, output, expressions, stopped frames or a session ID. It is
   not journaled, backed up, exported or replicated by the host. The host receives
   verified locations at Start and keeps none after the session. A successful person-triggered thread
-  purge result received by this browser clears that origin's exact Code thread configuration across its window
-  and checkout namespaces; another mode with the same ID is unaffected. A local
+  purge result received by this browser clears that origin's exact checkout thread configuration across its window
+  and checkout namespaces; a thread with another binding and the same ID is unaffected. A local
   storage failure is reported and cleanup can be retried without another host
   purge. A renderer that was offline during the purge cannot claim remote device
   erasure. Browser storage may be cleared independently.
@@ -481,8 +481,8 @@ leave a choice open.
   `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, and
   `GITHUB_ENTERPRISE_TOKEN`).
 - **Start decision.** `decideDebugSessionStart` refuses a thread that is not a
-  Code thread as `mode-prohibited`, after `unsupported-platform` and before
-  `plan-read-only`, because the kind is Code only. A start from anything but a
+  checkout thread as `mode-prohibited`, after `unsupported-platform` and before
+  `plan-read-only`, because the kind is checkout threads only. A start from anything but a
   local window, a device the host's own person paired (DB7), or the thread's
   agent through its tool (DB8) is `local-host-required`. The policy decides
   coverage itself: an approval covers a start only for the same configuration
@@ -632,9 +632,9 @@ leave a choice open.
   [Attach to a running process](#attach-to-a-running-process); the tool offers
   no source fetch, no memory view, and no exception-filter change. It acts on
   the thread's one session and never names a session id.
-- **Where it is offered.** On a Code turn whose provider carries Octant's
+- **Where it is offered.** On a checkout turn whose provider carries Octant's
   tools, outside Plan, on a macOS or Linux host where at least one
-  `debug-adapter` is effective in Code, and where the thread's profile does
+  `debug-adapter` is effective in checkout threads, and where the thread's profile does
   not leave `octant_debug` out. Otherwise it is absent, not shown disabled.
   It is built as the language tool is: contributed to the turn's tool set,
   reaching the session host only through the calls the window's routes make.
@@ -789,7 +789,7 @@ under the rules below.
 These details take the more restrictive option wherever the decisions above
 leave a choice open.
 
-- **Where it lives.** Run and debug is a tool in a Code thread's side panel. It
+- **Where it lives.** Run and debug is a tool in a checkout thread's side panel. It
   reads the thread and checkout the dock follows and calls the five local-window
   routes through `@octant/client-runtime/code-debug-client`; it decides no
   refusal itself. The listing names the thread's running session, so a session

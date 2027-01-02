@@ -65,12 +65,12 @@ provider's wire behaviour, gated by the thread's
 [guardrail level](approvals.md#guardrail-levels-and-strict) (on by default at
 every level; the person turns it off per account or per thread):
 
-| Provider     | With the setup off                                                                                                                                  | With the setup on                                                                                                                                                                                        | Built                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code  | `settingSources: []`, `skills: []`, no subagent tool; `WebSearch` and `WebFetch` only in Work and Code outside Plan                                 | The person's setting sources (home and trusted Project), skills, plugins, hooks, and MCP servers; its subagent tool; `WebSearch` and `WebFetch`; `permissionMode: "auto"` as Reviewed's default reviewer | Reviewed with its own reviewer, in Code                                                                                                                                                                                                                                                                                                                                                                |
-| Codex        | Its subagents; Project skills disabled by path; in Chat each named MCP server switched off; `web_search = "disabled"`                               | Its subagents; Project skills; the person's MCP servers in Chat; `approvalsReviewer: "auto_review"` as Reviewed's default reviewer                                                                       | Reviewed with its own reviewer, in Code                                                                                                                                                                                                                                                                                                                                                                |
-| Mistral Vibe | `VIBE_SKILL_PATHS="[]"`, `VIBE_DISABLED_SKILLS='["*"]'`, `VIBE_INCLUDE_PROJECT_CONTEXT="false"`, `VIBE_DISABLED_TOOLS='["web_search","web_fetch"]'` | Its own skills and Project context; a trusted Project's tools and MCP servers; its auto-approve mode as Reviewed's default reviewer                                                                      | Reviewed with `auto-approve`, in Code (`harnessAutoReview` supported); with the setup on, the skill (registry skills included), Project context, MCP server, connector, and hook guards unset, and in a trusted Project `VIBE_TOOL_PATHS` unset and the `.vibe` entries readable; `accept-edits` at Accept edits; questions on 3.0.3 through the questionnaire                                         |
-| OpenCode     | Skills and project config off, `skill` denied; `websearch` and `webfetch` denied at every level; Octant's denies outrank saved grants; `once` only  | The person's own permission rules; "always" answers in Work; its `subagent` delegation; its skills; `bash` and `task` in Work as in Code; Reviewed through Octant Shield                                 | With the setup on: `skill` asked rather than denied with the skill switch unset, a remembered approval in Work answered `always`, its delegation followed as child runs, the MCP servers and permission rules in the person's own configuration, and in a trusted Project outside Plan `OPENCODE_DISABLE_PROJECT_CONFIG` unset; outside folders at Full access; Reviewed through Octant Shield at Auto |
+| Provider     | With the setup off                                                                                                                                  | With the setup on                                                                                                                                                                                        | Built                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code  | `settingSources: []`, `skills: []`, no subagent tool; `WebSearch` and `WebFetch` only in folder and checkout threads outside Plan                   | The person's setting sources (home and trusted Project), skills, plugins, hooks, and MCP servers; its subagent tool; `WebSearch` and `WebFetch`; `permissionMode: "auto"` as Reviewed's default reviewer | Reviewed with its own reviewer, in checkout threads                                                                                                                                                                                                                                                                                                                                                      |
+| Codex        | Its subagents; Project skills disabled by path; in text each named MCP server switched off; `web_search = "disabled"`                               | Its subagents; Project skills; the person's MCP servers in text threads; `approvalsReviewer: "auto_review"` as Reviewed's default reviewer                                                               | Reviewed with its own reviewer, in checkout threads                                                                                                                                                                                                                                                                                                                                                      |
+| Mistral Vibe | `VIBE_SKILL_PATHS="[]"`, `VIBE_DISABLED_SKILLS='["*"]'`, `VIBE_INCLUDE_PROJECT_CONTEXT="false"`, `VIBE_DISABLED_TOOLS='["web_search","web_fetch"]'` | Its own skills and Project context; a trusted Project's tools and MCP servers; its auto-approve mode as Reviewed's default reviewer                                                                      | Reviewed with `auto-approve`, in checkout threads (`harnessAutoReview` supported); with the setup on, the skill (registry skills included), Project context, MCP server, connector, and hook guards unset, and in a trusted Project `VIBE_TOOL_PATHS` unset and the `.vibe` entries readable; `accept-edits` at Accept edits; questions on 3.0.3 through the questionnaire                               |
+| OpenCode     | Skills and project config off, `skill` denied; `websearch` and `webfetch` denied at every level; Octant's denies outrank saved grants; `once` only  | The person's own permission rules; "always" answers in folder threads; its `subagent` delegation; its skills; `bash` and `task` in folder threads as in checkout threads; Reviewed through Octant Shield | With the setup on: `skill` asked rather than denied with the skill switch unset, a remembered approval in folder answered `always`, its delegation followed as child runs, the MCP servers and permission rules in the person's own configuration, and in a trusted Project outside Plan `OPENCODE_DISABLE_PROJECT_CONFIG` unset; outside folders at Full access; Reviewed through Octant Shield at Auto |
 
 OpenCode reads its instruction files as it does on its own, at every level
 and with the setup on or off: no launch sets `OPENCODE_DISABLE_CLAUDE_CODE`
@@ -99,7 +99,7 @@ and the account's sign-in file exemptions apply to reads as before.
 
 With the setup on, Claude Code starts with `settingSources: ["user"]` (plus
 `project` and `local` in a trusted Project), `skills: "all"`, and the `Agent`,
-`WebSearch`, `WebFetch`, and `Skill` tools, with every hook off by flag in Chat
+`WebSearch`, `WebFetch`, and `Skill` tools, with every hook off by flag in text threads
 and Plan. With its tool servers on (every level but Plan) it starts with
 `strictMcpConfig: false` in every Project, so the account's own MCP servers,
 its claude.ai connectors, and its plugins' servers start
@@ -111,7 +111,7 @@ Plan access" also starts with `strictMcpConfig: false` and `user`, under a flag
 `disableClaudeAiConnectors`, so only the marked servers start; Codex switches
 every unmarked server off by name in a Plan thread's config, and OpenCode's
 Plan launch carries only the marked servers
-([Plan and Chat tool parity](approvals.md#approval-policies)). A Project's `.mcp.json` stays held until
+([Plan and text tool parity](approvals.md#approval-policies)). A Project's `.mcp.json` stays held until
 the person trusts the Project: Claude Code 2.1.211 reads `.mcp.json` only
 while the `project` setting source is on, its home servers only while `user`
 is, and its per-folder servers only while `local` is (read from the bundled
@@ -123,15 +123,15 @@ person installed and enabled in home settings load whenever the launch reads
 them: the SDK's `plugins` option, which Octant leaves empty, only adds
 session plugin folders, and Claude Code loads every plugin its merged
 settings enable. A plugin's hooks follow the hooks switch (`disableAllHooks`
-holds them in Chat and Plan), and its MCP servers follow the tool-server
+holds them in text threads and Plan), and its MCP servers follow the tool-server
 switch. Codex starts
 with no `skills.config` rules, no per-name `mcp_servers` switch-off,
-plugins and apps on in Chat, and an app-server that has no subagent
+plugins and apps on in text threads, and an app-server that has no subagent
 switches, at every level; a subagent's requests come back on its own thread
 id and are answered through the parent's session. With Run as itself off for
-the account, the resolved setup has `subagents` off in Chat, in Plan, and at
+the account, the resolved setup has `subagents` off in text threads, in Plan, and at
 Guarded, Accept edits, and Reviewed, unless the thread chose On or the Project
-trusts Codex; Full access in Work and Code still turns it on, and a thread's
+trusts Codex; Full access in folder and checkout threads still turns it on, and a thread's
 Off keeps it off everywhere. Where `subagents` is off, Codex's app-server is
 leased with `features.multi_agent=false`, `features.multi_agent_v2=false`, and,
 from 0.145.0, `agents.enabled=false` (`codexAppServerArgs`), so Codex's own
@@ -142,7 +142,7 @@ OpenCode stops denying `websearch` and `webfetch`, and Mistral Vibe launches
 without `VIBE_DISABLED_TOOLS`. The web search data policy does not change
 `webTools`: it governs Octant's own backends only
 ([Web search backends](web-search-backends.md#in-a-vendor-runtime)). Mistral Vibe unsets
-`VIBE_ENABLE_SUBAGENTS` in Work and Code outside Plan, so its subagents
+`VIBE_ENABLE_SUBAGENTS` in folder and checkout threads outside Plan, so its subagents
 follow the person's setup at every level there (maintainer decision,
 2026-11-14). Read from the 3.0.3 source on 2026-11-14, a subagent's
 approval reaches `session/request_permission` on the parent's session as
@@ -164,9 +164,8 @@ that Octant cannot see its tool calls and that the agent may approve them
 itself; a run as any agent but Vibe's read-only built-in `explore` (grep,
 read_file and skill in 3.0.3) also marks the thread as having read outside
 content, under `hosted-tool`, since it may have done so unseen. In Plan and
-Chat the allowlist keeps a session opening and switching only on the modes
-Octant selects: `ask`, `plan`, `accept-edits` (Accept edits in Work and
-Code; it approves Vibe's own writes and edits and asks for the rest, inside
+text threads the allowlist keeps a session opening and switching only on the modes
+Octant selects: `ask`, `plan`, `accept-edits` (Accept edits in folder and checkout threads; it approves Vibe's own writes and edits and asks for the rest, inside
 the Accept edits wall), and `auto-approve` (maintainer decision,
 2026-11-14). With the allowlist unset, a person whose own agent lists leave
 out a mode Octant selects gets a refused session start, not a different
@@ -176,7 +175,7 @@ OpenCode in a trusted Project outside Plan loads the Project's own
 configuration exactly as it does on its own: the launch leaves
 `OPENCODE_DISABLE_PROJECT_CONFIG` unset, so OpenCode reads the Project's
 `opencode.json(c)` and its `.opencode` agents, commands, plugins, and tools
-(maintainer decision, 2026-11-14). In Plan, in Chat, and in a Project not
+(maintainer decision, 2026-11-14). In Plan, in text threads, and in a Project not
 trusted for OpenCode the variable stays set and none of it loads, so Plan
 stays read-only. Rationale: OpenCode loads a Project's files after the
 launch's private configuration (v2.0.27 `packages/core/src/config.ts:230-237`
@@ -193,7 +192,7 @@ and Octant's app-managed tools are offered beside them below Full access, as
 at Full access, instead of being refused.
 
 Claude always reads the person's global `CLAUDE.md` and the Project's, in
-every Project and in Work, even before the Project is trusted (maintainer
+every Project and in folder threads, even before the Project is trusted (maintainer
 decision, 2026-11-14). Claude Code loads them only through the `user` and
 `project` setting sources, and the `project` source also loads the Project's
 settings and hooks, so it still waits for trust. Where a source is off,
@@ -222,40 +221,39 @@ gate, so below Full access a file or import the secret guard protects (the
 check a `Read` of it meets) is skipped as `protected` before it is opened,
 and at every level so is the account's own sign-in (`.credentials.json`,
 `.claude.json` and its backups, a secure-storage folder of its own); at Full
-access the secret guard does not apply, as for Claude's own tools. Chat (no folder) and single-use sessions
+access the secret guard does not apply, as for Claude's own tools. Text threads (no folder) and single-use sessions
 read none.
 
 The setup is on by default for every key provider account at every level;
 the person turns it off per account or per thread
 ([Architecture: providers](../architecture.md#providers)). An account the
 person turned off carries none of it below Full access, and never the
-runtime's own web search and fetch: `webTools` resolves off in every mode and
+runtime's own web search and fetch: `webTools` resolves off in every thread and
 at every level, Full access, a trusted Project, and the thread's On included
 (maintainer decision, 2026-11-15). Each driver honors it with the web-tools
 switch in the table above.
 
-Plan's read-only rule and Chat's withheld filesystem and shell stay at every
+Plan's read-only rule and a text thread's withheld filesystem and shell stay at every
 level, and the provider's telemetry and self-update follow the person's two
 provider switches ([Provider channel switches](#provider-channel-switches)),
-which no native feature turns on. The provider's own memory is on by default in Work and Code outside
+which no native feature turns on. The provider's own memory is on by default in folder and checkout threads outside
 Plan, as in the provider's own app, and the person turns it off per
 provider account (maintainer decision, 2026-11-14; the account stores only
 the off, as `ownMemory: false`, and an older stored `true` reads as on).
 With it on, Claude Code launches without `CLAUDE_CODE_DISABLE_AUTO_MEMORY`,
-in Plan and Chat too with its memory read-only (Octant's gate refuses a file
+in Plan and text threads too with its memory read-only (Octant's gate refuses a file
 write into the account's `CLAUDE.md` or a `projects/<folder>/memory/` folder
 there, since Claude Code's own check allows one unasked), and Codex's
 app-server starts without the `features.memories=false` override, on a
-process of its own: outside Strict in every mode, Plan and Chat included, as
-in Codex itself (maintainer decision, 2026-11-21); under Strict in Work and
-Code outside Plan only, because Codex writes `~/.codex/memories` by itself
+process of its own: outside Strict in every thread, Plan and text included, as
+in Codex itself (maintainer decision, 2026-11-21); under Strict in folder and checkout threads outside Plan only, because Codex writes `~/.codex/memories` by itself
 after a turn (maintainer decision, 2026-11-16;
 [architecture](../architecture.md#security-and-authority));
 OpenCode and Mistral Vibe have no such memory and no setting
-([architecture](../architecture.md#modes-chat-work-and-code)). Work and Code share one capability set, so each runtime starts a Work
-session with its shell at the thread's level exactly as it starts a Code
+([architecture](../architecture.md#one-thread-and-its-bindings)). Folder and checkout threads share one capability set, so each runtime starts a folder
+session with its shell at the thread's level exactly as it starts a checkout
 session, as the
-[architecture's Work rules](../architecture.md#modes-chat-work-and-code)
+[architecture's folder rules](../architecture.md#one-thread-and-its-bindings)
 state per provider. A native child run, a native
 web read, and a provider's review verdict are journaled where the runtime
 reports them; where it does not, the capability report says so.
@@ -285,7 +283,7 @@ and file review behavior below was reviewed on 3.2.0. Later releases keep
 each feature unverified, subject to the same live checks. Older or unreadable
 releases cannot claim it on the strength of a newer release.
 
-The ACP usage update omits the remaining Vibe Code allowance. For an API-key
+The ACP usage update omits the remaining Vibe checkout allowance. For an API-key
 instance Octant reads the monthly window from Mistral's billing endpoint
 with the key Settings already holds under the
 [account usage endpoint](provider-registry.md#provider-sign-in-and-account-usage) rule.
@@ -304,7 +302,7 @@ question and option identities are generated by Octant. A global comment
 is unavailable because this wire has no place to return it. Invalid answers
 leave the question pending; accepted answers are one-use. Interrupt, turn end
 and scope closure cancel the owned callback, and late answers are refused.
-Chat, Work and Code use their existing questionnaire surface. Work additionally
+Text, folder and checkout threads use their existing questionnaire surface. A folder thread additionally
 sanitizes displayed text and accepts a structural response under its existing
 no-path/no-URL boundary before private SDK serialization. No account call,
 source fixture or empty-history probe constitutes signed-in acceptance.
@@ -316,7 +314,7 @@ retained with the process and removed when it closes. The account's sign-in,
 native setup and session store stay in place. A linked, protected or unreadable
 configuration refuses the launch to protect the person's files and account.
 
-**Fork and rewind.** Code records the last live assistant message ID when the
+**Fork and rewind.** A checkout thread records the last live assistant message ID when the
 agent offers load, fork and close. A same-folder rewind uses an isolated Plan
 process to load the recorded session and locate the user message whose final
 answer matches that ID. Vibe takes the user ID in `session/fork`'s
@@ -356,7 +354,7 @@ session and removes the temporary observers before scoped process cleanup.
 This request adapter does not implement an automatic-compaction policy.
 
 **Native file review.** Current checkout Changes can read Vibe's checkpoint,
-edit scopes, comparisons and line anchors only while the original Code
+edit scopes, comparisons and line anchors only while the original checkout
 session is idle and retained. The pool normally keeps a process for 30 seconds
 and holds at most four across providers. Eviction, another turn or process
 exit can end availability earlier. Processes bound to a per-turn sandbox
@@ -365,7 +363,7 @@ cold load. Octant never recreates it from Git, starts a new session or sends
 a prompt for review. After eviction, [saved checkout comparisons](code-worktrees.md#saved-file-review)
 remain available independently of Vibe's decisions.
 
-Only a person in a local window with write access to Code can approve or
+Only a person in a local window with write access to checkout threads can approve or
 revert an eligible pending text edit for the selected file and provider
 scope. Revert needs explicit confirmation. Octant rechecks authority, the
 bound checkout and working folder, session, provider, model, current policy,
@@ -433,7 +431,7 @@ provider once, in the provider's own answer shape, when the person sends it:
 | Octant's harness  | the `ask-user` tool              | as the agent wrote it                                                                  | the decoded response, as the tool's result                                                           |
 
 The managed question tool accepts files when the person writes an answer.
-Direct endpoints use `ask-user`. A Chat, Work or Code lead with
+Direct endpoints use `ask-user`. A text, folder or checkout lead with
 [managed tools](#managed-runtime-tool-transport) can call `octant_ask_user`
 through a dynamic tool (Codex), the SDK server (Claude Code), a session MCP
 bridge (local OpenCode and capable ACP agents), the Pi extension, or
@@ -499,7 +497,7 @@ What stays fatal is what guards authority or the transport:
   while the announcement names the same session, version and model, the access
   the host last gave it, and no tool or connection beyond what it was granted.
   Its folder is judged as [every tool call is](runtime-claude.md): a folder the
-  session holds, or outside Strict in Work and Code any other, where each call
+  session holds, or outside Strict in folder and checkout threads any other, where each call
   still asks. Anything wider, or another identity, ends the session.
 - A malformed approval or question request. It is never answered allow.
 - Transport corruption: malformed JSON framing or an oversize line.
@@ -578,7 +576,7 @@ clearing or completing the goal releases an idle turn. `/goal`, `/goal pause`
 and `/goal clear` need no new execution. These are OpenCode's own goals.
 They never set or complete an Octant thread goal.
 
-**Project models.** Opening the Work or Code picker asks the host for the
+**Project models.** Opening the folder or checkout picker asks the host for the
 chosen account's models in the authorized Project or checkout. This requires
 native Project configuration. The local driver reads static model
 entries under `providers` or the legacy `provider` key in regular
@@ -596,7 +594,7 @@ catalogue or another Project.
 loopback. The server must reject anonymous access to `/api/info` with 401.
 Octant then uses the account's stored password with the default `opencode`
 username and refuses redirects. The server must see the same absolute
-Project paths. Only trusted Work and Code sessions with native Project
+Project paths. Only trusted folder and checkout sessions with native Project
 configuration outside Strict, Plan and the local sandbox can run there.
 Octant applies session permissions but cannot confine that process or
 control the server's plugins. It never adopts its PID, installs a local
@@ -656,7 +654,7 @@ OpenCode's other read-only tools without asking: `todowrite`, `todoread`,
 2026-11-14), and outside Strict so do Ask first and Accept edits
 (maintainer decision, 2026-11-25; built); under Strict those two levels
 keep asking for them. A web read or code search still marks the thread as outside
-content, as in Work and Code; in Plan edits, the shell, delegation, and outside
+content, as in folder and checkout threads; in Plan edits, the shell, delegation, and outside
 folders stay denied, and the person's own deny rules still apply. OpenCode
 has no per-launch MCP flag; it registers runtime MCP servers through
 `PUT /api/experimental/mcp/{server}` (removed with `DELETE`), which Octant
@@ -685,26 +683,25 @@ hostile-configuration check proves no other tool enters the launch), not a
 feature claim, so the release-range rule under
 [Probe before a profile ships](runtime-acp.md#probe-before-a-profile-ships) does not widen
 them: on any other release a Full access thread is offered the tools as
-mixed, and so is a Work or Code thread outside Strict below Full access
+mixed, and so is a folder or checkout thread outside Strict below Full access
 ([Octant's tools outside Strict](#octants-tools-outside-strict)). OpenCode's
 other floors (native file-change and compaction routes from 2.2.0, the
 person's own configuration and steering from 2.4.1) are the earliest releases
 whose server was read for those routes, and every later release keeps them;
 each switches its feature off on an older release and reports it as
 unavailable there. Project resolution
-starts Git, which the Chat, Plan, and Work jail refuses; on macOS those
+starts Git, which the text thread, Plan, and folder jail refuses; on macOS those
 launches get the failing `git` stand-in described under
-[Security and authority](../architecture.md#security-and-authority), so OpenCode offers turns in
-every mode there. On Linux it runs turns in every mode too (maintainer
-decision, 2026-11-16, replacing the 2026-11-14 refusal of Chat and Plan): its
-Chat and Plan launches start processes inside a read-only capsule with the
+[Security and authority](../architecture.md#security-and-authority), so OpenCode offers turns in every thread there. On Linux it runs turns in every thread too (maintainer
+decision, 2026-11-16, replacing the 2026-11-14 refusal of text threads and Plan): its
+text thread and Plan launches start processes inside a read-only capsule with the
 same stand-in first on `PATH`, and the probe attests that capsule
-([Plan and Chat tool parity](approvals.md#approval-policies)). On Windows
-it runs turns in every mode outside Strict without an Octant jail (below). A
-host that is neither macOS, Linux, nor Windows refuses a Chat or Plan launch before
-it starts with a sentence naming why and reports `turnModes` with Chat and
+([Plan and text tool parity](approvals.md#approval-policies)). On Windows
+it runs turns in every thread outside Strict without an Octant jail (below). A
+host that is neither macOS, Linux, nor Windows refuses a text thread or Plan launch before
+it starts with a sentence naming why and reports `turnModes` with text threads and
 Plan unsupported (`host-confinement`), which the provider's Settings page
-shows as where it runs turns. Rationale: there the jail Chat and Plan need can
+shows as where it runs turns. Rationale: there the jail text threads and Plan need can
 start no process, so it cannot give them the `git` the runtime starts. 2.0.22 names its turn events without the `session.next.`
 prefix earlier 2.x builds used (`session.text.*`, `session.reasoning.*`,
 `session.tool.*`, `session.step.*`, `session.execution.*`), identifies a
@@ -720,7 +717,7 @@ is `{decision}`. An approval is answered `once` unless the host's default is
 `project-default` and the person let OpenCode run as itself
 ([Key providers](#key-providers)): `always` saves a grant in OpenCode's data
 directory, which it shares with the person's own use, outside Octant's
-revocation. A Code thread's approval is answered `once` on either of the
+revocation. A checkout thread's approval is answered `once` on either of the
 thread's settings, whatever the host's default
 ([The thread's own persistence](runtime-acp.md#the-threads-own-persistence)), and does not
 say a grant is saved. In a folder thread it is answered `always` (built): the answer is journaled
@@ -748,8 +745,8 @@ honours permission grants the person saved in OpenCode itself for the
 same repository: OpenCode keys them by the repository's root commit, keeps
 them in its own data store (shared with the person's own use because
 provider credentials live there), and applies them as allow after Octant's
-rules. Octant's denies still win, so Plan's denials hold (Work's shell
-and subagents follow the level as Code's do), and Octant itself never writes such a grant because
+rules. Octant's denies still win, so Plan's denials hold (a folder thread's shell
+and subagents follow the level as a checkout thread's do), and Octant itself never writes such a grant because
 it answers approvals `once`. With the setup on, the person's OpenCode rules
 apply over Octant's level rules, with Plan and a mode's withheld tools still
 Octant's denies and the outside-directory ask below Full access still
@@ -798,7 +795,7 @@ are written into the launch's private configuration as `mcp.<name>`, which
 tools follow the level instead of being denied outright; a server's environment and
 headers keep only a reference to a variable the host has (`{env:NAME}`), and a
 server whose command line or URL carries a credential is left out, so the
-secret stays where the person keeps it. Plan keeps them off, and Chat's confinement still applies to
+secret stays where the person keeps it. Plan keeps them off, and a text thread's confinement still applies to
 what they run. `task` is always allowed outside Plan, and Plan still denies it
 (maintainer decision, 2026-11-15; built;
 [the provider's own permission system decides](approvals.md#approval-policies)).
@@ -910,7 +907,7 @@ release whose server was read for them (read again at 2.2.0). `GET
 `{location, data}`, each entry `{name, description?}`: the built-in `init` and
 `review`, commands from the launch's configuration, and each MCP prompt as
 `server:prompt`. The probe lists them into the observation's `commands`, and a
-Work or Code session replaces that list when it starts or resumes, as Claude
+folder or checkout session replaces that list when it starts or resumes, as Claude
 Code's and an ACP agent's are ([Architecture: the composer's `@` and
 `/`](#managed-runtime-tool-transport)). The answer is untrusted: a body over
 256 KiB lists none, and an entry whose name Octant cannot send as `/name` is
@@ -940,10 +937,10 @@ session's resume may reuse is bounded to 128 catalogues held for 30 minutes
 each, dropped oldest-first past that; a resume that misses simply installs
 no app tools rather than another session's, and a deleted or stale session's
 catalogue is dropped with it. Such a turn runs
-in every mode, Chat and Plan included (maintainer decision, 2026-11-16;
+in every thread, text threads and Plan included (maintainer decision, 2026-11-16;
 built). A command may run a shell before the model sees it: a configured
 command's template expands `` !`…` `` through OpenCode's shell, which asks no
-approval, inside the launch's own confinement, so in Chat and Plan, whose
+approval, inside the launch's own confinement, so in text threads and Plan, whose
 launch allows no process and binds the root read-only, that expansion fails
 and the command cannot write, as the level's tool rules require.
 
@@ -960,7 +957,7 @@ carry.
 
 ### OpenCode 2 on the person's own configuration
 
-From OpenCode 2.4.1, outside Strict, a Work or Code session outside Plan
+From OpenCode 2.4.1, outside Strict, a folder or checkout session outside Plan
 whose person let OpenCode run as itself reads the person's own OpenCode
 configuration, cache, state and temporary locations, as OpenCode does in a
 terminal (maintainer decision, 2026-11-25; built,
@@ -1008,7 +1005,7 @@ file, so none of those loaded.
   self-update, and the launch reads the catalogue the person's own OpenCode
   cached ([Provider channel switches](#provider-channel-switches)).
 - **What keeps the private configuration.** Strict, a session whose setup is
-  off, Chat, Plan, a kept or chosen sandbox (whose wall opens only the
+  off, text threads, Plan, a kept or chosen sandbox (whose wall opens only the
   private folders), the readiness check, and a release older than 2.4.1, the
   first read for how it orders the inline configuration.
 - **Steering.** From 2.4.1 a message the person sends into a running turn is
@@ -1045,7 +1042,7 @@ Not built yet:
 ### Octant's tools outside Strict
 
 On a release not proved exclusive (every release but 2.0.22 and 2.0.27,
-OpenCode 2.4.1 included), a Work or Code thread outside Strict, below Full
+OpenCode 2.4.1 included), a folder or checkout thread outside Strict, below Full
 access and outside Plan, is offered Octant's tools (Browser, Canvas and the
 other app-managed tools) at Ask first, Accept edits and Auto, labelled as
 mixed with tools Octant did not supply (maintainer decision, 2026-11-25;
@@ -1064,7 +1061,7 @@ the label says so, as it does at Full access.
   resolves none reads as Strict and keeps the earlier answer.
 - **What the launch admits.** Octant's tools enter a runtime proved
   exclusive, a trusted Project's launch, a Full access launch, and, outside
-  Strict, a Work or Code launch outside Plan with no Octant sandbox,
+  Strict, a folder or checkout launch outside Plan with no Octant sandbox,
   whichever configuration it reads. A launch that fell back to the private
   configuration (rules too long for the inline document, or the person's own
   `mcp.use` allow policy) carries them too: the tools sit beside no more
@@ -1132,14 +1129,14 @@ Strict as on the level: a session asking for the other Strict value than the
 running process was started with is refused, as a wider level is, and the
 next start launches a fresh process.
 
-An empty Work or Code thread can start from one of the person's own
-OpenCode sessions in its folder (`openCodeNativeSessions.ts`), and a Code
+An empty folder or checkout thread can start from one of the person's own
+OpenCode sessions in its folder (`openCodeNativeSessions.ts`), and a checkout
 fork continues OpenCode's own fork of the source session. OpenCode keeps
 every session in one store, which a launch shares with the person's own use,
 so the sessions it lists for a folder are the person's and Octant's alike.
 Listing, taking up and forking run against a server for the folder started
-outside any thread: the readiness check's launch (Chat's posture, or Work's
-at Ask first where OpenCode's Chat and Plan jail starts no process), held
+outside any thread: the readiness check's launch (a text thread's posture, or a folder thread's
+at Ask first where OpenCode's text-thread and Plan jail starts no process), held
 as its own lease per folder so its confinement binds that folder. Sessions
 are listed through `GET /api/session` with the folder as `directory`
 (opencode 2.0.22 and 2.2.0, `protocol/src/groups/session.ts`).
@@ -1189,7 +1186,7 @@ opened for the fork's own folder and mode is forked; another folder or mode,
 an anchor OpenCode no longer holds, or a runtime without the routes goes
 back with the text handoff.
 
-A Code rewind continues the same kind of copy: OpenCode reports
+A checkout rewind continues the same kind of copy: OpenCode reports
 `sessionRollback` supported, and the rewound thread's next turn resumes
 OpenCode's fork of the kept turn's session cut at that turn's anchor, under
 the same folder and mode checks, so the removed turns never reach the model
@@ -1232,7 +1229,7 @@ connection check binds it as the root, and a bound root is never counted as an
 account home, so before this Pi died reading its own working folder
 ("EPERM: process.cwd failed", Pi 1.6.0, 2026-12-01) and never passed a check.
 
-Outside Strict, in Work and Code outside Plan, where the launch has no Octant
+Outside Strict, in folder and checkout threads outside Plan, where the launch has no Octant
 sandbox, Pi runs on the person's real home and Pi agent folder with its own
 discovery on (maintainer decision, 2026-11-25; built, `piRunsOnOwnHome`).
 `HOME` and `PI_CODING_AGENT_DIR` stay as the host has them, so Pi's shell
@@ -1242,7 +1239,7 @@ its own settings list, as in the person's terminal. The launch is
 `--mode rpc --no-approve --extension <bridge> --tools … --session-dir …`:
 Octant's bridge still loads, `--no-approve` still keeps a Project's own
 `.pi` files out, and `--session-dir` keeps the thread's sessions in Octant's
-Pi session folder on either home. Strict, Chat, Plan and a kept or chosen
+Pi session folder on either home. Strict, text threads, Plan and a kept or chosen
 sandbox keep the managed home, the one home folder the sandbox opens for
 writing, and the rest of this section describes that launch.
 
@@ -1252,11 +1249,11 @@ provider, so no account or thread switch reaches its driver, and the default
 lives in `piOwnSetup` (`piProcess.ts`); a switch would need Pi in the key
 provider list and the contract, which this change leaves alone.
 
-| Launch                         | The person's own Pi setup                                                                       | Tools                                                                                   |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Chat                           | None                                                                                            | None                                                                                    |
-| Plan                           | Skills (`--skill`), prompt templates (`--prompt-template`), context files                       | `read`, `grep`, `find`, `ls`                                                            |
-| Work and Code, any other level | As Plan, plus each top-level extension file or folder in `extensions`, named with `--extension` | Pi's seven built-ins, Octant's app tools, and, from Pi 1.1.0, the extensions' own tools |
+| Launch                                       | The person's own Pi setup                                                                       | Tools                                                                                   |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Text threads                                 | None                                                                                            | None                                                                                    |
+| Plan                                         | Skills (`--skill`), prompt templates (`--prompt-template`), context files                       | `read`, `grep`, `find`, `ls`                                                            |
+| Folder and checkout threads, any other level | As Plan, plus each top-level extension file or folder in `extensions`, named with `--extension` | Pi's seven built-ins, Octant's app tools, and, from Pi 1.1.0, the extensions' own tools |
 
 On the managed home Pi's own discovery stays off (`--no-skills`, `--no-prompt-templates`,
 `--no-extensions`) and the person's resources are named by path, because
@@ -1288,9 +1285,9 @@ Octant's bridge, or one naming no extension, still fails it.
 Pi's prompt carries images: a model whose `input` in Pi's own model list
 names `image` takes image attachments, sent as the prompt's `images`, and the
 driver reports `nativeAttachments` supported when any listed model does. In
-Work and Code any other file is named by its path in the thread's attachments
+folder and checkout any other file is named by its path in the thread's attachments
 folder, which Pi's launch confinement reads and never writes, at every level;
-in Chat it follows Chat's rule. An image to a text-only model is refused unless
+in text threads it follows a text thread's rule. An image to a text-only model is refused unless
 Sees images describes it. Pi repeats a prompt back, images included, in the
 user message's `message_start` and `message_end` and in the run's `agent_end`
 (measured with Pi 1.6.0 against a local model: a 1.5 MB image came back as
@@ -1320,8 +1317,7 @@ A message the person sends into a running Pi turn is steered into it with
 Pi's RPC `steer`, which Pi delivers after the current step finishes its tool
 calls and before the next model call (Pi's RPC command reference); a steer Pi
 declines leaves the turn as it was and reads as not steered. The person may
-compact a Pi session between turns: Pi's RPC `compact` compacts it in any
-mode, and the reply's `tokensBefore` and `estimatedTokensAfter` are reported
+compact a Pi session between turns: Pi's RPC `compact` compacts it in any thread, and the reply's `tokensBefore` and `estimatedTokensAfter` are reported
 with the requested compaction, which may take up to ten minutes. A refusal
 from Pi is reported as a failed compaction that may have changed the session,
 since its reply does not say how far it got.
@@ -1368,7 +1364,7 @@ switch off the bridge registers no hook and nothing is prepared. Oh My Pi's
 bridge is a different extension and reports `backgroundCompaction`
 unsupported.
 
-An empty Work or Code thread can start from one of the person's own Pi
+An empty folder or checkout thread can start from one of the person's own Pi
 sessions in its folder (`piNativeSessions.ts`). Pi keeps each session as a
 JSONL file under `<sessions>/--<folder>--/<timestamp>_<id>.jsonl`, where
 `<sessions>` is `PI_CODING_AGENT_SESSION_DIR`, else the agent folder's
@@ -1383,7 +1379,7 @@ working on it; the copy's `parentSession` is the record that a thread holds
 that session, which is then neither offered again nor adopted by a second
 thread. A `sessionDir` set in Pi's settings file is not read.
 
-A Code fork continues a copy of the source's Pi session, made as Pi's own
+A checkout fork continues a copy of the source's Pi session, made as Pi's own
 fork makes one (`forkPiSession`). A completed Pi turn names the id of the
 last entry Pi wrote to the session as its native anchor, read from the
 session file's tail when the run settles. The driver's `forkSession` writes
@@ -1396,7 +1392,7 @@ with and refuses a resume onto another); any other fork, an anchor the file
 no longer holds, a file over 64 MB, or a fork session that already has a
 history goes back with the text handoff.
 
-A Code rewind continues the same kind of copy: Pi reports `sessionRollback`
+A checkout rewind continues the same kind of copy: Pi reports `sessionRollback`
 supported, and the rewound thread's next turn resumes a new session file
 copied through the kept turn's anchor entry, under the same folder, mode and
 model checks. Pi's own way back in a session (moving the leaf to an earlier
@@ -1408,7 +1404,7 @@ through Octant's checkpoints, as for every provider.
 
 ### OpenCode and Pi without Octant's sandbox
 
-On macOS and Linux a Work or Code launch of OpenCode or Pi below Full access
+On macOS and Linux a folder or checkout launch of OpenCode or Pi below Full access
 outside Strict starts with no Octant sandbox, as every Windows launch does,
 and the provider's own approvals hold the thread's level (maintainer
 decision, 2026-11-21; built). The rule is the domain's
@@ -1431,7 +1427,7 @@ ACP agents; `openCodeStartsUnconfined` (`openCodeProcess.ts`) and
   `find`, `ls` and Octant's app tools, so `bash`, `edit` and `write` and an
   extension's own tools all ask. The launch runs on the person's real home
   with Pi's own discovery on ([Pi](#pi)), approvals on.
-- **Still wrapped:** Chat, Plan, Strict, a Full access thread that keeps its
+- **Still wrapped:** Text threads, Plan, Strict, a Full access thread that keeps its
   sandbox, a chosen sandbox policy, and the readiness check and version
   read. Open Full access stays unwrapped as before.
 - **No wall:** an unwrapped launch takes no egress proxy and no
@@ -1455,7 +1451,7 @@ Strict is on](approvals.md#approval-policies)).
 
 ## Oh My Pi
 
-Oh My Pi (`omp`) runs Chat, Work and Code over its own RPC connection.
+Oh My Pi (`omp`) runs text, folder and checkout threads over its own RPC connection.
 The compatibility baseline is 19.5.1. A later release keeps the capabilities
 it demonstrates, marked unverified. The connection check reads the version,
 models and session state. Octant sends images only to models that advertise
@@ -1478,10 +1474,10 @@ belongs to the originating call, and cancellation ends that wait. No
 loopback server or persistent change to the person's MCP settings is needed.
 The runtime has no native question callback in this integration.
 
-The launch selects the built-in tools for the mode. Chat has none. Plan
-keeps `read`, `grep` and `glob`. Work and Code outside Plan also have
+The launch selects the built-in tools for the mode. A text thread has none. Plan
+keeps `read`, `grep` and `glob`. Folder and checkout threads outside Plan also have
 `write`, `edit` and `bash`. Octant's own extension forwards approval
-requests under the thread's access level. Work and Code load the person's
+requests under the thread's access level. Folder and checkout threads load the person's
 skills, prompt templates and global instructions. When native tools are
 available, Octant trusts its approval extension. With prompt prediction
 enabled, reusable sessions outside Plan can also load Octant's prediction
@@ -1494,9 +1490,9 @@ must say the session has settled or a matching `session_settled` must
 follow. A rejected prompt fails the turn.
 
 A running turn can take a steering message. An idle session accepts
-requested compaction. An empty Work or Code thread can adopt a copy of a
+requested compaction. An empty folder or checkout thread can adopt a copy of a
 session from the same folder. Sessions are read under `~/.omp/agent/sessions` or
-the selected profile's session folder. A Code fork or rewind copies the session
+the selected profile's session folder. A checkout fork or rewind copies the session
 through the kept turn's recorded entry. The source remains untouched.
 See [native session anchors](provider-sessions.md#native-session-anchors).
 
@@ -1517,7 +1513,7 @@ payload is omitted because it replaces those rules. App tools require a process
 receipt attesting that external MCP, plugins, and skills cannot enter the
 runtime. Ordinary inherited configuration does not supply that attestation and,
 under Strict below Full access, continues to report app tools as unsupported.
-Outside Strict a Work or Code thread below Full access and outside Plan is
+Outside Strict a folder or checkout thread below Full access and outside Plan is
 offered them labelled as mixed (`appManagedToolsOutsideStrict: "mixed"`;
 [Octant's tools outside Strict](#octants-tools-outside-strict)). At Full access
 such a runtime is still offered Octant's tools, labelled as mixed with tools
@@ -1842,7 +1838,7 @@ its status are in
   launch carries no sandbox settings at all (the SDK port refuses one that
   does): one asking for that sandbox with `failIfUnavailable` would leave
   every command unable to run.
-- **Chat** outside Strict starts unconfined on every provider family (maintainer
+- **Text threads** outside Strict start unconfined on every provider family (maintainer
   decision, 2026-11-19: outside Strict, the provider's own rules apply and
   Octant adds none of its own; the one exception is an ACP agent whose person
   turned its own setup off while it holds back setup in the home folder,
@@ -1851,25 +1847,25 @@ its status are in
   and none of the person's resources; Claude with no file or shell tool in its
   session's tool list (`claudeExecutionOptions` leaves out `Read`, `Grep`,
   `Glob`, `LS`, `Edit`, `Write`, `NotebookEdit`, `Bash` and the task tools on
-  Windows); OpenCode with a deny-everything Chat permission ruleset of its own
+  Windows); OpenCode with a deny-everything text permission ruleset of its own
   (`*` denied, keeping only Octant's session tool bridge and `question`
   open, with no Octant isolation); and ACP agents on their own permission
   handling with no Octant isolation. Both the provider card and Settings
   capability wording state honestly that outside Strict on Windows OpenCode's
-  own permission rules, not Octant, keep its file and shell tools off in Chat
+  own permission rules, not Octant, keep its file and shell tools off in text threads
   (and its command templates and plugins run as they do in OpenCode itself),
   and that an ACP agent's own permission handling, not Octant confinement,
-  applies in Chat.
-- **Refused by name:** Strict at every level, Chat included ("Strict needs a
+  applies in text threads.
+- **Refused by name:** Strict at every level, text included ("Strict needs a
   sandbox Windows doesn't have yet"), and Full access with the sandbox kept. A
   launch that does not carry its Strict value is Strict.
 - **An ACP agent's own setup turned off** (maintainer decision, 2026-11-22;
   built). Below Full access, a launch whose person turned the agent's own
   setup off refuses before its version is read wherever the profile holds
   setup back (`forbiddenRootEntries`, `hostDeniedEntries` or the sign-in
-  folder's `forbiddenEntries`; in Chat, which has no Project folder, only the
+  folder's `forbiddenEntries`; in text threads, which has no Project folder, only the
   host's entries count), naming the agent and offering to turn its setup on,
-  switch to Full access (Work and Code only, since Chat turns run at Ask
+  switch to Full access (folder and checkout threads only, since text turns run at Ask
   first), or use a Mac or Linux host (`acpWindowsLaunch` in
   `acpProcess.ts`). On macOS and Linux the sandbox's deny rules are that
   hold-back ([ACP agents outside Strict](provider-confinement.md#sandbox-and-confinement-matrix));
@@ -1918,7 +1914,7 @@ its status are in
   `packages/domain/src/providerRuntimeIntegration.test.ts` for the derived
   context facts, and `apps/web/src/providers/ProviderRuntimeIntegrationFacts.test.tsx`
   and `apps/web/src/context/ComposerContextMeter.test.tsx` for how they show.
-- Held standing context, before and after on a real Claude Code or Codex Code
+- Held standing context, before and after on a real Claude Code or Codex checkout
   session: `apps/server/src/providers/heldTurnContext.benchmark.test.ts`
   (opt-in through `OCTANT_HELD_CONTEXT_MEASURE_CLAUDE=1` or
   `OCTANT_HELD_CONTEXT_MEASURE_CODEX=1`, run with `bun run test:evidence`).
@@ -1937,11 +1933,11 @@ its status are in
 Managed runtime tool transport uses the provider SDK's existing tool-request
 and tool-answer contract. The adapter's in-process server exposes only the
 current app-authored catalogue; external provider tool-server configuration
-stays disabled. Code browser sessions can request an inline approval without
+stays disabled. Checkout browser sessions can request an inline approval without
 raising thread access. The grant is bound to the exact browser context and
 owner, and browser-service policy is checked again before effects. Answering
 the prompt with "always allow" journals the origin into shell settings, so a
-new browsing context for that origin opens without asking — in Code, in Work,
+new browsing context for that origin opens without asking — in checkout threads, in folder threads,
 and for later sessions — until the person forgets it under Settings; rebinding
 an existing context to a different model or authority still asks, because the
 remembered grant covers the page, not who drives it. The remembered set grows
@@ -1990,7 +1986,7 @@ below it they ask
 and "Always allow" is remembered per site, folder and profile, as for a
 save. The size and held-file caps are
 Settings defaults, not constants (maintainer request, 2026-11-12), and so is
-the count of files one upload may send, five by default. Work and Code ask on
+the count of files one upload may send, five by default. Folder and checkout threads ask on
 the same Browser approval card and read the remembered answer through one
 function, so "Always allow" exists in both. An answer given on a Private page
 covers Private pages alone; an answer remembered before the page was recorded
@@ -2010,7 +2006,7 @@ owns its file, quota and per-operation rules.
 Tool definitions carry the agent's usage guidance alongside their argument
 schemas. App-owned tools are capability families: one tool per object —
 `octant_browser`, `octant_computer`, `octant_threads` and `octant_terminal` in
-Work and Code, in Code `octant_apple`, `octant_android`, `octant_pull_request`,
+folder and checkout threads, in checkout threads `octant_apple`, `octant_android`, `octant_pull_request`,
 and `octant_github`, and for Zen's assistant `octant_zen` — with its actions in
 an `operation` enum. The always-visible tool prefix stays small and
 cache-stable, so a family's description says only what an agent must know
@@ -2020,13 +2016,13 @@ demand. The managed tool set answers help from the family's own static text
 reaches the family's executor, so every other action passes the same server
 policy before any effect. A family whose grant or capability is off is
 omitted rather than advertised and refused: Browser when the provider has no
-verified tool transport, the thread's tool constraints exclude it, or a Code
+verified tool transport, the thread's tool constraints exclude it, or a checkout
 host lends no browser; Apple or Android when the host has no toolchain to
 lend; the threads tool's `board` operation and the side-task tool's `board`
 target outside the designated planner thread. A family whose operations differ
 by turn lists only the ones this turn may use in its enum, and its `help`
 covers only those: `octant_threads` drops `send`, `acknowledge`, and
-`receipts` in Plan and in Work. Browser shares one definition across modes.
+`receipts` in Plan and in folder threads. Browser shares one definition across threads.
 
 Omission is decided per session where the runtime keeps its own tool list,
 because a tool list sits at the start of a provider's cached prompt and any
@@ -2055,7 +2051,7 @@ change to it re-bills the whole conversation:
   require the person's explicit fresh-session text handoff choice; the host
   never pretends a resume changed Codex's fixed catalogue.
 
-Each mode offers only its admitted tools, so every runtime receives the same
+Each binding offers only its admitted tools, so every runtime receives the same
 definitions without a separate global tool installation or prompt catalogue,
 through the transport its adapter verified:
 
@@ -2089,57 +2085,59 @@ agent session, a routine's own Browser target and a saved flow (maintainer
 decision, 2026-11-13); detail is in
 [Provider runtimes](#local-server-provider-adapter).
 
-## Work driver posture
+<a id="work-driver-posture"></a>
 
-Each provider driver starts a session acquired in Work mode exactly as it
-starts a Code session at the same level, and a Work turn journals `shell` and
+## Folder driver posture
+
+Each provider driver starts a session acquired in folder threads exactly as it
+starts a checkout session at the same level, and a folder turn journals `shell` and
 `git` as the level it ran at (`guarded`, `provider-review` for Reviewed, or `full-access`;
 `denied` on a turn accepted before the shared rule was built), with
 `confinement` `unconfined` at Full access. Built per runtime:
 
-- **Claude Code:** the Work session starts with its shell tool, at the
-  thread's level as in Code (Guarded asks per command, Reviewed uses its
+- **Claude Code:** the folder session starts with its shell tool, at the
+  thread's level as in checkout threads (Guarded asks per command, Reviewed uses its
   automatic mode, Full access runs unattended). Its session outlives the
   turn while background work runs, with live tasks and runtime-started
-  turns as in Code, and an empty Work thread can continue a Claude Code
+  turns as in checkout threads, and an empty folder thread can continue a Claude Code
   session begun outside Octant in the folder its turns run in
   ([Provider runtimes](runtime-claude.md#background-commands-and-runtime-started-turns)).
-  Claude's own plan-then-approve works as in Code: `EnterPlanMode` and,
-  from Plan, `ExitPlanMode` reach the person as level changes, and a Work
-  Plan session starts with Code Plan's read-only tool list and profile
+  Claude's own plan-then-approve works as in checkout threads: `EnterPlanMode` and,
+  from Plan, `ExitPlanMode` reach the person as level changes, and a folder
+  Plan session starts with checkout Plan's read-only tool list and profile
   ([Provider runtimes](runtime-claude.md#plan-mode-as-level-changes)).
-- **Codex:** Work threads start and resume with the shell features on and the
-  approval policy and sandbox the level maps to in Code; `command` and
-  `permissions` requests inside the root reach the person at Guarded. A Work
-  thread reads the folder's `AGENTS.md` as Code does (maintainer decision,
-  2026-11-14). An empty Work or Code thread can continue one of the person's
-  own Codex sessions in its folder, and a Code fork continues a copy of
+- **Codex:** Folder threads start and resume with the shell features on and the
+  approval policy and sandbox the level maps to in checkout threads; `command` and
+  `permissions` requests inside the root reach the person at Guarded. A folder
+  thread reads the folder's `AGENTS.md` as a checkout thread does (maintainer decision,
+  2026-11-14). An empty folder or checkout thread can continue one of the person's
+  own Codex sessions in its folder, and a checkout fork continues a copy of
   Codex's own thread
   ([Provider runtimes: Codex](runtime-codex.md)).
-- **OpenCode:** the session rules no longer deny `bash` and `task` in Work;
-  the posture's rules apply as in Code (`task` is allowed outside Plan
+- **OpenCode:** the session rules no longer deny `bash` and `task` in folder threads;
+  the posture's rules apply as in checkout threads (`task` is allowed outside Plan
   at every level,
   [OpenCode subagents](#opencode-subagents-strict-and-sessions)).
-- **Pi:** the Work session starts with its shell tool.
+- **Pi:** the folder session starts with its shell tool.
 - **ACP agents, Mistral Vibe included:** an `execute` request reaches the
-  person at Guarded as in Code, and a Work launch gets the exec and fork a
-  Code launch at that level gets.
-- **Octant Harness:** a Work harness thread has the shell port a Code harness
+  person at Guarded as in checkout threads, and a folder launch gets the exec and fork a
+  checkout launch at that level gets.
+- **Octant Harness:** a folder harness thread has the shell port a checkout harness
   thread has, on the network its level resolves, under the same harness
   authority.
-- **Host:** a Work thread takes Auto, Ask first, Accept edits, or Full access
+- **Host:** a folder thread takes Auto, Ask first, Accept edits, or Full access
   from Settings › Threads when it is created and switches from its composer
   (`change-work-thread-access`, journaled on the thread); raising a thread or
-  the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
+  the Settings default to Full access is open to a local window and to a device the host's own person paired, as in checkout threads (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
   a routine, a delegated turn) runs the turn at the thread's level clamped to
   its own (`clampFolderThreadAccess`).
 
-- **Developer tools:** a Work Project's switch
+- **Developer tools:** a folder Project's switch
   (`change-work-project-developer-tools`, journaled as
   `project.work-developer-tools-changed@1` with who and when on the Project)
   is set from a local window or a device the host's own person paired (maintainer decision, 2026-11-12). It
-  shows the Project terminal and Project actions, the developer surfaces Work
-  has today; no thread's authority reads it. A server Work Project's separately
+  shows the Project terminal and Project actions, the developer surfaces a folder thread
+  has today; no thread's authority reads it. A server folder Project's separately
   journaled choice exposes saved actions in Settings and the active
   header/palette, plus the person's Project terminal in the bound Settings
   row. Hiding it closes that person's SSH session without changing task or
@@ -2147,22 +2145,22 @@ starts a Code session at the same level, and a Work turn journals `shell` and
   owns that surface and its lifecycle.
 
 An ACP agent whose shell runs in-process with no protocol request reports
-`unsupported` at Guarded and Reviewed and runs only at Full access, in Work as
-in Code (built: the profile's `shellWithoutRequest`; no shipped profile sets
-it). Octant Shield answers a Work thread's approvals at Auto on
-every runtime that routes them to Octant, as it answers a Code thread's:
+`unsupported` at Guarded and Reviewed and runs only at Full access, in folder threads as
+in checkout threads (built: the profile's `shellWithoutRequest`; no shipped profile sets
+it). Octant Shield answers a folder thread's approvals at Auto on
+every runtime that routes them to Octant, as it answers a checkout thread's:
 the Octant Harness, Claude Code, Codex, OpenCode, ACP agents, and Pi, judged
-against the Project folder and counted against the Work thread's spend; see
+against the Project folder and counted against the folder thread's spend; see
 [Octant Shield](shield.md#octant-shield-1).
 
-A driver that cannot run a Work session at the level in force reports so and
+A driver that cannot run a folder session at the level in force reports so and
 keeps the narrower behavior; it never runs commands under a weaker guard
 than the level names.
 
 ## Provider cloud jobs
 
 A person may separately opt an endpoint into provider-hosted execution and
-submit an immutable cloud job from an existing local Code thread. The thread,
+submit an immutable cloud job from an existing local checkout thread. The thread,
 checkout and ordinary tools remain local; there is no automatic cloud routing.
 Only the exact bounded text reviewed for that job is sent. Octant attaches no
 files, conversation history, environment, host tools, MCP servers, Browser,
@@ -2182,7 +2180,7 @@ route is exposed. Runtime activation and observed capability checks still
 apply.
 
 Opt-in defaults off independently for each provider instance. A local window or
-a device the host's own person paired that can open the current Code Project and
+a device the host's own person paired that can open the current checkout Project and
 thread opts in and submits (maintainer decision, 2026-11-12; built under
 **Paired devices and cloud jobs** below); unproved devices, restricted
 devices, routines, subagents and headless callers receive no implicit authority.
@@ -2239,7 +2237,7 @@ acting device:
   session) as `unauthorized` before the job is journaled. An agent grant
   never spends a cloud account, whatever its level; routines, subagents and
   headless callers stay refused.
-- **Which thread.** A device may submit from a Code thread whose Project is
+- **Which thread.** A device may submit from a checkout thread whose Project is
   active on the host and reachable to it, as for every other device route
   (no workspace on the host is bound for a device). Everything a window's
   submission rechecks is rechecked for the device: Project binding,
@@ -2302,7 +2300,7 @@ renderer or the model chooses where an image goes.
   `nativeAttachments` and the model image input, as for any attachment; an
   agent runtime, an Ollama vision model, or an OpenAI- or Anthropic-style
   endpoint whose model reads images qualifies, Amazon Bedrock does not). A
-  Chat Project has no provider policy to apply. Unlike other roles, an empty
+  memory Project has no provider policy to apply. Unlike other roles, an empty
   Sees images is off, like the Advisor: the job never falls back to the
   Builder, which may not read images.
 - **The call.** One tool-less request in a scratch folder outside every
@@ -2312,7 +2310,7 @@ renderer or the model chooses where an image goes.
   most three). An answer that read outside content on the way is not used.
   The input is a PNG, JPEG, GIF, or WebP of at most 10 MB, the attachment
   bound; the description is cut at 4,000 characters and says so.
-- **An attached image.** In Chat, Work, and Code, a turn whose model cannot
+- **An attached image.** In every thread, a turn whose model cannot
   take an attached image is no longer refused when Sees images can describe
   it: the image stays attached for the record, and the model gets
   "[Image <name> (attachment <id>), described by <model> (<provider>)]:
@@ -2322,11 +2320,11 @@ renderer or the model chooses where an image goes.
   images. Set a model that sees images in Model roles." and the models
   passed over. A Stop or a revoked admission while the images are described
   sends no further one. The words stay durable so a later turn's history and
-  a compaction read them with the person's message: Code describes before it
+  a compaction read them with the person's message: A checkout thread describes before it
   journals the turn's start and keeps the words in its content store behind
   `describedImages` on the start, so a restart sends the same words and asks
-  no model again; Work keeps them in `describedImages` on the accepted turn,
-  beside the prompt it already journals; Chat keeps them in the thread's
+  no model again; a folder thread keeps them in `describedImages` on the accepted turn,
+  beside the prompt it already journals; a text thread keeps them in the thread's
   content store behind `describedImages` on the attempt, purged with the
   thread. The transcript says "<name> described by <model> (<provider>)". A
   composer whose model cannot read images asks the host
@@ -2334,11 +2332,11 @@ renderer or the model chooses where an image goes.
   refuses a window that may not see the named Project) and accepts the image
   when Sees images can describe it. A person's own image adds no
   outside-content mark.
-- **`octant_look`.** Offered to a Chat, Work, or Code turn only while the
+- **`octant_look`.** Offered to a turn only while the
   thread cannot take an image from Octant and Sees images can describe one
   for its Project, through the same per-turn tool contributions every runtime
-  receives. It takes an attachment id of the thread, or (Work and Code) a file
-  path relative to the thread's folder, confined like the Code file reads (no
+  receives. It takes an attachment id of the thread, or (folder and checkout threads) a file
+  path relative to the thread's folder, confined like the checkout file reads (no
   `..`, no absolute path, no link out of the folder, no URL), and an optional
   question of at most 500 characters. Reading a file the thread may already
   read needs no new approval. Neither source marks the thread, so the result
@@ -2363,7 +2361,7 @@ sends audio only to the Voice endpoint the host selects
   own), and over a ceiling it is refused with the ceiling's own reason and
   nothing sent. What it used is recorded on the usage ledger under the thread
   whose image it was, with the describing model, as an `image-description`
-  request on its own `image-description-usage` aggregate. A Work turn's
-  images are admitted this way before the turn's own admission. In Chat the
+  request on its own `image-description-usage` aggregate. A folder turn's
+  images are admitted this way before the turn's own admission. In text threads the
   words are written in the same journal transaction as the attempt that
   names them, so a send refused before that leaves no row behind.

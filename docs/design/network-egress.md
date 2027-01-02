@@ -12,7 +12,7 @@ event and wire schemas (`packages/contracts/src/toolEgress.ts`), the host proxy
 heads and ClientHellos in `nativeHarnessEgressWire.ts`), the grants,
 learn-mode proposals, rules lists, journal records, and recovery
 (`nativeHarnessEgressRules.ts`, served by `nativeHarnessEgressRoutes.ts`, shown
-in a Code thread's Agents tab as Network access), and the confinement wiring:
+in a checkout thread's Agents tab as Network access), and the confinement wiring:
 the `proxied` level in the Seatbelt builder (`process/seatbeltProfile.ts`) and
 the bubblewrap capsule with its forwarder (`process/linuxConfinement.ts`,
 `process/proxiedNetworkEgress.ts`), chosen per command by the harness
@@ -31,11 +31,11 @@ proposal the person sees, never a rule by itself.
 
 **Where it applies.** The harness `bash` tool and the repository test runs a
 harness thread starts, on a thread whose tool egress resolves
-`provider-endpoints-only` (Work and Code at approval-gated and
+`provider-endpoints-only` (folder and checkout threads at approval-gated and
 auto-accept-edits). Under
 this design that policy materializes as a new third OS level, `proxied`,
 instead of `allow`, so the name finally means what it says for tools: the
-command reaches only what a rule names. `none` (Plan, Chat, a child
+command reaches only what a rule names. `none` (Plan, text threads, a child
 without network authority) is unchanged and runs no proxy. Full access and an
 explicit network approval (`unrestricted`) keep OS `allow`. `web-fetch` and
 `web-search` run in the server process, not in a confined command, and keep
@@ -367,7 +367,7 @@ where it was or narrows it:
   a replay of every row on seeded journals, unreadable revocations included.
   Measured on a journal of 2,000 settled launches (37,162 rows, about 24,000 of
   them decision batches), startup went from 2.7 s to 0.25 s.
-- _Where the lists show._ A Code thread's Agents tab shows one **Network
+- _Where the lists show._ A checkout thread's Agents tab shows one **Network
   access** fact once its commands run through these rules, or once the thread
   holds a rule or a proposal: a label beside the coordination card's Model,
   Turns and Session stats, in their form, since a row of its own read as a
@@ -395,7 +395,7 @@ where it was or narrows it:
   cannot be recorded returns `unavailable` without its output.
 - _Which commands._ `bash` and `goal-check`, the two harness tools that run a
   command, and each command `diagnostics` runs, which is authorized as a `bash`
-  call. Each run is one launch named by its authorized call. The Code
+  call. Each run is one launch named by its authorized call. The checkout
   terminal, Git, and provider runtimes are unchanged.
 - _Proxy variables._ The launch adds the proxy variables after the
   environment check, which refuses lowercase names from any caller, so only
@@ -433,7 +433,7 @@ where it was or narrows it:
   Node) is unverified until there is a CI job with bubblewrap and a signed
   feed.
 - _The tainted thread's command confirmation._ When a lead's `bash` or
-  `goal-check` on a tainted Work or Code thread will run on `proxied`, its single-use
+  `goal-check` on a tainted folder or checkout thread will run on `proxied`, its single-use
   approval lists the hosts the thread's live thread and Project rules name,
   preselected, then the thread's open proposals, unticked, at most 192 entries
   and none of them a `call` rule; an aggregate whose revocations cannot be read
@@ -452,7 +452,7 @@ where it was or narrows it:
   command lists the same hosts afresh and reaches nothing it was not given. A
   confirmation whose command never runs on `proxied` (the posture changed
   meanwhile, or a check stopped first) is dropped and grants nothing.
-- _A child's command confirmation._ A networked Code child's `bash` or
+- _A child's command confirmation._ A networked checkout child's `bash` or
   `goal-check` that will run on `proxied`, clamped to its parent's posture,
   while the parent or the child is tainted asks on the parent's thread the
   same way: single-use, naming the child, and listing the parent's hosts
@@ -564,7 +564,7 @@ proofs that suite already holds:
    covers the proposal card and the rules lists.
 4. **Confinement wiring and the switch.** The `proxied` OS level in the
    Seatbelt builder and the bubblewrap capsule with its forwarder, and the
-   harness ports that launch with it. This phase is what changes Code harness
+   harness ports that launch with it. This phase is what changes checkout harness
    commands on approval-gated and auto-accept-edits threads from open network
    to ruled network, and it lands only
    after phases 2 and 3 are in, so no release has those commands on `proxied`
@@ -646,10 +646,10 @@ first body line stays the machine-readable `octant-egress-refused: <reason>
 beside it under Recently refused in Settings › Permissions › Network limits. No
 host is allowed by default beyond the provider's own endpoints: a package
 registry or the Project's Git remote over HTTPS needs a Project egress rule
-or a safe network. Which hosts an ordinary Code turn reaches has not been
+or a safe network. Which hosts an ordinary checkout turn reaches has not been
 measured on a live turn yet; that measurement is a maintainer check.
 
-**Where it applies.** Every wrapped runtime below Full access, Plan and Chat
+**Where it applies.** Every wrapped runtime below Full access, Plan and text
 included: OpenCode, ACP agents, Pi, and the Codex app-server, each launch
 (and each probe) on a listener of its own. Claude's own process gets a
 listener of its own too (runtime `claude`), started with the session before
@@ -716,7 +716,7 @@ while that thread is marked ([Octant Shield](shield.md#octant-shield-1), safe
 networks). Thread rules and learn mode do not apply to a
 runtime, because a runtime serves a folder, not one thread; its Project comes
 from the folder (a managed worktree's own thread's Project, else the
-innermost active Work or Code Project whose bound folder holds it), and a
+innermost active folder or checkout Project whose bound folder holds it), and a
 folder no Project holds gets the account default and no Project rules.
 
 **Unlisted hosts at Auto and Ask first.** At Auto, where the launch knows it
@@ -725,7 +725,7 @@ goes to the reviewer hook (`RuntimeNetworkReviewer`) before its refusal is
 answered; the proxy decides again once the reviewer answers or 20 seconds
 pass. The reviewer composed there is [Octant Shield](shield.md#octant-shield-1)
 (`shield/shieldNetworkReview.ts`): the launch names its thread directly (a
-Work request's session) or by its provider session, which a running Code
+folder request's session) or by its provider session, which a running checkout
 turn holds, and Shield judges a `network-access` call naming only the host,
 the port, and the runtime. Shield answers only on a thread whose reviewer it
 is, never on a tainted thread, and its decision shows on the thread's

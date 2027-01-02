@@ -1,13 +1,15 @@
-# Code checkouts and worktrees
+# Checkouts and worktrees
 
-[Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
+[Architecture](../architecture.md#one-thread-and-its-bindings) states the system boundary.
 
-## Moving an idle Code conversation
+<a id="moving-an-idle-code-conversation"></a>
+
+## Moving an idle checkout conversation
 
 A [personal move](hub-and-spokes.md#moving-a-personal-conversation) keeps the
 source checkout intact. The computer running the thread checks the local
 window, inspects the branch and exports the completed conversation. The
-destination must have an eligible, active single-root Code Project
+destination must have an eligible, active single-root checkout Project
 with the same origin digest and an eligible base, an allowed provider and a current
 binding. When several qualify, the person chooses one before reviewing
 the move. No checkout path, repository address, file content, provider
@@ -139,7 +141,7 @@ choose **Move and continue**, review one message and confirm the destination
 Project, provider, model and possible charge. The private move carries no
 prompt or permission to run a provider. After a fresh activation receipt,
 the confirming window submits the message through the ordinary authenticated
-Code turn route. The move id identifies this operation and its new session.
+checkout turn route. The move id identifies this operation and its new session.
 
 To prevent an unintended provider run or an edit in a different checkout
 even with Strict off, the destination checks the original thread version,
@@ -154,7 +156,7 @@ destination before sending again.
 
 ## Git handover
 
-If a Code move is refused, the owner of an idle, independent thread can
+If a checkout move is refused, the owner of an idle, independent thread can
 choose **Hand over with Git**. This is a distinct publication. The thread,
 conversation, index and checkout stay here. Show the exact origin, base,
 new branch, final tracked changes, selected new files, exclusions and the
@@ -223,7 +225,7 @@ stay read-only.
 ## Repository identity
 
 On desktop, open **Environment → Thread folders and repositories** in an
-active Code thread with an available plain-folder checkout, including one
+active checkout thread with an available plain-folder checkout, including one
 started with **No Project**. The control requires the desktop folder picker
 and disappears once the thread is settled or marked Done. The owner chooses
 **Attach folder** for one real directory outside Git or **Attach repository**
@@ -232,7 +234,7 @@ changes nothing. Attaching leaves the working folder in place, never promotes
 a [scratch Project](workspace.md#scratch-folders) and shares no access with
 other threads.
 
-Each selection spends a single-use Code folder picker receipt for the current
+Each selection spends a single-use checkout folder picker receipt for the current
 window. An owner-paired device can use its own receipt for a Git root only.
 The host omits plain folders from paired reads and refuses paired changes
 to them. The host checks the thread and selection
@@ -285,7 +287,7 @@ current grant and root availability. **Remove** withdraws that selection
 without deleting files or changing unrelated selections.
 
 A file request uses a path relative to the verified local root and the
-confined native Code file helper. It accepts regular UTF-8 text up to 512 KiB
+confined native checkout file helper. It accepts regular UTF-8 text up to 512 KiB
 within the command size limit. A save requires the expected file identity
 and digest. No links, nested checkouts, Git metadata or protected files
 are admitted. Those boundaries hold even with Strict off because a file
@@ -375,7 +377,7 @@ identity checks, atomic writes, bounded output, and structured verdicts.
 _Leftover creations._ A creation can fail after its folder exists. The host
 then rolls the folder back, with its branch if the branch never moved. While a
 creation is still binding its checkout to the thread, another window opening
-Code leaves that checkout alone. A removal that fails leaves the receipt
+a checkout thread leaves that checkout alone. A removal that fails leaves the receipt
 `cleanup-pending`. A failed removal can also leave a folder Git no longer
 lists; the receipt stays `cleanup-pending` while that folder is there.
 
@@ -490,10 +492,10 @@ registration; see
 ## Turn changes and checkout records
 
 **Records of what a turn changed** describe the observed checkout delta. A
-Work turn watches its folder from before the provider starts until it settles
+folder turn watches its folder from before the provider starts until it settles
 and records relative paths only, reading no file; an unnameable or refused
 path marks the record truncated, and a host that cannot watch records
-nothing. A Code turn compares the checkout tree to tree at start and settle
+nothing. A checkout turn compares the checkout tree to tree at start and settle
 and journals at most 32 paths with lines added and removed and a binary flag;
 a rename is both paths. When HEAD moved because commits from the branch's
 upstream (or the remote's default branch) came in by a merge, a rebase or a
@@ -510,7 +512,7 @@ turn. [Line attribution](workspace.md#file-editing) uses those
 recorded comparisons to infer the turn window in which surviving lines changed.
 
 **Review changes since this message** compares the checkout immediately before
-the selected Code message with one fresh snapshot of that same checkout. The
+the selected checkout message with one fresh snapshot of that same checkout. The
 comparison includes later edits by other people or agents and incoming commits.
 It omits changes already present at the start and changes reverted before the
 snapshot. Review labels both trees and the snapshot time, flags a partial patch
@@ -526,7 +528,7 @@ journal, saved single-turn evidence and review findings unchanged.
 
 ## Rebinding and managing worktrees
 
-Rebinding a Code Project supersedes the checkout its existing threads were
+Rebinding a checkout Project supersedes the checkout its existing threads were
 created against, and no later observation can produce those threads' checkout
 ids again, so the server reports them as unavailable rather than waiting on a
 reconnection nobody is attempting. That refusal names
@@ -544,11 +546,11 @@ thread's own tree rather than the Project's. A thread imported onto a
 user-created linked Git worktree is refused for the same reason: its checkout is
 that linked worktree, never the Project's main folder.
 
-**Imported sessions on user-created linked worktrees.** Starting a Code thread
+**Imported sessions on user-created linked worktrees.** Starting a checkout thread
 on an existing linked Git worktree outside the Project's own folder is not
 offered in general thread creation. The one narrow exception is importing an
 outside provider CLI session that ran in a user-created linked worktree of a
-Code Project's repository (see
+checkout Project's repository (see
 [Sessions started outside Octant](runtime-claude.md#sessions-started-outside-octant)).
 The host discovers eligible linked worktrees strictly through
 `git worktree list --porcelain -z` for the Project's bound repository, excluding
@@ -592,7 +594,7 @@ Strict, and at Full access, the agent's call schedules the move with no card
 under Strict below Full access it asks the person, and only a local window or
 a device the host's own person paired at Full may allow that ask. Plan refuses
 it. An optional continuation prompt must fit whole on that card where one
-shows, and otherwise only within the bound any prompt that starts a Code turn
+shows, and otherwise only within the bound any prompt that starts a checkout turn
 meets (64 KiB). Its follow-up turn runs at no higher level than the turn that
 scheduled the move (the host clamps that level to the thread's grant, as for
 any turn), with the thread's Auto as it stands then, which every turn but an automation's follows: outside Strict
@@ -651,7 +653,7 @@ the new checkout and branch. Any earlier failure removes the new worktree and
 leaves the thread as it was. Grants are revoked, and the thread's shells under
 the checkout it left are ended, as for a rebind; so are they when an imported
 thread continues onto a worktree of its own, and when a thread on the Project's
-folder is [moved to another Project](thread-lifecycle.md#modes-chat-work-and-code) bound to the same
+folder is [moved to another Project](thread-lifecycle.md#one-thread-and-its-bindings) bound to the same
 folder. A terminal start already under way when the thread leaves is refused
 before it launches, once it sees the thread is no longer on its checkout. The thread
 keeps its id and history; its next turn finds its last session on the
@@ -662,7 +664,7 @@ same disclosed text handoff a provider switch takes (journaled as
 and model on both sides). A session from any other checkout is still
 refused.
 
-Archiving a Code thread, by a person or the host's completed-thread timer,
+Archiving a checkout thread, by a person or the host's completed-thread timer,
 keeps the thread and tells the host once the journal records it. The host then
 waits 30 seconds, the time a person has to Undo the Archive and for that
 command to arrive (maintainer request, 2026-12-19), and only if the thread is
@@ -686,7 +688,7 @@ Restore that lands before then leaves the worktree as it was. A second Archive
 of the same thread starts the wait again. A host that stops during the wait
 removes nothing, and the worktree stays listed below.
 
-**Restore** of an archived Code thread (see
+**Restore** of an archived checkout thread (see
 [Workspace: Archive](workspace.md#navigation-and-projects)) changes its lifecycle and nothing
 else: it never adds, restores or removes a worktree, so it neither repeats
 **Restore worktree** nor races it. A thread whose worktree is still there takes
@@ -695,7 +697,7 @@ comes back to its cleaned-up card and **Restore worktree**; while the thread is
 archived only its archived notice shows, so the person never sees two Restores
 at once. A thread whose worktree the archive itself removed comes back on its
 kept branch without a folder, and the host refuses its turns as for any
-checkout that no longer resolves ("Code thread checkout is unavailable.").
+checkout that no longer resolves.
 A worktree holding an initialized submodule is never force-removed by archive,
 cleanup, or Settings Remove: non-erase removal refuses and names the submodule
 so unpushed submodule commits survive, whereas confirmed erase deletes it after
@@ -774,7 +776,7 @@ read that fails or whose output does not fit its bound, and a Git port that
 cannot look are all refused, never taken as clear. The idle check is one
 predicate (`threadHasWork`) over what the host itself tracks, with no process
 scanning: a turn starting, running or waiting on the person; a live turn; a child
-run or a task handed to another computer; a debug session; a terminal of the Code
+run or a task handed to another computer; a debug session; a terminal of the checkout
 thread itself, starting or running (counted from the moment the start is asked
 for, before it resolves its checkout, and an owner only while its process runs);
 a running shell or
@@ -1004,7 +1006,7 @@ reduces it again, checks the Project's provider rules, sign-in and spend ceiling
 (the request is not a turn and is reserved against token ceilings as 4,000
 tokens, or refused where a monetary ceiling cannot price it), runs one short
 request, and reduces the reply with the same word rules. What a sent request used
-is recorded under the Code Project on the usage ledger before its reservation is
+is recorded under the checkout Project on the usage ledger before its reservation is
 released (a `worktree-branch-suggestion` request on its own
 `worktree-branch-suggestion-usage` aggregate, whose id is the Project's, since no
 thread exists yet), so the Project's ceilings and the usage view count it. A sent
@@ -1015,7 +1017,7 @@ suggestion in flight on the host, and a second is declined as busy. A refused,
 failed or outdated answer changes nothing and the local name stays. A device the host's own person paired
 may ask for one; an unproved or agent-gated caller may not.
 
-The prefix applies wherever a person starts a new Code thread: the composer on
+The prefix applies wherever a person starts a new checkout thread: the composer on
 the host's start screen, a paired browser's thread start, the phone's thread
 start, and a worker approved from a paired browser or the phone or started by a
 coordinator on the host. Follow-up suggestion, checkpoint, automation,
@@ -1041,7 +1043,7 @@ Settings › Worktrees › Worktrees on this computer lists the Git worktrees ot
 tools and agents made, found without an index: a bounded walk of the home
 folder (400,000 entries, 20 seconds, depth 10) reads names only and follows
 each linked worktree's `.git` file to its repository's common folder, and
-each Code Project's repository is added whatever the walk finds; each
+each checkout Project's repository is added whatever the walk finds; each
 repository is then asked once with `git worktree list`, so a worktree is
 found wherever it lives. The walk skips package and toolchain caches,
 `node_modules`, the Trash, and the platform's per-user application data
@@ -1081,7 +1083,7 @@ these folders is Octant's.
 
 ## Background fetch and pull
 
-The host keeps each active local Code Project's remote-tracking branches
+The host keeps each active local checkout Project's remote-tracking branches
 current, so Environment can say how far a thread's branch is behind without a
 network read of its own (maintainer decision, 2026-12-07).
 
@@ -1178,7 +1180,7 @@ network read of its own (maintainer decision, 2026-12-07).
 
 ## Forking a checkout
 
-A Code fork (`fork-code-thread`) is a managed-worktree creation the host
+A checkout fork (`fork-code-thread`) is a managed-worktree creation the host
 resolves itself: the client names the source thread and a finished turn, and
 the host picks the files from its own record — the checkpoint the next writing
 turn captured before it ran (a Plan turn in between writes nothing and is
@@ -1189,9 +1191,9 @@ checkpoint's commit on a new delivery branch, and the captured trees are laid
 over it, so uncommitted work arrives too; a failure to lay them down removes
 the worktree and creates nothing. The fork starts approval-gated with
 current-session persistence and inherits no profile, pending outcome proposal,
-running turn, or session grant. Every Code thread creation checks a
+running turn, or session grant. Every checkout thread creation checks a
 `forkedFrom` origin on the server: it must name another thread of the same
-Project, and the fork's text handoff (below, "Fork handoff (Code)") must be
+Project, and the fork's text handoff (below, "Fork handoff (checkout threads)") must be
 selectable from that thread through the named turn right now. A fork or
 Restore from here whose handoff cannot be built is refused with the reason
 before any worktree is prepared, because the text handoff is the one
@@ -1315,7 +1317,7 @@ this same destructive-operation gate, own-turn refusal and root writer hold.
 It reverses only the selected patch; it never substitutes whole-file discard.
 No command here reaches commit revert.
 
-[Saving an Office file in Code](workspace.md#editing-local-office-files)
+[Saving an Office file in checkout threads](workspace.md#editing-local-office-files)
 and merging a local run back into the Project take the same overwrite hold
 on the destination checkout. Refuse either operation if another overwrite
 holds that root. Even a clean Git observation can miss a save that is about
@@ -1357,7 +1359,7 @@ rather than being presented as proof that nothing changed.
 The [Board preview](agent-runs.md#integrate-selected-branches) is a local
 Git read for a host window or the host person's Full device. Ordinary Board
 read access cannot inspect worktrees. Start from the caller's listed, idle
-Code threads and resolve their current checkouts through the host's root
+checkout threads and resolve their current checkouts through the host's root
 authority. Require one active Project binding and one Git common directory.
 An alternate working folder, linked repository set, remote root or plain
 folder cannot stand in for a source. Even with Strict off, a root whose
@@ -1419,9 +1421,9 @@ response. The rehearsal creates no destination worktree or ownership receipt.
 ## Host reads of a bound root
 
 - **Host reads of a bound root.** Every read, listing, and search the host
-  process makes in a Code checkout or Work folder (file reads, search,
+  process makes in a checkout or folder thread's folder (file reads, search,
   repository-test discovery, ACP client reads, file mentions, the Files panel,
-  Side Chat reads, Canvas design images) and every Work write runs one confinement
+  Side Chat reads, Canvas design images) and every folder thread write runs one confinement
   sequence: `lstat` the candidate, check a link's target, `realpath`, check the
   canonical path against the canonical root, then open that canonical path and
   require the handle's device and inode to be the ones resolution saw. Each
@@ -1456,7 +1458,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   with the destination folder); a re-import's recorded bundle path is removed
   only from under one of those roots. A refused or
   failed removal leaves that file and the purge goes on, so a planted link
-  cannot make a thread impossible to purge. A mirror write takes Work's
+  cannot make a thread impossible to purge. A mirror write takes a folder thread's
   confined write: a file being replaced is opened where the open must land on
   its canonical path, and a new file and any missing folders are created
   relative to folders held open from the root down, one no-follow name at a
@@ -1506,23 +1508,22 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   it yields is re-resolved and a name present in both the root and the
   swapped-in folder is the remaining residual there. General reads allow hard
   links. [Local Office edits](workspace.md#editing-local-office-files) and
-  [Work Office revisions](workspace.md#legacy-work-office-revisions) require
+  [folder thread Office revisions](workspace.md#legacy-work-office-revisions) require
   a single-link source and use guarded publication in the proved directory.
   On Linux a top-level exclusive create that loses the race can leave
   one empty file at the swapped-in location; it never receives bytes.
-  Work renames and deletes, and the native harness's `write` and `edit`, act
+  Folder thread renames and deletes, and the native harness's `write` and `edit`, act
   the same way. Each runs after its containment check and authority decision,
   on the canonical path the check returned, and a path `rename`, `unlink`, or
   `writeFile` resolved the ancestors again: an ancestor swapped for a link to a
   host folder in that window moved, removed, or wrote the host file of that
-  name from the unsandboxed server. A Work rename stays within its directory.
-  Office renames use an exclusive link and guarded removal. Other Work
-  renames act relative to the directory proved at its canonical path (on
+  name from the unsandboxed server. A folder rename stays within its directory.
+  Office renames use an exclusive link and guarded removal. Other folder thread renames act relative to the directory proved at its canonical path (on
   Linux under `/proc/self/fd/N`; on macOS by `mv -h` from a child whose working
   directory `/bin/pwd -P` reports at that path, refusing first when the new
   name is an existing folder, which `mv` would move the entry into), and a
   delete removes the name
-  as a mirror removal does. A harness write or edit takes Work's confined
+  as a mirror removal does. A harness write or edit takes a folder thread's confined
   write: an existing file is opened where the open must land on its canonical
   path, and a new file and any missing folders are created under the existing
   contained folder held open, one no-follow name at a time, with the mode a
@@ -1531,7 +1532,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
 
 ## Project actions, hooks, and worktree setup
 
-- **Project actions.** A Work or Code Project keeps up to twelve named
+- **Project actions.** A folder or checkout Project keeps up to twelve named
   actions on its record: a unique name, a one-line command and a relative
   directory. The person saves the list from the Project overview through the
   existing versioned Project events; a Full host-person paired browser or mobile
@@ -1553,12 +1554,12 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   repository's suggestions changed, offering the new commands for the same
   review; a suggested command under a saved name replaces that row on request instead of adding a duplicate, and a hook already saved is not offered again. No setting applies the file automatically. Hooks are offered only in
   a local Project window, never to a paired device, and are added turned off
-  with a prompt hook's text shown in full. A Work Project is not offered a
-  before-commit hook, which only a Code Project can save. `setupAction` only labels one
+  with a prompt hook's text shown in full. A folder Project is not offered a
+  before-commit hook, which only a checkout Project can save. `setupAction` only labels one
   suggested action: the review-and-enable step under Worktree setup still
   happens on the local host.
   A task with a recorded working-folder choice defaults to that approved folder
-  and relative subdirectory; a legacy Code thread defaults to its active checkout.
+  and relative subdirectory; a legacy checkout thread defaults to its active checkout.
   The Project folder and approved extra folders remain explicit choices. A selected extra folder
   is shared, not a child worktree. A Project-level run uses the Project folder.
   Changed checkout identities, revisions, bindings, task authority or saved
@@ -1584,13 +1585,13 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   an interrupted run is never restarted by reopening or restarting the host.
 
 - **Project hooks.** The person configures up to ten named hooks in a local
-  Work or Code Project window. The host journals the setting on the Project.
+  folder or checkout Project window. The host journals the setting on the Project.
   Paired devices can read a thread's results through its usual read authority.
   A routine, an agent grant, or a window outside the Project cannot change the
-  setting. Chat, server Projects and Plan have no hook execution.
+  setting. Text threads, server Projects and Plan have no hook execution.
 
-  An enabled after-turn hook uses the settled turn's Work file observation or
-  Code checkout comparison. No recorded file changes means no trigger. The
+  An enabled after-turn hook uses the settled turn's folder file observation or
+  checkout comparison. No recorded file changes means no trigger. The
   observation describes changes during the turn and can include another
   writer. Stopping a turn stops its automatic continuation. A manual hook
   runs from the open thread at the person's local window. A before-commit
@@ -1601,7 +1602,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   matches. Commits issued by a provider or person in a shell do not pass
   through the Octant commit operation.
 
-  Each command starts in the Work Project's bound folder or the Code thread's
+  Each command starts in the folder Project's bound folder or the checkout thread's
   checkout. It uses an offline harness shell with a read-only
   workspace and a private writable temporary home. The runner never receives
   a request's tool grants, cloud or SSH credentials, or network access. This
@@ -1670,7 +1671,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   journal holds no clone outcome, so after restart the stage shows
   **Skipped** without detail.
 
-- **Worktree setup.** A Code Project may designate one saved action as its
+- **Worktree setup.** A checkout Project may designate one saved action as its
   optional worktree preparation recipe (intentionally local-host only;
   maintainer decision, 2026-12-11). The person reviews the command and
   relative folder before enabling automatic use. Each new managed worktree

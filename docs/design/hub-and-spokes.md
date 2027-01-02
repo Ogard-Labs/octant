@@ -120,7 +120,7 @@ again. A computer the person also paired directly stays.
   Save first use immediately and coalesce subsequent writes over 15 minutes.
   After a crash the restored time can be earlier, shortening the idle period.
 - In a local desktop window, the person can preview up to 32 recent open
-  Work and Code threads on an authorized computer, including delegated work.
+  folder and checkout threads on an authorized computer, including delegated work.
   Follow one thread to read its 12 most recent messages within the signed
   reply's text limit. Mark truncation. Refresh only while visible and clear
   the transcript when access fails. A preview grants no interaction, files,
@@ -220,8 +220,8 @@ These hold for every section and are not reopened here:
   diagnostics. Nothing copies one to another computer.
 - Install never implies trust or enablement. Nothing another computer sends
   installs, trusts, enables, or elevates anything here.
-- Code starts approval-gated; Plan is read-only; Work never silently becomes
-  Code; an agent settles a thread only under the checks a person's own Settle
+- A checkout thread starts approval-gated; Plan is read-only; folder threads never silently becomes
+  checkout threads; an agent settles a thread only under the checks a person's own Settle
   passes. A request that arrives from another
   computer changes none of these.
 - The private listener binds only private LAN or Tailscale addresses.
@@ -363,7 +363,7 @@ the CLI.
     past the application connection's lifetime.
     This boundary does not protect from other unconfined programs running as
     the same owner. Admitted remote clients, provider replies and plugins must
-    have no store-path mutation route. Work and Code turns on Windows follow
+    have no store-path mutation route. Folder and checkout turns on Windows follow
     [Windows below Full access](windows-confinement.md#windows-below-full-access):
     outside Strict every level below Full access runs with the provider's own
     approvals, and Strict below Full access is refused.
@@ -372,7 +372,7 @@ the CLI.
     server/persistence imports, and composes its journal, usage cache, private
     authority stores, closed credential namespaces, logs and discovery ports.
     It starts the ordinary server on loopback (`apps/server/src/windowsForeground.ts`);
-    which Work and Code turns it admits is the
+    which folder and checkout turns it admits is the
     [Windows below Full access](windows-confinement.md#windows-below-full-access) rule,
     and executable extensions stay unavailable until they have native private admission.
     CLI-backed provider construction is unavailable before catalog or session
@@ -400,7 +400,7 @@ the CLI.
     identity, credential and storage boundaries compose the foreground host
     described above. Desktop and Nightly consumers require their own actual
     bootstrap evidence. Boot-service installation
-    remains separate from this foreground implementation. Work and Code on
+    remains separate from this foreground implementation. Folder and checkout threads on
     Windows follow [Windows below Full access](windows-confinement.md#windows-below-full-access),
     which owns their admission; storage or packaging evidence alone does not
     grant it.
@@ -463,9 +463,9 @@ to it directly, and no other computer carries the session.
   another computer is refused with a reason and never runs on this one, as
   [Hosts never trust each other](remote-client-authority.md#host-trust-and-platform-identity)
   requires. When
-  the Code start screen's picker names it and its session is ready, the pane
-  shows that computer's own Code start screen and threads, the paired
-  browser's Code surface over that computer's session, and an open thread is
+  the checkout start screen's picker names it and its session is ready, the pane
+  shows that computer's own checkout start screen and threads, the paired
+  browser's checkout surface over that computer's session, and an open thread is
   followed by short reads through the desktop's paired-computer channel. A
   thread started there takes the same create a local start screen sends (a
   dedicated worktree when that is the Project's default, else the current
@@ -473,18 +473,18 @@ to it directly, and no other computer carries the session.
   chosen computer stays chosen while its session reconnects, with sending
   held until it is ready; opening a draft from one of this computer's
   Projects (its row, New coordinator) chooses this computer.
-  Choosing a folder there and making it a Code Project is open to a device
+  Choosing a folder there and making it a checkout Project is open to a device
   its own person paired (the private listener forwards `/api/folders/browse`
   and `/select` scoped to that device, refusing unproved devices and
-  agent grants, and the Code start form offers **Add Project from a folder…**
+  agent grants, and the checkout start form offers **Add Project from a folder…**
   and **Add several folders…** on that computer, each folder becoming that
-  computer's own Code Project); **Clone from GitHub…** there clones with that
+  computer's own checkout Project); **Clone from GitHub…** there clones with that
   computer's `gh` accounts into its folders and lets its host run the batch
   and make the Projects (the desktop's paired-computer channel forwards the
   GitHub profile, catalogue and clone routes but no GitHub sign-in route; see
   [Workspace: GitHub repository onboarding](workspace.md)); image attachments
   there are not built yet.
-  The [new Code draft's computer menu](start-screen.md#new-thread) checks
+  The [new checkout draft's computer menu](start-screen.md#new-thread) checks
   a directly paired computer's current Projects on demand. A confirmed link
   from this Project to that computer takes precedence unless known repository
   identities conflict. Without a link, both Projects must identify the same
@@ -496,10 +496,10 @@ to it directly, and no other computer carries the session.
   The returned Project ID selects the new Project on that computer. Recheck
   availability before starting and never substitute a different Project.
 
-  A [Code move review](code-worktrees.md#moving-an-idle-code-conversation)
+  A [checkout move review](code-worktrees.md#moving-an-idle-code-conversation)
   can open the same setup with both endpoints fixed. The direct pairing
   must independently allow setup. A move grant alone confers no clone rights.
-  A desktop window can also bootstrap an existing local Code Project onto
+  A desktop window can also bootstrap an existing local checkout Project onto
   another paired computer where the window acts as that computer's own person
   ([decision H28](#decisions)): one modal inspects the local repository's
   `origin` remote (deriving normalized SSH and HTTPS URLs and refusing unsafe
@@ -511,18 +511,18 @@ to it directly, and no other computer carries the session.
   folder (defaulting to `~/<repo>`), clones non-interactively on the receiving
   computer directly over the pinned paired session (hooks
   and templates suppressed, `BatchMode=yes` and `StrictHostKeyChecking=yes` for
-  SSH, refusing non-empty existing folders), binds the cloned folder as a Code
+  SSH, refusing non-empty existing folders), binds the cloned folder as a checkout
   Project via a one-time binding receipt, and copies only the explicitly ticked
   ignored files afterwards with `sha256`, byte/count caps, symlink-free path
   checks, and `mode & 0o777` permissions (keeping the cloned Project and
   reporting exact failed paths on partial copy). Unproved devices and agent
   grants are refused on every route. A two-machine live smoke is owed as a
   maintainer check.
-  The window also lists every directly paired computer's active Code threads
-  under "On your other computers" in the Code sidebar, and what those
+  The window also lists every directly paired computer's active checkout threads
+  under "On your other computers" in the checkout sidebar, and what those
   computers hold for the person in the Inbox and under Needs you on Home,
   each read over that computer's session every 15 seconds while the window
-  is visible. A row opens its thread in that computer's Code start
+  is visible. A row opens its thread in that computer's checkout start
   screen, where it is answered. A computer that stops answering keeps its
   last rows in the sidebar, marked not connected and not openable, and only
   its cached titles in the [Inbox](decision-inbox.md#finding-a-decision). The
@@ -903,9 +903,9 @@ Offers are data with closed fields, never code paths. The supported kinds are:
 - a model endpoint row without secrets (HTTPS only, no key field,
   user/password/query/fragment, or credential-shaped free text), created switched
   off until the person adds a key;
-- a routine definition. Applying one binds it to an active Work Project here, uses
-  the first approval-gated Work profile and the Work default model, and journals it
-  paused from its first event. Code routines refuse `kind-unsupported`.
+- a routine definition. Applying one binds it to an active folder Project here, uses
+  the first approval-gated folder profile and the folder default model, and journals it
+  paused from its first event. Checkout routines refuse `kind-unsupported`.
 
 Proposals lapse after seven days and a computer holds at most 32. Automatic
 applying ([decision H5](#decisions)) covers only update channels and secret-free
@@ -938,8 +938,8 @@ ten-minute lifetime and eight-request inbox limit apply.
 
 ### Messaging between computers
 
-Agents use the same `octant_threads` actions for Work and Code on another
-[directly linked computer](#direct-computer-links). Chat stays out. A
+Agents use the same `octant_threads` actions for folder and checkout threads on another
+[directly linked computer](#direct-computer-links). A text thread stays out. A
 reference keeps its original computer ID through upgrades. Pair the computer
 directly and review each direction. Preserve existing assignment IDs and journal
 readers.
@@ -998,8 +998,8 @@ script. A's host checks its own caller first (mode, Plan, the profile, and
 Strict: under Strict on the calling thread every write asks the person there
 first, with the card the same write shows on one computer, and a `queue` or
 `pending-requests` read counts against the turn's read cap), and B checks the
-grant, the Project, the ceiling and the fence before any side effect, then runs the action through the same Work and Code thread actions a
-Work turn uses on a thread in another Project, as B's host scope. Strict on
+grant, the Project, the ceiling and the fence before any side effect, then runs the action through the same folder and checkout thread actions a
+folder turn uses on a thread in another Project, as B's host scope. Strict on
 the target thread, or on the Project a launch starts in, or any other ask, is
 refused as not approved. Listing or reading a thread's queued messages or
 pending questions (`queue` and `pending-requests` with `list` or `read`)
@@ -1058,7 +1058,7 @@ these signed thread actions. The grant answer optionally includes
 `workerProjects` with platform, coarse load and up to 256 eligible Project
 ids, names and modes, flagging truncation. The destination requires both
 Read threads with text and Start and steer threads above Plan. It lists
-active Work and Code Projects that admit a default launch, with no provider
+active folder and checkout Projects that admit a default launch, with no provider
 rule or Strict approval required there. It rechecks eligibility and the
 requested `workerMode` at launch. Older answers without this field remain
 readable and offer no worker placement.
@@ -1097,8 +1097,7 @@ Discovery never starts a thread or transfers a checkout.
 **Finding and reading threads across computers (amended 2026-12-08).**
 `octant_threads list` takes an optional `member`, a directly linked computer id. On any
 running turn with the wider view, A's host sends B a signed, pinned
-request (`POST /api/computers/threads`), and B answers with its open Work and
-Code threads in the Projects B's Read threads grant covers for A, dropping any Project that carries a
+request (`POST /api/computers/threads`), and B answers with its open folder and checkout threads in the Projects B's Read threads grant covers for A, dropping any Project that carries a
 provider rule because B cannot verify the remote asking thread's model. Rows
 use the shared active-work row builder (at most 32, newest first, no PR or
 issue titles) and remote references `<thread id>@<project id>@<member id>`.
@@ -1228,7 +1227,7 @@ on the source, at its window or from a
 [phone that acts there as its person](#moving-from-a-phone).
 The receiving computer's approval alone starts no move and no turn.
 
-A readiness check includes the combined conversation and file byte count. Every mode checks
+A readiness check includes the combined conversation and file byte count. Every binding checks
 available space for durable journal writes on both computers, including
 staged text on the receiver. Failure to verify that space stops the move
 before release to protect recovery, even with Strict off. An estimate
@@ -1246,30 +1245,29 @@ No move transfers a schedule or redirects an existing wait. If those
 definitions change before release, require a fresh review to prevent
 unnoticed loss of future work. A pending preparation can be cancelled.
 
-Before moving Work or Code, check for ongoing provider tasks, a Code
-debug session, a running Code thread terminal or a command in the Work
-thread shell. An idle Work shell at its prompt can stay behind. Wait for
+Before moving folder or checkout threads, check for ongoing provider tasks, a checkout
+debug session, a running checkout thread terminal or a command in the folder
+thread shell. An idle folder shell at its prompt can stay behind. Wait for
 active work to finish to prevent competing edits on two computers, even
 with Strict off. Show when a Project terminal or development server stays
 on the source. A change in that warning before release needs a new review.
 No terminal details or process state travel to the destination.
 
-For [Chat](thread-lifecycle.md#moving-a-personal-chat),
-[Work and Code](thread-lifecycle.md#moving-a-personal-work-conversation) with files,
+For [text threads](thread-lifecycle.md#moving-a-personal-chat),
+[folder and checkout threads](thread-lifecycle.md#moving-a-personal-work-conversation) with files,
 the readiness request checks support for text files and, separately, images.
 A destination that accepts only text cannot receive an image move.
 Names and contents stay local until confirmation. The receiving computer
 checks text, image type, metadata removal, file sizes and turn references
 before acknowledging preparation.
 A sent attachment stays in its original mode. The receiving host keeps
-Work and Code attachments with the conversation after checkout restoration.
+folder and checkout attachments with the conversation after checkout restoration.
 An inspection lists file names, media types, sizes and indices. A local
 owner window can request one indexed file from that thread after a fresh
 access check. No attachment location or source identifier travels.
 
-Require explicit peer support for stored Chat research and, separately,
-for [Canvas histories](canvas.md#moving-a-canvas-with-its-thread) in all three
-modes. Preflight carries capability flags. The content digest includes the
+Require explicit peer support for stored text research and, separately,
+for [Canvas histories](canvas.md#moving-a-canvas-with-its-thread) for all three bindings. Preflight carries capability flags. The content digest includes the
 reviewed versions and cited evidence. Names, URLs and bodies stay local
 until confirmation. Project file copies and Canvas versions stay out of
 the carried provider transcript.
@@ -1293,7 +1291,7 @@ because the source retains ownership until the full preparation is durable.
 A review names the recipient and its enabled provider and model, counts
 the active turns and bytes, and describes what stays here. Show transfer
 size separately from estimated space on the destination. Use the journal
-allowance and, for Code, the size of the matching commit's files rounded
+allowance and, for checkout threads, the size of the matching commit's files rounded
 to disk blocks. The receiving host independently checks free space.
 Confirmation binds
 both computers, both permission versions, the thread id and revision,
@@ -1301,7 +1299,7 @@ the conversation digest and the target provider and model. Replacing either
 grant invalidates a preview. After release, retry under current permission
 can only reconcile the original transfer.
 
-When several Code or Work Projects qualify on the chosen computer, the reply
+When several checkout or folder Projects qualify on the chosen computer, the reply
 to the signed readiness check lists only eligible Project names, IDs and binding
 revisions. Folder paths stay on that computer. The person chooses a Project
 for that thread, including during shutdown preparation. Octant checks that
@@ -1310,7 +1308,7 @@ review binds the chosen Project and provider versions. Even with Strict
 off, a stale choice cannot redirect a conversation to another Project or
 expose it to a different folder.
 
-A [Work move](thread-lifecycle.md#moving-a-personal-work-conversation)
+A [folder move](thread-lifecycle.md#moving-a-personal-work-conversation)
 binds both Projects and shows the destination Project and access level.
 For No Project work, the readiness check names the scratch requirement.
 A move grant alone cannot create a folder. Only the separate direct
@@ -1319,7 +1317,7 @@ name the resulting binding. Before sending scratch documents, require the
 receiving computer to confirm support and check free space on the folder
 volume. Only the size travels during preflight. Paths and document contents
 stay on the source until confirmation.
-A [Code move](code-worktrees.md#moving-an-idle-code-conversation)
+A [checkout move](code-worktrees.md#moving-an-idle-code-conversation)
 also binds the checkout, Project and binding revision. A move with files
 additionally binds all selected file versions and the Project and provider
 versions, even for a single match. Before sending new files the receiver
@@ -1334,7 +1332,7 @@ exact matches. The same Project, provider and content checks apply to
 commit-only moves.
 Unselected paths and contents stay on the source. Local transfer commands
 allow a list of selected paths up to the private request size limit.
-Hosts that negotiate Code continuation
+Hosts that negotiate checkout continuation
 also bind those versions for a clean checkout. When a peer only supports
 paused moves, the sender may retry the read-only readiness check without
 the continuation option. An edited conversation or changed configuration
@@ -1342,17 +1340,17 @@ requires a new review. The receiving host cannot start work as a side effect.
 See [thread eligibility](thread-lifecycle.md#moving-a-personal-chat) and
 [durable ownership](journal-and-replay.md#personal-thread-ownership).
 
-**Note for the agent.** For a Work or Code move, the sending computer
+**Note for the agent.** For a folder or checkout move, the sending computer
 asks whether the destination accepts a note. A strict older peer may
 reject this check. Retry the read-only check without the note flag,
-keeping Code continuation available. Drop the continuation flag only
+keeping checkout continuation available. Drop the continuation flag only
 if that check is also rejected. Never retry a confirmed transfer this way.
 A peer without note support receives the usual conversation alone.
-Chat keeps its existing import.
+A text thread keeps its existing import.
 
 On confirmation, build the note locally at no model cost. Include the
 objective and available Git binding, up to 4,000 characters each of
-the latest instructions and answer, and the current plan. For Code include
+the latest instructions and answer, and the current plan. For checkout threads include
 up to 200 distinct changed paths from the reviewed changes and commits
 and the last recorded test verdict. Count new files left behind, running
 Project terminals and schedules without disclosing their names. Sign-ins,
@@ -1414,19 +1412,19 @@ complete the phone's composer takes no message and a notice above it leads to
 the move. After it, **Open there** opens the thread on its new computer while
 the phone is connected to that one. A thread that arrived offers **Earlier
 conversation on another computer** in its menu, with the note for the agent
-and file names only. A missing Code Project is added at the destination, not
+and file names only. A missing checkout Project is added at the destination, not
 from the phone. A source that does not know the command keeps
 [Request a move…](remote-client-authority.md#requesting-a-move-from-mobile).
 
 **Checkpoints.** To continue after an unplanned sleep, enable both grants on
-the two linked computers. The source checks an eligible Work or Code thread
+the two linked computers. The source checks an eligible folder or checkout thread
 ten seconds after a turn ends. Every five minutes it rechecks threads whose
 turns ended during this run in the last seven days. Wait at least five minutes
 after a delivery before sending changes to files, plans or Canvas versions
 alone. A new turn still triggers its own check. Check one at a time, skipping
 unchanged threads and their content. Stop a batch if delivery fails
 and retry on the next tick. A busy thread or one waiting for the person
-keeps its last idle checkpoint. Chat never takes checkpoints.
+keeps its last idle checkpoint. A text thread never takes checkpoints.
 
 Use the signed move route and existing size, privacy, Project and provider
 checks. Require an unambiguous destination that accepts checkpoints and
@@ -1448,7 +1446,7 @@ paused thread under the normal move rules. There is no automatic failover.
 The destination reports the continuation immediately and retries on
 startup and every five minutes until the source records its decision.
 The source keeps working independently. If it is still idle with the same
-revision, content, plan, Canvas versions, checkout or Work binding and
+revision, content, plan, Canvas versions, checkout or folder binding and
 new-file inventory, show
 **Continued on** with the destination and make the source read-only.
 Otherwise keep both threads writable with **Also continues on** naming
@@ -1668,7 +1666,7 @@ and authority even with Strict off.
 
 #### Visitor links
 
-Code, Chat and Work threads can be shared, from
+All threads can be shared, from
 `octant public visitor` and the window. In the window, Share with
 visitor ends what the folder row opens to in the thread's Environment tool, shown
 only for a thread on this computer in a local desktop window and only for a
@@ -1736,8 +1734,8 @@ no room for one (`scripts/initial-renderer-budget.json`).
   shown. The page is a small
   viewer the entrance serves, separate from the web app, that runs no script from
   the thread: it writes every message as text. Built: the thread's title,
-  its state (working, idle, or the owner deciding), and its messages (Code's
-  prompts and replies, Chat's messages and replies, Work's prompts and
+  its state (working, idle, or the owner deciding), and its messages (a checkout thread's
+  prompts and replies, a text thread's messages and replies, a folder thread's prompts and
   replies from each turn's transcript, with a streaming reply's text so far)
   with paths and
   secret-shaped values replaced. A message the owner did not send stands as an
@@ -1746,17 +1744,17 @@ no room for one (`scripts/initial-renderer-budget.json`).
   ([Who sent a message](thread-messaging.md#who-sent-a-message)). A turn Octant
   started by itself says only "Carried this thread on.", since the host's
   sentence for it can name another thread, an account or a check. A message sent
-  into a running Code turn is a message of its own with its own sender, after
+  into a running checkout turn is a message of its own with its own sender, after
   the one that started the turn.
-  In all three modes an in-progress reply
+  In all three bindings an in-progress reply
   shows only completed words, up to its last whitespace: the first characters
   of a secret do not yet have the shape that is replaced, so the unfinished
   last word is held back (the hard line that Octant redacts secrets). In
-  progress means a Chat reply that did not complete (still being written,
+  progress means a text reply that did not complete (still being written,
   waiting, or stopped for good, since a stopped reply can also end inside a
-  secret, so a visitor may miss its last word), a Code
+  secret, so a visitor may miss its last word), a checkout
   reply whose turn has not completed (the newest one unless its turn's record
-  says completed, and while it runs or waits on the person), and a Work
+  says completed, and while it runs or waits on the person), and a folder
   reply still held live. A `Bearer` or `Basic` just before the held word is
   held back with it, and a credential written after one is replaced with the
   word, so no part of its value shows. The stream reads the thread again every two

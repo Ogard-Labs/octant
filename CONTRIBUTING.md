@@ -64,7 +64,7 @@ from the fixture and host tests.
 A rendered check that needs a thread that already holds a finished turn with a
 Canvas in it (an inline Canvas card, a prototype's **Run** button in the
 transcript) does not need a paid model turn. `bun run seed:canvas-fixtures
---data-dir /absolute/scratch/path` writes a Chat Project and one Chat thread per
+--data-dir /absolute/scratch/path` writes a memory Project and one text thread per
 fixture (a document, a static design, and a running design at document size and
 at phone size), each with a settled turn and the Canvas that turn left, through
 the host's own services and journal and without contacting a provider. It
@@ -104,7 +104,7 @@ and rely on required hosted CI for the rest of the integration suite.
 A changed look is proven by before and after pictures, never by a test that
 reads a stylesheet as text.
 
-To measure the host portion of switching Code threads, run the following
+To measure the host portion of switching checkout threads, run the following
 with a disposable output directory. Set `OCTANT_SCALE_SMALL=1` to compare
 120 threads with the default 6,000. Use a different output directory for
 each run. The report times alternating reads of a live thread and a long
@@ -145,7 +145,7 @@ machine-specific outputs and disposable databases out of Git.
 
 The scale test reports local and simulated paired host reads separately. For
 the rendered series it serves the built app and the live machine-change stream
-from the same in-process host over a local loopback listener, pins the two Code
+from the same in-process host over a local loopback listener, pins the two checkout
 targets used by the host reads, skips setup and clicks those rows alternately
 in Chromium. It discards one warmup pair per phase and records nine pairs in
 each store's `scale-benchmark.json`. Timing starts at `thread-open-requested`
@@ -163,7 +163,7 @@ scheduler and navigation readers. Each profile excludes the initial load and
 records 31 seconds each of visible, covered (visible but unfocused), hidden
 and streaming activity, plus restore, six switches and a same-session
 reconnect. The sidebar and To-dos keep their 15 and 30 second intervals; each
-To-dos refresh shares Code navigation with the sidebar and also reads
+To-dos refresh shares checkout navigation with the sidebar and also reads
 `/api/projects/bootstrap`, counted separately as Projects reads. Request counts
 and response body bytes are per client. CPU and sampled RSS cover the whole
 loopback process, including its HTTP fixture. These results exclude network
@@ -181,7 +181,7 @@ keeps these results as evidence. The web test for `usePairedComputerReads`
 separately counts sidebar and Inbox requests during a simulated minute with
 three computers, both visible and hidden.
 
-To measure Code history reads against a temporary store with all migrations,
+To measure checkout history reads against a temporary store with all migrations,
 run the opt-in evidence benchmark from the repository root:
 
 ```sh

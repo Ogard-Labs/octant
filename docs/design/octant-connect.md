@@ -1520,7 +1520,7 @@ between independent instances.
 A previews each item locally. In this example the preview flags “Pine” in
 “Which gate for Pine?” and A replaces it with “[group]”. Cancelling sends
 nothing. **Share** uses the reviewed content. The private title, budget,
-Code change, tool result “12 staff” and attachment `roster.csv` stay with A.
+checkout change, tool result “12 staff” and attachment `roster.csv` stay with A.
 Adding any surrounding conversation, files or tool records would require
 explicit selection and a new preview.
 

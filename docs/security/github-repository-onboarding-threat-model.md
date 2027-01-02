@@ -5,7 +5,7 @@
 **Date:** 2026-08-07 (issue-browser delta approved 2026-08-28)
 
 **Scope:** Host-scoped GitHub authentication, normalized catalogue reads (including issue list,
-search, and detail), managed clone, Code Project binding, and create-from-issue thread context
+search, and detail), managed clone, checkout Project binding, and create-from-issue thread context
 
 **Design:** Implemented onboarding lives behind `/api/github/*` and is summarized in
 [`../architecture.md`](../architecture.md). The approved issue-browser and create-from-issue shape
@@ -16,7 +16,7 @@ and the approved user-chosen destination and pasted-reference delta are recorded
 Octant is a local-first, server-authoritative workspace. This feature lets one macOS or Linux
 host use its installed, authenticated GitHub CLI to discover accessible repositories, read bounded
 metadata, and clone one user-confirmed repository into a managed inventory before binding it as an
-ordinary Code Project.
+ordinary checkout Project.
 
 The same host-scoped connection also feeds the issue browser and the approved,
 not-yet-implemented create-from-issue flow.
@@ -25,7 +25,7 @@ capability. Creating a thread from an issue injects bounded, redacted GitHub iss
 untrusted external content. Those surfaces do not clone, bind, or write back to GitHub.
 
 The high-value assets are the host's GitHub authorization, private repository contents, managed
-repository inventory, Code Project authority, local paths, normalized GitHub metadata, the
+repository inventory, checkout Project authority, local paths, normalized GitHub metadata, the
 integrity of clone/recovery receipts, and the integrity of thread context assembled from GitHub
 issue text. A compromise that exposes a token, clones an unapproved repository, writes outside the
 inventory, binds the wrong repository, grants an agent broader GitHub visibility, or lets
@@ -60,7 +60,7 @@ attacker-authored issue text become instructions violates the product's core sec
 3. Server to the installed `gh` process and operating-system credential store.
 4. Server and `gh`/Git to GitHub over the network.
 5. Clone process to the managed inventory filesystem.
-6. Verified checkout to Code Project binding and later Code tools.
+6. Verified checkout to checkout Project binding and later checkout tools.
 7. One host to another host in a multi-host client; credentials and mutable state never cross.
 8. GitHub issue and comment text to context assembly and the issue-browser renderer.
 
@@ -75,7 +75,7 @@ attacker-authored issue text become instructions violates the product's core sec
   and rejects external-token precedence.
 - Every effect is reauthorized on the owning host. Renderer state and stale catalogue data cannot
   authorize clone or Project binding.
-- One Code Project binds one verified local repository identity and one optional GitHub repository
+- One checkout Project binds one verified local repository identity and one optional GitHub repository
   identity. Names and paths alone are never identity.
 - Full compromise of the host user or GitHub account is outside the containment guarantee, but the
   product must not amplify that compromise across hosts or expose credentials to providers/clients.
@@ -96,7 +96,7 @@ environment in contracts/events; user-only setup and scope refresh.
 
 ### Confused-deputy GitHub access
 
-**Stories:** A Chat agent enumerates private repositories; a Code agent changes owner/repository in
+**Stories:** A text agent enumerates private repositories; a checkout agent changes owner/repository in
 a tool call; a paired browser queries another Project's repository; a stale scope or catalogue page
 is treated as authorization; an organization repository is exposed despite missing SSO approval.
 
@@ -152,11 +152,11 @@ success only after post-promotion identity verification.
 ### Untrusted repository content after clone
 
 **Stories:** hooks, submodules, attributes, symlinks, filenames, or project scripts execute during
-verification or immediately gain Code authority; a cloned repository attempts to escape later Code
+verification or immediately gain checkout authority; a cloned repository attempts to escape later checkout
 file/terminal boundaries.
 
 **Controls:** clone verification runs no repository code or hooks; submodule initialization is not
-automatic; Project binding grants only the ordinary approval-gated Code posture; existing file,
+automatic; Project binding grants only the ordinary approval-gated checkout posture; existing file,
 terminal, Git, test, provider, extension, and tool policies remain in force; Plan stays read-only;
 executable actions require their normal approvals.
 
@@ -203,7 +203,7 @@ independent host capability states and credentials; no host-to-host synchronizat
 ## Approved issue-browser and create-from-issue design
 
 This shape is approved and not yet implemented. It extends the existing GitHub catalogue; it does
-not replace Code pull-request surfaces, clone, or Project binding. Credential disclosure,
+not replace checkout pull-request surfaces, clone, or Project binding. Credential disclosure,
 confused-deputy, and rate-limit controls above apply unchanged to issue search and detail reads.
 
 ### Catalogue contracts and capability gate
@@ -233,7 +233,7 @@ The first-party GitHub plugin contributes a second `sidebar.destination`
 `builtin:github/issues-destination`). Availability is contribution present AND wired action AND
 `issues-read` `available` in the authentication snapshot. Disabling the plugin removes the row;
 missing capability hides it. The destination joins the existing sidebar-destination allowlist; it
-is not a host-compiled Code-only branch. Full GitHub plugin extraction remains later sequenced
+is not a host-compiled checkout-only branch. Full GitHub plugin extraction remains later sequenced
 work and is not a prerequisite.
 
 The browser is host-scoped, not Project-bound. Repository selection reuses the recents/search
@@ -253,7 +253,7 @@ server reauthorizes `issues-read`, performs the issue detail read, and returns
 `{ status: "ready", framed } | { status: "refused", reason }`. Refusal fails creation visibly.
 The block enters the first turn only through `externalContentFraming.ts` and the server appends
 `thread.external-content-ingested@1` via `apps/server/src/context/externalContentIngestionStore.ts`.
-The thread is ordinary Chat, Work, or Code with normal authority. Nothing links back to GitHub;
+The thread is ordinary text, folder or checkout threads with normal authority. Nothing links back to GitHub;
 no write-back path exists in the contracts.
 
 Injected fields, exactly: repository `owner`/`name`, issue `number`, `state`, `title` (≤256 chars),
@@ -271,7 +271,7 @@ repository catalogue without changing any approval, verification, or revocation 
 
 Two entry points exist and both end in the same managed-clone pipeline. The composer's Project menu
 keeps "Add Project from GitHub repository" with the host's managed repository inventory as the
-destination. The Add Project dialog gains a Folder | GitHub source switch for Code Projects;
+destination. The Add Project dialog gains a Folder | GitHub source switch for checkout Projects;
 its GitHub side asks for a parent folder through the same host-issued binding receipt a bound
 Project uses — the native picker where one exists, the home-confined host folder browser on a
 paired browser or a headless host — plus one folder-name segment, so the same flow works when no
@@ -330,7 +330,7 @@ readiness check for the batch, observes live repository facts with bounded concu
 rejects intra-batch duplicate `(host, owner/name)` entries and case-insensitive canonical
 destination collisions per item before journaling any operation. Each ready item still journals its
 own operation and requires an explicit confirmation carrying its previewed `destinationDigest` and
-`nodeId`. When the person opts out of Code Project creation, `confirm-clone` and `attach-existing`
+`nodeId`. When the person opts out of checkout Project creation, `confirm-clone` and `attach-existing`
 accept `issueBinding: false`, keeping every staging, verification, and no-overwrite check intact
 and transitioning directly to `completed` with `bindingIssued: false` without minting a binding
 receipt.
@@ -342,7 +342,7 @@ receipt.
 operation is missing, already running, or no longer matches that plan, so one stale item cannot
 confirm a different repository or destination. Accepted items move to `queued` and the host runs at
 most three clones at a time through the same staging, verification and no-overwrite pipeline. When
-Code Projects are requested, the host issues each clone's binding receipt to the requesting
+checkout Projects are requested, the host issues each clone's binding receipt to the requesting
 window's scope and consumes it at once in its own `create-code-project`; the receipt never leaves
 the host, and the resulting `projectId` is journaled on the operation. Cancelling a queued
 operation removes it before any process starts. A queued operation found after a restart fails with
@@ -369,7 +369,7 @@ only ever uses accounts it already holds.
 - Returning or persisting a usable GitHub token in renderer, provider, event, log, or cross-host
   state.
 - A remote client or provider cloning/binding without owning-host authorization in a way that grants
-  Code execution over attacker-selected content.
+  checkout execution over attacker-selected content.
 - Filesystem escape that overwrites executable or credential material outside the managed inventory
   and is reachable by a paired client or repository-controlled input.
 
