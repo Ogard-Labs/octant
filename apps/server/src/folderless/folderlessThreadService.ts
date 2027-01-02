@@ -4092,8 +4092,10 @@ export class FolderlessThreadService {
         : messageSenderAfterEdit(recorded.sender, sent.prompt, prompt);
     // Before the turn is admitted and its tools are chosen: one check at most
     // per send, and a check that fails leaves the turn to run without tools.
+    // An endpoint that waits for Octant Harness is not asked: another model
+    // answers, or none does.
     const used = this.#persistence.readThreadWithoutFolder(command.threadId);
-    if (used !== undefined) {
+    if (used !== undefined && this.#harnessOffRefusal(used.providerInstanceId) === undefined) {
       await this.#verifyModelToolsOnFirstUse?.(used.providerInstanceId, used.modelId).catch(
         () => undefined,
       );
@@ -4170,6 +4172,7 @@ export class FolderlessThreadService {
         // eligible route still produces a durable actionable Waiting reason.
         // A Waiting parent route never produces a turn.
         await this.#multiModelRoute.persistTurnRoute(routing.decision);
+        this.#refuseWhileHarnessOff(thread.providerInstanceId);
         throw new FolderlessThreadServiceError(
           decodeFolderlessThreadFailure({
             category: "waiting",
@@ -6621,6 +6624,7 @@ export class FolderlessThreadService {
         const routing = await this.#computeTurnRouting(thread, turnId);
         if (routing !== undefined && routing.decision.decision.kind === "waiting") {
           await this.#multiModelRoute.persistTurnRoute(routing.decision);
+          this.#refuseWhileHarnessOff(thread.providerInstanceId);
           throw new FolderlessThreadServiceError(
             decodeFolderlessThreadFailure({
               category: "waiting",

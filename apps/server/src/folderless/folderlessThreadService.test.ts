@@ -6851,7 +6851,8 @@ describe("FolderlessThreadService", () => {
 
   it("sends nothing on an endpoint while Octant Harness is off, and sends once it is on", async () => {
     const octantHarness = { current: false };
-    const { service, fakeDriver } = openFixture({ octantHarness });
+    const verifyModelToolsOnFirstUse = vi.fn(async () => undefined);
+    const { service, fakeDriver } = openFixture({ octantHarness, verifyModelToolsOnFirstUse });
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
       hostId: "local",
@@ -6871,10 +6872,13 @@ describe("FolderlessThreadService", () => {
     });
     expect(service.read(created.thread.id).turns).toHaveLength(0);
     expect(fakeDriver.startedSessionIds).toHaveLength(0);
+    // The tool check is a request the endpoint may bill for.
+    expect(verifyModelToolsOnFirstUse).not.toHaveBeenCalled();
 
     octantHarness.current = true;
     await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
     await until(() => fakeDriver.sentTurns.length === 1);
+    expect(verifyModelToolsOnFirstUse).toHaveBeenCalledOnce();
   });
 
   it("moves no thread and sets no default or fallback onto an endpoint while Octant Harness is off", async () => {
@@ -11965,6 +11969,30 @@ describe("FolderlessThreadService", () => {
           ),
         ).toBe(true);
       }
+    });
+
+    it("says Octant Harness is off when that leaves the pool without a model, and keeps its receipt", async () => {
+      const { service, thread } = await threadWithPool(
+        async ({ pool: p }) =>
+          p.candidates.map((candidate) => poolFacts(candidate, { authorityAllowed: false })),
+        {},
+        { octantHarness: { current: false } },
+      );
+
+      await expect(
+        service.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          prompt: "Hello pool",
+        }),
+      ).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+
+      const view = service.read(thread.id);
+      expect(view.turns).toHaveLength(0);
+      expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
     });
 
     it("fails closed to an eligible fallback when a pooled model was removed or renamed from the probed catalog", async () => {
