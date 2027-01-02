@@ -34,9 +34,15 @@ const UNARRANGED: HomeCardCustomization = { order: [], visibility: [] };
 /** The page's title: the greeting for the hour the test runs in. */
 const greeting = (name?: string) => homeGreeting(Date.now(), name);
 
-/** The page's own header, by its title. */
-function pageHeader(title: string = greeting()): HTMLElement {
-  const header = screen.getByRole("heading", { level: 1, name: title }).closest("header");
+/**
+ * The page's own header, by the title given or as the page's only main heading.
+ * The greeting would not do: the page greets by the real clock, also in a test
+ * that moves `Date.now`.
+ */
+function pageHeader(title?: string): HTMLElement {
+  const header = screen
+    .getByRole("heading", { level: 1, ...(title === undefined ? {} : { name: title }) })
+    .closest("header");
   if (header === null) throw new Error("Home has no header");
   return header;
 }
