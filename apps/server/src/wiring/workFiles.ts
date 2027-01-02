@@ -457,7 +457,9 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
           mode,
           workerId,
         );
-        if (harnessOff !== undefined) return { status: "refused", message: harnessOff };
+        if (harnessOff !== undefined) {
+          return { status: "refused", message: harnessOff, mayResend: true };
+        }
         const routeMode = mode === "checkout" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
         try {
           const accepted = await deps.sendThreadTurn({
@@ -475,6 +477,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
             return {
               status: "refused",
               message: "That worker cannot accept queued follow-ups right now.",
+              mayResend: true,
             };
           }
           const queued = await deps.threadMessageQueue.execute(
@@ -498,6 +501,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
             return {
               status: "refused",
               message: queued.message ?? "Could not queue follow-up for that busy worker.",
+              mayResend: true,
             };
           }
           return { status: "uncertain" };

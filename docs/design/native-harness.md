@@ -88,7 +88,8 @@ and remove the endpoints.
   its budget is not spent on refusals; Start and Resume answer with the sentence,
   and only the person's Resume takes it on. A helper or worker named to run on an
   endpoint is refused with it, and a model role steps past the endpoint's models.
-  A spoken follow-up to such a worker is refused too, before it is sent or queued.
+  A spoken follow-up to such a worker is refused too, before it is sent or
+  queued, and its words stay in the call to be sent again.
 - **What a thread is owed waits.** A finished helper's result, a side task's
   report, a helper's question, a wake-up the thread's agent scheduled and a
   [follow-up](routines.md) due in the thread stay owed and start their turn once

@@ -787,30 +787,35 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             if (replyText.length > 0) {
               lastSpokenRef.current = replyText;
               const refused = routed.status === "refused";
-              setActiveCall((prev) =>
-                prev === undefined || prev.consentPending || prev.callId !== originCallId
-                  ? prev
-                  : {
-                      ...prev,
-                      state: refused
-                        ? prev.muted
-                          ? "muted"
-                          : prev.pendingApprovals > 0
-                            ? "needs-you"
-                            : "listening"
-                        : "speaking",
-                      statusNote: refused ? replyText : undefined,
-                      captions: [
-                        ...prev.captions.slice(-24),
-                        {
-                          id: makeId("coordcap"),
-                          speaker: "agent",
-                          text: replyText,
-                          timestampMs: Date.now(),
-                        },
-                      ],
+              // Later these may go through. A name that fits no worker needs other words.
+              const keepsWords = refused && routed.mayResend === true;
+              if (keepsWords) submittedIdsRef.current.delete(utteranceId);
+              setActiveCall((prev) => {
+                if (prev === undefined || prev.consentPending || prev.callId !== originCallId) {
+                  return prev;
+                }
+                const call = keepsWords ? withWordsKept(prev, utterance) : prev;
+                return {
+                  ...call,
+                  state: refused
+                    ? call.muted
+                      ? "muted"
+                      : call.pendingApprovals > 0
+                        ? "needs-you"
+                        : "listening"
+                    : "speaking",
+                  statusNote: refused ? replyText : undefined,
+                  captions: [
+                    ...call.captions.slice(-24),
+                    {
+                      id: makeId("coordcap"),
+                      speaker: "agent",
+                      text: replyText,
+                      timestampMs: Date.now(),
                     },
-              );
+                  ],
+                };
+              });
               speakCallText(currentCall, replyText, utteranceId);
             }
             // Always stop here for routed coordinator commands — a refused worker

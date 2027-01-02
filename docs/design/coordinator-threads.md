@@ -1845,4 +1845,6 @@ CLI designation or resolution are not added. The rules are:
   uncertain receipts on thrown send errors, resolve strictly within authorized
   scope, and refuse with zero side effects on ambiguous names, external or
   revoked workers, target drift after resolution, Done threads, spoken approval
-  attempts for waiting cards, or uncertain prior delivery receipts.
+  attempts for waiting cards, or uncertain prior delivery receipts. Where the
+  worker was found but takes no message for now, the refusal says so
+  (`mayResend`), and the call keeps the words on screen to send again or discard.

@@ -548,6 +548,7 @@ export async function coordinatorFollowUpImpl(
         status: data.status as CoordinatorVoiceFollowUpResult["status"],
         spokenReply: data.spokenReply,
         ...(typeof data.receiptId === "string" ? { receiptId: data.receiptId } : {}),
+        ...(data.mayResend === true ? { mayResend: true } : {}),
       };
     },
     input.signal,

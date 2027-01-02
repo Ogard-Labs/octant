@@ -1421,6 +1421,7 @@ describe("a call told how the turns of its thread end", () => {
       readonly submit?: VoiceCallThreadBridge["submitUtterance"];
       readonly client?: Partial<SpeechClient>;
       readonly live?: boolean;
+      readonly isCoordinator?: boolean;
     } = {},
   ) {
     let call!: VoiceCallContextValue;
@@ -1454,6 +1455,7 @@ describe("a call told how the turns of its thread end", () => {
     act(() =>
       call.requestStartCall({
         target,
+        isCoordinator: input.isCoordinator === true,
         consent: {
           audioDestination: "OpenAI",
           transcriptRecipient: target.title,
@@ -1549,5 +1551,34 @@ describe("a call told how the turns of its thread end", () => {
       ["u-3", "This request was part of the same turn."],
     ]);
     await waitFor(() => expect(status()).toHaveTextContent("Listening"));
+  });
+
+  it("keeps words that a worker takes none of for now, and none that name no worker", async () => {
+    const coordinatorFollowUp = vi
+      .fn<NonNullable<SpeechClient["coordinatorFollowUp"]>>()
+      .mockResolvedValueOnce({
+        status: "refused",
+        spokenReply: "Octant Harness is off.",
+        mayResend: true,
+      })
+      .mockResolvedValueOnce({ status: "dispatch", spokenReply: "Sent to Build worker." })
+      .mockResolvedValueOnce({ status: "refused", spokenReply: "No such worker." });
+    const { user, say } = await startCall({ isCoordinator: true, client: { coordinatorFollowUp } });
+    await say("u-1", "Tell Build worker to run the tests.");
+    expect(screen.getByLabelText("Confirm spoken request")).toHaveTextContent(
+      "Tell Build worker to run the tests.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Send to agent" }));
+    await waitFor(() => expect(coordinatorFollowUp).toHaveBeenCalledTimes(2));
+    // Under the same id, by which the host knows what it has sent on.
+    expect(coordinatorFollowUp).toHaveBeenLastCalledWith(
+      expect.objectContaining({ utteranceId: "u-1", spokenTarget: "Build worker" }),
+    );
+    expect(screen.queryByLabelText("Confirm spoken request")).not.toBeInTheDocument();
+
+    await say("u-2", "Tell Bild worker to stop.");
+    expect(coordinatorFollowUp).toHaveBeenCalledTimes(3);
+    expect(screen.queryByLabelText("Confirm spoken request")).not.toBeInTheDocument();
   });
 });

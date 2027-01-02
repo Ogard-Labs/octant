@@ -118,7 +118,7 @@ export interface CoordinatorVoiceRoutePort {
   }) => Promise<
     | { readonly receiptId: string }
     | { readonly status: "uncertain" }
-    | { readonly status: "refused"; readonly message: string }
+    | { readonly status: "refused"; readonly message: string; readonly mayResend?: true }
   >;
 }
 
@@ -759,6 +759,7 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
               ? "unknown-receipt"
               : "refused",
         spokenReply: outcome.message,
+        ...(outcome.reason === "worker-not-ready" ? { mayResend: true } : {}),
       },
       200,
       origin,
