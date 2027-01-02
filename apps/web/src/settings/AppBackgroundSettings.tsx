@@ -24,6 +24,7 @@ import {
   drawnGround,
   effectDials,
   groundEffect,
+  isSameTile,
   isTwoTonePhoto,
   lastPhoto,
   photoGround,
@@ -98,7 +99,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   }, [background]);
   const addPhoto = async (file: File) => {
     const added = await photos.add(file);
-    if (added !== undefined) onChange(photoGround(newest.current, added));
+    // Another background chosen meanwhile is the later choice, and the photo is a tile.
+    if (added !== undefined && isSameTile(background, newest.current))
+      onChange(photoGround(newest.current, added));
   };
   /** Another background. What was said about a photo is over with it. */
   const choose = (next: AppBackground) => {

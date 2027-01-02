@@ -1053,20 +1053,26 @@ describe("AppBackgroundSettings", () => {
       },
     );
 
-    it("keeps a setting changed while a photo is being added", async () => {
+    /** Adds a photo that is on its way until `arrive` is called. */
+    async function addSlowly() {
       let added: (metadata: SidebarBackgroundMetadata) => void = () => undefined;
       const upload = () =>
         new Promise<SidebarBackgroundMetadata>((resolve) => {
           added = resolve;
         });
       const view = openBackground(tunedPhoto, library({ upload }));
-
       await view.user.upload(
         screen.getByLabelText("Choose a photo to upload"),
         picked("sunrise.png"),
       );
+      const arrive = () => act(async () => added(photo(UPLOADED_ID, "sunrise.png")));
+      return { view, arrive };
+    }
+
+    it("keeps a setting changed while a photo is being added", async () => {
+      const { view, arrive } = await addSlowly();
       await view.user.click(screen.getByRole("radio", { name: "Start screens" }));
-      await act(async () => added(photo(UPLOADED_ID, "sunrise.png")));
+      await arrive();
 
       await waitFor(() =>
         expect(view.saved.at(-1)).toMatchObject({
@@ -1076,6 +1082,19 @@ describe("AppBackgroundSettings", () => {
           effect: "pixelate",
         }),
       );
+    });
+
+    it("keeps a background chosen while a photo is being added, and has a tile for the photo", async () => {
+      const { view, arrive } = await addSlowly();
+      await view.bring("Dunes");
+      await arrive();
+
+      expect(await screen.findByText("Photo added.")).toBeInTheDocument();
+      expect(tile("Dunes")).toBeChecked();
+      expect(view.saved).toHaveLength(1);
+
+      await view.bring("sunrise");
+      expect(view.saved.at(-1)).toMatchObject({ kind: "photo", backgroundId: UPLOADED_ID });
     });
 
     it("lands on a photo with Tab as soon as it has been added", async () => {

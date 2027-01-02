@@ -63,6 +63,12 @@ export function chosenTile(
   }
 }
 
+/** Whether two backgrounds are the same tile, however each is printed. */
+export function isSameTile(one: CurrentAppBackground, other: CurrentAppBackground): boolean {
+  const [first, second] = [chosenTile(one), chosenTile(other)];
+  return first?.kind === second?.kind && first?.tile === second?.tile;
+}
+
 /** How the ground in use is printed, how strongly, and whether it moves. */
 function printOf(background: AppBackground): AppBackgroundPrint {
   return {
