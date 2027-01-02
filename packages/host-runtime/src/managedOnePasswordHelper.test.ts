@@ -799,4 +799,78 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
       await broker.close();
     }
   });
+
+  it("transfers 1,000 220-character item titles across the helper IPC boundary and normalizes padded titles", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-1p-large-list-"));
+    tempDirs.push(dir);
+    const vaultId = "v".repeat(26);
+    const scriptPath = join(dir, "fake-large-list-helper.mjs");
+    writeFileSync(
+      scriptPath,
+      [
+        'import { createInterface } from "node:readline";',
+        "const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });",
+        'rl.on("line", (line) => {',
+        "  if (!line.trim()) return;",
+        "  const req = JSON.parse(line);",
+        '  if (req.op === "init" || req.op === "close") {',
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: req.op }) + "\\n");',
+        '    if (req.op === "close") process.exit(0);',
+        "    return;",
+        "  }",
+        '  if (req.op === "inspect-vaults") {',
+        `    const v = ${JSON.stringify(vaultId)};`,
+        `    const ro = ${JSON.stringify(ONEPASSWORD_PERMISSION.READ_ITEMS | ONEPASSWORD_PERMISSION.REVEAL_ITEM_PASSWORD)};`,
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "inspect-vaults", inspection: { vaults: [{ id: v, title: "Octant", vaultType: "userCreated", activeItemCount: 1000 }], detail: { id: v, title: "Octant", vaultType: "userCreated", activeItemCount: 1000, access: [{ accessorType: "user", permissions: ro }] } } }) + "\\n");',
+        "    return;",
+        "  }",
+        '  if (req.op === "list-items") {',
+        '    const longTitle = "T".repeat(220);',
+        '    const items = Array.from({ length: 1000 }, (_, i) => ({ id: String(i).padStart(6, "0") + "a".repeat(20), title: i === 0 ? "  Padded  " : i === 1 ? "   " : longTitle }));',
+        '    process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "list-items", items, truncated: false }) + "\\n");',
+        "  }",
+        "});",
+      ].join("\n"),
+    );
+
+    const tokens = new Map<string, string>();
+    const store = createManagedOnePasswordStore({
+      dataDir: dir,
+      tokenStore: {
+        set: async (id, secret) => {
+          tokens.set(id, secret);
+        },
+        resolve: async (id) => {
+          const secret = tokens.get(id);
+          if (secret === undefined) throw new Error("missing");
+          return secret;
+        },
+        delete: async (id) => {
+          tokens.delete(id);
+        },
+      },
+      backend: createWarmOnePasswordHelperBackend({
+        helperScriptPath: scriptPath,
+        nodeExecutable: process.execPath,
+        requestTimeoutMs: 5_000,
+      }),
+    });
+    try {
+      const configured = await store.configure({
+        displayName: "Large Vault",
+        token: makeToken(),
+        ownerConfirmedReadOnlyScope: true,
+      });
+      expect(configured.status).toBe("configured");
+      const listed = await store.listItems();
+      expect(listed.status).toBe("listed");
+      if (listed.status !== "listed") throw new Error("Expected listed items");
+      expect(listed.items).toHaveLength(1_000);
+      expect(listed.items[0]?.title).toBe("Padded");
+      expect(listed.items[1]?.title).toBe("000001" + "a".repeat(20));
+      expect(listed.items[999]?.title).toBe("T".repeat(220));
+    } finally {
+      store.close();
+    }
+  });
 });

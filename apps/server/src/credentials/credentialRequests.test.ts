@@ -691,4 +691,28 @@ describe("managed 1Password one-use approvals", () => {
       vi.useRealTimers();
     }
   });
+
+  it("rechecks thread eligibility after async binding listing in startPersonRequest and cancels when eligibility changed", async () => {
+    let eligible = true;
+    const gate = Promise.withResolvers<ReadonlyArray<ManagedCredentialBindingChoice>>();
+    const service = new CredentialRequests({
+      listManagedBindings: () => gate.promise,
+    });
+    try {
+      const starting = service.startPersonRequest({
+        windowId: "desktop",
+        threadId: "thread-race",
+        threadRoute: THREAD_ROUTE.text,
+        operation,
+        current: () => eligible,
+      });
+      // Thread loses eligibility (e.g. switched to Plan or Tools off) while bindings are loading.
+      eligible = false;
+      gate.resolve([]);
+      expect(await starting).toBeUndefined();
+      expect(service.view("desktop", "thread-race").requests[0]?.state).toBe("cancelled");
+    } finally {
+      service.close();
+    }
+  });
 });

@@ -259,6 +259,22 @@ export function createCredentialRequestRoutes(
           },
         });
         if (card === undefined) {
+          const after = options.resolveThreadActions(input.threadRoute, input.threadId);
+          if (
+            !after.available ||
+            !after.current() ||
+            !after.operations.some((candidate) => candidate.id === operation.id)
+          ) {
+            return reply(
+              {
+                status: "refused",
+                reason: after.available
+                  ? "That action is no longer available in this thread."
+                  : after.unavailableReason,
+              } satisfies CredentialRequestStartResult,
+              403,
+            );
+          }
           return reply(
             {
               status: "refused",

@@ -300,6 +300,85 @@ describe("managed 1Password cards, Broadcast masking, and person-initiated threa
     });
   });
 
+  it("does not silently switch accounts when a refreshed card drops or updates the selected binding", async () => {
+    const user = userEvent.setup();
+    const answer = vi.fn(async () => true);
+    const { rerender } = render(<CredentialRequestCard card={managedCard} answer={answer} />);
+
+    await user.click(screen.getByLabelText("Personal Linear"));
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeEnabled();
+
+    // Refresh drops Personal Linear, leaving only Work Linear: must not silently select Work Linear.
+    const onlyWork: Card = {
+      ...managedCard,
+      managedBindings: [managedCard.managedBindings![0]!],
+    };
+    rerender(<CredentialRequestCard card={onlyWork} answer={answer} />);
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
+    expect(screen.getByLabelText("Work Linear")).not.toBeChecked();
+    expect(
+      screen.getByText(/selected account changed or is no longer available/i),
+    ).toBeInTheDocument();
+
+    // Explicitly selecting Work Linear re-enables Allow once.
+    await user.click(screen.getByLabelText("Work Linear"));
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeEnabled();
+
+    // Changing Work Linear's revision also requires fresh selection.
+    const updatedRevision: Card = {
+      ...managedCard,
+      managedBindings: [{ ...managedCard.managedBindings![0]!, bindingRevision: "rev-99" }],
+    };
+    rerender(<CredentialRequestCard card={updatedRevision} answer={answer} />);
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeDisabled();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("blocks Enter on managed Allow once while preserving Space activation and manual-input Enter submit, and avoids duplicate title IDs", async () => {
+    const user = userEvent.setup();
+    const answer = vi.fn(async () => true);
+    const { container } = render(<CredentialRequestCard card={managedCard} answer={answer} />);
+
+    // Title ID appears once (on AskCardHead only).
+    const form = screen.getByRole("form", { name: "Linear API token" });
+    const titleId = form.getAttribute("aria-labelledby");
+    expect(titleId).toBeTruthy();
+    expect(container.querySelectorAll(`[id="${titleId}"]`)).toHaveLength(1);
+
+    // Enter on focused Allow once must NOT submit managed approval; Space does.
+    const allowButton = screen.getByRole("button", { name: "Allow once" });
+    allowButton.focus();
+    await user.keyboard("{Enter}");
+    expect(answer).not.toHaveBeenCalled();
+
+    // Enter on a managed radio input must also NOT submit the form.
+    const radio = screen.getByLabelText("Work Linear");
+    radio.focus();
+    await user.keyboard("{Enter}");
+    expect(answer).not.toHaveBeenCalled();
+
+    allowButton.focus();
+    await user.keyboard(" ");
+    expect(answer).toHaveBeenCalledTimes(1);
+    expect(answer).toHaveBeenCalledWith({
+      id: managedCard.id,
+      action: "allow-managed",
+      bindingId: "00000000-0000-4000-8000-0000000000a1",
+      bindingRevision: "rev-1",
+    });
+
+    // Written manual input still submits on Enter.
+    const manualAnswer = vi.fn(async () => true);
+    render(<CredentialRequestCard card={card} answer={manualAnswer} />);
+    const input = screen.getByLabelText("Linear API token");
+    await user.type(input, "manual-token{Enter}");
+    expect(manualAnswer).toHaveBeenCalledWith({
+      id: card.id,
+      action: "allow",
+      secret: "manual-token",
+    });
+  });
+
   it("masks computer, destination, and account names while Broadcast mode is active", () => {
     writeHideAccountIdentities(true);
     render(<CredentialRequestCard card={managedCard} answer={async () => true} />);

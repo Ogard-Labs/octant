@@ -364,6 +364,87 @@ describe("One-use credential card on the phone", () => {
       container.querySelector('[data-testid="mobile-credential-request-card"]'),
     ).not.toBeNull();
   });
+
+  it("requires fresh selection instead of silently switching accounts when a refreshed mobile card drops the selected binding", async () => {
+    const secondBindingId = "00000000-0000-4000-8000-0000000000b2";
+    const bindingA = {
+      bindingId,
+      displayName: "Account A",
+      bindingRevision: "rev-1",
+      hostLabel: "Office Mac",
+    };
+    const bindingB = {
+      bindingId: secondBindingId,
+      displayName: "Account B",
+      bindingRevision: "rev-2",
+      hostLabel: "Office Mac",
+    };
+    let currentBindings: ReadonlyArray<typeof bindingA> = [bindingA, bindingB];
+    const submitted: Array<unknown> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "68000000-0000-4000-8000-0000000002ff",
+      authenticatedFetch: async ({ method, body }) => {
+        if (method === "POST") {
+          submitted.push(JSON.parse(String(body)));
+          return Response.json({ status: "accepted" });
+        }
+        return Response.json({
+          requests: [
+            {
+              id: requestId,
+              threadId,
+              hostLabel: "Office Mac",
+              label: "Linear API key",
+              reason: "Verify Linear access",
+              consumer: "Linear",
+              destination: "https://api.linear.app",
+              actionLabel: "Check access",
+              state: "pending",
+              managedBindings: currentBindings,
+            },
+          ],
+        });
+      },
+    };
+    vi.useFakeTimers();
+    try {
+      const container = await render(
+        createElement(CredentialRequestCards, {
+          transport,
+          threadId,
+          authenticator: confirming(),
+          refreshIntervalMs: 1_000,
+        }),
+      );
+
+      // Select Account B.
+      const radioB = [...container.querySelectorAll('[role="radio"]')].find((node) =>
+        node.textContent?.includes("Account B"),
+      );
+      expect(radioB).toBeDefined();
+      await act(async () => {
+        if (radioB instanceof HTMLElement) radioB.click();
+      });
+
+      // Next poll drops Account B, leaving only Account A.
+      currentBindings = [bindingA];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_100);
+      });
+
+      const allowButton = [...container.querySelectorAll('[role="button"]')].find(
+        (node) => node.textContent?.trim() === "Allow once",
+      );
+      expect(allowButton).toBeDefined();
+      expect(allowButton?.getAttribute("aria-disabled")).toBe("true");
+      expect(container.textContent).toContain(
+        "The selected account changed or is no longer available",
+      );
+      expect(submitted).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("Saved-command credential approval card on the phone", () => {

@@ -226,4 +226,99 @@ describe("ManagedOnePasswordSettings", () => {
     expect(nameInput).toHaveAttribute("readonly");
     expect(tokenInput).toHaveAttribute("readonly");
   });
+
+  it("preserves vault item selection by ID across reordered reloads and invalidates the draft when the selected item disappears", async () => {
+    const firstId = "a".repeat(26);
+    const secondId = "b".repeat(26);
+    let itemLists: ReadonlyArray<ReadonlyArray<{ readonly id: string; readonly title: string }>> = [
+      [
+        { id: firstId, title: "First" },
+        { id: secondId, title: "Second" },
+      ],
+      [
+        { id: secondId, title: "Second" },
+        { id: firstId, title: "First" },
+      ],
+      [{ id: secondId, title: "Second" }],
+    ];
+    let loadCount = 0;
+    const { client, commands } = makeClient(
+      () => configuredStatus(),
+      (command) => {
+        if (command.kind === "list-items") {
+          const items = itemLists[Math.min(loadCount, itemLists.length - 1)] ?? [];
+          loadCount += 1;
+          return { kind: "managed-onepassword-items", truncated: false, items };
+        }
+        if (command.kind === "save-binding") {
+          return {
+            kind: "managed-onepassword-binding-saved",
+            binding: {
+              bindingId: "33333333-3333-4333-8333-333333333333",
+              accountId: ACCOUNT_ID,
+              displayName: command.displayName,
+              allowedOperationIds: command.allowedOperationIds,
+              revision: "brev-2",
+              updatedAt: NOW,
+            },
+            replaced: false,
+          };
+        }
+        return { kind: "managed-onepassword-refused", reason: "unavailable", message: "No" };
+      },
+    );
+    const user = userEvent.setup();
+    render(<ManagedOnePasswordSettings client={client} />);
+
+    // First load selects First and prefills label "First".
+    await user.click(await screen.findByRole("button", { name: "Load vault items" }));
+    expect(await screen.findByLabelText("Binding account name")).toHaveValue("First");
+    await user.click(screen.getByLabelText("Linear API token (Linear)"));
+
+    // Second load reorders [Second, First]: selection must stay on First, not jump to Second.
+    await user.click(screen.getByRole("button", { name: "Load vault items" }));
+    await waitFor(() => expect(loadCount).toBe(2));
+    await user.click(screen.getByRole("button", { name: "Save binding" }));
+    await waitFor(() =>
+      expect(commands).toContainEqual({
+        kind: "save-binding",
+        displayName: "First",
+        itemId: firstId,
+        fieldId: "credential",
+        allowedOperationIds: ["linear-account-check"],
+      }),
+    );
+
+    // Third load removes First: draft must invalidate and Save binding must be disabled.
+    await user.click(screen.getByRole("button", { name: "Load vault items" }));
+    await waitFor(() => expect(loadCount).toBe(3));
+    expect(screen.getByText(/previously selected vault item is no longer/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save binding" })).toBeDisabled();
+    expect(screen.getByLabelText("Binding account name")).toHaveValue("");
+  });
+
+  it("exposes Retry cleanup when configured is false and pendingDeletion is true", async () => {
+    let pending = true;
+    const { client, commands } = makeClient(
+      () => ({ ...unconfiguredStatus(), pendingDeletion: pending }),
+      (command) => {
+        if (command.kind === "remove") {
+          pending = false;
+          return { kind: "managed-onepassword-removed" };
+        }
+        return { kind: "managed-onepassword-refused", reason: "unavailable", message: "No" };
+      },
+    );
+    const user = userEvent.setup();
+    render(<ManagedOnePasswordSettings client={client} />);
+
+    const retry = await screen.findByRole("button", { name: "Retry cleanup" });
+    expect(retry).toBeEnabled();
+    await user.click(retry);
+
+    await waitFor(() => expect(commands).toContainEqual({ kind: "remove" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Retry cleanup" })).not.toBeInTheDocument(),
+    );
+  });
 });

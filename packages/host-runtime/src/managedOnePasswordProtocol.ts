@@ -10,10 +10,11 @@
 export const MANAGED_ONEPASSWORD_MAX_TOKEN_BYTES = 2_560;
 export const MANAGED_ONEPASSWORD_MAX_VALUE_BYTES = 4_096;
 export const MANAGED_ONEPASSWORD_MAX_HTTP_RESPONSE_BYTES = 2 * 1_024 * 1_024;
-export const MANAGED_ONEPASSWORD_MAX_IPC_LINE_BYTES = 256 * 1_024;
+export const MANAGED_ONEPASSWORD_MAX_IPC_LINE_BYTES = 2 * 1_024 * 1_024;
 export const MANAGED_ONEPASSWORD_REQUEST_TIMEOUT_MS = 15_000;
 export const MANAGED_ONEPASSWORD_IDLE_TIMEOUT_MS = 5 * 60_000;
 export const MANAGED_ONEPASSWORD_MAX_ITEMS = 1_000;
+export const MANAGED_ONEPASSWORD_MAX_ITEM_TITLE_LENGTH = 300;
 export const MANAGED_ONEPASSWORD_MAX_BINDINGS = 16;
 
 /** Permission bitmasks published by `@1password/sdk`. */
@@ -82,6 +83,21 @@ export function isManagedOnePasswordId(value: string): boolean {
 
 export function isManagedOnePasswordFieldId(value: string): boolean {
   return FIELD_ID_PATTERN.test(value);
+}
+
+/**
+ * Normalizes a 1Password vault item title for non-secret display: trims outer
+ * whitespace, clamps to the contract length bound, and falls back to the item
+ * ID when a vault item has an empty or whitespace-only title.
+ */
+export function normalizeManagedItemTitle(rawTitle: unknown, fallbackId: string): string {
+  const trimmed = typeof rawTitle === "string" ? rawTitle.trim() : "";
+  if (trimmed.length === 0) return fallbackId;
+  const clamped =
+    trimmed.length > MANAGED_ONEPASSWORD_MAX_ITEM_TITLE_LENGTH
+      ? trimmed.slice(0, MANAGED_ONEPASSWORD_MAX_ITEM_TITLE_LENGTH).trim()
+      : trimmed;
+  return clamped.length > 0 ? clamped : fallbackId;
 }
 
 function hasWhitespaceOrControlChar(value: string): boolean {

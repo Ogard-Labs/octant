@@ -7,6 +7,7 @@ import {
   MANAGED_ONEPASSWORD_MAX_IPC_LINE_BYTES,
   MANAGED_ONEPASSWORD_MAX_ITEMS,
   MANAGED_ONEPASSWORD_MAX_VALUE_BYTES,
+  normalizeManagedItemTitle,
   type ManagedHelperErrorCode,
   type ManagedHelperRequest,
   type ManagedHelperResponse,
@@ -353,7 +354,7 @@ export async function runManagedOnePasswordHelperMain(): Promise<void> {
         const truncated = rawItems.length > MANAGED_ONEPASSWORD_MAX_ITEMS;
         const items = rawItems.slice(0, MANAGED_ONEPASSWORD_MAX_ITEMS).map((item) => ({
           id: item.id,
-          title: item.title,
+          title: normalizeManagedItemTitle(item.title, item.id),
         }));
         writeResponse({ id: request.id, ok: true, op: "list-items", items, truncated });
         return;

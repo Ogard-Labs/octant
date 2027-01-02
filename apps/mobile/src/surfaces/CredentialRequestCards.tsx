@@ -274,9 +274,14 @@ function PendingOneUseCredentialCard(
   const managedBindings = card.managedBindings ?? [];
   const hasManaged = managedBindings.length > 0;
   const [mode, setMode] = useState<InputMode>(hasManaged ? "managed" : "manual");
-  const [selectedBindingId, setSelectedBindingId] = useState<string>(
-    managedBindings[0]?.bindingId ?? "",
-  );
+  const [selectedBinding, setSelectedBinding] = useState<
+    { readonly bindingId: string; readonly bindingRevision: string } | undefined
+  >(() => {
+    const first = managedBindings[0];
+    return first === undefined
+      ? undefined
+      : { bindingId: first.bindingId, bindingRevision: first.bindingRevision };
+  });
   const [secret, setSecret] = useState("");
   const [reference, setReference] = useState("");
   const [revealed, setRevealed] = useState(false);
@@ -286,8 +291,15 @@ function PendingOneUseCredentialCard(
 
   const effectiveMode: InputMode = mode === "managed" && !hasManaged ? "manual" : mode;
   const activeBinding =
-    managedBindings.find((binding) => binding.bindingId === selectedBindingId) ??
-    managedBindings[0];
+    selectedBinding === undefined
+      ? undefined
+      : managedBindings.find(
+          (binding) =>
+            binding.bindingId === selectedBinding.bindingId &&
+            binding.bindingRevision === selectedBinding.bindingRevision,
+        );
+  const bindingSelectionChanged =
+    effectiveMode === "managed" && selectedBinding !== undefined && activeBinding === undefined;
   const canSubmit =
     effectiveMode === "managed"
       ? activeBinding !== undefined
@@ -295,6 +307,15 @@ function PendingOneUseCredentialCard(
 
   const switchMode = (next: InputMode) => {
     setMode(next);
+    if (next === "managed" && activeBinding === undefined && managedBindings.length === 1) {
+      const only = managedBindings[0];
+      if (only !== undefined) {
+        setSelectedBinding({
+          bindingId: only.bindingId,
+          bindingRevision: only.bindingRevision,
+        });
+      }
+    }
     setSecret("");
     setReference("");
     setRevealed(false);
@@ -422,10 +443,13 @@ function PendingOneUseCredentialCard(
           </Text>
         </Pressable>
       )}
-      {effectiveMode === "managed" && activeBinding !== undefined ? (
+      {effectiveMode === "managed" && hasManaged ? (
         <View style={styles.managedList} testID="mobile-credential-request-managed-list">
           {managedBindings.map((binding) => {
-            const checked = activeBinding.bindingId === binding.bindingId;
+            const checked =
+              activeBinding !== undefined &&
+              activeBinding.bindingId === binding.bindingId &&
+              activeBinding.bindingRevision === binding.bindingRevision;
             const label = formatScreenshotSafeLabel(binding.displayName, 80);
             return (
               <Pressable
@@ -434,7 +458,10 @@ function PendingOneUseCredentialCard(
                 disabled={busy || props.stale}
                 key={binding.bindingId}
                 onPress={() => {
-                  setSelectedBindingId(binding.bindingId);
+                  setSelectedBinding({
+                    bindingId: binding.bindingId,
+                    bindingRevision: binding.bindingRevision,
+                  });
                   setNote(undefined);
                 }}
                 style={[
@@ -452,7 +479,11 @@ function PendingOneUseCredentialCard(
             );
           })}
           <Text style={caption}>
-            {t`Reads from the dedicated read-only 1Password vault on ${safeHostLabel ?? t("the computer")} without an on-screen 1Password prompt.`}
+            {bindingSelectionChanged
+              ? t(
+                  "The selected account changed or is no longer available. Choose an account again before approving.",
+                )
+              : t`Reads from the dedicated read-only 1Password vault on ${safeHostLabel ?? t("the computer")} without an on-screen 1Password prompt.`}
           </Text>
         </View>
       ) : (

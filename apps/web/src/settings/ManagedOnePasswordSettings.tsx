@@ -148,6 +148,34 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
     }
   };
 
+  const handleRetryCleanup = async () => {
+    if (disabled) return;
+    setBusy(true);
+    setProblem(undefined);
+    setNotice(undefined);
+    try {
+      const result = await client.execute({ kind: "remove" });
+      if (result.kind === "managed-onepassword-removed") {
+        if (result.pendingDeletion === true) {
+          setProblem(
+            "This computer's credential storage is still locked. Unlock it and retry cleanup.",
+          );
+        } else {
+          setNotice(
+            "Finished removing the earlier 1Password token from this computer's credential storage.",
+          );
+        }
+        await load();
+      } else if (result.kind === "managed-onepassword-refused") {
+        setProblem(result.message);
+      }
+    } catch {
+      setProblem("Could not finish removing the earlier 1Password token right now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleLoadItems = async () => {
     if (disabled || loadingItems) return;
     setLoadingItems(true);
@@ -157,11 +185,32 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
       if (result.kind === "managed-onepassword-items") {
         setItems(result.items);
         setItemsTruncated(result.truncated);
-        const firstItem = result.items[0];
-        if (firstItem !== undefined) {
-          setSelectedItemId(firstItem.id);
-          if (selectedFieldId.trim() === "") setSelectedFieldId("credential");
-          if (bindingName.trim() === "") setBindingName(firstItem.title.slice(0, 80));
+        if (result.items.length === 0) {
+          setSelectedItemId("");
+          setBindingName("");
+          setSelectedFieldId("credential");
+          setFieldOtp(false);
+          setSelectedOps([]);
+        } else if (selectedItemId !== "") {
+          const stillPresent = result.items.some((item) => item.id === selectedItemId);
+          if (!stillPresent) {
+            setSelectedItemId("");
+            setBindingName("");
+            setSelectedFieldId("credential");
+            setFieldOtp(false);
+            setSelectedOps([]);
+            setNotice(undefined);
+            setProblem(
+              "The previously selected vault item is no longer in this vault. Pick an item again before saving.",
+            );
+          }
+        } else {
+          const firstItem = result.items[0];
+          if (firstItem !== undefined) {
+            setSelectedItemId(firstItem.id);
+            if (selectedFieldId.trim() === "") setSelectedFieldId("credential");
+            if (bindingName.trim() === "") setBindingName(firstItem.title.slice(0, 80));
+          }
         }
       } else if (result.kind === "managed-onepassword-refused") {
         setProblem(result.message);
@@ -271,33 +320,64 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
         <SettingsState kind="empty">
           Dedicated read-only 1Password connections are unavailable on this computer.
         </SettingsState>
-      ) : status.configured && status.account !== undefined ? (
+      ) : (
         <>
-          <div className="setgroup">
-            <SettingRow
-              description={accountSummary(status.account)}
-              focused={props.focusedSetting === "managed-onepassword"}
-              label={display.enabled ? "1Password connection" : status.account.displayName}
-              scope="host"
-              settingId="managed-onepassword"
-            >
-              <OctantButton
-                disabled={disabled}
-                onClick={() => setConfirmRemove(true)}
-                size="sm"
-                type="button"
-                variant="destructive"
+          {status.pendingDeletion === true ? (
+            <div className="setgroup">
+              <OctantAlert
+                action={
+                  status.configured ? (
+                    <OctantButton
+                      disabled={disabled}
+                      onClick={() => setConfirmRemove(true)}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Remove connection
+                    </OctantButton>
+                  ) : (
+                    <OctantButton
+                      disabled={disabled}
+                      onClick={() => void handleRetryCleanup()}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Retry cleanup
+                    </OctantButton>
+                  )
+                }
+                layout="row"
+                tone="warning"
               >
-                Remove connection
-              </OctantButton>
-            </SettingRow>
-            {status.pendingDeletion === true ? (
-              <OctantAlert layout="row" tone="warning">
-                An earlier 1Password token could not be deleted while this computer's credential
-                storage was locked. Unlock it and try again to finish cleanup.
+                {status.configured
+                  ? "An earlier 1Password token could not be deleted while this computer's credential storage was locked. Unlock it and remove or replace the connection to finish cleanup."
+                  : "An earlier 1Password token could not be deleted while this computer's credential storage was locked. Unlock it and retry cleanup to finish removing it."}
               </OctantAlert>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
+          {status.configured && status.account !== undefined ? (
+            <>
+              <div className="setgroup">
+                <SettingRow
+                  description={accountSummary(status.account)}
+                  focused={props.focusedSetting === "managed-onepassword"}
+                  label={display.enabled ? "1Password connection" : status.account.displayName}
+                  scope="host"
+                  settingId="managed-onepassword"
+                >
+                  <OctantButton
+                    disabled={disabled}
+                    onClick={() => setConfirmRemove(true)}
+                    size="sm"
+                    type="button"
+                    variant="destructive"
+                  >
+                    Remove connection
+                  </OctantButton>
+                </SettingRow>
+              </div>
 
           <div className="setgroup">
             <SettingRow
@@ -397,16 +477,26 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                       disabled={disabled}
                       onValueChange={(value) => {
                         setSelectedItemId(value);
+                        const picked = items.find((item) => item.id === value);
+                        if (picked !== undefined && bindingName.trim() === "") {
+                          setBindingName(picked.title.slice(0, 80));
+                        }
+                        setProblem(undefined);
                       }}
-                      options={items.map((item, index) => ({
-                        id: item.id,
-                        label: display.enabled ? `Vault item ${String(index + 1)}` : item.title,
-                      }))}
+                      options={[
+                        ...(selectedItemId === ""
+                          ? [{ id: "", label: "Choose a vault item…" }]
+                          : []),
+                        ...items.map((item, index) => ({
+                          id: item.id,
+                          label: display.enabled ? `Vault item ${String(index + 1)}` : item.title,
+                        })),
+                      ]}
                       value={selectedItemId}
                     />
                   </SettingRow>
                   <SettingRow
-                    description="Field name or ID Octant reads after you click Allow once (for example, credential or password)."
+                    description="Field ID Octant reads after you click Allow once (for example, credential or password)."
                     label="Item field"
                     scope="host"
                     settingId="managed-onepassword-binding-field"
@@ -563,6 +653,8 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
             </OctantButton>
           </SettingRow>
         </form>
+          )}
+        </>
       )}
 
       <div aria-live="polite">

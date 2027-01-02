@@ -1254,6 +1254,27 @@ describe("remote route policy", () => {
         ],
       }),
     ).toThrow("local-only");
+    expect(() =>
+      createRemoteRoutePolicy({
+        origin,
+        authenticatedRoutes: [
+          {
+            id: "secret-store-managed-onepassword",
+            match: { kind: "exact", path: "/api/secret-stores/managed-onepassword" },
+            surface: "authenticated-product",
+            methods: ["GET", "POST"],
+          },
+        ],
+      }),
+    ).toThrow("local-only");
+    expect(inspect("/api/secret-stores/managed-onepassword", "GET")).toMatchObject({
+      kind: "reject",
+      facts: { surface: "local-only" },
+    });
+    expect(inspect("/api/secret-stores/managed-onepassword", "POST")).toMatchObject({
+      kind: "reject",
+      facts: { surface: "local-only" },
+    });
     for (const path of ["/api/credential-requests", "/api/secret-stores/command-bindings"]) {
       expect(inspect(path, "GET")).toMatchObject({
         kind: "allow",
@@ -1270,6 +1291,37 @@ describe("remote route policy", () => {
         undefined,
       );
     }
+    expect(
+      inspect("/api/credential-requests/actions?threadId=thread-1&threadRoute=code", "GET"),
+    ).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxResponseBytes: 64 * 1_024,
+    });
+    expect(inspect("/api/credential-requests/actions", "POST")).toMatchObject({
+      kind: "reject",
+    });
+    expect(
+      classifyProductAction(
+        new Request(`${origin}/api/credential-requests/actions?threadId=thread-1&threadRoute=code`),
+      ),
+    ).toBe(undefined);
+
+    expect(inspect("/api/credential-requests/start", "POST")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+      maxBodyBytes: 4_096,
+      maxResponseBytes: 32 * 1_024,
+    });
+    expect(inspect("/api/credential-requests/start", "GET")).toMatchObject({ kind: "reject" });
+    expect(inspect("/api/credential-requests/start?threadId=t1", "POST")).toMatchObject({
+      kind: "reject",
+    });
+    expect(
+      classifyProductAction(
+        new Request(`${origin}/api/credential-requests/start`, { method: "POST" }),
+      ),
+    ).toBe(undefined);
   });
 
   it("forwards folder browse and choice for the product dispatch, which admits only the host's own person", () => {

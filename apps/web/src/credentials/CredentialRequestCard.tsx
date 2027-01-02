@@ -90,9 +90,14 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
   const managedBindings = props.card.managedBindings ?? [];
   const hasManaged = managedBindings.length > 0;
   const [mode, setMode] = useState<InputMode>(hasManaged ? "managed" : "manual");
-  const [selectedBindingId, setSelectedBindingId] = useState<string>(
-    managedBindings[0]?.bindingId ?? "",
-  );
+  const [selectedBinding, setSelectedBinding] = useState<
+    { readonly bindingId: string; readonly bindingRevision: string } | undefined
+  >(() => {
+    const first = managedBindings[0];
+    return first === undefined
+      ? undefined
+      : { bindingId: first.bindingId, bindingRevision: first.bindingRevision };
+  });
   const [reference, setReference] = useState("");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,8 +108,15 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
 
   const effectiveMode: InputMode = mode === "managed" && !hasManaged ? "manual" : mode;
   const activeBinding =
-    managedBindings.find((binding) => binding.bindingId === selectedBindingId) ??
-    managedBindings[0];
+    selectedBinding === undefined
+      ? undefined
+      : managedBindings.find(
+          (binding) =>
+            binding.bindingId === selectedBinding.bindingId &&
+            binding.bindingRevision === selectedBinding.bindingRevision,
+        );
+  const bindingSelectionChanged =
+    effectiveMode === "managed" && selectedBinding !== undefined && activeBinding === undefined;
   const canSubmit =
     effectiveMode === "managed"
       ? activeBinding !== undefined
@@ -114,6 +126,15 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
 
   const switchMode = (next: InputMode) => {
     setMode(next);
+    if (next === "managed" && activeBinding === undefined && managedBindings.length === 1) {
+      const only = managedBindings[0];
+      if (only !== undefined) {
+        setSelectedBinding({
+          bindingId: only.bindingId,
+          bindingRevision: only.bindingRevision,
+        });
+      }
+    }
     setSecret("");
     setReference("");
     setRevealed(false);
@@ -180,6 +201,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
+        if (effectiveMode === "managed") return;
         if (canSubmit) void send("allow");
       }}
     >
@@ -188,7 +210,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
         place={place}
         question={
           effectiveMode === "managed" ? (
-            <span id={`${id}-title`}>{props.card.label}</span>
+            props.card.label
           ) : (
             <label htmlFor={id}>{props.card.label}</label>
           )
@@ -246,7 +268,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
           </OctantButton>
         )}
 
-        {effectiveMode === "managed" && activeBinding !== undefined ? (
+        {effectiveMode === "managed" && hasManaged ? (
           <fieldset
             aria-label="Connected 1Password account"
             className="credential-request-card__managed-list"
@@ -256,14 +278,20 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
               const label = hideIdentities
                 ? `Connected account ${String(index + 1)}`
                 : binding.displayName;
-              const checked = activeBinding.bindingId === binding.bindingId;
+              const checked =
+                activeBinding !== undefined &&
+                activeBinding.bindingId === binding.bindingId &&
+                activeBinding.bindingRevision === binding.bindingRevision;
               return (
                 <label className="credential-request-card__managed-option" key={binding.bindingId}>
                   <input
                     checked={checked}
                     name={`${id}-managed-binding`}
                     onChange={() => {
-                      setSelectedBindingId(binding.bindingId);
+                      setSelectedBinding({
+                        bindingId: binding.bindingId,
+                        bindingRevision: binding.bindingRevision,
+                      });
                       setError(undefined);
                     }}
                     type="radio"
@@ -273,10 +301,17 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
                 </label>
               );
             })}
-            <p className="credential-request-card__reason">
-              Reads from the dedicated read-only 1Password vault on{" "}
-              {shownComputer ?? "this computer"} without an on-screen 1Password prompt.
-            </p>
+            {bindingSelectionChanged ? (
+              <p className="credential-request-card__reason" role="status">
+                The selected account changed or is no longer available. Choose an account again
+                before approving.
+              </p>
+            ) : (
+              <p className="credential-request-card__reason">
+                Reads from the dedicated read-only 1Password vault on{" "}
+                {shownComputer ?? "this computer"} without an on-screen 1Password prompt.
+              </p>
+            )}
           </fieldset>
         ) : (
           <>
@@ -361,14 +396,27 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
           >
             Decline
           </AskAnswer>
-          <AskAnswer
-            aria-busy={busy}
-            disabled={busy || accepted || !canSubmit}
-            tone="proceed"
-            type="submit"
-          >
-            {effectiveMode === "managed" ? "Allow once" : props.card.actionLabel}
-          </AskAnswer>
+          {effectiveMode === "managed" ? (
+            <AskAnswer
+              aria-busy={busy}
+              disabled={busy || accepted || !canSubmit}
+              grantsAccess
+              onClick={() => void send("allow")}
+              tone="proceed"
+              type="button"
+            >
+              Allow once
+            </AskAnswer>
+          ) : (
+            <AskAnswer
+              aria-busy={busy}
+              disabled={busy || accepted || !canSubmit}
+              tone="proceed"
+              type="submit"
+            >
+              {props.card.actionLabel}
+            </AskAnswer>
+          )}
         </div>
       </div>
       {error === undefined ? null : (

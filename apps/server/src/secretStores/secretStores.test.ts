@@ -1260,4 +1260,29 @@ describe("command reference custody and recovery", () => {
       recovered.close();
     }
   });
+
+  it("normalizes padded or long managed 1Password item titles and decodes a 1,000-item 220-char list", async () => {
+    const longTitle = "A".repeat(220);
+    const items = Array.from({ length: 1_000 }, (_, index) => ({
+      id: `${String(index).padStart(6, "0")}${"x".repeat(20)}`,
+      title: index === 0 ? "  Padded Title  " : index === 1 ? "   " : longTitle,
+    }));
+    const client = makeSecretStoreBrokerClient({
+      url: "http://127.0.0.1:1",
+      token: "broker-token",
+      fetch: async () =>
+        Response.json({
+          status: "listed",
+          items,
+          truncated: false,
+        }),
+    });
+    const listed = await client.managedOnePasswordListItems?.();
+    expect(listed?.status).toBe("listed");
+    if (listed?.status !== "listed") throw new Error("Expected listed items");
+    expect(listed.items).toHaveLength(1_000);
+    expect(listed.items[0]?.title).toBe("Padded Title");
+    expect(listed.items[1]?.title).toBe(items[1]?.id);
+    expect(listed.items[999]?.title).toBe(longTitle);
+  });
 });

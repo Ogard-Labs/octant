@@ -19,7 +19,9 @@ import {
   isManagedOnePasswordFieldId,
   isManagedOnePasswordId,
   MANAGED_ONEPASSWORD_MAX_BINDINGS,
+  MANAGED_ONEPASSWORD_MAX_ITEMS,
   MANAGED_ONEPASSWORD_MAX_VALUE_BYTES,
+  normalizeManagedItemTitle,
   validateManagedOnePasswordToken,
   verifyManagedVaultScope,
   type ManagedHelperItemOverview,
@@ -623,7 +625,18 @@ export function makeManagedOnePasswordStore(
         return { status: "changed" };
       }
       if (listed.status !== "ok") return { status: listed.status };
-      return { status: "listed", items: listed.items, truncated: listed.truncated };
+      const items = listed.items
+        .slice(0, MANAGED_ONEPASSWORD_MAX_ITEMS)
+        .filter((item) => isManagedOnePasswordId(item.id))
+        .map((item) => ({
+          id: item.id,
+          title: normalizeManagedItemTitle(item.title, item.id),
+        }));
+      return {
+        status: "listed",
+        items,
+        truncated: listed.truncated || listed.items.length > MANAGED_ONEPASSWORD_MAX_ITEMS,
+      };
     },
 
     saveBinding: async (input, signal) => {

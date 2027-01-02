@@ -508,9 +508,15 @@ export class CredentialRequests {
       signal,
     }).catch(() => undefined);
     const view = await this.viewAsync(input.windowId, input.threadId, { ownerAuthorized: true });
-    return view.requests.find(
+    this.#sweep();
+    if (!input.current()) return undefined;
+    const pendingCard = view.requests.find(
       (card) => card.state === "pending" && card.threadRoute === input.threadRoute,
     );
+    if (pendingCard === undefined) return undefined;
+    const liveEntry = this.#requests.get(pendingCard.id);
+    if (liveEntry === undefined || liveEntry.state !== "pending") return undefined;
+    return pendingCard;
   }
 
   /**

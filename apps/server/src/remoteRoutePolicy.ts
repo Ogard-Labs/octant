@@ -167,6 +167,7 @@ const LOCAL_ONLY_PREFIXES = [
   // person-paired Full device; saving or removing bindings stays local-only.
   "/api/secret-stores/settings",
   "/api/secret-stores/commands",
+  "/api/secret-stores/managed-onepassword",
   // Source-side repository inspection and ignored-file reads stay local to the
   // machine that owns the source checkout Project.
   "/api/projects/repository-bootstrap/inspect",
@@ -1323,6 +1324,25 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     allowQuery: true as const,
     maxBodyBytes: 8_192,
+    maxResponseBytes: 32 * 1_024,
+  },
+  // Owner-only on-demand 1Password action discovery and card start for one
+  // active thread on a person-paired Full device. Uncatalogued for restricted
+  // devices; the route refuses non-person and agent sessions itself.
+  {
+    kind: "exact" as const,
+    path: "/api/credential-requests/actions",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+    maxResponseBytes: 64 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/credential-requests/start",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: false as const,
+    maxBodyBytes: 4_096,
     maxResponseBytes: 32 * 1_024,
   },
   // Saved-command credential runs on a device that acts as the host's person:

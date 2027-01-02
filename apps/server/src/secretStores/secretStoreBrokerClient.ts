@@ -833,15 +833,24 @@ export function makeSecretStoreBrokerClient(
       return DOWN;
     },
     managedOnePasswordListItems: async (signal) => {
-      const answer = await post("/v1/managed-onepassword/list-items", {}, signal);
+      const answer = await post(
+        "/v1/managed-onepassword/list-items",
+        {},
+        signal,
+        MAX_BROWSE_REPLY_BYTES,
+      );
       if (answer === undefined) return DOWN;
       if (answer.status === "listed" && Array.isArray(answer.items)) {
         try {
-          const items = (answer.items as ReadonlyArray<unknown>).map((entry) =>
-            Schema.decodeUnknownSync(ManagedOnePasswordVaultItemSummary, {
+          const items = (answer.items as ReadonlyArray<unknown>).map((entry) => {
+            const normalized =
+              typeof entry === "object" && entry !== null && !Array.isArray(entry)
+                ? normalizeManagedVaultItemEntry(entry as Record<string, unknown>)
+                : entry;
+            return Schema.decodeUnknownSync(ManagedOnePasswordVaultItemSummary, {
               onExcessProperty: "error",
-            })(entry),
-          );
+            })(normalized);
+          });
           return { status: "listed", items, truncated: answer.truncated === true };
         } catch {
           return DOWN;
@@ -930,4 +939,17 @@ export function makeSecretStoreBrokerClient(
       return DOWN;
     },
   };
+}
+
+const MANAGED_ITEM_TITLE_MAX_LENGTH = 300;
+
+function normalizeManagedVaultItemEntry(entry: Record<string, unknown>): Record<string, unknown> {
+  const id = typeof entry.id === "string" ? entry.id : "";
+  const rawTitle = typeof entry.title === "string" ? entry.title.trim() : "";
+  const clamped =
+    rawTitle.length > MANAGED_ITEM_TITLE_MAX_LENGTH
+      ? rawTitle.slice(0, MANAGED_ITEM_TITLE_MAX_LENGTH).trim()
+      : rawTitle;
+  const title = clamped.length > 0 ? clamped : id;
+  return { ...entry, title };
 }
