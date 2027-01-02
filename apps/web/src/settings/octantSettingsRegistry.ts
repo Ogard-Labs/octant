@@ -179,23 +179,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("app-background"),
-          label: "Scenery",
+          label: "Background",
           scope: "app",
           keywords:
-            "scenery landscape ridges dunes aurora fjord lighthouse undersea signal wave ribbon sea coast lamp jellyfish kelp sun sunrise dots background ground wallpaper welcome start screen pattern dither photo image picture upload none",
-        },
-        {
-          id: settingId("app-background-scene"),
-          label: "More backgrounds",
-          scope: "app",
-          keywords:
-            "background scene burst rays drift streaks flowing colour color gradient forest wood abstract two-tone photo pictures catalog",
-        },
-        {
-          id: settingId("app-background-photo"),
-          label: "Background photo",
-          scope: "app",
-          keywords: "background photo picture image library wallpaper scenery",
+            "background backgrounds scenery landscape ridges dunes aurora fjord lighthouse undersea pines trees forest snowfall snow village clouds sky orbit planet space skyline city signal wave ribbon sea coast lamp jellyfish kelp sun sunrise dots ground wallpaper welcome start screen pattern dither abstract tide relief helix halo bloom soft glow graphite sunset gradient flowing colour color burst rays drift streaks photo photos image picture pictures library upload add your own fjord lofoten ridge valley spruce wood ash oak walnut none plain catalog",
         },
         {
           id: settingId("app-background-dots"),
@@ -227,7 +214,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("app-background-effect"),
           label: "Background effect",
           scope: "app",
-          keywords: "background effect pixels pixelated dithered dither picture photo",
+          keywords:
+            "background effect pixels pixelated dithered dither two tones two-tone picture photo",
         },
         {
           id: settingId("app-background-effect-cell"),

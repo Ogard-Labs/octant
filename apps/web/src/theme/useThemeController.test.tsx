@@ -420,30 +420,34 @@ describe("useThemeController", () => {
     );
   });
 
-  it("puts the scenery back that an older host does not have, and says where to update", async () => {
-    const { client, sent } = refusingClient(
-      ({ appBackground }) => appBackground.scene === "aurora",
-    );
-    const view = mount(client);
-    await waitFor(() => expect(view.result.current.status).toBe("ready"));
+  it.each([
+    ["scenery", { scene: "aurora" }],
+    ["picture", { kind: "builtin", presetId: "tide" }],
+  ] as const)(
+    "puts the %s back that an older host does not have, and says where to update",
+    async (_, chosen) => {
+      const { client, sent } = refusingClient(
+        ({ appBackground }) =>
+          appBackground.scene === "aurora" || appBackground.presetId === "tide",
+      );
+      const view = mount(client);
+      await waitFor(() => expect(view.result.current.status).toBe("ready"));
 
-    await act(async () => {
-      const appBackground = {
-        ...DEFAULT_THEME_SETTINGS.appBackground,
-        scene: "aurora" as const,
-      };
-      expect(await view.result.current.applyPatch({ appBackground })).toBe(false);
-    });
-    expect(view.result.current.draft).toEqual(DEFAULT_THEME_SETTINGS);
-    expect(view.result.current.error).toMatch(/is older and does not have this scenery/);
+      await act(async () => {
+        const appBackground = { ...DEFAULT_THEME_SETTINGS.appBackground, ...chosen };
+        expect(await view.result.current.applyPatch({ appBackground })).toBe(false);
+      });
+      expect(view.result.current.draft).toEqual(DEFAULT_THEME_SETTINGS);
+      expect(view.result.current.error).toMatch(/is older and does not have this background/);
 
-    // Left in the draft, it would have every later change refused with it.
-    await act(async () => {
-      expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
-    });
-    expect(sent).toHaveLength(2);
-    expect(view.result.current.error).toBeUndefined();
-  });
+      // Left in the draft, it would have every later change refused with it.
+      await act(async () => {
+        expect(await view.result.current.applyPatch({ mode: "dark" })).toBe(true);
+      });
+      expect(sent).toHaveLength(2);
+      expect(view.result.current.error).toBeUndefined();
+    },
+  );
 
   it("puts a choice back that is refused without that too, so the next one is saved", async () => {
     const saved = { ...DEFAULT_THEME_SETTINGS, appBackground: flowingAfterPixels };

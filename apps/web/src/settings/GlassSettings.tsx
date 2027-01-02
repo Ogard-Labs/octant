@@ -99,7 +99,7 @@ export function GlassSettings(
   };
   const words =
     over === "scenery"
-      ? "How much of the scenery shows through the side panels."
+      ? "How much of the background shows through the side panels."
       : `How much of your wallpaper shows through the ${area === "window" || (area === "off" && whole) ? "window" : "sidebar"}.`;
   // The stylesheet knows when a chosen glass is not drawn, and swaps the two. As
   // a line of its own the reason fell out of the row, under its control. Over

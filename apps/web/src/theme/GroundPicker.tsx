@@ -1,0 +1,187 @@
+import type { ResolvedAppBackground } from "@octant/domain";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
+import { Plus } from "../ui/icons";
+import { AppBackdrop } from "./AppBackdrop";
+import type { BuiltinPicture } from "./groundChoices";
+import { NO_PHOTO } from "./noPhoto";
+import { useLightScheme } from "./useLightScheme";
+import "../styles/ground-tiles.css";
+
+export interface GroundKind<Kind extends string> {
+  readonly id: Kind;
+  readonly label: string;
+  readonly tiles: ReactNode;
+}
+
+/**
+ * Backgrounds to choose from, a kind at a time, in Settings and in a Zen space.
+ * Looking through a kind changes nothing: a tile does, or the one choice beside
+ * the kinds that is no picture, such as a plain page.
+ */
+export function GroundPicker<Kind extends string>(props: {
+  /** What the row of kinds is called for a screen reader. */
+  readonly label: string;
+  readonly kinds: readonly [GroundKind<Kind>, ...ReadonlyArray<GroundKind<Kind>>];
+  /** The kind the background in use is of, or undefined while none of them holds it. */
+  readonly inUse: Kind | undefined;
+  readonly plain: {
+    readonly label: string;
+    readonly chosen: boolean;
+    readonly onChoose: () => void;
+  };
+}) {
+  const { inUse, kinds, plain } = props;
+  const [open, setOpen] = useState<Kind>(inUse ?? kinds[0].id);
+  // A background chosen elsewhere, or brought back by Undo, is shown among its own.
+  useEffect(() => {
+    if (inUse !== undefined) setOpen(inUse);
+  }, [inUse]);
+  return (
+    <OctantTabs
+      className="ground-picker"
+      onValueChange={(next) => {
+        const kind = kinds.find(({ id }) => id === next);
+        if (kind !== undefined) setOpen(kind.id);
+      }}
+      value={open}
+    >
+      <div className="ground-picker__kinds">
+        <OctantTabsList aria-label={props.label}>
+          {kinds.map(({ id, label }) => (
+            <OctantTabsTab key={id} value={id}>
+              {label}
+            </OctantTabsTab>
+          ))}
+        </OctantTabsList>
+        <OctantButton
+          aria-pressed={plain.chosen}
+          className="ground-picker__plain"
+          onClick={() => {
+            if (!plain.chosen) plain.onChoose();
+          }}
+          type="button"
+          variant="ghost"
+        >
+          {plain.label}
+        </OctantButton>
+      </div>
+      {kinds.map(({ id, tiles }) => (
+        <OctantTabsPanel className="ground-picker__tiles" key={id} value={id}>
+          {tiles}
+        </OctantTabsPanel>
+      ))}
+    </OctantTabs>
+  );
+}
+
+/** One background to choose, by what it looks like and its name under it. */
+export function GroundTile(props: {
+  readonly value: string;
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <OctantRadioGroupItem
+      aria-label={props.label}
+      className="ground-tile"
+      value={props.value}
+      variant="bare"
+    >
+      <span aria-hidden="true" className="ground-tile__page" data-octant-ground-sample>
+        {props.children}
+      </span>
+      <span aria-hidden="true" className="ground-tile__label">
+        {props.label}
+      </span>
+    </OctantRadioGroupItem>
+  );
+}
+
+/** A tile is about a tenth of a start screen, so its cells are drawn finer. */
+const TILE_CELL = 2;
+
+/**
+ * A drawn background, small, by the renderer that draws it behind Octant. It
+ * holds one frame, whole and at full strength: pictures side by side are there
+ * to tell apart.
+ */
+export function DrawnTile(props: {
+  readonly value: string;
+  readonly label: string;
+  readonly ground: ResolvedAppBackground;
+}) {
+  const { ground, label, value } = props;
+  return (
+    <GroundTile label={label} value={value}>
+      <AppBackdrop
+        fetcher={NO_PHOTO}
+        placement="sample"
+        resolved={
+          ground.landscape === undefined
+            ? { ...ground, effect: { ...ground.effect, cell: TILE_CELL } }
+            : { ...ground, landscape: { ...ground.landscape, strength: 1 } }
+        }
+      />
+    </GroundTile>
+  );
+}
+
+/** One of Octant's own pictures, in the print the window's scheme shows. */
+export function PictureTile({ picture }: { readonly picture: BuiltinPicture }) {
+  const light = useLightScheme();
+  return (
+    <GroundTile label={picture.title} value={picture.id}>
+      <img
+        alt=""
+        className="ground-tile__picture"
+        loading="lazy"
+        src={light ? picture.lightSrc : picture.src}
+      />
+    </GroundTile>
+  );
+}
+
+/** Opens the file picker, from a tile of its own ahead of the pictures. */
+export function AddPictureTile(props: {
+  readonly accept: string;
+  /** What the file picker is called for a screen reader. */
+  readonly inputLabel: string;
+  readonly disabled: boolean;
+  readonly onPick: (file: File) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <OctantButton
+        className="ground-tile ground-tile--add"
+        disabled={props.disabled}
+        onClick={() => input.current?.click()}
+        type="button"
+        variant="bare"
+      >
+        <span aria-hidden="true" className="ground-tile__page">
+          <Plus size={16} />
+        </span>
+        <span className="ground-tile__label">Add your own</span>
+      </OctantButton>
+      {/* ui-boundary-exception: native-file-input */}
+      <input
+        accept={props.accept}
+        aria-label={props.inputLabel}
+        className="ground-picker__file"
+        disabled={props.disabled}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file !== undefined) props.onPick(file);
+        }}
+        ref={input}
+        tabIndex={-1}
+        type="file"
+      />
+    </>
+  );
+}

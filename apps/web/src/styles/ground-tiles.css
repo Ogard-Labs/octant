@@ -1,0 +1,222 @@
+/* Backgrounds to choose from, in Settings and in a Zen space, and the window in
+   each theme: a picture with its name under it, drawn by the renderer that draws
+   it in Octant. */
+
+/* The kinds stand over their tiles, and at the row's end the one choice that is
+   no picture. */
+.ground-picker {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--oct-space-3);
+}
+
+.ground-picker__kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.ground-picker__plain {
+  color: var(--oct-muted);
+}
+
+.ground-picker__plain[aria-pressed="true"] {
+  background: var(--oct-fill-2);
+  color: var(--oct-fg-strong);
+}
+
+.ground-picker__tiles {
+  margin: 0;
+}
+
+/* The native control still opens the file picker; the tile is what shows. */
+.ground-picker__file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A line under the tiles. It is there from the first paint, so an answer to an
+   upload moves nothing. */
+.ground-picker__note {
+  margin: var(--oct-space-3) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  line-height: 1.45;
+}
+
+.ground-picker__note[data-tone="said"] {
+  color: var(--oct-fg);
+}
+
+.ground-tiles {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(var(--ground-columns, 4), minmax(0, 1fr));
+  gap: var(--oct-space-3);
+}
+
+/* The choices of a grid that has a button in it too stand in that grid. */
+.ground-tiles__choices {
+  display: contents;
+}
+
+/* The bare button draws no ground of its own; its one step of padding is room
+   for the ring and the focus edge, and the margin gives it back to the grid. */
+.ground-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: calc(100% + 2 * var(--oct-space-1));
+  height: auto;
+  min-width: 0;
+  margin: calc(-1 * var(--oct-space-1));
+  padding: var(--oct-space-1);
+  gap: var(--oct-space-2);
+  align-content: start;
+  justify-items: stretch;
+  border-radius: var(--oct-radius-md);
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-regular);
+  text-align: center;
+}
+
+.ground-tile__page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  aspect-ratio: 8 / 5;
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-workspace-base);
+}
+
+/* Its edge, over what is drawn in it. */
+.ground-tile__page::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: inherit;
+  content: "";
+}
+
+.ground-tile__label {
+  position: relative;
+  justify-self: center;
+  max-width: 100%;
+  font-size: var(--oct-text-xs);
+  line-height: 1.3;
+}
+
+.ground-tile__picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ground-tile:hover {
+  color: var(--oct-fg);
+}
+
+.ground-tile[aria-checked="true"] {
+  color: var(--oct-fg-strong);
+}
+
+/* The chosen one has a ring of ink a step off it, and its name in ink. */
+.ground-tile[aria-checked="true"] .ground-tile__page {
+  outline: 2px solid var(--oct-fg-strong);
+  outline-offset: 2px;
+}
+
+.ground-tile[aria-checked="true"] .ground-tile__label {
+  font-weight: var(--oct-weight-medium);
+}
+
+/* It opens a file picker, so it is a button's fill and has no picture's edge. */
+.ground-tile--add .ground-tile__page {
+  background: var(--oct-fill-3);
+}
+
+.ground-tile--add:hover .ground-tile__page {
+  background: var(--oct-fill-2);
+}
+
+.ground-tile--add .ground-tile__page::after {
+  content: none;
+}
+
+/* The tile has the chosen line in forced colours, and the window drawn in it
+   keeps its colours: they are what a person chooses. */
+@media (forced-colors: active) {
+  .ground-tile[aria-checked="true"] .ground-tile__page {
+    outline-width: 0;
+  }
+  .ground-tile__page {
+    forced-color-adjust: none;
+  }
+}
+
+/* A photo a person added can be taken away again. The mark shows on the tile
+   that is pointed at or has the focus, and asks over the same tile, so nothing
+   round it moves. */
+.ground-photo {
+  position: relative;
+  min-width: 0;
+}
+
+/* A file's name can be any length, and the tiles of a row stay level. */
+.ground-photo .ground-tile__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ground-photo__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+
+/* The mark carries the paint: the button stays the shared recipe's. */
+.ground-photo__remove-mark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: var(--oct-radius-sm);
+  background: color-mix(in oklab, var(--oct-bg) 80%, transparent);
+  color: var(--octant-text-primary);
+}
+
+.ground-photo:is(:hover, :focus-within) .ground-photo__remove {
+  opacity: 1;
+}
+
+.ground-photo__confirm {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: var(--oct-space-1);
+  aspect-ratio: 8 / 5;
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-bg) 86%, transparent);
+}
+
+@media (hover: none) {
+  .ground-photo__remove {
+    opacity: 1;
+  }
+}

@@ -18,6 +18,7 @@ import { exportThemeTokens, type ThemeExport, type ThemeExportFormat } from "@oc
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reapplyChange, sameValue, SAVE_ATTEMPTS } from "../lib/reapplyChange";
 import { sendWithNewField } from "../lib/sendWithNewField";
+import { LATER_BACKGROUND } from "./laterBackground";
 
 /**
  * What an import did: it applied the theme (naming any photo left out), or
@@ -217,12 +218,12 @@ export function useThemeController(options: {
           // every later one refused with it.
           const saved = savedRef.current;
           const invalid = cause instanceof ThemeClientFailure && cause.category === "invalid";
-          const scenery =
+          const later =
             invalid &&
-            isLaterScenery(next.appBackground) &&
+            mayBeLaterBackground(next.appBackground) &&
             !sameValue(next.appBackground, saved?.appBackground);
           if (
-            (scenery ||
+            (later ||
               (invalid && WITHOUT_NEWER_FIELDS.some((without) => without(next) !== next))) &&
             draftRef.current === next &&
             saved !== undefined
@@ -232,8 +233,8 @@ export function useThemeController(options: {
           }
           setStatus("unavailable");
           setError(
-            scenery
-              ? "The Octant this window is connected to is older and does not have this scenery. Update Octant there, or choose Ridges."
+            later
+              ? LATER_BACKGROUND
               : cause instanceof Error
                 ? cause.message
                 : "Appearance settings could not be applied.",
@@ -418,12 +419,13 @@ function withoutStrength(settings: ThemeSettings): ThemeSettings {
 /** What an older host may not know of a theme, newest first. */
 const WITHOUT_NEWER_FIELDS = [withoutStrength, withoutRemembered];
 
-/** Whether the theme draws a landscape that a host from before there were several does not know. */
-function isLaterScenery(background: ThemeSettings["appBackground"]): boolean {
+/** Whether the theme's ground is a landscape or a picture, which an older host may not have. */
+function mayBeLaterBackground(background: ThemeSettings["appBackground"]): boolean {
   return (
-    background.kind === "pixels" &&
-    background.scene !== "ridges" &&
-    landscapeOf(background.scene) !== undefined
+    background.kind === "builtin" ||
+    (background.kind === "pixels" &&
+      background.scene !== "ridges" &&
+      landscapeOf(background.scene) !== undefined)
   );
 }
 
