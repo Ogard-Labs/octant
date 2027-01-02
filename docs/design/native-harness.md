@@ -52,7 +52,8 @@ and remove the endpoints.
   folder or a checkout is refused when it would be made, a fork included, and so
   is a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
   conversation, whose model is fixed. Any other thread without a folder can be
-  made and read, and its send is refused, since its model can still be changed.
+  made and read, since its model can still be changed. Its send is refused, or
+  runs on Chat's fallback where the person chose one on another account.
   Compact on a Code thread would open its session, so it is refused as
   `provider-unavailable`.
 - **What runs, finishes.** Turning it off ends no turn that is running and its
@@ -71,6 +72,10 @@ and remove the endpoints.
   its budget is not spent on refusals; Start and Resume answer with the sentence,
   and only the person's Resume takes it on. A helper or worker named to run on an
   endpoint is refused with it, and a model role steps past the endpoint's models.
+- **What a thread is owed waits.** A finished helper's result, a side task's
+  report, a helper's question and a wake-up the thread's agent scheduled stay
+  owed and start their turn once the harness is on. A merge the thread waits for
+  is not asked about meanwhile.
 - **What keeps working.** A feature that asks an endpoint for one answer,
   without Octant Harness's loop or tools, follows the endpoint's own switch and
   not this one: dictation, read-aloud, images, thread titles, summaries, memory,

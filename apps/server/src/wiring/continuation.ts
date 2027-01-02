@@ -89,6 +89,7 @@ import {
   createAgentResultSteering,
   createCheckoutAgentResultDeliveryPort,
   createFolderAgentResultDeliveryPort,
+  holdWhileHarnessOff,
 } from "../agentRun/agentResultDeliveryPorts";
 import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { SideTaskReportFailureWake } from "../sideTasks/sideTaskReportFailureWake";
@@ -200,6 +201,18 @@ export function wireContinuation(deps: ContinuationDependencies) {
   // delivery of its result, whichever mode or path carries it.
   const startedFromSideTask = (run: AgentRun): boolean =>
     deps.sideTasks.offerOfAgentRun(run) !== undefined;
+  // Why a Work or Code thread runs no turn now although its account is set up:
+  // Octant Harness is off. What the host owes the thread waits for the switch.
+  const accountRefusal = (mode: FolderBoundRoute, threadId: string): string | undefined => {
+    const id = decodeThreadId(threadId);
+    const thread =
+      mode === THREAD_ROUTE.folder
+        ? folderThreadProjection.read(id)
+        : persistence.readThreadWithCheckout(id);
+    return thread === undefined
+      ? undefined
+      : harnessOffRefusal(persistence, persistence.readProviderInstance(thread.providerInstanceId));
+  };
   return Effect.gen(function* () {
     // Wake-ups a thread's agent asked for: the journal is the record, the
     // service rebuilds what waits after a restart (calling missed what came
@@ -217,6 +230,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       readGitlabMerge: deps.pullRequestMergeObserver.readGitlabMerge,
       bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
+      accountRefusal,
       limits: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         return {
@@ -539,46 +553,57 @@ export function wireContinuation(deps: ContinuationDependencies) {
         },
       }),
       ports: {
-        [THREAD_ROUTE.text]: createFolderlessAgentResultDeliveryPort({
-          readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
-          [THREAD_ROUTE.text]: folderlessThreadService,
-        }),
-        [THREAD_ROUTE.folder]: createFolderAgentResultDeliveryPort({
-          uuid: randomUUID,
-          resultText: (id) => agentRunPersistence.resultText(id),
-          startedFromSideTask,
-          isEnabled: () =>
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes(THREAD_ROUTE.folder),
-          readThread: (threadId) => folderThreadProjection.read(threadId),
-          busy: folderThreadBusy,
-          startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
-        }),
-        [THREAD_ROUTE.checkout]: createCheckoutAgentResultDeliveryPort({
-          uuid: randomUUID,
-          resultText: (id) => agentRunPersistence.resultText(id),
-          startedFromSideTask,
-          readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
-          compacting: (threadId) =>
-            contextHarness.compactionRunning(
-              decodeContextSubjectRef({ aggregateType: "thread.checkout", aggregateId: threadId }),
-            ),
-          ...(routeCheckoutThreadService.stageEvidence === undefined
-            ? {}
-            : { stageEvidence: routeCheckoutThreadService.stageEvidence }),
-          ...(routeCheckoutThreadService.executeOperation === undefined
-            ? {}
-            : (() => {
-                const execute = routeCheckoutThreadService.executeOperation;
-                return {
-                  executeOperation: (
-                    windowId: Parameters<typeof execute>[0],
-                    command: Parameters<typeof execute>[1],
-                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
-                };
-              })()),
-        }),
+        [THREAD_ROUTE.text]: holdWhileHarnessOff(
+          createFolderlessAgentResultDeliveryPort({
+            readThread: (threadId) => readToolEnabledThreadWithoutFolder(persistence, threadId),
+            [THREAD_ROUTE.text]: folderlessThreadService,
+          }),
+        ),
+        [THREAD_ROUTE.folder]: holdWhileHarnessOff(
+          createFolderAgentResultDeliveryPort({
+            uuid: randomUUID,
+            resultText: (id) => agentRunPersistence.resultText(id),
+            startedFromSideTask,
+            isEnabled: () =>
+              enabledModes(
+                persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+              ).includes(THREAD_ROUTE.folder),
+            readThread: (threadId) => folderThreadProjection.read(threadId),
+            busy: folderThreadBusy,
+            startFirstTurn: (windowId, input) => folderTurnService.startFirstTurn(windowId, input),
+          }),
+          (threadId) => accountRefusal(THREAD_ROUTE.folder, threadId),
+        ),
+        [THREAD_ROUTE.checkout]: holdWhileHarnessOff(
+          createCheckoutAgentResultDeliveryPort({
+            uuid: randomUUID,
+            resultText: (id) => agentRunPersistence.resultText(id),
+            startedFromSideTask,
+            readThread: (threadId) => persistence.readThreadWithCheckout(threadId),
+            compacting: (threadId) =>
+              contextHarness.compactionRunning(
+                decodeContextSubjectRef({
+                  aggregateType: "thread.checkout",
+                  aggregateId: threadId,
+                }),
+              ),
+            ...(routeCheckoutThreadService.stageEvidence === undefined
+              ? {}
+              : { stageEvidence: routeCheckoutThreadService.stageEvidence }),
+            ...(routeCheckoutThreadService.executeOperation === undefined
+              ? {}
+              : (() => {
+                  const execute = routeCheckoutThreadService.executeOperation;
+                  return {
+                    executeOperation: (
+                      windowId: Parameters<typeof execute>[0],
+                      command: Parameters<typeof execute>[1],
+                    ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                  };
+                })()),
+          }),
+          (threadId) => accountRefusal(THREAD_ROUTE.checkout, threadId),
+        ),
       },
       onError: (message, error) => console.error(`[agent-run-delivery] ${message}`, error),
     });

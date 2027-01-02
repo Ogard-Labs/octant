@@ -221,6 +221,7 @@ import { ResearchRouter } from "./research/researchRouter";
 import { ThreadWorkService } from "./threadWorkService";
 import { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createFolderlessAgentResultDeliveryPort } from "./folderlessAgentResultDeliveryPort";
+import { holdWhileHarnessOff } from "../agentRun/agentResultDeliveryPorts";
 import { createFolderlessSideTaskReportDeliveryPort } from "../sideTasks/sideTaskReportDeliveryPorts";
 import { SideTaskReportDeliveryService } from "../sideTasks/sideTaskReportDeliveryService";
 import { SideTaskReportStore } from "../sideTasks/sideTaskReportStore";
@@ -15219,6 +15220,81 @@ describe("agent result delivery", () => {
       runIds: [run.id],
     });
     expect(fixture.service.read(created.thread.id).turns).toHaveLength(2);
+  });
+
+  it("keeps a child's result for a Chat parent while Octant Harness is off, and delivers it once it is on", async () => {
+    const runs = new Map<string, AgentRun>();
+    const octantHarness = { current: false };
+    const fixture = openFixture({
+      octantHarness,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = holdWhileHarnessOff(
+      createFolderlessAgentResultDeliveryPort({
+        readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+        chat: fixture.service,
+      }),
+    );
+
+    await expect(port.dispatch([run])).resolves.toEqual({
+      kind: "deferred",
+      detail: OCTANT_HARNESS_OFF_MESSAGE,
+    });
+    expect(fixture.service.read(created.thread.id).turns).toHaveLength(0);
+
+    octantHarness.current = true;
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+  });
+
+  it("delivers a child's result on Chat's fallback while Octant Harness keeps the parent's own account back", async () => {
+    const fallbackProvider = "84000000-0000-4000-8000-000000000007";
+    const runs = new Map<string, AgentRun>();
+    const fixture = openFixture({
+      octantHarness: { current: false },
+      driverKindFor: (id) => (id === fallbackProvider ? "codex" : "openai-compatible"),
+      probeFor: (providerInstanceId) =>
+        providerInstanceId === fallbackProvider
+          ? probeFixture({ instanceId: decodeProviderInstanceId(fallbackProvider) })
+          : undefined,
+      settings: {
+        ...settings(),
+        providerFallback: { providerInstanceId: fallbackProvider, modelId: "model-a" },
+      } as FolderlessSettings,
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the subagent's reply",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+    const port = holdWhileHarnessOff(
+      createFolderlessAgentResultDeliveryPort({
+        readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
+        chat: fixture.service,
+      }),
+    );
+
+    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
+    expect(
+      fixture.service.read(created.thread.id).turns[0]?.attempts[0]?.providerInstanceId,
+    ).toBe(fallbackProvider);
   });
 
   it("delivers a side-task child's completed Chat reply to its parent's provider exactly once", async () => {

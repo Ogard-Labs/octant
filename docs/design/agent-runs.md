@@ -530,6 +530,10 @@ it neither identity nor Project binding. Admission still rechecks the parent's
 Project access (an inactive Code Project refuses and the delivery fails), mode,
 and posture as for any turn. A Work delivery waits while Work is turned off,
 since no window stands in for the mode switch, and lands once Work is back on.
+A parent whose account waits for [Octant Harness](native-harness.md#the-switch)
+is waited out too, never failed: the result lands once the harness is on or the
+thread has a model that runs. A Chat parent's pool or fallback on another account
+takes it meanwhile, as it would a message.
 Every turn the host starts in a Work thread (a child's result, a side task's
 report, a helper's question, a usage resume, a goal's next round) names the
 thread's own working folder and directory, through `folderTurnAuthorityFor`, so

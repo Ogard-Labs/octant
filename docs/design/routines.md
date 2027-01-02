@@ -1396,7 +1396,8 @@ time the host starts a turn in that thread with the wake-up's prompt under
 the heading `Wake-up you scheduled earlier in this thread:`, as the host
 under the routine host scope, through the mode's ordinary turn admission at
 the thread's own level, the way a message wake starts one; a thread whose
-turn is running or waiting on the person holds it until that turn ends. A
+turn is running or waiting on the person holds it until that turn ends, and one
+whose account waits for [Octant Harness](native-harness.md#the-switch) until the harness is on. A
 wake-up the host could not fire on time, because the host was down or asleep
 at its due time or its timer ran more than two minutes late, runs once when the host is back, since **Run missed wake-ups on return** in
 Settings › Limits is on by default (maintainer decision, 2026-11-25: a
