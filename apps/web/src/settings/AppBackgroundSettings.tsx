@@ -14,7 +14,7 @@ import {
   type LandscapeDots,
 } from "@octant/domain/theme-policy";
 import { useEffect, useRef } from "react";
-import { DrawnTile, GroundPicker, PictureTile } from "../theme/GroundPicker";
+import { DrawnTile, GroundPicker, PictureTile, PlainGround } from "../theme/GroundPicker";
 import { ABSTRACT_PICTURES, FIELDS, SCENERIES } from "../theme/groundChoices";
 import { NO_PHOTO } from "../theme/noPhoto";
 import { OctantRadioGroup } from "../ui/base/OctantRadioGroup";
@@ -36,7 +36,7 @@ import {
 } from "./appBackgroundChoice";
 import { GroundPlaces } from "./GroundPlaces";
 import { PhotoTiles, type BackgroundImageLibrary } from "./PhotoTiles";
-import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
+import { SettingRow, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
 
 export interface AppBackgroundSettingsProps {
@@ -185,11 +185,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               },
             ]}
             label="Kinds of background"
-            plain={{
-              label: "None",
-              chosen: chosen === undefined,
-              onChoose: () => onChange(plainGround(background)),
-            }}
+            plain={
+              <PlainGround
+                chosen={chosen === undefined}
+                label="None"
+                onChoose={() => onChange(plainGround(background))}
+              />
+            }
           />
           {props.increasedContrast === true ? (
             <p className="settings-app-background__note">Hidden while contrast is increased.</p>
@@ -268,11 +270,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
           </SettingRow>
         )}
         {background.kind === "builtin" || ownPhoto || field ? (
-          <SettingsFold
-            className="settings-app-background__adjust"
-            state={effects.find(({ id }) => id === effect)?.label}
-            title="Effect"
-          >
+          <>
             <SettingRow label="Effect" scope="app" settingId="app-background-effect">
               <OctantToggleGroup<GroundEffect>
                 aria-label="Background effect"
@@ -332,7 +330,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 />
               </SettingRow>
             ) : null}
-          </SettingsFold>
+          </>
         ) : null}
       </div>
     </SettingsSection>

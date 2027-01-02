@@ -632,6 +632,11 @@
   font-size: var(--oct-text-sm);
 }
 
+/* Wide enough to judge a colour by. */
+.zen-appearance__swatch {
+  width: 56px;
+}
+
 .zen-appearance__readout {
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);

@@ -16,10 +16,31 @@ export interface GroundKind<Kind extends string> {
   readonly tiles: ReactNode;
 }
 
+/** The one choice that is no picture, such as a plain page, pressed while it is in use. */
+export function PlainGround(props: {
+  readonly label: string;
+  readonly chosen: boolean;
+  readonly onChoose: () => void;
+}) {
+  return (
+    <OctantButton
+      aria-pressed={props.chosen}
+      className="ground-picker__plain"
+      onClick={() => {
+        if (!props.chosen) props.onChoose();
+      }}
+      type="button"
+      variant="ghost"
+    >
+      {props.label}
+    </OctantButton>
+  );
+}
+
 /**
  * Backgrounds to choose from, a kind at a time, in Settings and in a Zen space.
- * Looking through a kind changes nothing: a tile does, or the one choice beside
- * the kinds that is no picture, such as a plain page.
+ * Looking through a kind changes nothing: a tile does, or the one choice that is
+ * no picture.
  */
 export function GroundPicker<Kind extends string>(props: {
   /** What the row of kinds is called for a screen reader. */
@@ -27,13 +48,10 @@ export function GroundPicker<Kind extends string>(props: {
   readonly kinds: readonly [GroundKind<Kind>, ...ReadonlyArray<GroundKind<Kind>>];
   /** The kind the background in use is of, or undefined while none of them holds it. */
   readonly inUse: Kind | undefined;
-  readonly plain: {
-    readonly label: string;
-    readonly chosen: boolean;
-    readonly onChoose: () => void;
-  };
+  /** The choice that is no picture, where the row of kinds has room for it at its end. */
+  readonly plain?: ReactNode;
 }) {
-  const { inUse, kinds, plain } = props;
+  const { inUse, kinds } = props;
   const [open, setOpen] = useState<Kind>(inUse ?? kinds[0].id);
   // A background chosen elsewhere, or brought back by Undo, is shown among its own.
   useEffect(() => {
@@ -56,17 +74,7 @@ export function GroundPicker<Kind extends string>(props: {
             </OctantTabsTab>
           ))}
         </OctantTabsList>
-        <OctantButton
-          aria-pressed={plain.chosen}
-          className="ground-picker__plain"
-          onClick={() => {
-            if (!plain.chosen) plain.onChoose();
-          }}
-          type="button"
-          variant="ghost"
-        >
-          {plain.label}
-        </OctantButton>
+        {props.plain}
       </div>
       {kinds.map(({ id, tiles }) => (
         <OctantTabsPanel className="ground-picker__tiles" key={id} value={id}>

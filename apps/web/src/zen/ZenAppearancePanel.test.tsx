@@ -138,7 +138,7 @@ describe("the Zen appearance panel", () => {
 
   it("stands on the application's own background until another is chosen, as dark as the last", async () => {
     const view = show(LOFOTEN);
-    const app = screen.getByRole("button", { name: "App background" });
+    const app = screen.getByRole("button", { name: "Same as app" });
     expect(app).toHaveAttribute("aria-pressed", "false");
     await view.user.click(app);
     expect(view.onUpdateAppearance).toHaveBeenLastCalledWith({

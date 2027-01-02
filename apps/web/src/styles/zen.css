@@ -343,10 +343,15 @@
   gap: var(--oct-space-2) var(--oct-space-3);
 }
 
-/* A colour of a person's own has no tile to show, so its parts stand in a list. */
+/* A colour of a person's own has no tile to show, so its parts stand in rows, as
+   the dials under them do. What applies one parts it from the next. */
 .zen-appearance__colors {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
+}
+
+.zen-appearance__colors > button:not(:last-child) {
+  margin-block-end: var(--oct-space-2);
 }
 
 /*

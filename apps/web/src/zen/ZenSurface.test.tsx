@@ -456,7 +456,7 @@ describe("ZenSurface", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Appearance" }));
-    fireEvent.click(screen.getByRole("button", { name: "App background" }));
+    fireEvent.click(screen.getByRole("button", { name: "Same as app" }));
     // The picture's overlay of 20 is what the Dim background dial showed, so the app
     // ground keeps that darkness rather than dropping to the bare dimming.
     expect(onUpdateAppearance).toHaveBeenCalledWith({
@@ -499,8 +499,11 @@ describe("ZenSurface", () => {
     await user.click(screen.getByRole("tab", { name: "Color" }));
     fireEvent.change(screen.getByLabelText("Gradient start"), { target: { value: "#112233" } });
     fireEvent.change(screen.getByLabelText("Gradient end"), { target: { value: "#445566" } });
-    await user.click(screen.getByRole("combobox", { name: "Gradient style" }));
-    await user.click(await screen.findByRole("option", { name: "Radial" }));
+    await user.click(
+      within(screen.getByRole("group", { name: "Gradient style" })).getByRole("button", {
+        name: "Radial",
+      }),
+    );
     await user.click(screen.getByRole("button", { name: "Apply custom gradient" }));
     expect(onUpdateAppearance).toHaveBeenLastCalledWith({
       dimming: 20,

@@ -231,7 +231,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-background-picture" },
   {
     id: "settings-background-custom",
-    open: ".settings-app-background__adjust > summary",
+    scrollTo: '[data-setting-id="app-background-effect"]',
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },

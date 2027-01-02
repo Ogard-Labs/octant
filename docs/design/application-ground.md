@@ -160,7 +160,7 @@ Every tile and sample is drawn by the renderer the window uses, on the page of i
 
 ## Zen, themes and other computers
 
-A Zen space has a ground of its own choosing, drawn whole from edge to edge, since its cards carry a fill of their own. Its Appearance sheet has the same picker with the same backgrounds. **Color** is a fourth kind there, one colour or two in a gradient, and **App background** stands where Settings has None: it is the ground chosen in Settings. A new space opens on the photograph Nordic fjord.
+A Zen space has a ground of its own choosing, drawn whole from edge to edge, since its cards carry a fill of their own. Its Appearance sheet has the same picker with the same backgrounds. **Color** is a fourth kind there, one colour or two in a gradient. **Same as app** in the part's heading takes the place of None: it is the ground chosen in Settings. A new space opens on the photograph Nordic fjord.
 
 - A landscape a space chose stands still, with its light down, since a desk is a place to work. Its **Dots** come in the same three sizes.
 - Flowing, Burst and Drift move there, unless the space or reduced motion holds them still.

@@ -2,8 +2,9 @@
    each theme: a picture with its name under it, drawn by the renderer that draws
    it in Octant. */
 
-/* The kinds stand over their tiles, and at the row's end the one choice that is
-   no picture. */
+/* The kinds stand over their tiles. The one choice that is no picture has the
+   row's end in Settings. Zen's sheet has no room there, so it stands in the
+   part's heading. */
 .ground-picker {
   display: grid;
   width: 100%;

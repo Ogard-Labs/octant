@@ -17,6 +17,7 @@ import {
   GroundPicker,
   GroundTile,
   PictureTile,
+  PlainGround,
 } from "../theme/GroundPicker";
 import {
   ABSTRACT_PICTURES,
@@ -30,7 +31,6 @@ import { ZEN_FILL_SEED_FROM, ZEN_FILL_SEED_TO } from "../theme/zenFillSeeds";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup } from "../ui/base/OctantRadioGroup";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSlider } from "../ui/base/OctantSlider";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 
@@ -59,6 +59,12 @@ const FILLS = [
   { id: "contain", label: "Fit" },
   { id: "tile", label: "Tile" },
 ] as const satisfies ReadonlyArray<{ id: ZenBackgroundFill; label: string }>;
+
+const GRADIENTS = [
+  { id: "linear", label: "Linear" },
+  { id: "radial", label: "Radial" },
+  { id: "conic", label: "Conic" },
+] as const satisfies ReadonlyArray<{ id: ZenGradientStyle; label: string }>;
 
 const DOTS = [
   { id: "fine", label: "Fine" },
@@ -159,7 +165,17 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
 
   return (
     <div className="zen-appearance">
-      <PageSection label="Background">
+      <PageSection
+        actions={
+          // The ground the rest of Octant stands on, with the dials set in Settings.
+          <PlainGround
+            chosen={chosen === undefined}
+            label="Same as app"
+            onChoose={() => commit({ kind: "theme" })}
+          />
+        }
+        label="Background"
+      >
         <GroundPicker<GroundKind>
           inUse={chosen?.kind}
           kinds={[
@@ -239,15 +255,11 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             },
           ]}
           label="Kinds of background"
-          // The ground the rest of Octant stands on, with the dials set in Settings.
-          plain={{
-            label: "App background",
-            chosen: chosen === undefined,
-            onChoose: () => commit({ kind: "theme" }),
-          }}
         />
         {background.kind === "theme" ? (
-          <p className="zen-appearance__note">Choose it in Settings › Appearance.</p>
+          <p className="zen-appearance__note">
+            The app’s background is chosen in Settings › Appearance.
+          </p>
         ) : null}
         {scene === undefined || scene.scene === "flowing" ? null : (
           <ChoiceRow
@@ -427,15 +439,7 @@ function ColorFills(props: {
   );
   return (
     <div className="zen-appearance__colors">
-      <label>
-        Solid color
-        <OctantInput
-          aria-label="Solid color"
-          onChange={(event) => setSolidColor(event.currentTarget.value)}
-          type="color"
-          value={HEX.test(solidColor) ? solidColor : ZEN_FILL_SEED_FROM}
-        />
-      </label>
+      <ColorRow label="Solid color" onChange={setSolidColor} value={solidColor} />
       <OctantButton
         onClick={() => {
           if (!HEX.test(solidColor)) return;
@@ -446,47 +450,28 @@ function ColorFills(props: {
       >
         Apply solid color
       </OctantButton>
-      <label>
-        Gradient style
-        <OctantSelectField
-          aria-label="Gradient style"
-          onValueChange={(value) => setGradientStyle(value as ZenGradientStyle)}
-          options={[
-            { id: "linear", label: "Linear" },
-            { id: "radial", label: "Radial" },
-            { id: "conic", label: "Conic" },
-          ]}
-          value={gradientStyle}
-        />
-      </label>
-      <label>
-        Gradient start
-        <OctantInput
-          aria-label="Gradient start"
-          onChange={(event) => setGradientFrom(event.currentTarget.value)}
-          type="color"
-          value={HEX.test(gradientFrom) ? gradientFrom : ZEN_FILL_SEED_FROM}
-        />
-      </label>
-      <label>
-        Gradient end
-        <OctantInput
-          aria-label="Gradient end"
-          onChange={(event) => setGradientTo(event.currentTarget.value)}
-          type="color"
-          value={HEX.test(gradientTo) ? gradientTo : ZEN_FILL_SEED_TO}
-        />
-      </label>
-      <label>
-        Gradient angle
-        <OctantSlider
-          aria-label="Gradient angle"
-          max="360"
-          min="0"
-          onChange={(event) => setGradientAngle(Number(event.currentTarget.value))}
-          value={gradientAngle}
-        />
-      </label>
+      <ChoiceRow
+        label="Gradient"
+        name="Gradient style"
+        onChoose={setGradientStyle}
+        options={GRADIENTS}
+        value={gradientStyle}
+      />
+      <ColorRow label="Gradient start" onChange={setGradientFrom} value={gradientFrom} />
+      <ColorRow label="Gradient end" onChange={setGradientTo} value={gradientTo} />
+      <SliderRow
+        label="Gradient angle"
+        readout={`${String(gradientAngle)}°`}
+        slider={
+          <OctantSlider
+            aria-label="Gradient angle"
+            max="360"
+            min="0"
+            onChange={(event) => setGradientAngle(Number(event.currentTarget.value))}
+            value={gradientAngle}
+          />
+        }
+      />
       <OctantButton
         onClick={() => {
           if (!HEX.test(gradientFrom) || !HEX.test(gradientTo)) return;
@@ -504,6 +489,25 @@ function ColorFills(props: {
         Apply custom gradient
       </OctantButton>
     </div>
+  );
+}
+
+/** A colour to pick, with its name at the row's start. */
+function ColorRow(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (next: string) => void;
+}) {
+  return (
+    <label className="zen-appearance__row">
+      <span className="zen-appearance__label">{props.label}</span>
+      <OctantInput
+        className="zen-appearance__swatch"
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+        type="color"
+        value={props.value}
+      />
+    </label>
   );
 }
 

@@ -114,12 +114,6 @@ async function choose(user: User, name: string) {
   await user.click(await screen.findByRole("radio", { name }));
 }
 
-/** Opens how a picture is printed, unless it already stands open. */
-async function openEffect(user: User) {
-  const heading = screen.getByText("Effect", { selector: ".setfold__title" });
-  if (heading.closest("details")?.open !== true) await user.click(heading);
-}
-
 /** The rows that draw the background in use, by the end of their setting's name. */
 function rows(): ReadonlyArray<string> {
   return [...document.querySelectorAll<HTMLElement>(".setrow[data-setting-id]")]
@@ -394,7 +388,6 @@ describe("AppBackgroundSettings", () => {
     view.as({ ...withoutScene, kind: "pixels" });
     // A row saved before scenes existed shows Drift.
     expect(tile("Drift")).toBeChecked();
-    await openEffect(view.user);
     // The field is always printed: no "Off", and it dithers until told otherwise.
     const effect = within(screen.getByRole("group", { name: "Background effect" }));
     expect(effect.getAllByRole("button").map((button) => button.textContent)).toEqual([
@@ -497,7 +490,6 @@ describe("AppBackgroundSettings", () => {
     };
     const view = show(walnut);
     expect(screen.queryByRole("group", { name: "Background motion" })).toBeNull();
-    await openEffect(view.user);
     const effect = within(screen.getByRole("group", { name: "Background effect" }));
     // Two tones are for a person's own photo.
     expect(effect.getAllByRole("button").map((button) => button.textContent)).toEqual([
@@ -520,16 +512,13 @@ describe("AppBackgroundSettings", () => {
     );
   });
 
-  it("reads a photo saved before the effect choice as dithered", async () => {
-    const { user } = show(PHOTO_IN_USE);
-    await openEffect(user);
+  it("reads a photo saved before the effect choice as dithered", () => {
+    show(PHOTO_IN_USE);
     expect(screen.getByRole("button", { name: "Dither" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("keeps an older dithered photo's other print value when one slider moves", async () => {
-    const { onChange, user } = show({ ...PHOTO_IN_USE, photoDithered: true });
-    await openEffect(user);
-
+  it("keeps an older dithered photo's other print value when one slider moves", () => {
+    const { onChange } = show({ ...PHOTO_IN_USE, photoDithered: true });
     fireEvent.change(screen.getByRole("slider", { name: "Pixel size" }), {
       target: { value: "5" },
     });
@@ -725,7 +714,6 @@ describe("AppBackgroundSettings", () => {
         },
         /** Changes how the ground in use is drawn, as a person does to try it. */
         tune: async (group: string, choice: string) => {
-          if (group === "Background effect") await openEffect(user);
           const options = within(screen.getByRole("group", { name: group }));
           await user.click(options.getByRole("button", { name: choice }));
         },
