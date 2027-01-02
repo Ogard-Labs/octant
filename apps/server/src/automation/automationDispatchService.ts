@@ -543,12 +543,14 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       );
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
-        // Octant Harness went off while the launch was prepared. The turn is
-        // still owed, so the run is offered again once its claim runs out.
+        // Octant Harness went off while the launch was prepared, which sent
+        // nothing. The turn is still owed, so the run waits as it does when
+        // the harness was off before its launch.
         if (
           automationIsFollowUp(run.definitionSnapshot) &&
           this.#resolveFacts({ definition, run }).providerRefusal !== undefined
         ) {
+          this.#takeBackLaunch(run);
           return;
         }
         this.#failRun(run, launch.reason, launch.message);
@@ -967,6 +969,30 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     } catch (error) {
       if (isConflict(error)) return undefined;
       throw error;
+    }
+  }
+
+  /**
+   * Puts a run whose launch sent nothing back to before the launch. A kept
+   * claim reads as a launch that may have reached the thread: no later offer
+   * would check the thread or the lateness again, and every other routine run
+   * there would wait for this one.
+   */
+  #takeBackLaunch(run: AutomationThreadRun): void {
+    const current = this.#projection.getThreadRun(run.id);
+    if (current === undefined || current.lifecycle !== "dispatching") return;
+    try {
+      this.#store.appendRunStatusChanged({
+        automationId: current.automationId,
+        runId: current.id,
+        previousLifecycle: current.lifecycle,
+        lifecycle: "recovering-dispatch",
+        version: current.version + 1,
+        expectedVersion: current.version,
+        updatedAt: this.#now(),
+      });
+    } catch (error) {
+      if (!isConflict(error)) throw error;
     }
   }
 

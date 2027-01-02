@@ -1064,9 +1064,14 @@ export class AutomationProjection implements Projection {
     const payload = decodeRunStatusChanged(event.payload);
     const existing = this.#runs.get(payload.runId);
     if (existing === undefined || existing.version >= payload.version) return;
-    const { failure: _failure, ...rest } = existing;
+    const { failure: _failure, runtimeLaunchClaim, ...rest } = existing;
     const next = {
       ...rest,
+      // A launch that sent nothing goes back to before it began, so the next
+      // offer checks the run's thread again.
+      ...(runtimeLaunchClaim === undefined || payload.lifecycle === "recovering-dispatch"
+        ? {}
+        : { runtimeLaunchClaim }),
       lifecycle: payload.lifecycle,
       ...(payload.failure === undefined ? {} : { failure: payload.failure }),
       version: payload.version,

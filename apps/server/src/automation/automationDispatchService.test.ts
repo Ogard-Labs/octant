@@ -3106,33 +3106,54 @@ describe("one-time follow-ups into their own thread", () => {
     session.connection.close();
   });
 
+  /** Octant Harness goes off while the follow-up's launch prepares its turn. */
+  function refuseLaunch(waiting: ReturnType<typeof waitingFollowUp>) {
+    waiting.launch.mockImplementationOnce(async () => {
+      waiting.setHarness(false);
+      return {
+        kind: "failed",
+        reason: "provider-launch-failed",
+        message: OCTANT_HARNESS_OFF_MESSAGE,
+      } as never;
+    });
+  }
+
+  const waitedTooLong = {
+    thread: idleThread,
+    now: "2026-08-11T13:00:01.000Z",
+    reason: "follow-up-missed",
+  } as const;
+  const waitedPastItsThread = {
+    thread: { ...idleThread, archived: true },
+    now: "2026-08-10T18:00:00.000Z",
+    reason: "thread-unavailable",
+  } as const;
   it.each([
-    ["more than a day", idleThread, "2026-08-11T13:00:01.000Z", "follow-up-missed"],
-    [
-      "until its thread is archived",
-      { ...idleThread, archived: true },
-      "2026-08-10T18:00:00.000Z",
-      "thread-unavailable",
-    ],
+    ["before its launch, more than a day", false, waitedTooLong],
+    ["before its launch, until its thread is archived", false, waitedPastItsThread],
+    ["during its launch, more than a day", true, waitedTooLong],
+    ["during its launch, until its thread is archived", true, waitedPastItsThread],
   ] as const)(
-    "ends with its reason when it waited for Octant Harness %s",
-    async (_label, thread, now, reason) => {
+    "ends with its reason when Octant Harness went off %s",
+    async (_label, launched, { thread, now, reason }) => {
       const waiting = waitingFollowUp();
       const { session, definition, run, launch, dispatcher } = waiting;
       waiting.setThread(idleThread);
-      waiting.setHarness(false);
+      if (launched) refuseLaunch(waiting);
+      else waiting.setHarness(false);
       await dispatcher.dispatchNow(definition.id, run.id);
 
       waiting.setThread(thread);
       waiting.setNow(now);
-      await dispatcher.dispatchNow(definition.id, run.id);
+      for (const offer of waiting.pass())
+        await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
       expect(session.projection.getRun(run.id)).toMatchObject({
         lifecycle: "failed",
         failure: { reason },
       });
       waiting.pass();
       expect(session.projection.getDefinition(definition.id)?.lifecycle).toBe("exhausted");
-      expect(launch).not.toHaveBeenCalled();
+      expect(launch).toHaveBeenCalledTimes(launched ? 1 : 0);
       session.connection.close();
     },
   );
@@ -3162,20 +3183,18 @@ describe("one-time follow-ups into their own thread", () => {
     const waiting = waitingFollowUp();
     const { session, definition, run, launch, dispatcher } = waiting;
     waiting.setThread(idleThread);
-    launch.mockImplementationOnce(async () => {
-      waiting.setHarness(false);
-      return {
-        kind: "failed",
-        reason: "provider-launch-failed",
-        message: OCTANT_HARNESS_OFF_MESSAGE,
-      } as never;
-    });
+    refuseLaunch(waiting);
     await dispatcher.dispatchNow(definition.id, run.id);
+
+    // The next pass offers it, and it waits as if it had never been launched.
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
     const held = session.projection.getRun(run.id);
     expect(held).toMatchObject({ lifecycle: "dispatching" });
     expect(held?.failure).toBeUndefined();
+    expect(held?.runtimeLaunchClaim).toBeUndefined();
 
-    // Past its launch claim it is offered again, and claims nothing while off.
+    // Meanwhile nothing is journaled, however often it is offered.
     waiting.setNow("2026-08-10T13:30:00.000Z");
     for (const offer of waiting.pass())
       await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
