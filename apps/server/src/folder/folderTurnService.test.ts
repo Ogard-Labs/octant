@@ -2417,6 +2417,7 @@ describe("FolderTurnService", () => {
         },
         modeEnabled: () => true,
         conversationOwner: () => "host",
+        modelRule: () => undefined,
         providerFacts: () => ({
           provider: fixture.persistence.readProviderInstance(),
         }),

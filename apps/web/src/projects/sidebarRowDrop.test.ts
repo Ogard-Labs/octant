@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { mayDirectThreads } from "@octant/domain";
+import { coordinatableThreads } from "../checkout/threadDirection";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   resolveSidebarRowDropZone,
   runSidebarRowDrop,
@@ -6,11 +10,110 @@ import {
   sidebarRowDropDestination,
   visibleSidebarRowDropRect,
 } from "./sidebarRowDropRules";
-import type { SidebarRowDropState, SidebarRowDropZone } from "./sidebarRowDrop";
+import {
+  coordinatorDropTarget,
+  lightSidebarRowDropZone,
+  type SidebarRowDropState,
+  type SidebarRowDropZone,
+} from "./sidebarRowDrop";
 import { openThreadGroups } from "./threadGroups.test-fixture";
 
 const ROW = { mode: "code", threadId: "build" } as const;
 const rect = (top: number, height: number) => ({ left: 0, top, width: 240, height });
+
+describe("a thread dropped on a coordinator's row", () => {
+  // Marked as the window marks them, from the host's own records.
+  const lead = { id: "lead", projectId: "p", lifecycle: "active", coordinator: true };
+  const listed = [lead, { id: "build", projectId: "p", lifecycle: "active" }];
+  const thread = {
+    ...ROW,
+    projectId: "p",
+    coordinatable: coordinatableThreads({ threads: listed as never }, new Set()).has("build"),
+  } as const;
+  const row = (id: string, project: string, top: number) => {
+    const element = document.createElement("button");
+    Object.assign(element.dataset, coordinatorDropData(id, project));
+    element.dataset.sidebarRowDrop = `thread:code:${id}`;
+    element.getBoundingClientRect = () => rect(top, 20) as DOMRect;
+    document.body.append(element);
+    return element;
+  };
+  const coordinatorDropData = (threadId: string, projectId: string) => {
+    const mark = coordinatorDropTarget({
+      threadId,
+      projectId,
+      mode: "code",
+      title: "Lead",
+      coordinator: true,
+      takesThreads: mayDirectThreads(lead as never),
+    } as ThreadNavigationItem);
+    return {
+      coordinatorDrop: mark["data-coordinator-drop"],
+      coordinatorDropProject: mark["data-coordinator-drop-project"],
+    };
+  };
+  afterEach(() => document.body.replaceChildren());
+
+  it("opens the review with that coordinator chosen, over the group the row also takes", async () => {
+    const lead = row("lead", "p", 0);
+    const { groups } = await openThreadGroups();
+    const over = sidebarRowDropDestination({
+      point: { x: 5, y: 5 },
+      row: thread,
+      groups: groups(),
+    });
+    expect(over).toMatchObject({ action: "coordinate:lead", label: "Coordinate…" });
+    lightSidebarRowDropZone(over?.zone);
+    expect(lead.dataset.dropLit).toBe("true");
+    lightSidebarRowDropZone(undefined);
+    expect(lead.dataset.dropLit).toBe(undefined);
+    // Outside the Groups view the row takes no group, and goes dark the same way.
+    delete lead.dataset.sidebarRowDrop;
+    lightSidebarRowDropZone(over?.zone);
+    expect(lead.dataset.dropLit).toBe("true");
+    lightSidebarRowDropZone(undefined);
+    expect(lead.dataset.dropLit).toBe(undefined);
+    const onCoordinateThreads = vi.fn();
+    if (over !== null)
+      runSidebarRowDrop(
+        over.action,
+        { ...thread, rowId: "build" },
+        { onCoordinateThreads },
+        groups(),
+      );
+    expect(onCoordinateThreads).toHaveBeenCalledExactlyOnceWith(["build"], "lead");
+    expect(groups().groups).toEqual([]);
+  });
+
+  it("does nothing new for a thread that coordinator cannot take", () => {
+    row("lead", "p", 0);
+    const at = { x: 5, y: 5 };
+    expect(
+      sidebarRowDropDestination({ point: at, row: { ...thread, projectId: "q" } }),
+    ).toMatchObject({ action: "group-with:code:lead" });
+    expect(sidebarRowDropDestination({ point: at, row: { ...ROW, projectId: "p" } })).toMatchObject(
+      { action: "group-with:code:lead" },
+    );
+  });
+
+  it("marks a coordinator at work alone as such a place", () => {
+    const item = {
+      threadId: "t",
+      projectId: "p",
+      mode: "code",
+      title: "T",
+    } as ThreadNavigationItem;
+    expect(coordinatorDropTarget(item)).toEqual({});
+    // Marked Done, or its Project's planner: a drop goes to the shelf or group around it.
+    expect(coordinatorDropTarget({ ...item, coordinator: true })).toEqual({});
+    expect(
+      coordinatorDropTarget({ ...item, coordinator: true, takesThreads: true, mode: "work" }),
+    ).toEqual({});
+    expect(coordinatorDropTarget({ ...item, takesThreads: true })).toMatchObject({
+      "data-coordinator-drop": "t",
+    });
+  });
+});
 
 describe("a thread row dropped within the sidebar", () => {
   it("pins a thread of any mode dropped on Pinned and unpins one dragged out", () => {

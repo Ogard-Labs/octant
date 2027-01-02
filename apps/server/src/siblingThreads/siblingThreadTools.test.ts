@@ -24,6 +24,7 @@ import {
   decodeThreadRetentionThreadId,
   type ConnectorAccessMode,
   type ProviderInstanceId,
+  decodeWindowId,
   type SiblingThreadId,
   type ThreadMentionTranscriptEntry,
   type WindowId,
@@ -138,6 +139,7 @@ interface HarnessOptions {
   /** Thread actions on other computers' threads; the turn sees wider. */
   readonly remoteActions?: SiblingThreadSource["remoteActions"];
   readonly lifecycle?: Parameters<typeof createThreadsTools>[0]["lifecycle"];
+  readonly workerLifecycle?: Parameters<typeof createThreadsTools>[0]["workerLifecycle"];
   readonly callerAccess?: Parameters<typeof createThreadsTools>[0]["callerAccess"];
   /** Which member's agent started each thread here. */
   readonly memberStart?: SiblingThreadSource["memberStart"];
@@ -149,6 +151,12 @@ interface HarnessOptions {
   readonly helper?: boolean;
   /** The turn runs for a device paired below the person's own grant. */
   readonly deviceRestricted?: boolean;
+  readonly coordinatorScopeOrigin?: Parameters<
+    typeof createThreadsTools
+  >[0]["coordinatorScopeOrigin"];
+  readonly widerView?: boolean;
+  /** The caller's own worker or coordinator that this turn alone may not reach. */
+  readonly scopeWithheldFrom?: SiblingThreadSource["scopeWithheldFrom"];
   readonly messaging?: Parameters<typeof createThreadsTools>[0]["messaging"];
 }
 
@@ -205,6 +213,10 @@ function harness(options: HarnessOptions = {}) {
       readOptions?.observeAnswerProvider?.(options.answerProvider);
       return transcripts.get(String(threadId));
     },
+    ...(options.widerView === undefined ? {} : { widerView: options.widerView }),
+    ...(options.scopeWithheldFrom === undefined
+      ? {}
+      : { scopeWithheldFrom: options.scopeWithheldFrom }),
     ...(options.remote === undefined ? {} : { widerView: true, remote: options.remote }),
     ...(options.remoteActions === undefined
       ? {}
@@ -281,12 +293,18 @@ function harness(options: HarnessOptions = {}) {
       ...(options.readPosture === undefined ? {} : { readPosture: options.readPosture }),
       ...(options.workReads === undefined ? {} : { workReads: options.workReads }),
       ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
+      ...(options.workerLifecycle === undefined
+        ? {}
+        : { workerLifecycle: options.workerLifecycle }),
       ...(options.callerAccess === undefined ? {} : { callerAccess: options.callerAccess }),
       ...(options.helper === undefined ? {} : { helper: options.helper }),
       ...(options.messaging === undefined ? {} : { messaging: options.messaging }),
       ...(options.deviceRestricted === undefined
         ? {}
         : { deviceRestricted: options.deviceRestricted }),
+      ...(options.coordinatorScopeOrigin === undefined
+        ? {}
+        : { coordinatorScopeOrigin: options.coordinatorScopeOrigin }),
     });
   const tools = newTurn();
   const call = async (input: unknown, signal?: AbortSignal, turn = tools) =>
@@ -1516,6 +1534,40 @@ describe("starting workers through the threads tool", () => {
     expect(starts).toHaveLength(2);
   });
 
+  it("reads a Project named alone as one on this computer", async () => {
+    const starts: unknown[] = [];
+    const coordinator = {
+      levelOf: () => "approval-gated" as const,
+      start: async ({
+        fields,
+        linked,
+      }: {
+        readonly fields: unknown;
+        readonly linked?: unknown;
+      }) => {
+        starts.push({ fields, linked });
+        return { result: { status: "started" }, isError: false };
+      },
+    };
+    const call = { operation: "start", title: "Fix", prompt: "Fix it.", projectId: projectB };
+    const scoped = { coordinatorScopeOrigin: () => ({}) };
+    expect((await harness({ coordinator, ...scoped }).call(call)).isError).toBe(false);
+    expect(starts).toEqual([{ fields: call, linked: undefined }]);
+    // A turn that is not the person's own names no place the scope holds.
+    const folder = { ...call, projectId: undefined, workingFolderId: "folder_1" };
+    for (const turn of [{ deviceRestricted: true, ...scoped }, {}]) {
+      const held = harness({ coordinator, ...turn });
+      for (const elsewhere of [call, folder]) {
+        const answer = await held.call(elsewhere);
+        expect(answer.isError).toBe(true);
+        expect(JSON.stringify(answer.result)).toContain("The person's next message");
+      }
+      expect(starts).toHaveLength(1);
+      expect((await held.call({ ...call, projectId: projectA })).isError).toBe(false);
+      starts.length = 1;
+    }
+  });
+
   it("replays a provider tool call as the same assignment and distinguishes subsequent calls and turns", async () => {
     const fixture = harness({
       coordinator: {
@@ -2045,6 +2097,84 @@ describe("acting on another computer's threads", () => {
     expect(isError).toBe(true);
     expect(JSON.stringify(result)).toContain(SIBLING_THREAD_UNREACHABLE);
     expect(h.asked).toHaveLength(0);
+  });
+
+  it("sends to a coordinator's own worker in another Project under the host's own window, and to a closed one never", async () => {
+    const hostWindow = decodeWindowId("99000000-0000-4000-8000-000000000001");
+    const sent: string[] = [];
+    const port = (name: string) =>
+      ({
+        sendDirect: async (call: { readonly reference: string; readonly windowId: unknown }) => {
+          sent.push(`${name} ${String(call.windowId)}`);
+          return { result: { status: "sent" }, isError: false };
+        },
+      }) as never;
+    const h = harness({
+      lifecycle: port("own"),
+      workerLifecycle: () => ({ windowId: hostWindow, port: port("worker") }),
+      callerAccess: () => "auto",
+      widerView: true,
+    });
+    const send = (id: SiblingThreadId) =>
+      h.call({ operation: "send", reference: String(id), message: "Carry on." });
+    const join = (id: SiblingThreadId, coordinatorReach: "directs" | "closed") =>
+      h.threads.set(String(id), { ...h.threads.get(String(id))!, coordinatorReach });
+
+    expect((await send(ids.otherProject)).isError).toBe(true);
+    join(ids.otherProject, "directs");
+    expect((await send(ids.otherProject)).isError).toBe(false);
+    expect(sent).toEqual([`worker ${String(hostWindow)}`]);
+    join(ids.otherProject, "closed");
+    expect((await send(ids.otherProject)).isError).toBe(true);
+    join(ids.idle, "closed");
+    expect(JSON.stringify((await send(ids.idle)).result)).toContain("provider rule");
+    expect(sent).toHaveLength(1);
+  });
+
+  describe("a call that only another turn could make", () => {
+    const lifts = "The person's next message in this thread";
+    const reference = `${String(ids.otherProject)}@${String(projectB)}`;
+    const calls = [
+      ["read", { operation: "read", reference }],
+      ["wait", { operation: "wait", reference }],
+      ["send", { operation: "send", reference, message: "Carry on." }],
+      ["message", { operation: "send", recipients: [reference], message: "Carry on." }],
+    ] as const;
+    const turn = (extra: HarnessOptions = {}) =>
+      harness({
+        lifecycle: { sendDirect: async () => ({ result: {}, isError: false }) } as never,
+        messaging: { recordRefusedSend: async () => {} } as never,
+        callerAccess: () => "auto",
+        widerView: true,
+        ...extra,
+      });
+
+    it.each(calls)("says why and what lifts it: %s", async (_name, call) => {
+      const h = turn({ scopeWithheldFrom: (id) => String(id) === String(ids.otherProject) });
+      const answer = await h.call(call);
+      expect(answer.isError).toBe(true);
+      const said = JSON.stringify(answer.result);
+      expect(said).toContain(lifts);
+      expect(said).toContain("A Project that is closed to this coordinator stays closed after it.");
+      expect(said.replace(reference, "")).not.toContain(String(projectB));
+      expect(said).not.toContain(h.threads.get(String(ids.otherProject))!.title);
+    });
+
+    it.each(calls)("says no such thing of any other thread: %s", async (_name, call) => {
+      const answer = await turn({ scopeWithheldFrom: () => false }).call(call);
+      expect(answer.isError).toBe(true);
+      expect(JSON.stringify(answer.result)).not.toContain(lifts);
+    });
+
+    it("promises nothing to a thread another computer's agent started", async () => {
+      const h = turn({
+        scopeWithheldFrom: () => true,
+        memberStart: (id) =>
+          id === String(ids.caller) ? { memberId: memberX, fenced: true } : undefined,
+        memberActs: () => "auto",
+      });
+      expect(JSON.stringify((await h.call(calls[0][1])).result)).not.toContain(lifts);
+    });
   });
 
   it("holds a thread another computer's agent started here to the threads that agent's computer started at or below its grant now, and starts none", async () => {

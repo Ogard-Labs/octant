@@ -1,3 +1,4 @@
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputManifest } from "@octant/contracts/conversation-inputs";
 import { Effect } from "effect";
@@ -114,6 +115,8 @@ export interface AgentRunRouteDependencies {
     executionPolicy?: AgentRunAuthority["executionPolicy"],
   ) => ReadonlyArray<AgentsToolTarget>;
   readonly onExecutionAccepted?: AgentRunControlAdmissionDependencies["onExecutionAccepted"];
+  /** What the person or device behind this window holds of a coordinator's scope. */
+  readonly scopeOriginOfWindow?: (windowId: string) => CoordinatorScopeOrigin | undefined;
   /** Returns the update-drain refusal while this host is draining; absent admits. */
   readonly drainRefusal?: () => string | undefined;
   /** Whether Shield would review a helper of this parent on its runtime now. */
@@ -173,6 +176,16 @@ export interface AgentRunRouteDependencies {
         readonly truncated: boolean;
       }
     | undefined;
+  /**
+   * Whether the window may read this worker of the coordinator it holds. A
+   * worker can stand in another Project than its coordinator, so holding the
+   * coordinator does not answer it.
+   */
+  readonly coordinatorWorkerReadable?: (input: {
+    readonly coordinatorThreadId: string;
+    readonly workerThreadId: string;
+    readonly windowId: string;
+  }) => boolean;
   /**
    * Resolves display facts for one center row after authorization. Parent
    * titles come from this host's thread stores; child thread ids are derived
@@ -391,6 +404,15 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       const graph: AgentRunCoordinatorGraph = {
         coordinatorThreadId: decodeThreadId(String(coordinatorThreadId)),
         workers: roster.workers.flatMap((threadId) => {
+          if (
+            dependencies.coordinatorWorkerReadable?.({
+              coordinatorThreadId: String(coordinatorThreadId),
+              workerThreadId: String(threadId),
+              windowId: authenticatedWindowId,
+            }) === false
+          ) {
+            return [];
+          }
           const runs = dependencies.persistence
             .parentRunFacts(decodeAgentRunParentThreadId(String(threadId)))
             .toSorted((left, right) =>
@@ -1233,7 +1255,15 @@ async function mutateLiveRun(
   if (parent === undefined) {
     return failure(`AgentRun ${action} is not authorized for this run.`, 403, origin);
   }
+  // Whoever sends words here or sets the helper off again counts as its
+  // sender, so the helper's result is held to
+  // what they hold, as `holdHelperToCallingTurn` does for an agent's words.
+  const holdToSender = () => {
+    if (dependencies.scopeOriginOfWindow === undefined) return;
+    dependencies.persistence.lowerScopeOrigin(runId, dependencies.scopeOriginOfWindow(windowId));
+  };
   if (action === "steer") {
+    holdToSender();
     const result = await dependencies.orchestration.steer({
       runId,
       expectedVersion,
@@ -1306,6 +1336,7 @@ async function mutateLiveRun(
       parentReviewed: facts.parentReviewed === true,
       helper: run.authority,
     });
+  holdToSender();
   const result: AgentRunCommandResult =
     action === "retry"
       ? dependencies.orchestration.retry(runId, expectedVersion, ceilingFor(parent), {

@@ -250,6 +250,7 @@ function harness() {
     throw new Error("Unexpected unused hunk fixture port.");
   });
   const serviceOptions: CodeOperationServiceOptions = {
+    coordinatorScopeOriginOfTurn: () => undefined,
     authority: {
       readThread: () => activeThread,
       readCheckout: () => checkout,

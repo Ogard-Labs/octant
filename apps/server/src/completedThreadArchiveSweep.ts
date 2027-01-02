@@ -18,7 +18,7 @@ export const COMPLETED_THREAD_ARCHIVE_SWEEP_BATCH = 50;
 
 export type CompletedThreadArchiveOutcome =
   | { readonly status: "archived" }
-  | { readonly status: "skipped"; readonly reason: "not-found" | "not-due" };
+  | { readonly status: "skipped"; readonly reason: "not-found" | "not-due" | "directs-threads" };
 
 export interface CompletedThreadArchiveInput {
   readonly afterDays: number | null;
@@ -58,7 +58,12 @@ export interface CompletedThreadArchiveSweepOptions {
  * version race ("changed": the next pass re-decides), or a failure of the
  * mode's service on this thread alone while the rest of the pass still ran.
  */
-export type CompletedThreadArchiveSkipReason = "not-found" | "not-due" | "changed" | "failed";
+export type CompletedThreadArchiveSkipReason =
+  | "not-found"
+  | "not-due"
+  | "directs-threads"
+  | "changed"
+  | "failed";
 
 export interface CompletedThreadArchiveSweepSummary {
   readonly archived: ReadonlyArray<{ readonly mode: ThreadRoute; readonly threadId: string }>;

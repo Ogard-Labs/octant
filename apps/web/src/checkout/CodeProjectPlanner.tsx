@@ -1,5 +1,11 @@
 import type { CodePlannerCommand, ProjectId } from "@octant/contracts";
-import { declineCoordinatorProposalBatch } from "@octant/client-runtime/coordinator-proposal-approval";
+import {
+  coordinatorProposalApprovalBlock,
+  coordinatorProposalPlaceFacts,
+  coordinatorProposalResumable,
+  declineCoordinatorProposalBatch,
+  resumeCoordinatorProposal,
+} from "@octant/client-runtime/coordinator-proposal-approval";
 import { useState } from "react";
 import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -8,6 +14,8 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { RefreshCw } from "../ui/icons";
 import type { CodeOverviewProps } from "./CodeOverview";
+import { approveAsProposed } from "./approveAsProposed";
+import { proposalDestination } from "./proposalDestination";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
 import {
@@ -208,6 +216,22 @@ export function CodeProjectPlannerSection({
       <ul className="code-project-planner__proposals">
         {proposals.map((entry) => {
           const attempt = readPlannerAttempt(entry);
+          const destination = proposalDestination(
+            entry,
+            { projectId: props.projectId, projectName: props.projectName },
+            props.projects,
+          );
+          const blocked =
+            entry.proposal.status === "pending"
+              ? coordinatorProposalApprovalBlock(entry)
+              : undefined;
+          const coordinator = props.controller.bootstrap?.threads.find(
+            (thread) => String(thread.id) === String(entry.proposal.plannerThreadId),
+          );
+          const undecided =
+            entry.proposal.status === "pending" ||
+            // Its worker does not exist yet, so the person can still take it back.
+            (entry.proposal.status === "queued" && entry.proposal.fromCoordinator === true);
           return (
             <li key={String(entry.proposal.id)}>
               <ProposalHeading>{entry.proposal.title}</ProposalHeading>
@@ -226,10 +250,19 @@ export function CodeProjectPlannerSection({
                   {absoluteTimeFormatter.format(entry.proposal.proposedAt)}
                 </time>
               </p>
+              {destination.away ? (
+                <p className="oct-row-detail">
+                  {[
+                    `Works in ${destination.name}`,
+                    ...coordinatorProposalPlaceFacts(entry.proposal),
+                  ].join(" · ")}
+                </p>
+              ) : null}
               <p className="code-project-planner__intent">{entry.proposal.intent}</p>
               {entry.proposal.rationale === undefined ? null : (
                 <p className="oct-row-detail">{entry.proposal.rationale}</p>
               )}
+              {blocked === undefined ? null : <p className="oct-row-detail">{blocked}</p>}
               {entry.proposal.status === "pending" && attempt.status !== "none" ? (
                 <p className="oct-row-detail" role="status">
                   {attempt.status === "blocked"
@@ -266,21 +299,63 @@ export function CodeProjectPlannerSection({
                 >
                   Open created thread
                 </OctantButton>
-              ) : entry.proposal.status !== "pending" ? null : (
+              ) : !undecided ? null : (
                 <div className="code-project-planner__controls">
-                  <OctantButton
-                    type="button"
-                    variant="secondary"
-                    disabled={
-                      disabled ||
-                      attempt.status !== "none" ||
-                      props.onCreateThread === undefined ||
-                      client.executePlannerProposal === undefined
-                    }
-                    onClick={() => setReview(entry)}
-                  >
-                    Review and approve
-                  </OctantButton>
+                  {entry.proposal.status !== "pending" ? null : (
+                    <OctantButton
+                      type="button"
+                      variant="secondary"
+                      disabled={
+                        disabled ||
+                        blocked !== undefined ||
+                        attempt.status !== "none" ||
+                        (!destination.asProposed && props.onCreateThread === undefined) ||
+                        client.executePlannerProposal === undefined
+                      }
+                      onClick={() => setReview(entry)}
+                    >
+                      Review and approve
+                    </OctantButton>
+                  )}
+                  {client.executePlannerProposal !== undefined &&
+                  coordinatorProposalResumable(entry) ? (
+                    <OctantButton
+                      type="button"
+                      variant="ghost"
+                      disabled={disabled}
+                      onClick={onFirstPress(
+                        () =>
+                          void mutate(async () => {
+                            const { executePlannerProposal } = client;
+                            if (executePlannerProposal === undefined)
+                              return {
+                                status: "refused",
+                                message: "Proposal decisions are unavailable.",
+                              };
+                            const outcome = await resumeCoordinatorProposal({
+                              port: { executePlannerProposal },
+                              entry,
+                            });
+                            return outcome.status === "refused"
+                              ? outcome
+                              : { status: "updated", message: `Resumed ${entry.proposal.title}.` };
+                          }),
+                      )}
+                    >
+                      Resume
+                    </OctantButton>
+                  ) : null}
+                  {coordinator !== undefined &&
+                  blocked !== undefined &&
+                  entry.approvalBlocked === undefined ? (
+                    <OctantButton
+                      type="button"
+                      variant="ghost"
+                      onClick={() => props.onOpenThread(coordinator.id)}
+                    >
+                      Open coordinator
+                    </OctantButton>
+                  ) : null}
                   <OctantButton
                     type="button"
                     variant="ghost"
@@ -324,6 +399,21 @@ export function CodeProjectPlannerSection({
           <PlannerProposalReviewDialog
             {...props}
             heading="Review the coordinator's proposal"
+            onApproveAsProposed={(entry) =>
+              void mutate(
+                async () =>
+                  (
+                    await approveAsProposed({
+                      client,
+                      coordinator: props.controller.bootstrap?.threads.find(
+                        ({ id }) => String(id) === String(entry.proposal.plannerThreadId),
+                      ),
+                      entries: [entry],
+                      branchPrefix: props.controller.bootstrap?.settings.worktrees?.branchPrefix,
+                    })
+                  ).answer,
+              )
+            }
             onClose={() => setReview(undefined)}
             planner={plannerState}
             review={review}

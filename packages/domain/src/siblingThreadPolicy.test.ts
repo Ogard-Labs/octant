@@ -498,6 +498,38 @@ describe("sibling thread policy", () => {
   describe("cross-Project admission and remote references", () => {
     const widerCaller: SiblingThreadCaller = { ...caller, widerView: true };
 
+    it("lets a coordinator work with its own worker in another Project on the scope alone", () => {
+      const worker = sibling(2, { projectId: projectB, coordinatorReach: "directs" });
+      expect(siblingThreadAccessible(widerCaller, worker, "text")).toBe(true);
+      expect(siblingThreadActionable(widerCaller, worker)).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, { ...worker, closed: true }, "text")).toBe(false);
+    });
+
+    it("gives a turn without the wider view nothing from the scope", () => {
+      const worker = sibling(2, { projectId: projectB, coordinatorReach: "directs" });
+      expect(siblingThreadAccessible(caller, worker, "text")).toBe(false);
+      expect(siblingThreadActionable(caller, worker)).toBe(false);
+    });
+
+    it("shuts a closed pair in two Projects, whatever the window and the switch allow", () => {
+      const open = {
+        projectId: projectB,
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
+      };
+      const closed = sibling(2, { ...open, coordinatorReach: "closed" });
+      expect(siblingThreadActionable(widerCaller, sibling(2, open))).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, closed, "status")).toBe(false);
+      expect(siblingThreadActionable(widerCaller, closed)).toBe(false);
+    });
+
+    it("gives a worker nothing more than a message to its coordinator in another Project", () => {
+      const coordinator = sibling(2, { projectId: projectB, coordinatorReach: "answers" });
+      expect(siblingThreadAccessible(widerCaller, coordinator, "text")).toBe(false);
+      expect(siblingThreadActionable(widerCaller, coordinator)).toBe(false);
+    });
+
     it("refuses an action across Projects when the target's provider rule does not admit the caller", () => {
       const open = sibling(2, {
         projectId: projectB,

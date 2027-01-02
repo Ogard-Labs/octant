@@ -52,7 +52,10 @@ import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { folderTurnAuthorityFor } from "../folder/folderTurnAuthority";
 import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
 import type { CodeOperationExecuteOptions } from "../checkout/codeOperationService";
-import { readCodeProviderTurnRecordedState } from "../checkout/codeProviderTurnRecordedState";
+import {
+  readCodeProviderTurnRecordedState,
+  readCoordinatorScopeOrigin,
+} from "../checkout/codeProviderTurnRecordedState";
 import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import type { Journal } from "../persistence/journal";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
@@ -630,6 +633,8 @@ export async function resendCheckoutStoppedTurn(
         ...(held === undefined ? {} : { continuesHeldTurn: { autoApprove: held.autoApprove } }),
         // The same words again, so the same sender.
         ...(stopped?.sender === undefined ? {} : { sender: stopped.sender }),
+        // And from where they came, so the host's own id adds nothing to them.
+        coordinatorScopeOrigin: readCoordinatorScopeOrigin(deps.journal, stop.turnId),
       },
     );
     return result.kind === "provider-turn-state" &&

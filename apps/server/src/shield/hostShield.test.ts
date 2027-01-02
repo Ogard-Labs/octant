@@ -339,6 +339,30 @@ describe("Octant Shield as the host wires it", () => {
     expect(resolveDriver).not.toHaveBeenCalledWith(providerInstanceId);
   });
 
+  it.each([
+    ["the chosen model", { providerInstanceId, modelId: "judge" } as never],
+    ["the account's own small model", undefined],
+  ])(
+    "sends the decision to the person when a Project in the coordinator's scope refuses %s",
+    async (_name, chosen) => {
+      const message = "The provider rule of Project 2 does not allow this model.";
+      const modelRule = vi.fn(() => ({ message, assignment: message }));
+      const decision = await hostShieldWith(thread(), {
+        chosenModel: () => chosen,
+        modelRule,
+      }).review({ threadId, call: command("make deploy"), boundRoot: "/Users/dev/app" });
+      expect(decision).toMatchObject({
+        verdict: "ask",
+        rule: "model-account-unavailable",
+        reason: expect.stringContaining(message),
+      });
+      expect(modelRule).toHaveBeenCalledWith(
+        threadId,
+        chosen ?? { providerInstanceId, modelId: "fast-mini" },
+      );
+    },
+  );
+
   it("skips the thread's own account when backgroundModelUnavailable refuses background calls on it", async () => {
     const resolveDriver = vi.fn(() => undefined);
     const shield = hostShieldWith(thread(), {

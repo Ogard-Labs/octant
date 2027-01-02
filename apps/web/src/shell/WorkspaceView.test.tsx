@@ -2225,6 +2225,7 @@ function expectAskAboveComposer(card: HTMLElement) {
 describe("WorkspaceView coordinator composer", () => {
   it("opens the Workers panel beside a Project's conversation", async () => {
     const workerId = "40000000-0000-4000-8000-0000000000ab";
+    const onHandBack = vi.fn();
     const base = propsFor(codeTab("thread", "Octant"));
     const controller = base.checkoutThreadController as unknown as {
       readonly bootstrap?: Record<string, unknown>;
@@ -2243,6 +2244,7 @@ describe("WorkspaceView coordinator composer", () => {
         <WorkspaceView
           {...base}
           projects={[codeProject("active")]}
+          onHandBackCheckoutThreads={onHandBack}
           checkoutThreadController={
             {
               ...controller,
@@ -2266,6 +2268,18 @@ describe("WorkspaceView coordinator composer", () => {
                   title: "Fix the parser",
                   coordinatorThreadId: codeIds.thread,
                 },
+                {
+                  threadId: "40000000-0000-4000-8000-0000000000ac",
+                  projectId: "20000000-0000-4000-8000-0000000000ff",
+                  title: "Fix the site",
+                  coordinatorThreadId: codeIds.thread,
+                },
+                {
+                  threadId: "40000000-0000-4000-8000-0000000000ad",
+                  projectId: ids.project,
+                  title: "Mine already",
+                  directorThreadId: codeIds.thread,
+                },
               ],
             } as never
           }
@@ -2279,6 +2293,77 @@ describe("WorkspaceView coordinator composer", () => {
     );
     expect(panel.closest(".project-conversation")).not.toBeNull();
     expect(panel).toHaveTextContent("Fix the parser");
+    // One the person put here is directed as well, and can be handed back from here.
+    fireEvent.click(within(panel).getByRole("button", { name: "Hand back Mine already" }));
+    expect(onHandBack).toHaveBeenCalledExactlyOnceWith(["40000000-0000-4000-8000-0000000000ad"]);
+    // The window does not know the other worker's Project, so it says no more.
+    expect(within(panel).getByRole("button", { name: /Fix the site/ })).toHaveTextContent(
+      "Works in another Project",
+    );
+    expect(within(panel).getByRole("button", { name: /Fix the parser/ })).not.toHaveTextContent(
+      "Works in",
+    );
+  });
+
+  it("keeps the proposals of a thread that stopped coordinating above its composer", async () => {
+    const base = propsFor(codeTab("thread", "Release coordinator"));
+    const readPlanner = vi.fn(async () => ({
+      designation: { kind: "none", projectId: ids.project, updatedAt: "2026-11-02T00:00:00.000Z" },
+      designationVersion: 0,
+      proposals: [
+        {
+          proposal: {
+            id: "90000000-0000-4000-8000-000000000011",
+            projectId: ids.project,
+            plannerThreadId: codeIds.thread,
+            fromCoordinator: true,
+            title: "Left behind",
+            intent: "Inspect the parser.",
+            status: "pending",
+            proposedAt: "2026-11-02T00:00:00.000Z",
+          },
+          proposalVersion: 1,
+          approvalBlocked: "The thread that proposed this is no longer a coordinator.",
+        },
+      ],
+    }));
+    const controller = (leftProposals: boolean) =>
+      ({
+        ...(base.checkoutThreadController as object),
+        status: "ready",
+        client: { ...checkoutThreadClient(), readPlanner, executePlannerProposal: vi.fn() },
+        navigation: [
+          {
+            threadId: codeIds.thread,
+            projectId: ids.project,
+            title: "Hub",
+            ...(leftProposals ? { leftProposals: true } : {}),
+          },
+        ],
+      }) as never;
+    const publish = (leftProposals: boolean) =>
+      (
+        base.checkoutThreadControllers as ReturnType<typeof createCheckoutThreadControllers>
+      ).publish(codeIds.thread as never, controller(leftProposals));
+    publish(false);
+    render(
+      <WorkspaceView
+        {...base}
+        projects={[codeProject("active")]}
+        checkoutThreadController={controller(false)}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+    expect(readPlanner).not.toHaveBeenCalled();
+    act(() => publish(true));
+    const card = await screen.findByRole(
+      "group",
+      { name: "Proposed worker: Left behind" },
+      { timeout: 4_000 },
+    );
+    expect(card).toHaveTextContent("no longer a coordinator. It can't be approved now");
+    expect(within(card).queryByRole("button", { name: "Review and approve" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Decline" })).toBeEnabled();
   });
 
   // Two workers of one coordinator, the first two tasks into a list of five.

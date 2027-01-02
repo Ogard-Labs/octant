@@ -76,6 +76,8 @@ export interface CoordinatorRoleFacts {
   readonly coordinator: boolean;
   /** Set on a worker; a worker is never a coordinator. */
   readonly startedByCoordinator: boolean;
+  /** A person put it under a coordinator that still directs it. */
+  readonly directed?: boolean;
   readonly projectActive: boolean;
 }
 
@@ -108,6 +110,12 @@ export function decideCoordinatorRole(input: {
     return {
       status: "refused",
       message: "A worker thread cannot become a coordinator; its coordinator directs it.",
+    };
+  }
+  if (input.thread.directed) {
+    return {
+      status: "refused",
+      message: "Hand this thread back first. A coordinator directs it.",
     };
   }
   const limit = input.coordinatorLimit ?? MAX_COORDINATORS_PER_PROJECT;

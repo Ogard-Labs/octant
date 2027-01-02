@@ -1,8 +1,10 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type {
   CoordinatorBounds,
+  CoordinatorChange,
   CoordinatorChoices,
   CoordinatorDoneWhen,
+  CoordinatorPlaces,
   CoordinatorWorkerLevel,
   UtcTimestamp,
   AggregateVersion,
@@ -264,6 +266,34 @@ export function setCheckoutThreadCoordinatorBounds(
   };
 }
 
+/** Where a coordinator may start workers beside its home Project. */
+export function setCheckoutThreadCoordinatorScope(
+  thread: ThreadWithCheckout,
+  places: CoordinatorPlaces,
+  previewDigest?: string,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.setCoordinatorScope,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    places,
+    ...(previewDigest === undefined ? {} : { previewDigest }),
+  };
+}
+
+/** Asks what a change to a coordinator reaches. It changes nothing. */
+export function previewCheckoutThreadCoordinatorChange(
+  thread: ThreadWithCheckout,
+  change: CoordinatorChange,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.previewCoordinatorChange,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+    change,
+  };
+}
+
 /**
  * A coordinator's own models per role, Review flows choice and default flow.
  * The choices replace the stored ones; a part left out returns to the Project's.
@@ -332,7 +362,47 @@ export function setCheckoutThreadRestartContinuation(
   };
 }
 
-/** A worker's Wake for coordinator switch. */
+/** Asks what putting these threads under the coordinator would do. It changes nothing. */
+export function previewCheckoutThreadDirection(
+  coordinator: ThreadWithCheckout,
+  threadIds: ReadonlyArray<ThreadId>,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.previewDirection,
+    threadId: coordinator.id,
+    expectedVersion: coordinator.version,
+    threadIds,
+  };
+}
+
+/** Coordinate: all of these threads as the person reviewed them, or none. */
+export function directCheckoutThreads(
+  coordinator: Pick<ThreadWithCheckout, "id" | "version">,
+  threads: ReadonlyArray<{
+    readonly threadId: ThreadId;
+    readonly expectedVersion: AggregateVersion;
+  }>,
+  wake: boolean,
+): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.directThreads,
+    threadId: coordinator.id,
+    expectedVersion: coordinator.version,
+    threads,
+    wake,
+  };
+}
+
+/** Hand back: ends the direction of this thread. */
+export function handBackCheckoutThread(thread: ThreadWithCheckout): CheckoutThreadCommand {
+  return {
+    kind: THREAD_COMMAND.checkout.handBack,
+    threadId: thread.id,
+    expectedVersion: thread.version,
+  };
+}
+
+/** Wake for coordinator on a worker, and Wake automatically on a thread a person put there. */
 export function setCheckoutThreadCoordinatorWake(
   thread: ThreadWithCheckout,
   wake: boolean,

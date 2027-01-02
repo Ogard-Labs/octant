@@ -107,7 +107,7 @@ import {
   toolEgressLaunchTaintReference,
   ToolEgressRules,
 } from "../harness/nativeHarnessEgressRules";
-import { isNativeHarnessDriverKind, folderAccessOf } from "@octant/domain";
+import { directorOf, isNativeHarnessDriverKind, folderAccessOf } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
@@ -124,7 +124,10 @@ export type IntegrationsDependencies = Pick<ServerStart, "options" | "persistenc
   Pick<AuthorityWiring, "windowAuthorityStore" | "codeActiveTurns"> &
   Pick<
     AgentRunsWiring,
-    "externalContentIngestionStore" | "managedWorktreeReceipts" | "managedWorktreeSetReceipts"
+    | "coordinatorWorkersHolder"
+    | "externalContentIngestionStore"
+    | "managedWorktreeReceipts"
+    | "managedWorktreeSetReceipts"
   > &
   Pick<FoundationsWiring, "codeRepository" | "externalLinkedWorktrees"> &
   Pick<HarnessStateWiring, "shieldHolder">;
@@ -133,6 +136,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
   const {
     codeActiveTurns,
     codeRepository,
+    coordinatorWorkersHolder,
     externalContentIngestionStore,
     externalLinkedWorktrees,
     managedWorktreeReceipts,
@@ -369,9 +373,10 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       return {
         ...endpoint,
         ...(projectConversation ? { projectConversation: true } : {}),
-        ...(thread.coordinatorThreadId === undefined
+        ...(directorOf(thread) === undefined ? {} : { coordinatorThreadId: directorOf(thread) }),
+        ...(thread.coordinatorDirection === undefined
           ? {}
-          : { coordinatorThreadId: thread.coordinatorThreadId }),
+          : { coordinatorDirection: thread.coordinatorDirection }),
         terminal:
           endpoint.terminal ||
           (projectConversation &&
@@ -387,6 +392,9 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       projection: agentMessageProjection,
       bodyStore: agentMessageBodyStore,
       resolveEndpoint: resolveAgentMessageEndpoint,
+      coordinatorReach: (senderId, recipientId) =>
+        coordinatorWorkersHolder.reach?.(senderId, recipientId),
+      scopeOriginStands: (origin) => coordinatorWorkersHolder.scopeOriginStands?.(origin) === true,
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
       // The admitting principal on a local host is the host user, whose Open
       // scope covers every mode. A remote window's narrower Open scope is a

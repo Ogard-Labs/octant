@@ -95,6 +95,7 @@ import {
   ProviderSessionId,
   ProviderContextBreakdown,
 } from "./providers";
+import { CanvasContextSelection, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { FileMentionPathInput, MAX_FILE_MENTIONS_PER_TURN } from "./fileMention";
 import { ThreadMentionIds } from "./threadMentionIdentity";
 import { TrackerMentions } from "./trackerMention";
@@ -1448,6 +1449,12 @@ const StartProviderTurn = Schema.Struct({
    */
   fileMentionPaths: Schema.optional(
     Schema.Array(FileMentionPathInput).check(Schema.isMaxLength(MAX_FILE_MENTIONS_PER_TURN)),
+  ),
+  /** Opaque artifact/element references; the message's own text names the artifact and the part. */
+  canvasSelections: Schema.optional(
+    Schema.Array(CanvasContextSelection).check(
+      Schema.isMaxLength(MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS),
+    ),
   ),
   /**
    * The posture this turn asks to run under. The host clamps it to the
@@ -3216,7 +3223,7 @@ export const CodeBoardQuery = Schema.Struct({
   pullRequest: Schema.optional(CodeBoardPullRequestFilter),
   checks: Schema.optional(CodeBoardCheckFilter),
   followUp: Schema.optional(CodeBoardFollowUpFilter),
-  /** Keeps only the workers one coordinator started (docs/design/coordinator-threads.md). */
+  /** Keeps only the threads one coordinator directs (docs/design/coordinator-threads.md). */
   coordinatorThreadId: Schema.optional(ThreadId),
 });
 export type CodeBoardQuery = typeof CodeBoardQuery.Type;
@@ -3299,6 +3306,8 @@ export const CodeBoardCard = Schema.Struct({
    * is never a card.
    */
   coordinatorThreadId: Schema.optional(ThreadId),
+  /** The coordinator a person put this thread under. Its starter stays its own. */
+  directorThreadId: Schema.optional(ThreadId),
   /** Fresh finished-with-proof mark; absent when none exists or when stale. Never moves the column. */
   finishedReceipt: Schema.optional(ThreadBoardFinishedMark),
 });

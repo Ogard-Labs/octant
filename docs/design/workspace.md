@@ -827,7 +827,10 @@ From a coordinator's **Workers** panel, **Preview branches** opens the
 [branch preview](#boards-and-integrations) on its workers' branches, each with
 the worker's state. Finished, Idle and In review workers start selected; one
 that needs a person, is still working or is settled cannot be selected, and a
-selection that comes to hold one says who it is. Once the order is checked, **Send integration plan to coordinator** is the dialog's
+selection that comes to hold one says who it is. Only workers of the
+coordinator's home Project can be combined, since branches of two Projects never
+merge. A worker of another Project names that Project in the panel and opens from
+there, which is where a person answers it when this window cannot. Once the order is checked, **Send integration plan to coordinator** is the dialog's
 step, and it starts an ordinary turn that the coordinator's own approvals
 govern. A report from another active
 coordinator links there, one from this conversation says so, and a former or
@@ -926,14 +929,19 @@ where a coordinator and its workers appear.
   action; opening reaches the original worker or decision, honors existing
   approval rules, and clears only when resolved. Routine workers stay out unless
   Show workers lists them for their destination Project, in which case each
-  appears by its own state with its coordinator named on the row.
+  appears by its own state with its coordinator named on the row. A thread a
+  person put under a coordinator is still their own: it keeps its place and its
+  row whatever Show workers says, and names the coordinator. Only coordinators
+  lists it with them.
 - **Board.** A coordinator is never a board card: the host's board read leaves
   it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the filter
   has no Coordinator choice for it. With it on, each worker's card names its
   coordinator (the id comes from the host), and the **Coordinator** choice asks
-  the host for one coordinator's workers. A person's pick of a coordinator that
-  stops being offered stops filtering.
+  the host for one coordinator's workers and the threads a person put under it.
+  Such a thread's card is on the board whatever Show workers says, names the
+  coordinator and is not marked as a worker. A person's pick of a coordinator
+  that stops being offered stops filtering.
 - **New coordinator.** There is one way to start a thread, **New thread**, and
   **Coordinator** is an option on the page it opens
   ([Start screen: The Coordinator option](start-screen.md#the-coordinator-option);
@@ -967,7 +975,17 @@ where a coordinator and its workers appear.
   files a thread under Settled. More also carries the check item **Never settle
   automatically** beside **Continue after restart**. A Code thread's row menu
   has **Make coordinator**, a submenu with the same worker-level choice, or
-  **Stop coordinating** on a coordinator (never on a worker); on a coordinator
+  **Stop coordinating** on a coordinator (never on a worker). **Projects &
+  folders…** is offered with Make coordinator, where one save records the level
+  and the places, and on a coordinator. There, a save that reaches work already
+  given out first lists that work by what happens to it. **Back** and Escape
+  return to the choice with every tick kept, and only **Save changes** saves. A
+  Project conversation and a designated planner stay with their Project and offer
+  neither. An ordinary Code thread in a Project with a coordinator has
+  **Coordinate…**. Once a person has put it under one, it has **Hand back** and
+  the **Wake automatically** checkbox instead, and no **Make coordinator**. With
+  several rows selected, **Coordinate…** is offered when every one can be
+  coordinated and **Hand back** when every one is directed. A coordinator also has
   **Coordinator limits…**, which opens the same dialog with the three bounds,
   the coordinator's host-checked **Done when** conditions (view, add, remove,
   clear), and Save, without the workers' level, since the host refuses a later
@@ -1002,6 +1020,21 @@ where a coordinator and its workers appear.
   **Off**, read-only on an archived Project and a stale snapshot. A refused
   choice says so on its row ([Review flows: A Project's
   choice](review-flows.md#a-projects-choice)).
+- **Coordinate.** **Coordinate…** opens a review of the chosen threads
+  ([Coordinator threads: Directing an existing thread](coordinator-threads.md#directing-an-existing-thread)).
+  It chooses the Project's first coordinator, or the one a thread was dropped on.
+  If that one is gone, the review chooses no other. A thread that stays as it is
+  says why. The review says what the choice does before the person confirms.
+  **Wake automatically** is off and cannot be turned on while the coordinator's
+  **Wake when a message arrives** is off. **Coordinate** can be pressed once the
+  host has answered and at least one thread can be coordinated. A refusal stays in
+  the review with **Check again**. Both Coordinate and **Hand back** can be undone
+  with **Undo**.
+- **Dropping on a coordinator.** Dropping a thread's row on a named coordinator's
+  row in the same Project opens that review and saves nothing. The row says so
+  before the person lets go. Any other row keeps what a drop on it did, and a drop
+  on a composer still attaches the thread once. A drag takes one row. The menus do
+  the same for several rows, with a keyboard and by touch.
 - **Show workers.** Settings › Orchestration › Coordinators › **Show workers**
   is **Nowhere else** by default: **In the sidebar** (workers listed folded
   under their coordinator), **On the board** (worker cards and the Coordinator
@@ -1018,7 +1051,8 @@ where a coordinator and its workers appear.
 - **Workers panel.** A Code coordinator’s pane header keeps **Workers** visible
   with its count and an accessible count of workers needing a decision. It opens
   a panel. The **Coordinator** menu offers Playbooks and Model routing and,
-  where available, **Limits and Done when…** with the count of conditions and
+  where available, **Projects & folders…**, **Limits and Done when…** with the
+  count of conditions and
   **Wake when a message arrives**. **Model routing…** opens a dialog with this
   coordinator's own models per role and its review flows choices ([Coordinator
   threads: A coordinator's own
@@ -1061,7 +1095,11 @@ where a coordinator and its workers appear.
   person is always under Needs you, whatever else is true of it. The panel reads
   the same window thread list the Agents dock's Workers section reads, so a
   worker this window cannot see is never listed, and it is offered only for a
-  thread on this window's host.
+  thread on this window's host. A thread a person put under the coordinator is
+  listed with the workers and has **Hand back**. What the row says shows whole or
+  not at all, and that the person added it gives way first.
+  Preview branches and the Auto-fix offers leave it out, because the coordinator
+  did not start it.
 - **Worker cards.** In the coordinator's transcript, each worker it started has
   a card with its title, its model with that note and its live state, at the end
   of the turn that was running when the host created the worker, from host
@@ -1098,7 +1136,9 @@ where a coordinator and its workers appear.
   ([Pull requests: The same offer at the coordinator](pull-requests.md#local-actions)).
 - **Opening a worker.** A worker opened from the panel, the pill, a card, or
   Needs you names its coordinator in its header and offers **Back to
-  coordinator**. Being open does not list it in the sidebar.
+  coordinator**. Being open does not list it in the sidebar. A thread a person
+  put there says that the coordinator directs it, and is not marked as a worker.
+  The phone says the same.
 - **Marks.** Wherever a worker shows outside its coordinator (a sidebar row, a
   board card, a search result, a Needs you or Inbox row) it is marked as a
   worker, and the mark's name says whose worker it is.
@@ -1144,7 +1184,8 @@ where a coordinator and its workers appear.
   worker's and names its coordinator, from the window's thread list. Requests
   are never hidden by Show workers.
 - **Search.** Search lists workers, marked as workers, whatever Show workers
-  says.
+  says. A thread a person put under a coordinator names it on its result and is
+  found by the coordinator's name.
 
 ### Sidebar thread status
 
@@ -4745,12 +4786,12 @@ The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
 entry is at most 1,551,242 B, the initial CSS at most 664,204 B, and the initial
-JavaScript and CSS at most 1,187,000 B after gzip level 6. A change that grows
+JavaScript and CSS at most 1,196,000 B after gzip level 6. A change that grows
 any measure past its budget fails. The budgets are a fixed ceiling: a change
 that shrinks a measure leaves the recorded budget as it is, and the bytes it
 frees stay as headroom any later change may use (maintainer decision,
 2026-12-09). Raising or lowering a budget is a maintainer decision (maintainer
-decisions, 2026-11-23 to 2026-12-25). Features load their own views on first use
+decisions, 2026-11-23 to 2027-01-02). Features load their own views on first use
 before a raise is asked for. The budgets are exact bytes with no margin for
 measurement noise, because the same source measures identically on macOS and
 Linux with Bun 1.4.4.

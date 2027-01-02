@@ -1,3 +1,5 @@
+import { readCoordinatorScopeOrigin } from "./checkout/codeProviderTurnRecordedState";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   THREAD_PROTOCOL,
@@ -426,6 +428,8 @@ export function startOctantServer(
       hostMemoryGuard,
       readResourceMemory,
       isProjectPolicyTargetAllowed,
+      threadModelRule,
+      threadModelRuleSlot,
       personDevices,
       providerRuntimeRegistry,
       selectCheckoutConversation,
@@ -464,6 +468,8 @@ export function startOctantServer(
       browserCaptureStore,
       browserCaptures,
       browserModelBindings,
+      joinsRunningTurn,
+      scopeOriginOfWindow,
       codeActiveTurns,
       codeApprovalStore,
       codeParentActiveTurn,
@@ -548,6 +554,7 @@ export function startOctantServer(
       onHarnessQuestionSettled,
       threadAwaitsHarnessQuestion,
     } = wireHarnessState({
+      threadModelRuleSlot,
       agentRunParentAuthority,
       agentRunRequestOwner,
       agentRunPersistence,
@@ -640,6 +647,7 @@ export function startOctantServer(
           THREAD_NAVIGATION_TOPIC.checkout,
         ]),
       isProjectPolicyTargetAllowed,
+      threadModelRule,
       liveTurns,
       modelRoleNamesSlot,
       nativeHarnessSessions,
@@ -716,6 +724,7 @@ export function startOctantServer(
       managedWorktreeSetReceipts,
       codeActiveTurns,
       codeRepository,
+      coordinatorWorkersHolder,
       externalContentIngestionStore,
       externalLinkedWorktrees,
       options,
@@ -951,6 +960,7 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      threadModelRule,
       sessionOwnership,
       readWindowReach,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
@@ -1161,6 +1171,8 @@ export function startOctantServer(
       observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      joinsRunningTurn,
+      scopeOriginOfWindow,
       readWindowReach,
       projectGithubAccounts,
       projectForge: (projectId) => projectPullRequestService.projectForge(projectId),
@@ -1174,6 +1186,7 @@ export function startOctantServer(
       resolveThreadStrict,
       providerAvailabilityMarks,
       isProjectPolicyTargetAllowed,
+      threadModelRule,
       isPersonPairedDeviceCurrent,
       toolEffectLedger,
       hostResourceBudget,
@@ -1290,6 +1303,7 @@ export function startOctantServer(
       codeRepository,
       externalLinkedWorktrees,
       isProjectPolicyTargetAllowed,
+      threadModelRule,
       resolveHostStrict,
       resolveProjectStrict,
       resolveThreadStrict,
@@ -1589,6 +1603,7 @@ export function startOctantServer(
           windowId: WindowId,
           command: ThreadMessageQueueCommand,
           sender?: MessageSender,
+          actingTurn?: { readonly origin: CoordinatorScopeOrigin | undefined },
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
@@ -1679,6 +1694,8 @@ export function startOctantServer(
       providerUsageLimitsService,
       nativeHarnessRoutingStore,
       isProjectPolicyTargetAllowed,
+      threadModelRule,
+      threadModelRuleSlot,
       onThreadArchived,
       codeSessionConversation,
       worktreePreparation,
@@ -1755,7 +1772,6 @@ export function startOctantServer(
       githubReadToolService,
       linearReadToolService,
       linkedIssues,
-      isCodeProviderModelAllowed,
       liveTurns,
       machineChangeFeed,
       nativeHarnessComposition,
@@ -2248,8 +2264,10 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireFolderThreads({
+      joinsRunningTurn,
       storage,
       agentRunOrchestration,
+      coordinatorWorkersHolder,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,
@@ -2294,6 +2312,7 @@ export function startOctantServer(
       transcriptionForTurn,
       imageDescriber,
       resolveThreadStrict,
+      threadModelRule,
       machineChangeFeed,
       threadWakeups,
       usageLimitHandoffContinuation,
@@ -2421,8 +2440,8 @@ export function startOctantServer(
     folderThreadReadsSlot.current = folderThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
-      execute: (targetWindowId, command, sender) =>
-        threadMessageQueue.execute(targetWindowId, command, sender),
+      execute: (targetWindowId, command, sender, actingTurn) =>
+        threadMessageQueue.execute(targetWindowId, command, sender, actingTurn),
     };
     threadWaitsService = new ThreadWaitsService({
       hostStartedAt,
@@ -2628,6 +2647,7 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const continuation = yield* wireContinuation({
+      joinsRunningTurn,
       agentResultHolds,
       helperQuestions,
       nativeHarnessQuestions,
@@ -2840,6 +2860,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      threadModelRule,
       readWindowReach,
       threadWakeups,
       answeredElsewhere: turnsAnsweredElsewhere.mark,
@@ -3089,7 +3110,7 @@ export function startOctantServer(
       projectMemoryAccess,
       routineProposalService,
       decisionReviewModelPort,
-      isProjectPolicyTargetAllowed,
+      threadModelRule,
       observeFolderThreadRuntime,
       workRequestService,
       agentRunOrchestration,
@@ -3325,6 +3346,10 @@ export function startOctantServer(
         threadId: input.threadId,
         projectId: input.projectId,
         isCoordinator: (threadId) => coordinatorService.isCoordinator(threadId),
+        scopeOrigin: () =>
+          input.turnId === undefined
+            ? undefined
+            : readCoordinatorScopeOrigin(persistence.journal, input.turnId),
       });
       const workflowsHostRun =
         (input.workflows?.hostRun ?? false) || isRoutineHostScope(input.windowId);

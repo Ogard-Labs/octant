@@ -174,6 +174,7 @@ import {
   reconcileCheckoutThreadRestart,
   type CheckoutTurnCutOffByRestart,
   type ProjectedCheckoutRuntimeWork,
+  readOpenCoordinatorProposerIds,
 } from "./checkoutThreadProjection";
 import { readProductFeedbackNote, readProductFeedbackNotes } from "./productFeedbackProjection";
 import { readRunningProjectTerminals } from "./projectTerminalProjection";
@@ -361,6 +362,7 @@ export interface PersistenceService {
   ) => ThreadSearchRows;
   /** The thread a checkout Project designated as its planner, if any. */
   readonly readCheckoutPlannerThreadId: (projectId: ProjectId) => ThreadId | undefined;
+  readonly readOpenCoordinatorProposerIds: () => ReadonlyArray<string>;
   readonly readCheckoutThreadActivity: () => ReadonlyArray<CheckoutThreadActivity>;
   readonly readCheckoutThreadActivityTime: (threadId: ThreadId) => UtcTimestamp | undefined;
   readonly readCodeCheckout: (checkoutId: CodeCheckoutId) => CodeCheckoutIdentity | undefined;
@@ -1069,6 +1071,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         searchCheckoutTranscript(connection, query, visibleThreadIds),
       searchThreads: (query, visible, limit, order) =>
         searchThreads(connection, query, visible, limit, order),
+      readOpenCoordinatorProposerIds: () => readOpenCoordinatorProposerIds(connection),
       readCheckoutPlannerThreadId: (projectId) => {
         const designation = readCodePlannerDesignation(connection, projectId);
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;

@@ -48,6 +48,20 @@ const CoordinatorBoundsDialog = lazy(() =>
   })),
 );
 
+// Opened only from Projects & folders, in a draft or on a thread.
+const CoordinatorPlacesDialog = lazy(() =>
+  import("../projects/CoordinatorPlacesDialog").then((module) => ({
+    default: module.CoordinatorPlacesDialog,
+  })),
+);
+
+// Opened only from Coordinate, on threads a person puts under a coordinator.
+const ThreadDirectionDialog = lazy(() =>
+  import("../projects/ThreadDirectionDialog").then((module) => ({
+    default: module.ThreadDirectionDialog,
+  })),
+);
+
 // Opening another computer's to-do carries that computer's whole remote
 // workspace (Canvas, math, Markdown), so it loads only when a to-do opens there.
 const RemoteTodoDraft = lazy(() =>
@@ -70,6 +84,8 @@ const WhatsNewAfterUpdate = lazy(() =>
 
 export {
   CoordinatorBoundsDialog,
+  CoordinatorPlacesDialog,
+  ThreadDirectionDialog,
   ProjectCreateDialog,
   LazyHostNoticeToasts,
   LazyThreadRestUndoHost,

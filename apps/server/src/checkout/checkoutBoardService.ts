@@ -554,6 +554,9 @@ function buildCard(
     ...(entry.thread.coordinatorThreadId === undefined
       ? {}
       : { coordinatorThreadId: entry.thread.coordinatorThreadId }),
+    ...(entry.thread.coordinatorDirection === undefined
+      ? {}
+      : { directorThreadId: entry.thread.coordinatorDirection.coordinatorThreadId }),
     ...(finishedReceipt === undefined ? {} : { finishedReceipt }),
   };
 }
@@ -616,7 +619,7 @@ function matchesQuery(
   if (!matchesFollowUp(card, query.followUp)) return false;
   if (
     query.coordinatorThreadId !== undefined &&
-    String(card.coordinatorThreadId) !== String(query.coordinatorThreadId)
+    String(card.coordinatorThreadId ?? card.directorThreadId) !== String(query.coordinatorThreadId)
   ) {
     return false;
   }

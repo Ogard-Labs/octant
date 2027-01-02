@@ -20,6 +20,7 @@ import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ReviewFlowName } from "./reviewFlowNames";
 import {
+  PermissionPersistence,
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderModelId,
@@ -294,12 +295,38 @@ export const CheckoutPlannerThreadCreation = Schema.Union([
 ]);
 export type CheckoutPlannerThreadCreation = typeof CheckoutPlannerThreadCreation.Type;
 
+/**
+ * What a client sends to approve a coordinator's work for another Project.
+ * The host places that work itself, so the folder, base branch, branch name,
+ * remote and checkout stay out of the request.
+ */
+export const HostPlacedWorkerCreation = Schema.Struct({
+  kind: Schema.Literal("create-host-placed-worker"),
+  threadId: ThreadId,
+  projectId: ProjectId,
+  title: NonEmptyTrimmedString,
+  providerInstanceId: ProviderInstanceId,
+  modelId: ProviderModelId,
+  modelOptionValues: Schema.optional(ProviderModelOptionValues),
+  executionPolicy: ProviderExecutionPolicy,
+  permissionPersistence: PermissionPersistence,
+});
+export type HostPlacedWorkerCreation = typeof HostPlacedWorkerCreation.Type;
+
+/** What an approval may ask for. The host turns host-placed work into a managed creation. */
+export const ApprovedPlannerWorkCreation = Schema.Union([
+  CreateManagedCheckoutThreadCommand,
+  CreateCheckoutThreadCommand,
+  HostPlacedWorkerCreation,
+]);
+export type ApprovedPlannerWorkCreation = typeof ApprovedPlannerWorkCreation.Type;
+
 export const CodePlannerProposalCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("confirm-planner-work-proposal"),
     proposalId: CodePlannerProposalId,
     expectedVersion: AggregateVersion,
-    creation: CheckoutPlannerThreadCreation,
+    creation: ApprovedPlannerWorkCreation,
   }),
   Schema.Struct({
     kind: Schema.Literal("decline-planner-work-proposal"),
@@ -362,6 +389,12 @@ export const CodePlannerProposalOutcome = Schema.Union([
     status: Schema.Literal("confirmed"),
     proposal: CodePlannerWorkProposal,
     creation: CheckoutThreadCommandResult,
+    /**
+     * Whether the host sent the worker its first message. Only where the person
+     * approved from a window that does not show the worker's Project; absent,
+     * the approving client sends it.
+     */
+    firstMessage: Schema.optional(Schema.Literals(["sent", "not-sent"])),
   }),
   Schema.Struct({
     status: Schema.Literal("queued"),
@@ -385,6 +418,11 @@ export const CodePlannerProposalOutcome = Schema.Union([
     status: Schema.Literal("refused"),
     reason: CodePlannerProposalRefusalReason,
     message: NonEmptyTrimmedString,
+    /**
+     * The host knows this approval left no worker and none on its way, so the
+     * window that sent it may decide again. Absent, the outcome is open.
+     */
+    nothingMade: Schema.optional(Schema.Literal(true)),
   }),
 ]);
 export type CodePlannerProposalOutcome = typeof CodePlannerProposalOutcome.Type;
@@ -394,6 +432,9 @@ export type CodePlannerProposalOutcome = typeof CodePlannerProposalOutcome.Type;
  * aggregate version for optimistic commands, and every proposal with the
  * version a confirm or decline must echo back.
  */
+/** What a reader hears who may not see both Projects of work that cannot be approved. */
+export const PROPOSAL_ONLY_DECLINED = "This can't be approved now, only declined.";
+
 export const CodePlannerView = Schema.Struct({
   designation: CodePlannerDesignation,
   designationVersion: AggregateVersion,
@@ -401,6 +442,21 @@ export const CodePlannerView = Schema.Struct({
     Schema.Struct({
       proposal: CodePlannerWorkProposal,
       proposalVersion: AggregateVersion,
+      /**
+       * Why the host would refuse to approve this coordinator proposal now,
+       * whatever model it names: its coordinator ended, or its place is taken
+       * out or closed. Absent when the host knows no such reason. Declining
+       * still works. It names no Project.
+       */
+      approvalBlocked: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240)),
+      ),
+      /**
+       * The work goes to another Project than its coordinator's, so the host
+       * takes the checkout, base branch and remote from that Project. The person
+       * approves it as proposed, in whichever Project's list it stands.
+       */
+      placedByHost: Schema.optional(Schema.Literal(true)),
     }),
   ),
 });

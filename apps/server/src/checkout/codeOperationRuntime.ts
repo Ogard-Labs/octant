@@ -1,3 +1,5 @@
+import { askedInWindow } from "../threadModelRule";
+import type { CoordinatorScopeOrigin } from "@octant/contracts/code-operation-events";
 import { THREAD_STOP_MESSAGES } from "@octant/contracts/thread-responses";
 import {
   THREAD_ROUTE,
@@ -840,9 +842,13 @@ export interface CodeOperationRuntimeOptions {
    * journaled and stays, and the person's next message carries the plan out.
    * Never fires for a Strict thread, or one whose Strict cannot be resolved.
    */
-  readonly onPlanApproved?: (threadId: ThreadId) => Promise<void>;
-  /** Refuses every new checkout turn whose current Project policy no longer accepts its provider/model. */
-  readonly isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  readonly onPlanApproved?: (
+    threadId: ThreadId,
+    /** Where the approval came from, for the turn that carries the plan out. */
+    origin?: CoordinatorScopeOrigin,
+  ) => Promise<void>;
+  /** Refuses every new checkout turn whose thread may no longer send its text to its model. */
+  readonly modelRule?: CodeOperationServiceOptions["modelRule"];
   readonly projectAccessLimit?: CodeOperationServiceOptions["projectAccessLimit"];
   /**
    * Read access to journaled subagent runs, for verifying the delivery mark a
@@ -1042,6 +1048,8 @@ export interface CodeOperationRuntimeOptions {
   readonly threads?: (input: {
     readonly operationId: string;
     readonly windowId: WindowId;
+    /** The origin the turn holds now, asked at each use: it can lose it while it runs. */
+    readonly coordinatorScopeOrigin?: () => CoordinatorScopeOrigin | undefined;
     readonly thread: ThreadWithCheckout;
     readonly readPosture: () => ThreadWithCheckout["executionPolicy"];
     /**
@@ -1087,6 +1095,8 @@ export interface CodeOperationRuntimeOptions {
     readonly continuationWithheld?: ContinuationWithheld;
     /** True when the scheduling turn was an admitted local coordinator host turn. */
     readonly coordinatorHostTurn?: true;
+    /** Where the scheduling turn came from; its follow-up holds no more. */
+    readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
     /** False when the turn stopped, was interrupted or failed: then nothing moves. */
     readonly turnCompleted: boolean;
   }) => Promise<void>;
@@ -1521,6 +1531,9 @@ export interface CodeOperationRuntimeOptions {
   readonly carryAgentMessages?: CodeOperationServiceOptions["carryAgentMessages"];
   readonly isCoordinatorThread?: CodeOperationServiceOptions["isCoordinatorThread"];
   readonly coordinatorContext?: CodeOperationServiceOptions["coordinatorContext"];
+  readonly coordinatorScopeOriginOf?: CodeOperationServiceOptions["coordinatorScopeOriginOf"];
+  /** The origin a turn holds now, less what it lost since it started. */
+  readonly coordinatorScopeOriginOfTurn: CodeOperationServiceOptions["coordinatorScopeOriginOfTurn"];
   /** Records that a provider has accepted the turn carrying those messages. */
   readonly confirmAgentMessagesDelivered?: CodeOperationServiceOptions["confirmAgentMessagesDelivered"];
   /**
@@ -2292,9 +2305,7 @@ export function createCodeOperationRuntime(
     ...(options.serverRepositoryTests === undefined
       ? {}
       : { serverRepositoryTests: options.serverRepositoryTests }),
-    ...(options.isProviderModelAllowed === undefined
-      ? {}
-      : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.projectAccessLimit === undefined
       ? {}
       : { projectAccessLimit: options.projectAccessLimit }),
@@ -2483,6 +2494,10 @@ export function createCodeOperationRuntime(
     ...(options.coordinatorContext === undefined
       ? {}
       : { coordinatorContext: options.coordinatorContext }),
+    ...(options.coordinatorScopeOriginOf === undefined
+      ? {}
+      : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
+    coordinatorScopeOriginOfTurn: options.coordinatorScopeOriginOfTurn,
     ...(options.carryAgentMessages === undefined
       ? {}
       : { carryAgentMessages: options.carryAgentMessages }),
@@ -3399,12 +3414,17 @@ export function createCodeOperationRuntime(
           );
         }
         if (thread !== undefined) releaseAdmission = ownership.holdAdmission(thread.id);
-        if (thread !== undefined && options.isProviderModelAllowed?.(thread) === false) {
+        const modelRefusal =
+          thread === undefined
+            ? undefined
+            : options.modelRule?.(
+                String(thread.id),
+                thread,
+                askedInWindow(windowId, executeOptions),
+              )?.message;
+        if (modelRefusal !== undefined) {
           throw new CheckoutThreadServiceError(
-            decodeCheckoutThreadFailure({
-              category: "unauthorized",
-              message: "This provider or model is not allowed by this Project's provider policy.",
-            }),
+            decodeCheckoutThreadFailure({ category: "unauthorized", message: modelRefusal }),
           );
         }
         if (thread !== undefined) requireAccountRunsThreads(thread, command.operationId);
@@ -4761,6 +4781,8 @@ interface ActiveTurn {
    * continuations (never routines, peer-member actions or PR review wakes).
    */
   readonly coordinatorHostTurn?: true;
+  /** Where the turn came from, when that lets it hold its coordinator's scope. */
+  readonly coordinatorScopeOrigin?: CoordinatorScopeOrigin;
   /**
    * Set when the dispatcher started this turn at the level its routine was
    * given; the thread's level does not narrow it (see {@link activeTurnLevel}).
@@ -4908,6 +4930,8 @@ interface ActiveTurn {
   interruptMessage?: string;
   /** The turn ended because the person approved its plan and the thread left Plan. */
   planApproved?: true;
+  /** Where that approval came from, else where the turn that proposed the plan did. */
+  planApprovedFrom?: CoordinatorScopeOrigin | undefined;
   state: "running" | "waiting" | "completed" | "interrupted" | "failed";
   /** The `operation-state` value and reason last journaled, whichever path wrote the frame. */
   lastPersistedState?: "running" | "waiting" | "completed" | "interrupted" | "failed";
@@ -6273,6 +6297,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       ...(input.coordinatorHostTurn === true && input.routineRun === undefined
         ? { coordinatorHostTurn: true as const }
         : {}),
+      ...(input.coordinatorScopeOrigin === undefined
+        ? {}
+        : { coordinatorScopeOrigin: input.coordinatorScopeOrigin }),
       ...(input.routineRun !== undefined && command.executionPolicy !== undefined
         ? { routineLevel: true as const }
         : {}),
@@ -7449,6 +7476,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     exceptThreadId: ThreadId,
   ): ReadonlyArray<ThreadWithCheckout> {
     return checkoutWriters(this.#ownership.active.values(), checkoutRoot, exceptThreadId);
+  }
+
+  /** The origin the turn holds now: words that joined it can have taken the one it started with. */
+  #scopeOriginNow(active: ActiveTurn): CoordinatorScopeOrigin | undefined {
+    if (active.coordinatorScopeOrigin === undefined) return undefined;
+    return this.#options.coordinatorScopeOriginOfTurn(String(active.operationId));
   }
 
   #operationFrames(active: ActiveTurn): ReadonlyArray<CodeOperationEventFrame> {
@@ -8693,7 +8726,13 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const ended =
       change.to === "plan" ? TURN_ENDED_FOR_LEVEL.enterPlan : TURN_ENDED_FOR_LEVEL.leavePlan;
     active.interruptMessage = lostText === undefined ? ended : `${ended} ${lostText}`;
-    if (change.to !== "plan") active.planApproved = true;
+    if (change.to !== "plan") {
+      active.planApproved = true;
+      active.planApprovedFrom =
+        input.windowId === undefined || isRoutineHostScope(input.windowId)
+          ? this.#scopeOriginNow(active)
+          : this.#options.coordinatorScopeOriginOf?.(input.windowId);
+    }
     active.state = "interrupted";
     this.#revokeBrowserGrants(active);
     this.#persistRuntimeWork(active, "interrupted");
@@ -9707,6 +9746,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         this.#options.threads?.({
           operationId: String(active.operationId),
           windowId: active.windowId,
+          ...(active.coordinatorScopeOrigin === undefined
+            ? {}
+            : { coordinatorScopeOrigin: () => this.#scopeOriginNow(active) }),
           thread: active.thread,
           readPosture: () =>
             activeTurnLevel(
@@ -10680,6 +10722,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         // over; the host's move command decides it afresh.
         const move = active.pendingWorktreeMove;
         if (move !== undefined) {
+          const scopeOrigin = this.#scopeOriginNow(active);
           void this.#options
             .moveThreadToWorktree?.({
               windowId: active.windowId,
@@ -10702,6 +10745,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               ...(active.coordinatorHostTurn === true && active.routineRun === undefined
                 ? { coordinatorHostTurn: true as const }
                 : {}),
+              ...(scopeOrigin === undefined ? {} : { coordinatorScopeOrigin: scopeOrigin }),
               turnCompleted: active.state === "completed",
             })
             .catch(() => undefined);
@@ -10722,7 +10766,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         } else if (active.planApproved === true && !this.#strict(active.thread.id)) {
           // Under Strict the host starts no turn of its own here: the thread
           // waits for the person's next message, as before plans continued.
-          void this.#options.onPlanApproved?.(active.thread.id).catch(() => undefined);
+          const origin = active.planApprovedFrom;
+          void this.#options
+            .onPlanApproved?.(active.thread.id, ...(origin === undefined ? [] : [origin]))
+            .catch(() => undefined);
         }
       });
   }
@@ -12698,6 +12745,8 @@ async function draftDeliveryText(
   );
   if (scoped.status !== "ready" || scoped.paths.length === 0) return { status: "unavailable" };
   if (scoped.diff.text.trim().length === 0) return { status: "unavailable" };
+  if (options.modelRule?.(String(input.thread.id), input.thread) !== undefined)
+    return { status: "unavailable" };
   const instance = options.readProviderInstance?.(input.thread.providerInstanceId);
   if (personalSignInRefusals(instance)?.refusesBackgroundModelCalls !== undefined)
     return { status: "unavailable" };

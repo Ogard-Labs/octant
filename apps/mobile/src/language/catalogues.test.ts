@@ -1,5 +1,7 @@
 import { connectDeletionWords, connectTermsWords } from "@octant/client-runtime/connect-words";
 import { NATIVE_HARNESS_APPROVAL_QUESTIONS } from "@octant/domain";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { catalogueFor } from "./catalogues";
 import { APP_LANGUAGES } from "./languages";
@@ -14,7 +16,32 @@ const forms = (words: string | PluralPhrase) =>
 /** How the languages say that somebody was designated. */
 const DESIGNATION = /d[eé]signa|udpeg|utpek|utnevn|utnämn|zuweis|ernenn|wyznacz/i;
 
+/** What the host answers about a coordinator's proposal nobody can approve now, or that is on hold. */
+const HOST_REASONS = [
+  "The thread that proposed this is gone.",
+  "The coordinator that proposed this is archived.",
+  "The coordinator that proposed this is marked Done.",
+  "The thread that proposed this is no longer a coordinator.",
+  "Its Project is closed to this coordinator now.",
+  "Its folder is no longer approved in the Project.",
+  "You removed this place from the coordinator.",
+  "You removed this place from the coordinator before the work started.",
+  "The device this work came from no longer has Full access, so it starts nothing outside the coordinator's own Project folder.",
+  "You stopped the coordinator before the work started.",
+  "The coordinator was marked Done before the work started.",
+  "The coordinator was archived before the work started.",
+];
+const HOST_SOURCE = join(
+  import.meta.dirname,
+  "../../../server/src/coordinator/coordinatorService.ts",
+);
+
 afterEach(() => speak("en", undefined));
+
+it("knows the host's reasons by the words the host writes", () => {
+  const host = readFileSync(HOST_SOURCE, "utf8");
+  expect(HOST_REASONS.filter((reason) => !host.includes(`"${reason}"`))).toEqual([]);
+});
 
 describe.each(translated)("the $name catalogue", ({ code }) => {
   const catalogue = catalogueFor(code) ?? {};
@@ -47,6 +74,19 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
       expect(said).toContain("connect.example.com");
       expect(links(said)).toBe(links(english));
       expect(english.split(/(?<=\.) (?=[A-Z])/).filter((each) => said.includes(each))).toEqual([]);
+    }
+  });
+
+  it("says why a coordinator's proposal waits, between the phone's own words", () => {
+    speak(code, catalogue);
+    for (const reason of HOST_REASONS) {
+      for (const words of [
+        `${reason} It can't be approved now, only declined.`,
+        `On hold. ${reason} Resume it before you approve it.`,
+      ]) {
+        const said = tShared(words);
+        expect(words.split(/(?<=\.) (?=[A-Z])/).filter((each) => said.includes(each))).toEqual([]);
+      }
     }
   });
 

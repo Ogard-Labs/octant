@@ -948,6 +948,16 @@ describe("what closes a worker's request", () => {
     expect(host.askedPerson()).toEqual([SUMMARY]);
   });
 
+  it("asks the person when the coordinator it waited for was purged", async () => {
+    const place = world();
+    const host = startHost(place);
+    await host.escalate("ambiguous");
+    expect(host.askedPerson()).toEqual([]);
+    place.threads.delete(COORDINATOR);
+    await host.service.sweep();
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+  });
+
   it("writes nothing about a worker that was purged", async () => {
     const place = world();
     const host = startHost(place);

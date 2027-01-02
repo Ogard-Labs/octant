@@ -31,6 +31,7 @@ import { createPlaybookRouteHandler } from "../playbook/playbookRoutes";
 import { PlanService } from "../plan/planService";
 import { JournalPlanStore } from "../plan/journalPlanStore";
 import { JournalPlaybookStore } from "../playbook/journalPlaybookStore";
+import { createCoordinatorScopeOrigins } from "../coordinator/coordinatorScopeOrigins";
 import { PlaybookService } from "../playbook/playbookService";
 import { decodeAgentRunId } from "@octant/contracts";
 import { redactHostSecrets } from "../process/secretRedaction";
@@ -488,6 +489,9 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
         };
       },
       redact: (text) => redactSecretsAndPrivateKeys(redactHostSecrets(text)),
+      scopeOrigins: createCoordinatorScopeOrigins(persistence),
+      helperOrigin: (helperRunId) =>
+        deps.agentRunPersistence.scopeOriginOf(decodeAgentRunId(helperRunId)),
       now: () => Date.now(),
       uuid: randomUUID,
     });

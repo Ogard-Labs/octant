@@ -14,7 +14,8 @@ import type { PickerGroup } from "@octant/domain";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { batchApprovalResult, CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
+import { batchApprovalResult } from "./approveAsProposed";
+import { CoordinatorDelegationPreview } from "./CoordinatorDelegationPreview";
 
 afterEach(() => {
   cleanup();
@@ -504,6 +505,32 @@ describe("CoordinatorDelegationPreview", () => {
       ).toHaveLength(3);
     });
 
+    // Holding the rest leaves the one already on hold with the reason it had.
+    proposalCommands.length = 0;
+    rerender(
+      <CoordinatorDelegationPreview
+        client={client}
+        coordinatorThread={coordinatorThread}
+        coordinatorThreadId={COORD_ID}
+        defaultOpen
+        disabled={false}
+        graphSnapshot={makeSnapshot()}
+        onBatchNotStarted={vi.fn()}
+        onDecide={(action) => void action()}
+        onOpenThread={vi.fn()}
+        projectName="Release 2.0"
+        projectRoot="/repo"
+        proposals={release2Proposals({
+          site: { held: { heldAt: NOW, reason: "The branch name is taken." } },
+        })}
+        providerGroups={providerGroups}
+        threads={[coordinatorThread, buildWorker]}
+      />,
+    );
+    expect(screen.getByText("On hold. The branch name is taken.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hold plan for review" }));
+    await waitFor(() => expect(proposalCommands).toHaveLength(2));
+
     // Approving starts the 2 parallel assignments and queues the 1 dependent review.
     rerender(
       <CoordinatorDelegationPreview
@@ -852,6 +879,65 @@ describe("CoordinatorDelegationPreview", () => {
         expectedVersion: 1,
       });
     });
+  });
+
+  it("offers the worker itself when this window cannot decide its replacement model", async () => {
+    const review = {
+      fallbackId: "90000000-0000-4000-8000-000000000011",
+      coordinatorThreadId: COORD_ID,
+      projectId: "10000000-0000-4000-8000-000000000002" as ProjectId,
+      workerThreadId: BUILD_ID,
+      workerTitle: "Update site",
+      failedOperationId: "op-1",
+      failedProviderInstanceId: PROVIDER_OPENAI,
+      failedModelId: "gpt-5" as ProviderModelId,
+      failedModelName: "GPT-5",
+      proposedProviderInstanceId: PROVIDER_ANTHROPIC,
+      proposedModelId: "claude-opus-4-6" as ProviderModelId,
+      proposedModelName: "Claude Opus 4.6",
+      role: "deep" as const,
+      choice: { role: "deep" as const, rank: "chosen" as const },
+      reasonForConsent: "Hard problems asks first.",
+      requiresApproval: true,
+      status: "pending" as const,
+      version: 1 as never,
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const onOpenThread = vi.fn();
+    render(
+      <CoordinatorDelegationPreview
+        client={{
+          execute: vi.fn(),
+          executePlannerProposal: vi.fn(),
+          putEvidence: vi.fn(),
+          executeOperation: vi.fn(),
+          executeCoordinatorFallback: vi.fn(async () => ({
+            status: "refused" as const,
+            reason: "fallback-not-eligible" as const,
+            message: "Open the worker to decide this.",
+          })),
+        }}
+        coordinatorThread={coordinatorThread}
+        coordinatorThreadId={COORD_ID}
+        disabled={false}
+        graphSnapshot={makeSnapshot({ fallbackReviews: [review] })}
+        onBatchNotStarted={vi.fn()}
+        onDecide={vi.fn()}
+        onOpenThread={onOpenThread}
+        projectName="Release 2.0"
+        proposals={[]}
+        providerGroups={providerGroups}
+      />,
+    );
+    const section = screen.getByLabelText("Replacement model review");
+    const before = within(section).queryAllByRole("button", { name: "Open worker" }).length;
+    fireEvent.click(within(section).getByRole("button", { name: "Approve Claude Opus 4.6" }));
+    expect(await within(section).findByText("Open the worker to decide this.")).toBeVisible();
+    const opens = within(section).getAllByRole("button", { name: "Open worker" });
+    expect(opens).toHaveLength(before + 1);
+    for (const open of opens.slice(0, 1)) fireEvent.click(open);
+    expect(onOpenThread).toHaveBeenCalledWith(BUILD_ID);
   });
 
   it("treats only host-settled prerequisites as ready (not finished or in-review) and shows automatic records regardless of current startingMode", async () => {

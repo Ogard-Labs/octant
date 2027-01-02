@@ -49,6 +49,8 @@ import {
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { PROJECT_MODEL_REFUSAL } from "../threadModelRule";
+import { readCoordinatorScopeOrigin } from "./codeProviderTurnRecordedState";
 import type { CodeOperationPullRequestActions } from "./codeOperationService";
 import {
   linkSync,
@@ -2991,7 +2993,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       approvalValidator: false,
       spendCeiling: { admit, settle: vi.fn() },
-      isProviderModelAllowed: () => false,
+      modelRule: () => ({ message: PROJECT_MODEL_REFUSAL }),
     });
 
     await expect(
@@ -3004,6 +3006,30 @@ describe("CodeOperationRuntime", () => {
         prompt: fixture.prompt,
       }),
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(admit).not.toHaveBeenCalled();
+    fixture.close();
+  });
+
+  it("refuses a turn on a model a coordinator's other Project refuses, before admission", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const admit = vi.fn();
+    const message = "The provider rule of Project 2 does not allow this model.";
+    const fixture = runtimeFixture({
+      provider: providerDriver(providerConnection(queue)),
+      approvalValidator: false,
+      spendCeiling: { admit, settle: vi.fn() },
+      modelRule: () => ({ message, assignment: message }),
+    });
+    await expect(
+      fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(13),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized", message } });
     expect(admit).not.toHaveBeenCalled();
     fixture.close();
   });
@@ -11484,6 +11510,8 @@ describe("CodeOperationRuntime", () => {
     readonly decision?: "approved" | "denied";
     /** Strict for the thread; absent leaves it unresolved, which reads as Strict. */
     readonly strict?: boolean;
+    /** Where an act came from by the window it came from; absent, the host names none. */
+    readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const order: string[] = [];
@@ -11506,6 +11534,7 @@ describe("CodeOperationRuntime", () => {
       provider: providerDriver(connection),
       changeThreadLevel,
       onPlanApproved,
+      ...(input.originOf === undefined ? {} : { coordinatorScopeOriginOf: input.originOf }),
       ...(input.strict === undefined ? {} : { resolveStrict: () => input.strict === true }),
     });
     if (input.kind === "exit-plan")
@@ -11602,6 +11631,29 @@ describe("CodeOperationRuntime", () => {
       fixture.close();
     }
   });
+
+  it.each([[{}], [{ deviceId: String(windowId) }]])(
+    "hands an approved plan on with the standing of the person who approved it (%j)",
+    async (origin) => {
+      const approved = await answeredLevelChangeWithInPlaceDriver({
+        kind: "exit-plan",
+        inPlace: { status: "applied" },
+        operation: 1401,
+        strict: false,
+        originOf: () => origin,
+      });
+      try {
+        await Effect.runPromise(
+          Queue.offer(approved.queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+        );
+        await vi.waitFor(() =>
+          expect(approved.onPlanApproved).toHaveBeenCalledExactlyOnceWith(threadId, origin),
+        );
+      } finally {
+        approved.fixture.close();
+      }
+    },
+  );
 
   it("hands an approved plan to the host to carry out once the planning turn has closed, and never a declined or an entered Plan", async () => {
     const approved = await answeredLevelChangeWithInPlaceDriver({
@@ -13054,6 +13106,58 @@ describe("CodeOperationRuntime", () => {
     expect(asked).toHaveLength(4);
     expect(templates).not.toHaveBeenCalled();
     expect(prompts).toHaveLength(4);
+    fixture.close();
+  });
+
+  it("drafts no Git text on a model the thread's rule refuses, and opens no session", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const sent: string[] = [];
+    const answering: ProviderConnection = {
+      ...connection,
+      send: (input) =>
+        Effect.sync(() => {
+          sent.push(input.prompt);
+          const base = {
+            instanceId: thread().providerInstanceId,
+            sessionId: input.sessionId,
+            correlationId: operationId(900) as never,
+            occurredAt: now,
+          };
+          Effect.runSync(
+            Queue.offerAll(queue, [
+              { ...base, sequence: 1, kind: "text-delta", text: "Tidy the loader" },
+              { ...base, sequence: 2, kind: "completed" },
+            ] as unknown as ReadonlyArray<ProviderRuntimeEvent>),
+          );
+        }),
+    };
+    let refuses = true;
+    const modelRule = vi.fn(() => (refuses ? { message: "Refused." } : undefined));
+    const fixture = runtimeFixture({
+      provider: providerDriver(answering),
+      modelRule,
+      gitObservation: readyGitObservation([]),
+      gitReadDiff: async () => ({
+        status: "ready",
+        paths: ["src/staged.ts"],
+        diff: { text: "+scoped", byteLength: 7, truncated: false },
+      }),
+    });
+    const draft = (id: number) =>
+      fixture.runtime.execute(windowId, {
+        kind: "draft-git-text",
+        operationId: operationId(id),
+        threadId,
+        checkoutId,
+        purpose: "commit-message",
+      });
+    await expect(draft(41)).resolves.toMatchObject({ state: "unavailable" });
+    expect(modelRule).toHaveBeenCalledWith(String(threadId), expect.anything());
+    expect(sent).toEqual([]);
+    refuses = false;
+    await expect(draft(42)).resolves.toMatchObject({ state: "completed" });
+    expect(sent).toHaveLength(1);
     fixture.close();
   });
 
@@ -19159,12 +19263,18 @@ function runtimeFixture(options: {
   isRuntimeStartedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["isRuntimeStartedTurn"];
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
   onPlanApproved?: Parameters<typeof createCodeOperationRuntime>[0]["onPlanApproved"];
+  coordinatorScopeOriginOf?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["coordinatorScopeOriginOf"];
+  coordinatorScopeOriginOfTurn?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["coordinatorScopeOriginOfTurn"];
   outlivingSessions?: Parameters<typeof createCodeOperationRuntime>[0]["outlivingSessions"];
   runtimeScratch?: Parameters<typeof createCodeOperationRuntime>[0]["runtimeScratch"];
   readonly resolveProviderDriver?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveProviderDriver"];
-  isProviderModelAllowed?: (thread: ThreadWithCheckout) => boolean;
+  modelRule?: Parameters<typeof createCodeOperationRuntime>[0]["modelRule"];
   readProjectExtraFolders?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["readProjectExtraFolders"];
@@ -19447,6 +19557,11 @@ function runtimeFixture(options: {
       ? {}
       : { changeThreadLevel: options.changeThreadLevel }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
+    ...(options.coordinatorScopeOriginOf === undefined
+      ? {}
+      : { coordinatorScopeOriginOf: options.coordinatorScopeOriginOf }),
+    coordinatorScopeOriginOfTurn:
+      options.coordinatorScopeOriginOfTurn ?? ((id) => readCoordinatorScopeOrigin(journal, id)),
     ...(options.outlivingSessions === undefined
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
@@ -19772,9 +19887,7 @@ function runtimeFixture(options: {
     ...(options.firstRunSessionAccounts === undefined
       ? {}
       : { firstRunSessionAccounts: options.firstRunSessionAccounts }),
-    ...(options.isProviderModelAllowed === undefined
-      ? {}
-      : { isProviderModelAllowed: options.isProviderModelAllowed }),
+    ...(options.modelRule === undefined ? {} : { modelRule: options.modelRule }),
     ...(options.compactionRunning === undefined
       ? {}
       : { compactionRunning: options.compactionRunning }),
@@ -21852,6 +21965,62 @@ it("offers messaging in the threads tool to a checkout turn and withholds it fro
   expect(plan).not.toContain("send");
 });
 
+it("tells a turn's threads tool where a turn of the host's came from, and nothing when it named nothing", async () => {
+  const told = async (
+    origin: { readonly deviceId?: string } | undefined,
+    operation: number,
+    left: typeof origin | null = origin,
+  ) => {
+    const seen: unknown[] = [];
+    const fixture = runtimeFixture({
+      coordinatorScopeOriginOfTurn: () => left ?? undefined,
+      provider: providerDriver(
+        providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>())),
+      ),
+      supportsAppManagedTools: true,
+      threads: ({
+        windowId: turnWindowId,
+        thread: caller,
+        readPosture,
+        coordinatorScopeOrigin,
+      }) => {
+        seen.push(coordinatorScopeOrigin?.());
+        return createThreadsTools({
+          mode: "code",
+          windowId: turnWindowId,
+          service: { answer: async () => Promise.reject(new Error("unused")) },
+          source: noSiblings,
+          callerThreadId: String(caller.id),
+          toolConstraints: [],
+          profileDisplayName: "the bound profile",
+          readPosture,
+        });
+      },
+    });
+    fixture.setThread(decodeThreadWithCheckout({ ...thread(), coordinator: true }));
+    await fixture.runtime.execute(
+      ROUTINE_HOST_SCOPE_ID,
+      {
+        kind: "start-provider-turn",
+        operationId: operationId(operation),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      },
+      { coordinatorHostTurn: true, coordinatorScopeOrigin: origin },
+    );
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    fixture.close();
+    return seen;
+  };
+  const device = { deviceId: String(windowId) };
+  for (const origin of await told(device, 85)) expect(origin).toEqual(device);
+  for (const origin of await told(undefined, 86)) expect(origin).toBeUndefined();
+  // Words that joined it since took what it had.
+  for (const origin of await told(device, 87, null)) expect(origin).toBeUndefined();
+});
+
 describe("language reads on checkout turns", () => {
   const authority = decodeToolActionAuthority({
     hostId: "90000000-0000-4000-8000-000000000001",
@@ -22050,6 +22219,8 @@ describe("the threads tool on checkout turns", () => {
     /** The level the turn asks for, below the thread's. */
     readonly turnLevel?: ThreadWithCheckout["executionPolicy"];
     readonly routineRun?: true;
+    readonly originOf?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOf"];
+    readonly originNow?: Parameters<typeof runtimeFixture>[0]["coordinatorScopeOriginOfTurn"];
   }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -22058,6 +22229,10 @@ describe("the threads tool on checkout turns", () => {
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
       moveThreadToWorktree,
+      ...(options.originOf === undefined ? {} : { coordinatorScopeOriginOf: options.originOf }),
+      ...(options.originNow === undefined
+        ? {}
+        : { coordinatorScopeOriginOfTurn: options.originNow }),
       resolveStrict: options.strict,
       actsAsPerson: options.actsAsPerson ?? (() => true),
       threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
@@ -22074,7 +22249,11 @@ describe("the threads tool on checkout turns", () => {
         }),
     });
     fixture.setThread(
-      decodeThreadWithCheckout({ ...thread(), executionPolicy: options.executionPolicy }),
+      decodeThreadWithCheckout({
+        ...thread(),
+        executionPolicy: options.executionPolicy,
+        ...(options.originOf === undefined ? {} : { coordinator: true }),
+      }),
     );
     const startOperation = operationId(options.operation);
     await fixture.runtime.execute(
@@ -22156,6 +22335,58 @@ describe("the threads tool on checkout turns", () => {
         await turn.fixture.runtime.close();
         turn.fixture.close();
       }
+    }
+  });
+
+  it.each([[{}], [{ deviceId: String(windowId) }]])(
+    "names the turn's own origin for what continues after the move (%j)",
+    async (origin) => {
+      const turn = await worktreeMoveTurn({
+        executionPolicy: "full-access",
+        strict: () => false,
+        operation: 1301,
+        originOf: () => origin,
+      });
+      try {
+        await turn.callMove("move-1", { continuationPrompt: "Go on." });
+        await vi.waitFor(() => expect(turn.connection.answerTool).toHaveBeenCalled());
+        await turn.complete();
+        await vi.waitFor(() =>
+          expect(turn.moveThreadToWorktree).toHaveBeenCalledWith(
+            expect.objectContaining({
+              continuationPrompt: "Go on.",
+              coordinatorScopeOrigin: origin,
+            }),
+          ),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    },
+  );
+
+  it("names nothing after the move once words took the turn's origin", async () => {
+    let held: { readonly deviceId?: string } | undefined = {};
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      strict: () => false,
+      operation: 1303,
+      originOf: () => ({}),
+      originNow: () => held,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Go on." });
+      await vi.waitFor(() => expect(turn.connection.answerTool).toHaveBeenCalled());
+      held = undefined;
+      await turn.complete();
+      await vi.waitFor(() => expect(turn.moveThreadToWorktree).toHaveBeenCalledOnce());
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalledWith(
+        expect.objectContaining({ coordinatorScopeOrigin: {} }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
     }
   });
 

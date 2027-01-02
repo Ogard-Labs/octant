@@ -140,6 +140,8 @@ function harness(
     states: new Map<string, "working" | "idle">(),
     /** The admission's answer to the next host turns, when it refuses them. */
     refuseHostTurns: undefined as string | undefined,
+    /** Whose scope each host turn was started with. */
+    hostTurnScopes: [] as unknown[],
   };
   const ports: CoordinatorServicePorts = {
     readThread: (id) => threads.get(id),
@@ -182,7 +184,10 @@ function harness(
       }
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId, prompt, { worker }) => {
+    // Each turn is its own origin here, so a copy names the turn it is from.
+    scopeOriginOfTurn: (operationId) => ({ deviceId: operationId }),
+    startHostTurn: async (threadId, prompt, { worker }, scope) => {
+      self.hostTurnScopes.push(scope);
       if (self.refuseHostTurns !== undefined) {
         hostTurns.push({ threadId: String(threadId), prompt });
         return { status: "refused", message: self.refuseHostTurns };
@@ -490,6 +495,30 @@ describe("choosing a worker's model from the roles", () => {
     expect(context).not.toContain("A title an agent wrote");
     expect(context).not.toContain(PROMPT);
     expect(h.marked.size).toBe(0);
+  });
+
+  it("counts workers in other Projects in the track record for a turn with the scope alone", async () => {
+    const h = harness(standardRoles);
+    await h.service.start(start({ task: "feature", size: "normal" }));
+    const worker = h.threads.get(NEW_WORKER);
+    if (worker === undefined) throw new Error("no worker");
+    h.threads.set(NEW_WORKER, {
+      ...worker,
+      projectId: "40000000-0000-4000-8000-0000000000ee" as never,
+    });
+    const card = (holdsScope: boolean) => h.service.contextFor(COORDINATOR, { holdsScope }) ?? "";
+    expect(card(true)).toContain("b1 1 started");
+    expect(card(false)).toContain("Track record (this coordinator, last 20): none yet");
+    // The card a refused start answers with is the same one.
+    const refused = async (scopeOrigin: object | undefined) =>
+      JSON.stringify(
+        await h.service.start({
+          ...start({ task: "feature", size: "normal", model: "b9", why: "It is better." }),
+          scopeOrigin,
+        }),
+      );
+    expect(await refused({})).toContain("b1 1 started");
+    expect(await refused(undefined)).toContain("none yet");
   });
 
   it("chooses again in the Builder role for Use Builder instead", () => {
@@ -933,6 +962,8 @@ describe("continuing a running worker on its role's fallback", () => {
   it("moves a worker that hit its usage limit mid-run to the next model and continues with one host turn", async () => {
     const h = running(standardRoles);
     expect(await stopNow(h, WORKER, "usage-limit")).toBe("continued");
+    // The turn goes on for whoever started the one that stopped.
+    expect(h.hostTurnScopes[0]).toEqual({ deviceId: "stopped-turn" });
     expect(h.moves).toEqual([
       {
         workerId: WORKER,
