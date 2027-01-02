@@ -54,6 +54,8 @@ export interface Space {
   readonly near: number;
   /** Where the limb of the great planet under us stands highest. */
   readonly horizon: number;
+  /** How many times larger the planet under us is, so that a strip shows it on both sides of the box. */
+  readonly flat?: number;
   /** The planet with a ring, and the moon. */
   readonly ringed: Place;
   readonly moon: Place;
@@ -80,7 +82,7 @@ export function orbit(frame: Grid, scene: Space): Scene {
   const { gain, horizon, near, seed } = scene;
   const grid: Grid = { ...frame, unit: frame.unit * near, aside: frame.aside / near };
   const { above, columns, day, middle, unit } = grid;
-  const limb = limbOf(grid, horizon);
+  const limb = limbOf(grid, horizon, scene.flat);
   const x = places(grid, 0.5 / unit);
 
   // A strip behind a phone's tabs is too low for more than the limb.
@@ -94,7 +96,7 @@ export function orbit(frame: Grid, scene: Space): Scene {
   const bodies = bare ? [] : station === undefined ? [ringed, moon] : [ringed, moon, station];
 
   const toned = (light: number) => clamp01(day ? light : light * gain);
-  const air = airOf(grid, limb, bare ? undefined : (station ?? moon));
+  const air = airOf(grid, limb, station);
   const night = day
     ? undefined
     : stars(
@@ -150,6 +152,8 @@ export function orbit(frame: Grid, scene: Space): Scene {
 /** The edge of the planet under us, a part of a great circle. */
 interface Limb {
   readonly round: number;
+  /** How many times farther than in a whole picture the dawn reaches along it. */
+  readonly flat: number;
   /** How far a place is over it, how far along it from the dawn, and how far off over the ground. */
   readonly at: (
     x: number,
@@ -162,13 +166,14 @@ interface Limb {
 }
 
 /** A wide picture has a larger one, so it always curves as much. It falls off a little more to the right. */
-function limbOf({ aside }: Grid, horizon: number): Limb {
-  const round = 0.9 + 1.05 * aside;
+function limbOf({ aside }: Grid, horizon: number, flat = 1): Limb {
+  const round = (0.9 + 1.05 * aside) * flat;
   const centre = -0.06 * aside;
   const low = horizon + round;
   const dawn = Math.atan2(DAWN - centre, round);
   return {
     round,
+    flat,
     at: (x, v) => {
       const from = Math.hypot(x - centre, low - v);
       return {
@@ -191,10 +196,11 @@ function airOf({ above, day, middle, unit }: Grid, limb: Limb, body: Body | unde
   const thin = Math.max(0.0065, 0.8 / unit);
   if (!day)
     return (along: number, over: number): number => {
-      const line = 0.42 + 0.58 * Math.exp(-((along / 0.55) ** 2));
+      const line = 0.42 + 0.58 * Math.exp(-((along / (0.55 * limb.flat)) ** 2));
       // A second, fainter line lies over the first.
       const second = 0.2 * Math.exp(-(((over - 0.045) / thin) ** 2));
-      const glow = (0.12 + 0.34 * Math.exp(-((along / 0.6) ** 2))) * Math.exp(-over / 0.05);
+      const glow =
+        (0.12 + 0.34 * Math.exp(-((along / (0.6 * limb.flat)) ** 2))) * Math.exp(-over / 0.05);
       const dawn = 0.8 * Math.exp(-Math.hypot(along / 3.2, over) / 0.06);
       return 0.02 + Math.max(line * Math.exp(-((over / thin) ** 1.3)), second) + glow + dawn;
     };
@@ -577,9 +583,10 @@ export const ORBIT = {
   low: {
     seed: 1,
     near: 2,
-    horizon: 0.25,
-    ringed: { x: -0.72, y: 0.14, size: 0.07 },
-    moon: { x: 0.6, y: 0.1, size: 0.04 },
+    horizon: 0.16,
+    flat: 3,
+    ringed: { x: -0.86, y: 0.12, size: 0.07 },
+    moon: { x: 0.84, y: 0.11, size: 0.04 },
     stars: 0.007,
     gain: 0.8,
   },

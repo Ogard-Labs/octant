@@ -249,7 +249,7 @@ const ONE_INK = {
   snowfall: "fbdde46bda93614f",
   skyline: "f29f96070bef2df3",
   clouds: "324c6c5b97e3e5d0",
-  orbit: "b3ce0d9f692e2998",
+  orbit: "45f1e7adc503f94d",
 };
 
 describe("Signal", () => {
