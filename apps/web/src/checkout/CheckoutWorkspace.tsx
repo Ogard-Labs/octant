@@ -1551,8 +1551,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   const voiceAgentLabel =
     voiceThread === undefined
       ? "Code agent"
-      : providerInstanceLabel(props.providerGroups ?? [], voiceThread.providerInstanceId) ||
-        "Code agent";
+      : providerInstanceLabel(
+          props.providerGroups ?? [],
+          hostAccounts,
+          voiceThread.providerInstanceId,
+        ) || "Code agent";
   const voiceIsCoordinator =
     voiceThread?.coordinator === true || props.coordinatorWorkers !== undefined;
   const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
