@@ -1,24 +1,45 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   ZenAppearance,
   ZenBackground,
   ZenBackgroundFill,
+  ZenDots,
   ZenGradientStyle,
   ZenGroundEffect,
+  ZenScene,
 } from "@octant/contracts/zen";
-import { ZEN_FILL_SEED_FROM, ZEN_FILL_SEED_TO } from "../theme/zenFillSeeds";
-import { DEFAULT_ZEN_GROUND_EFFECT, ZEN_BUILTIN_BACKGROUNDS } from "@octant/contracts/zen";
+import { DEFAULT_ZEN_GROUND_EFFECT, getZenBuiltinBackground } from "@octant/contracts/zen";
+import { resolveZenScene } from "@octant/domain/theme-policy";
 import { PageSection } from "../surface/PageSection";
-import { AppWindow, Image } from "../ui/icons";
+import {
+  AddPictureTile,
+  DrawnTile,
+  GroundPicker,
+  GroundTile,
+  PictureTile,
+} from "../theme/GroundPicker";
+import {
+  ABSTRACT_PICTURES,
+  ADDED_PHOTO_TYPES,
+  FIELDS,
+  PHOTOGRAPHS,
+  SCENERIES,
+  type BuiltinPicture,
+} from "../theme/groundChoices";
+import { ZEN_FILL_SEED_FROM, ZEN_FILL_SEED_TO } from "../theme/zenFillSeeds";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantRadioGroup } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSlider } from "../ui/base/OctantSlider";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 export interface ZenAppearancePanelProps {
   readonly appearance: ZenAppearance;
+  /** In Mono a landscape is drawn in greys, on its tile as well. */
+  readonly mono?: boolean;
+  /** The picture this space was given, once it has been read. */
+  readonly ownPictureUrl?: string | undefined;
   readonly onUpdateAppearance?: (
     patch: Partial<ZenAppearance> & Pick<ZenAppearance, "dimming" | "elementOpacity">,
   ) => void;
@@ -39,59 +60,60 @@ const FILLS = [
   { id: "tile", label: "Tile" },
 ] as const satisfies ReadonlyArray<{ id: ZenBackgroundFill; label: string }>;
 
-const GROUPS = ["gradient", "landscape", "forest", "wood", "abstract"] as const;
+const DOTS = [
+  { id: "fine", label: "Fine" },
+  { id: "medium", label: "Medium" },
+  { id: "coarse", label: "Coarse" },
+] as const satisfies ReadonlyArray<{ id: ZenDots; label: string }>;
 
-/**
- * The badge under a tile is the one place a background says it moves, so a
- * title that already ends in "animated" drops it rather than saying it twice
- * ("Perspective dots animated" beside a badge reading Animated).
- */
-function presetName(title: string): string {
-  return title.replace(/\s+animated$/i, "");
+type Picture = Extract<ZenBackground, { kind: "image" | "builtin" }>;
+type Scene = Extract<ZenBackground, { kind: "scene" }>;
+type GroundKind = BuiltinPicture["group"] | "scenery" | "color";
+
+/** The tile of the picture a space was given, which is no picture of ours. */
+const OWN_PICTURE = "own-picture";
+
+function isPicture(background: ZenBackground): background is Picture {
+  return background.kind === "image" || background.kind === "builtin";
 }
 
-function isPicture(
+/** The tile that stands for the background in use, or undefined for the app's. */
+function chosenTile(
   background: ZenBackground,
-): background is Extract<ZenBackground, { kind: "image" | "builtin" }> {
-  return background.kind === "image" || background.kind === "builtin";
+): { readonly kind: GroundKind; readonly tile: string } | undefined {
+  switch (background.kind) {
+    case "theme":
+      return undefined;
+    case "solid":
+    case "gradient":
+      return { kind: "color", tile: "" };
+    case "image":
+      return { kind: "photo", tile: OWN_PICTURE };
+    case "builtin": {
+      const { group, id } = getZenBuiltinBackground(background.presetId);
+      return { kind: group, tile: id };
+    }
+    case "scene": {
+      const landscape = SCENERIES.some(({ id }) => id === background.scene);
+      return { kind: landscape ? "scenery" : "abstract", tile: background.scene };
+    }
+  }
 }
 
 export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
   const background = props.appearance.background;
-  const picture = isPicture(background);
+  const picture = isPicture(background) ? background : undefined;
+  const scene = background.kind === "scene" ? background : undefined;
+  const chosen = chosenTile(background);
   const effect = props.appearance.groundEffect ?? DEFAULT_ZEN_GROUND_EFFECT;
+  const mono = props.mono === true;
   // Dimming and a picture's own overlay both darken the ground and the
   // surface draws whichever is stronger. Two sliders for one result read as
   // a bug, so the panel shows one and writes both.
-  const dim = Math.max(props.appearance.dimming, picture ? background.overlay : 0);
+  const dim = Math.max(props.appearance.dimming, picture?.overlay ?? 0);
   const dimReadout = `${String(dim)}%`;
   const opacityReadout = `${String(Math.round(props.appearance.elementOpacity * 100))}%`;
-  const fill: ZenBackgroundFill = picture ? (background.fill ?? "cover") : "cover";
-
-  const [solidColor, setSolidColor] = useState(
-    background.kind === "solid" ? background.color : ZEN_FILL_SEED_FROM,
-  );
-  const [gradientFrom, setGradientFrom] = useState(
-    background.kind === "gradient" ? background.from : ZEN_FILL_SEED_FROM,
-  );
-  const [gradientTo, setGradientTo] = useState(
-    background.kind === "gradient" ? background.to : ZEN_FILL_SEED_TO,
-  );
-  const [gradientStyle, setGradientStyle] = useState<ZenGradientStyle>(
-    background.kind === "gradient" ? (background.style ?? "linear") : "linear",
-  );
-  const [gradientAngle, setGradientAngle] = useState(
-    background.kind === "gradient" ? background.angle : 180,
-  );
-
-  const groups = useMemo(
-    () =>
-      GROUPS.map((group) => ({
-        group,
-        presets: ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group),
-      })),
-    [],
-  );
+  const fill: ZenBackgroundFill = picture?.fill ?? "cover";
 
   function update(patch: Partial<ZenAppearance>): void {
     props.onUpdateAppearance?.({
@@ -114,15 +136,148 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
     update({ groundEffect: { ...effect, ...patch } });
   }
 
-  const effectNote =
-    background.kind === "theme"
-      ? "The app background has its own dither in Settings › Appearance."
-      : picture
-        ? null
-        : "Effects require a picture.";
+  /** The dots and the stillness a person has chosen go along to the next scene. */
+  const asScene = (drawn: ZenScene): Scene => ({
+    kind: "scene",
+    dots: scene?.dots ?? "medium",
+    still: scene?.still ?? false,
+    scene: drawn,
+  });
+  const choosePicture = (presetId: BuiltinPicture["id"]) =>
+    commit({ kind: "builtin", presetId, overlay: dim, fill });
+
+  const chosenIn = (kind: GroundKind) => (chosen?.kind === kind ? chosen.tile : "");
+  const drawnTile = ({ id, label }: { readonly id: ZenScene; readonly label: string }) => (
+    <DrawnTile
+      ground={resolveZenScene(asScene(id), { mono, reducedMotion: true })}
+      key={id}
+      label={label}
+      value={id}
+    />
+  );
+  const pictureTile = (shown: BuiltinPicture) => <PictureTile key={shown.id} picture={shown} />;
 
   return (
     <div className="zen-appearance">
+      <PageSection label="Background">
+        <GroundPicker<GroundKind>
+          inUse={chosen?.kind}
+          kinds={[
+            {
+              id: "scenery",
+              label: "Scenery",
+              tiles: (
+                <OctantRadioGroup
+                  aria-label="Scenery"
+                  className="ground-tiles"
+                  onValueChange={(next) => {
+                    const scenery = SCENERIES.find(({ id }) => id === next);
+                    if (scenery !== undefined) commit(asScene(scenery.id));
+                  }}
+                  value={chosenIn("scenery")}
+                >
+                  {SCENERIES.map(drawnTile)}
+                </OctantRadioGroup>
+              ),
+            },
+            {
+              id: "abstract",
+              label: "Abstract",
+              tiles: (
+                <OctantRadioGroup
+                  aria-label="Abstract"
+                  className="ground-tiles"
+                  onValueChange={(next) => {
+                    const shown = ABSTRACT_PICTURES.find(({ id }) => id === next);
+                    if (shown !== undefined) choosePicture(shown.id);
+                    const drawn = FIELDS.find(({ id }) => id === next);
+                    if (drawn !== undefined) commit(asScene(drawn.id));
+                  }}
+                  value={chosenIn("abstract")}
+                >
+                  {ABSTRACT_PICTURES.map(pictureTile)}
+                  {FIELDS.map(drawnTile)}
+                </OctantRadioGroup>
+              ),
+            },
+            {
+              id: "photo",
+              label: "Photo",
+              tiles: (
+                <div className="ground-tiles">
+                  <AddPictureTile
+                    accept={`${ADDED_PHOTO_TYPES},image/gif`}
+                    disabled={props.onUploadBackground === undefined}
+                    inputLabel="Choose a photo to upload"
+                    onPick={(file) => props.onUploadBackground?.(file)}
+                  />
+                  <OctantRadioGroup
+                    aria-label="Photo"
+                    className="ground-tiles__choices"
+                    onValueChange={(next) => {
+                      const shown = PHOTOGRAPHS.find(({ id }) => id === next);
+                      if (shown !== undefined) choosePicture(shown.id);
+                    }}
+                    value={chosenIn("photo")}
+                  >
+                    {background.kind === "image" ? (
+                      <GroundTile label="Your picture" value={OWN_PICTURE}>
+                        {props.ownPictureUrl === undefined ? null : (
+                          <img alt="" className="ground-tile__picture" src={props.ownPictureUrl} />
+                        )}
+                      </GroundTile>
+                    ) : null}
+                    {PHOTOGRAPHS.map(pictureTile)}
+                  </OctantRadioGroup>
+                </div>
+              ),
+            },
+            {
+              id: "color",
+              label: "Color",
+              tiles: <ColorFills background={background} onChoose={commit} />,
+            },
+          ]}
+          label="Kinds of background"
+          // The ground the rest of Octant stands on, with the dials set in Settings.
+          plain={{
+            label: "App background",
+            chosen: chosen === undefined,
+            onChoose: () => commit({ kind: "theme" }),
+          }}
+        />
+        {background.kind === "theme" ? (
+          <p className="zen-appearance__note">Choose it in Settings › Appearance.</p>
+        ) : null}
+        {scene === undefined || scene.scene === "flowing" ? null : (
+          <ChoiceRow
+            label="Dots"
+            name="Zen dots"
+            onChoose={(dots) => commit({ ...scene, dots })}
+            options={DOTS}
+            value={scene.dots}
+          />
+        )}
+        {scene === undefined || chosen?.kind === "scenery" ? null : (
+          <ChoiceRow
+            label="Motion"
+            name="Zen motion"
+            onChoose={(motion) => commit({ ...scene, still: motion === "still" })}
+            options={MOTIONS}
+            value={scene.still ? "still" : "wave"}
+          />
+        )}
+        {picture === undefined ? null : (
+          <ChoiceRow
+            label="Picture"
+            name="Zen image fill"
+            onChoose={(next) => commit({ ...picture, fill: next })}
+            options={FILLS}
+            value={fill}
+          />
+        )}
+      </PageSection>
+
       <PageSection label="Look">
         <SliderRow
           label="Dim background"
@@ -137,7 +292,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
                 const next = Number(event.currentTarget.value);
                 update({
                   dimming: next,
-                  ...(picture ? { background: { ...background, overlay: next } } : {}),
+                  ...(picture === undefined ? {} : { background: { ...picture, overlay: next } }),
                 });
               }}
               value={dim}
@@ -159,48 +314,26 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             />
           }
         />
-        {picture ? (
-          <div className="zen-appearance__row">
-            <span className="zen-appearance__label">Picture</span>
-            <OctantToggleGroup<ZenBackgroundFill>
-              aria-label="Zen image fill"
-              className="zen-appearance__segments"
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next !== undefined) commit({ ...background, fill: next });
-              }}
-              value={[fill]}
-            >
-              {FILLS.map((option) => (
-                <OctantToggleGroupItem key={option.id} value={option.id}>
-                  {option.label}
-                </OctantToggleGroupItem>
-              ))}
-            </OctantToggleGroup>
-          </div>
-        ) : null}
       </PageSection>
 
-      <PageSection label="Effect">
-        <OctantToggleGroup<ZenGroundEffect["kind"]>
-          aria-label="Zen ground effect"
-          className="zen-appearance__segments zen-appearance__segments--wide"
-          disabled={!picture}
-          onValueChange={(value) => {
-            const next = value[0];
-            if (next !== undefined) updateEffect({ kind: next });
-          }}
-          value={[picture ? effect.kind : "none"]}
-        >
-          {EFFECTS.map((option) => (
-            <OctantToggleGroupItem key={option.id} value={option.id}>
-              {option.label}
-            </OctantToggleGroupItem>
-          ))}
-        </OctantToggleGroup>
-        {effectNote === null ? null : <p className="zen-appearance__note">{effectNote}</p>}
-        {picture && effect.kind !== "none" ? (
-          <>
+      {/* Only a picture can be printed through one: what is drawn has its dots. */}
+      {picture === undefined ? null : (
+        <PageSection label="Effect">
+          <OctantToggleGroup<ZenGroundEffect["kind"]>
+            aria-label="Zen ground effect"
+            className="zen-appearance__segments zen-appearance__segments--wide"
+            onValueChange={([next]) => {
+              if (next !== undefined) updateEffect({ kind: next });
+            }}
+            value={[effect.kind]}
+          >
+            {EFFECTS.map((option) => (
+              <OctantToggleGroupItem key={option.id} value={option.id}>
+                {option.label}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+          {effect.kind === "none" ? null : (
             <SliderRow
               label="Pixel size"
               readout={`${String(effect.cell)} px`}
@@ -214,191 +347,162 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
                 />
               }
             />
-            {effect.kind === "dither" ? (
-              <SliderRow
-                label="Tones"
-                readout={String(effect.levels)}
-                slider={
-                  <OctantSlider
-                    aria-label="Zen effect tones"
-                    max="16"
-                    min="2"
-                    onChange={(event) =>
-                      updateEffect({ levels: Number(event.currentTarget.value) })
-                    }
-                    value={effect.levels}
-                  />
-                }
-              />
-            ) : null}
-          </>
-        ) : null}
-      </PageSection>
-
-      <PageSection label="Background">
-        <div className="zen-appearance__preset-grid">
-          {/* Not a picture: it is the ground the rest of Octant already
-              stands on, with the dials set in Settings. */}
-          <OctantButton
-            aria-label="App background"
-            aria-pressed={background.kind === "theme"}
-            className="zen-appearance__preset"
-            onClick={() => commit({ kind: "theme" })}
-            type="button"
-            variant="ghost"
-          >
-            <span aria-hidden="true" className="zen-appearance__thumb zen-appearance__thumb--app">
-              <AppWindow size={16} />
-            </span>
-            <span className="zen-appearance__preset-name">App background</span>
-          </OctantButton>
-          <label
-            className="zen-appearance__preset zen-appearance__upload"
-            data-selected={background.kind === "image" ? "true" : "false"}
-          >
-            <span
-              aria-hidden="true"
-              className="zen-appearance__thumb zen-appearance__thumb--upload"
-            >
-              <Image size={16} />
-            </span>
-            <span className="zen-appearance__preset-name">Your picture</span>
-            {/* ui-boundary-exception: native-file-input */}
-            <input
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              aria-label="Upload local Zen background"
-              className="zen-appearance__file"
-              disabled={props.onUploadBackground === undefined}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                if (file !== undefined) props.onUploadBackground?.(file);
-                event.currentTarget.value = "";
-              }}
-              type="file"
+          )}
+          {effect.kind === "dither" ? (
+            <SliderRow
+              label="Tones"
+              readout={String(effect.levels)}
+              slider={
+                <OctantSlider
+                  aria-label="Zen effect tones"
+                  max="16"
+                  min="2"
+                  onChange={(event) => updateEffect({ levels: Number(event.currentTarget.value) })}
+                  value={effect.levels}
+                />
+              }
             />
-          </label>
-        </div>
-        {groups.map(({ group, presets }) => (
-          <div className="zen-appearance__group" key={group}>
-            <h4>{group}</h4>
-            <div className="zen-appearance__preset-grid">
-              {presets.map((preset) => (
-                <OctantButton
-                  /* The tile's two visible texts are separate elements, so the
-                     computed name ran them together ("Perspective dotsAnimated").
-                     The preset's own title already reads as a sentence and
-                     already says when it moves, so it is the label. */
-                  aria-label={preset.title}
-                  aria-pressed={background.kind === "builtin" && background.presetId === preset.id}
-                  className="zen-appearance__preset"
-                  key={preset.id}
-                  onClick={() => {
-                    commit({ kind: "builtin", presetId: preset.id, overlay: dim, fill });
-                  }}
-                  type="button"
-                  variant="ghost"
-                >
-                  {/* An animated preset is a moving WebP. The picker shows its
-                      still frame instead, so choosing a background does not set
-                      eight of them playing at once behind the sheet. */}
-                  <img
-                    alt=""
-                    className="zen-appearance__thumb"
-                    loading="lazy"
-                    src={"stillSrc" in preset ? preset.stillSrc : preset.src}
-                  />
-                  <span className="zen-appearance__preset-name">{presetName(preset.title)}</span>
-                  {preset.motion === "animated" ? (
-                    <span className="zen-appearance__preset-motion">Animated</span>
-                  ) : null}
-                </OctantButton>
-              ))}
-            </div>
-          </div>
+          ) : null}
+        </PageSection>
+      )}
+    </div>
+  );
+}
+
+const MOTIONS = [
+  { id: "still", label: "Still" },
+  { id: "wave", label: "Wave" },
+] as const;
+
+/** One choice of a few, with its name at the row's start. */
+function ChoiceRow<Id extends string>(props: {
+  readonly label: string;
+  /** What the choice is called for a screen reader. */
+  readonly name: string;
+  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly value: Id;
+  readonly onChoose: (next: Id) => void;
+}) {
+  return (
+    <div className="zen-appearance__row">
+      <span className="zen-appearance__label">{props.label}</span>
+      <OctantToggleGroup<Id>
+        aria-label={props.name}
+        className="zen-appearance__segments"
+        onValueChange={([next]) => {
+          if (next !== undefined) props.onChoose(next);
+        }}
+        value={[props.value]}
+      >
+        {props.options.map((option) => (
+          <OctantToggleGroupItem key={option.id} value={option.id}>
+            {option.label}
+          </OctantToggleGroupItem>
         ))}
+      </OctantToggleGroup>
+    </div>
+  );
+}
 
-        {/* Controls that only matter to someone mixing their own colour.
-            Open they doubled the sheet's height and pushed the built-in
-            pictures off the bottom of it. */}
-        <OctantCollapsible className="zen-appearance__custom" summary="Custom fill">
-          <label>
-            Solid color
-            <OctantInput
-              aria-label="Solid color"
-              onChange={(event) => setSolidColor(event.currentTarget.value)}
-              type="color"
-              value={HEX.test(solidColor) ? solidColor : ZEN_FILL_SEED_FROM}
-            />
-          </label>
-          <OctantButton
-            onClick={() => {
-              if (!HEX.test(solidColor)) return;
-              commit({ kind: "solid", color: solidColor });
-            }}
-            type="button"
-            variant="secondary"
-          >
-            Apply solid color
-          </OctantButton>
-          <label>
-            Gradient style
-            <OctantSelectField
-              aria-label="Gradient style"
-              onValueChange={(value) => setGradientStyle(value as ZenGradientStyle)}
-              options={[
-                { id: "linear", label: "Linear" },
-                { id: "radial", label: "Radial" },
-                { id: "conic", label: "Conic" },
-              ]}
-              value={gradientStyle}
-            />
-          </label>
-          <label>
-            Gradient start
-            <OctantInput
-              aria-label="Gradient start"
-              onChange={(event) => setGradientFrom(event.currentTarget.value)}
-              type="color"
-              value={HEX.test(gradientFrom) ? gradientFrom : ZEN_FILL_SEED_FROM}
-            />
-          </label>
-          <label>
-            Gradient end
-            <OctantInput
-              aria-label="Gradient end"
-              onChange={(event) => setGradientTo(event.currentTarget.value)}
-              type="color"
-              value={HEX.test(gradientTo) ? gradientTo : ZEN_FILL_SEED_TO}
-            />
-          </label>
-          <label>
-            Gradient angle
-            <OctantSlider
-              aria-label="Gradient angle"
-              max="360"
-              min="0"
-              onChange={(event) => setGradientAngle(Number(event.currentTarget.value))}
-              value={gradientAngle}
-            />
-          </label>
-          <OctantButton
-            onClick={() => {
-              if (!HEX.test(gradientFrom) || !HEX.test(gradientTo)) return;
-              commit({
-                kind: "gradient",
-                style: gradientStyle,
-                from: gradientFrom,
-                to: gradientTo,
-                angle: gradientAngle,
-              });
-            }}
-            type="button"
-            variant="secondary"
-          >
-            Apply custom gradient
-          </OctantButton>
-        </OctantCollapsible>
-      </PageSection>
+/** A colour of a person's own, or two of them in a gradient. */
+function ColorFills(props: {
+  readonly background: ZenBackground;
+  readonly onChoose: (next: ZenBackground) => void;
+}) {
+  const { background } = props;
+  const [solidColor, setSolidColor] = useState(
+    background.kind === "solid" ? background.color : ZEN_FILL_SEED_FROM,
+  );
+  const [gradientFrom, setGradientFrom] = useState(
+    background.kind === "gradient" ? background.from : ZEN_FILL_SEED_FROM,
+  );
+  const [gradientTo, setGradientTo] = useState(
+    background.kind === "gradient" ? background.to : ZEN_FILL_SEED_TO,
+  );
+  const [gradientStyle, setGradientStyle] = useState<ZenGradientStyle>(
+    background.kind === "gradient" ? (background.style ?? "linear") : "linear",
+  );
+  const [gradientAngle, setGradientAngle] = useState(
+    background.kind === "gradient" ? background.angle : 180,
+  );
+  return (
+    <div className="zen-appearance__colors">
+      <label>
+        Solid color
+        <OctantInput
+          aria-label="Solid color"
+          onChange={(event) => setSolidColor(event.currentTarget.value)}
+          type="color"
+          value={HEX.test(solidColor) ? solidColor : ZEN_FILL_SEED_FROM}
+        />
+      </label>
+      <OctantButton
+        onClick={() => {
+          if (!HEX.test(solidColor)) return;
+          props.onChoose({ kind: "solid", color: solidColor });
+        }}
+        type="button"
+        variant="secondary"
+      >
+        Apply solid color
+      </OctantButton>
+      <label>
+        Gradient style
+        <OctantSelectField
+          aria-label="Gradient style"
+          onValueChange={(value) => setGradientStyle(value as ZenGradientStyle)}
+          options={[
+            { id: "linear", label: "Linear" },
+            { id: "radial", label: "Radial" },
+            { id: "conic", label: "Conic" },
+          ]}
+          value={gradientStyle}
+        />
+      </label>
+      <label>
+        Gradient start
+        <OctantInput
+          aria-label="Gradient start"
+          onChange={(event) => setGradientFrom(event.currentTarget.value)}
+          type="color"
+          value={HEX.test(gradientFrom) ? gradientFrom : ZEN_FILL_SEED_FROM}
+        />
+      </label>
+      <label>
+        Gradient end
+        <OctantInput
+          aria-label="Gradient end"
+          onChange={(event) => setGradientTo(event.currentTarget.value)}
+          type="color"
+          value={HEX.test(gradientTo) ? gradientTo : ZEN_FILL_SEED_TO}
+        />
+      </label>
+      <label>
+        Gradient angle
+        <OctantSlider
+          aria-label="Gradient angle"
+          max="360"
+          min="0"
+          onChange={(event) => setGradientAngle(Number(event.currentTarget.value))}
+          value={gradientAngle}
+        />
+      </label>
+      <OctantButton
+        onClick={() => {
+          if (!HEX.test(gradientFrom) || !HEX.test(gradientTo)) return;
+          props.onChoose({
+            kind: "gradient",
+            style: gradientStyle,
+            from: gradientFrom,
+            to: gradientTo,
+            angle: gradientAngle,
+          });
+        }}
+        type="button"
+        variant="secondary"
+      >
+        Apply custom gradient
+      </OctantButton>
     </div>
   );
 }

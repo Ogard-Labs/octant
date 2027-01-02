@@ -23,7 +23,7 @@ import {
 } from "@octant/contracts/zen";
 import type { AggregateVersion } from "@octant/contracts/events";
 import { decodeWindowId } from "@octant/contracts/shell";
-import type { ZenClient } from "@octant/client-runtime/zen-client";
+import { ZenClientFailure, type ZenClient } from "@octant/client-runtime/zen-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1147,6 +1147,41 @@ describe("useZenController", () => {
     expect(result.current.space?.elements[0]?.geometry.x).toBe(10);
     expect(result.current.message).toMatch(/stale|failed|rejected/i);
   });
+
+  it.each([
+    ["a scenery", { kind: "scene", scene: "pines", dots: "medium", still: false }],
+    ["a picture", { kind: "builtin", presetId: "tide", overlay: 20, fill: "cover" }],
+  ] as const)(
+    "says where to update when the host is too old for %s, and keeps the one in use",
+    async (_, background) => {
+      const space = makeSpace();
+      let status = 400;
+      const client = createClient({
+        bootstrap: vi.fn(async () => ({ space, focusZone: makeZone(space), windowId })),
+        command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => {
+          if (cmd.command === "update-appearance")
+            throw new ZenClientFailure("Zen command is invalid.", status);
+          return { result: "mutation", space: makeSpace({ active: true }) };
+        }),
+      });
+      const { result } = renderHook(() => useZenController({ client, windowId }));
+      await act(async () => {
+        await result.current.enterZen();
+      });
+
+      const dials = { dimming: 20, elementOpacity: 1 };
+      await act(async () => result.current.updateAppearance({ ...dials, background }));
+      expect(result.current.message).toMatch(/is older and does not have this background/);
+      expect(result.current.space?.appearance).toEqual(DEFAULT_ZEN_APPEARANCE);
+
+      // Any other refusal, and a dial alone, say what went wrong themselves.
+      await act(async () => result.current.updateAppearance(dials));
+      expect(result.current.message).toBe("Zen command is invalid.");
+      status = 500;
+      await act(async () => result.current.updateAppearance({ ...dials, background }));
+      expect(result.current.message).toBe("Zen command is invalid.");
+    },
+  );
 
   it("reverts optimistic geometry and surfaces a typed refusal reason for a removed element", async () => {
     const space = makeSpace({

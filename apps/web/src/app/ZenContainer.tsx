@@ -216,6 +216,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                   ? {}
                   : { appBackground: resolvedAppBackground })}
                 appBackgroundFetcher={sidebarBackgroundFetcher}
+                mono={props.theme?.style === "mono"}
                 assistant={zen.assistant}
                 focusZone={zen.focusZone}
                 heldDesks={heldDesks}

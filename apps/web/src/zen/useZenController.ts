@@ -1,6 +1,6 @@
 import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
-import { createZenClient } from "@octant/client-runtime/zen-client";
+import { createZenClient, ZenClientFailure } from "@octant/client-runtime/zen-client";
 import type {
   ZenAssistantSnapshot,
   ZenAppearance,
@@ -28,6 +28,7 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
+import { LATER_BACKGROUND } from "../theme/laterBackground";
 
 export const ZEN_PRESENTATION_STORAGE_PREFIX = "octant:zen-presentation:";
 
@@ -1124,9 +1125,19 @@ export function useZenController(options: UseZenControllerOptions) {
             presentationSpace.current = result.space;
           }
         } catch (error) {
-          if (mounted.current) {
-            setMessage(error instanceof Error ? error.message : "Zen appearance update failed.");
-          }
+          if (!mounted.current) return;
+          const chosen = patch.background?.kind;
+          const later =
+            (chosen === "scene" || chosen === "builtin") &&
+            error instanceof ZenClientFailure &&
+            error.status === 400;
+          setMessage(
+            later
+              ? LATER_BACKGROUND
+              : error instanceof Error
+                ? error.message
+                : "Zen appearance update failed.",
+          );
         }
       });
     },
