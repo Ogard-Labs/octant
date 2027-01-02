@@ -16,6 +16,7 @@ import {
   openAiTranscriptionRetirementFor,
   openAiTtsRetirementFor,
   speechStatusOf,
+  subscriptionDescriptorIdOf,
   VOICE_EXPRESSIVE_PLAYBACK_TARGET,
 } from "@octant/domain";
 import {
@@ -179,7 +180,7 @@ function expressiveEndpointKeyOf(
   }
   const configKey =
     instance.driverKind === "openai-compatible"
-      ? `${instance.configuration.baseUrl.trim()}|${instance.configuration.authentication}|${instance.configuration.oauth?.descriptorId ?? ""}`
+      ? `${instance.configuration.baseUrl.trim()}|${instance.configuration.authentication}|${subscriptionDescriptorIdOf(instance.configuration) ?? ""}`
       : "";
   return [
     String(ref.providerInstanceId),
