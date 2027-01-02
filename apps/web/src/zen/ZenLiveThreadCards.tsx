@@ -307,7 +307,6 @@ function ZenFolderlessCardSurface(props: {
     >
       <FolderlessWorkspace
         controller={controller}
-        narrow
         providerGroups={providerGroups}
         {...browserAsks}
         {...(providerController?.snapshot === undefined

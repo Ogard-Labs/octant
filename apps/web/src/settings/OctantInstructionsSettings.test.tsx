@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/octant-instructions";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   INSTRUCTIONS_READ_ONLY_NOTE,
@@ -46,6 +47,25 @@ function fakeClient(
       change,
     },
   };
+}
+
+/** The page over a host that holds a text saved for text threads until it is removed. */
+function SavedTextPage(props: {
+  readonly client: ReturnType<typeof fakeClient>["client"];
+  readonly onRemove: () => Promise<boolean>;
+}) {
+  const [held, setHeld] = useState(true);
+  const onRemove = async () => {
+    const removed = await props.onRemove();
+    if (removed) setHeld(false);
+    return removed;
+  };
+  return (
+    <OctantInstructionsSettings
+      client={props.client}
+      savedForTextThreads={held ? { text: "Keep answers short.", onRemove } : undefined}
+    />
+  );
 }
 
 /** Matches an accessible description that holds `text` anywhere. */
@@ -90,15 +110,11 @@ describe("Your instructions in Settings", () => {
     expect((await screen.findAllByRole("button", { name: "Save" }))[0]).toBeDisabled();
   });
 
-  it("shows a text that stayed behind from text conversations, and adds it only when asked", async () => {
+  it("adds a text that stayed behind only when asked, and then removes the old copy", async () => {
     const user = userEvent.setup();
     const { client, change } = fakeClient(view());
-    render(
-      <OctantInstructionsSettings
-        client={client}
-        savedForTextThreads={{ text: "Keep answers short.", onRemove: async () => true }}
-      />,
-    );
+    const onRemove = vi.fn(async () => true);
+    render(<SavedTextPage client={client} onRemove={onRemove} />);
 
     const saved = await screen.findByRole("textbox", { name: "Saved for text conversations" });
     expect(saved).toHaveValue("Keep answers short.");
@@ -115,6 +131,61 @@ describe("Your instructions in Settings", () => {
         screen.queryByRole("textbox", { name: "Saved for text conversations" }),
       ).not.toBeInTheDocument(),
     );
+    expect(onRemove).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the old copy to remove when only adding it worked, and never adds it twice", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    const onRemove = vi.fn(async () => true).mockResolvedValueOnce(false);
+    render(<SavedTextPage client={client} onRemove={onRemove} />);
+
+    await user.click(await screen.findByRole("button", { name: "Add to your instructions" }));
+    expect(
+      await screen.findByText("It was added, but this copy could not be removed. Try again."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Add to your instructions" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: "Saved for text conversations" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the old copy alone when adding it was refused", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(view(), () => ({
+      kind: "octant-instructions-refused",
+      reason: "stale-version",
+      message: "Your instructions changed elsewhere.",
+    }));
+    const onRemove = vi.fn(async () => true);
+    render(<SavedTextPage client={client} onRemove={onRemove} />);
+
+    await user.click(await screen.findByRole("button", { name: "Add to your instructions" }));
+    expect(await screen.findByText("Your instructions changed elsewhere.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to your instructions" })).toBeEnabled();
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it("waits with adding while your instructions hold changes that are not saved", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(view());
+    render(<SavedTextPage client={client} onRemove={async () => true} />);
+
+    const add = await screen.findByRole("button", { name: "Add to your instructions" });
+    expect(add).toBeEnabled();
+    await user.type(screen.getByRole("textbox", { name: "Your instructions" }), " More.");
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription("Save your changes above first.");
+
+    await user.click(screen.getAllByRole("button", { name: "Save" })[0] as HTMLElement);
+    await waitFor(() => expect(add).toBeEnabled());
   });
 
   it("removes the text that stayed behind, and says when the host did not", async () => {

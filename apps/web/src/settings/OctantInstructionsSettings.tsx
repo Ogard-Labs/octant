@@ -71,6 +71,8 @@ export interface InstructionsFieldProps {
   readonly focused?: boolean;
   readonly scope: "host" | "project";
   readonly onSave: (value: string) => void;
+  /** Told whenever the field starts or stops holding something not yet saved. */
+  readonly onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 /**
@@ -99,6 +101,8 @@ export function InstructionsField(props: InstructionsFieldProps) {
   const fits = octantInstructionsWithinLimit(props.text, draft);
   const over = draft.length - limit;
   const changed = draft !== props.value;
+  const { onUnsavedChange } = props;
+  useEffect(() => onUnsavedChange?.(changed), [changed, onUnsavedChange]);
   const warnsOfSecret = props.canChange && looksLikeSecret(draft);
   const describedBy = [
     `${props.settingId}-description`,
@@ -201,6 +205,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
   const [view, setView] = useState<OctantInstructionsView>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   const [problem, setProblem] = useState<{
     readonly field: "instructions" | "orchestration";
     readonly message: string;
@@ -220,8 +225,9 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
     void load();
   }, [load]);
 
-  async function save(field: "instructions" | "orchestration", text: string) {
-    if (client === undefined || view === undefined) return;
+  /** Resolves to whether the host saved it. */
+  async function save(field: "instructions" | "orchestration", text: string): Promise<boolean> {
+    if (client === undefined || view === undefined) return false;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -240,7 +246,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
       );
       if (result.kind === "octant-instructions") {
         setView(result);
-        return;
+        return true;
       }
       if (result.kind === "octant-instructions-refused") {
         setProblem({ field, message: result.message });
@@ -251,6 +257,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
     } finally {
       setBusy(false);
     }
+    return false;
   }
 
   if (client === undefined || view === undefined) {
@@ -284,6 +291,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
           focused={props.focusedSetting === "your-instructions"}
           label="Your instructions"
           onSave={(value) => void save("instructions", value)}
+          onUnsavedChange={setUnsaved}
           problem={problem?.field === "instructions" ? problem.message : undefined}
           purpose={YOUR_INSTRUCTIONS_PURPOSE}
           purposeMore={YOUR_INSTRUCTIONS_MORE}
@@ -292,11 +300,12 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
           text="person"
           value={view.instructions}
         />
-        {saved === undefined || !view.canChange || view.instructions.includes(saved.text) ? null : (
+        {saved === undefined || !view.canChange ? null : (
           <SavedForTextThreadsRow
             busy={busy}
-            onAdd={(instructions) => void save("instructions", instructions)}
+            onAdd={(instructions) => save("instructions", instructions)}
             saved={saved}
+            unsaved={unsaved}
             yours={view.instructions}
           />
         )}
@@ -324,35 +333,55 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
 
 /**
  * A text saved for text threads that stayed behind, because it would not fit or
- * may not be the person's own. It is only shown, and the person decides.
+ * may not be the person's own. It is only shown, and the person decides. Once
+ * added it is removed here: left behind, the next start would put back the words
+ * the person had since reworded or taken out.
  */
 function SavedForTextThreadsRow(props: {
   readonly saved: SavedForTextThreads;
   readonly yours: string;
+  /** The field above holds changes that adding to the saved text would leave out. */
+  readonly unsaved: boolean;
   readonly busy: boolean;
-  readonly onAdd: (instructions: string) => void;
+  /** Resolves to whether the host saved your instructions with the text in them. */
+  readonly onAdd: (instructions: string) => Promise<boolean>;
 }) {
   const fieldId = useId();
-  const [removing, setRemoving] = useState(false);
+  const noteId = useId();
+  const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string>();
   const { text, onRemove } = props.saved;
   const joined = props.yours.trim() === "" ? text : `${props.yours}\n\n${text}`;
-  const fits = octantInstructionsWithinLimit("person", joined);
-  async function remove() {
-    setRemoving(true);
+  const added = props.yours.includes(text) && !working;
+  const fits = added || working || octantInstructionsWithinLimit("person", joined);
+  async function remove(failure: string) {
+    setWorking(true);
     setProblem(undefined);
     try {
-      if (!(await onRemove())) setProblem("It could not be removed. Try again.");
+      if (!(await onRemove())) setProblem(failure);
     } catch {
-      setProblem("It could not be removed. Try again.");
+      setProblem(failure);
     } finally {
-      setRemoving(false);
+      setWorking(false);
+    }
+  }
+  async function add() {
+    setWorking(true);
+    setProblem(undefined);
+    if (await props.onAdd(joined)) {
+      await remove("It was added, but this copy could not be removed. Try again.");
+    } else {
+      setWorking(false);
     }
   }
   return (
     <div className="octant-instructions-row">
       <SettingRow
-        description="No thread is sent this text until you add it to your instructions."
+        description={
+          added
+            ? "Your instructions already hold this text. You can remove this copy."
+            : "No thread is sent this text until you add it to your instructions."
+        }
         more="Text conversations once had instructions of their own. Octant adds them to yours by itself only when it knows you wrote them and they fit."
         htmlFor={fieldId}
         label="Saved for text conversations"
@@ -371,21 +400,29 @@ function SavedForTextThreadsRow(props: {
           <OctantTextarea id={fieldId} readOnly rows={3} value={text} />
           <div className="octant-instructions-field__foot">
             <OctantButton
-              disabled={props.busy || removing}
-              onClick={() => void remove()}
+              disabled={props.busy || working}
+              onClick={() => void remove("It could not be removed. Try again.")}
               type="button"
               variant="ghost"
             >
               Remove
             </OctantButton>
-            <OctantButton
-              disabled={props.busy || removing || !fits}
-              onClick={() => props.onAdd(joined)}
-              type="button"
-              variant="secondary"
-            >
-              Add to your instructions
-            </OctantButton>
+            {props.unsaved && !added ? (
+              <span className="octant-instructions-field__note" id={noteId}>
+                Save your changes above first.
+              </span>
+            ) : null}
+            {added ? null : (
+              <OctantButton
+                aria-describedby={props.unsaved ? noteId : undefined}
+                disabled={props.busy || working || props.unsaved || !fits}
+                onClick={() => void add()}
+                type="button"
+                variant="secondary"
+              >
+                Add to your instructions
+              </OctantButton>
+            )}
           </div>
         </div>
       </SettingRow>

@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeEventActor, type EventActor } from "@octant/contracts";
+import {
+  OCTANT_IMPORT_AGGREGATE_ID,
+  OCTANT_IMPORT_AGGREGATE_TYPE,
+  OCTANT_IMPORT_RECORDED,
+  decodeEventActor,
+  type EventActor,
+} from "@octant/contracts";
 import { PERSON_INSTRUCTIONS_MAX_CHARACTERS } from "@octant/contracts/octant-instructions";
 import { UNSENT_TEXT_INSTRUCTIONS } from "@octant/domain/folderless-thread-policy";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,7 +22,7 @@ import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { OctantInstructionsStore } from "./octantInstructionsStore";
-import { moveTextInstructions } from "./textInstructionsMove";
+import { mayHoldUnapprovedSaves, moveTextInstructions } from "./textInstructionsMove";
 
 const now = "2027-01-02T12:00:00.000Z";
 const clock = () => now;
@@ -50,8 +56,55 @@ function host() {
   };
   const openInstructions = () => new OctantInstructionsStore({ journal, uuid: randomUUID, clock });
   return {
+    connection,
     persistence,
     openInstructions,
+    /** What an import from another Octant leaves, which brings no device along. */
+    recordImport() {
+      journal.append({
+        aggregate: {
+          aggregateType: OCTANT_IMPORT_AGGREGATE_TYPE,
+          aggregateId: OCTANT_IMPORT_AGGREGATE_ID,
+        },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: OCTANT_IMPORT_RECORDED,
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+            occurredAt: now,
+            payload: {
+              importId: randomUUID(),
+              octantMark: 1,
+              copies: [],
+              conflicts: [],
+              heldBack: [],
+              counts: { events: 1, threads: 0, contentRows: 0, settled: 0 },
+            },
+          },
+        ],
+      });
+    },
+    pairDevice(deviceId: string, reasonCode: "user-approved" | "hub-introduced") {
+      connection
+        .prepare(
+          `INSERT INTO remote_device_projection (
+             device_id, host_id, device_key_fingerprint, device_public_key, device_label, origin,
+             protocol_floor, credential_generation, created_at, expires_at, last_seen_at, state
+           ) VALUES (?, ?, ?, 'key', 'Phone', 'https://host.example.test', 1, 1, ?, ?, ?, 'revoked')`,
+        )
+        .run(deviceId, OCTANT_LOCAL_ACTOR_ID, "b".repeat(64), now, now, now);
+      connection
+        .prepare(
+          `INSERT INTO remote_security_audit_projection (
+             event_kind, host_id, device_id, protocol_version, credential_generation,
+             source_class, result_category, reason_code, correlation_id, occurred_at
+           ) VALUES ('device-approved', ?, ?, 1, 1, 'loopback', 'ok', ?, ?, ?)`,
+        )
+        .run(OCTANT_LOCAL_ACTOR_ID, deviceId, reasonCode, randomUUID(), now);
+    },
     saveTextInstructions(text: string, actor: EventActor = person, researchEnabled = true) {
       const version = persistence.readFolderlessSettings()?.aggregateVersion ?? 0;
       journal.append({
@@ -96,13 +149,13 @@ function host() {
       );
     },
     /** One start of the host: its instructions are read, then the move runs. */
-    start(hadUnapprovedDevice = false) {
+    start(unapprovedSaves = false) {
       return {
         move: moveTextInstructions({
           persistence,
           instructions: openInstructions(),
           isPersonDevice: (deviceId) => deviceId === ownPhone,
-          hadUnapprovedDevice: () => hadUnapprovedDevice,
+          mayHoldUnapprovedSaves: () => unapprovedSaves,
           uuid: randomUUID,
           clock,
         }),
@@ -175,7 +228,7 @@ describe("moving the instructions saved for text threads alone", () => {
         persistence: cutOff,
         instructions: octant.openInstructions(),
         isPersonDevice: () => false,
-        hadUnapprovedDevice: () => false,
+        mayHoldUnapprovedSaves: () => false,
         uuid: randomUUID,
         clock,
       }),
@@ -243,5 +296,25 @@ describe("moving the instructions saved for text threads alone", () => {
     octant.saveTextInstructions("Keep answers short.");
 
     expect(octant.start()).toEqual({ move: "kept", yours, text: "Keep answers short." });
+  });
+});
+
+describe("whether an unapproved device may have saved settings here", () => {
+  it("counts a device the person never approved, also once it is revoked", () => {
+    const octant = host();
+    expect(mayHoldUnapprovedSaves(octant.connection)).toBe(false);
+
+    octant.pairDevice(ownPhone, "user-approved");
+    expect(mayHoldUnapprovedSaves(octant.connection)).toBe(false);
+
+    octant.pairDevice(otherDevice, "hub-introduced");
+    expect(mayHoldUnapprovedSaves(octant.connection)).toBe(true);
+  });
+
+  it("counts data imported from another Octant, whose devices did not come along", () => {
+    const octant = host();
+    octant.recordImport();
+
+    expect(mayHoldUnapprovedSaves(octant.connection)).toBe(true);
   });
 });

@@ -46,14 +46,11 @@ import {
   threadWithActiveTurnPosture,
 } from "../checkout/codeOperationRuntime";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
-import { wasInGroup } from "../hub/groupWithdrawal";
 import { ProcessAuthorityClock } from "../processAuthorityClock";
 import {
   readDeviceAccessLevel,
   readDeviceRegistration,
   readRemoteSessionInvalidation,
-  readStoredApprovalByPerson,
-  readStoredDeviceRegistrations,
 } from "../persistence/remoteAccessProjection";
 import { AgentRunEventStore } from "../agentRun/agentRunEventStore";
 import {
@@ -91,7 +88,10 @@ import { SandboxRestrictionsService } from "../sandboxRestrictionsService";
 import { createSandboxRestrictionsRoutes } from "../sandboxRestrictionsRoutes";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
-import { moveTextInstructions } from "../octantInstructions/textInstructionsMove";
+import {
+  mayHoldUnapprovedSaves,
+  moveTextInstructions,
+} from "../octantInstructions/textInstructionsMove";
 import { createOctantInstructionsRouteHandler } from "../octantInstructions/octantInstructionsRoutes";
 import { ReviewFlowsStore } from "../reviewFlows/reviewFlowsStore";
 import { createReviewFlowsRouteHandler } from "../reviewFlows/reviewFlowsRoutes";
@@ -412,11 +412,7 @@ export function wireAuthority(deps: AuthorityDependencies) {
       instructions: octantInstructions,
       isPersonDevice: (deviceId) =>
         isPairedDeviceScope(deviceId as WindowId) && !isRestrictedDeviceScope(deviceId as WindowId),
-      hadUnapprovedDevice: () =>
-        wasInGroup(persistence.connection) ||
-        readStoredDeviceRegistrations(persistence.connection).some(
-          (device) => !readStoredApprovalByPerson(persistence.connection, device.device_id),
-        ),
+      mayHoldUnapprovedSaves: () => mayHoldUnapprovedSaves(persistence.connection),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });

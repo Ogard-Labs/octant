@@ -1,4 +1,6 @@
 import {
+  OCTANT_IMPORT_AGGREGATE_TYPE,
+  OCTANT_IMPORT_RECORDED,
   decodeUtcTimestamp,
   type AggregateVersion,
   type EventActor,
@@ -7,10 +9,16 @@ import {
 import { decodeFolderlessSettingsUpdated } from "@octant/contracts/folderless-threads";
 import { UNSENT_TEXT_INSTRUCTIONS } from "@octant/domain/folderless-thread-policy";
 import { octantInstructionsWithinLimit } from "@octant/domain/octant-instructions-policy";
+import { wasInGroup } from "../hub/groupWithdrawal";
 import { FOLDERLESS_SETTINGS_AGGREGATE_ID } from "../persistence/folderlessThreadProjection";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
 import type { PersistenceService } from "../persistence/persistenceService";
+import {
+  readStoredApprovalByPerson,
+  readStoredDeviceRegistrations,
+} from "../persistence/remoteAccessProjection";
+import type { SqliteConnection } from "../persistence/sqlitePort";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { OctantInstructionsStore } from "./octantInstructionsStore";
 
@@ -39,11 +47,11 @@ export function moveTextInstructions(options: {
   /** Whether a paired device acts as the host's own person. */
   readonly isPersonDevice: (deviceId: string) => boolean;
   /**
-   * Whether a device the person never approved ever had access here. Older
-   * builds journaled every device's save of these settings as the local
-   * person's, so on such a host that name proves nothing.
+   * Whether a device the person never approved may have saved these settings
+   * (`mayHoldUnapprovedSaves`). Older builds journaled every device's save as
+   * the local person's, so on such a host that name proves nothing.
    */
-  readonly hadUnapprovedDevice: () => boolean;
+  readonly mayHoldUnapprovedSaves: () => boolean;
   readonly uuid: () => string;
   readonly clock: () => string;
 }): TextInstructionsMove {
@@ -58,7 +66,7 @@ export function moveTextInstructions(options: {
     const byThePerson =
       author?.kind === "remote-device"
         ? options.isPersonDevice(String(author.deviceId))
-        : author?.kind === "local-user" && !options.hadUnapprovedDevice();
+        : author?.kind === "local-user" && !options.mayHoldUnapprovedSaves();
     if (author === undefined || !byThePerson) return "kept";
     const joined =
       current.instructions.trim().length === 0 ? text : `${current.instructions}\n\n${text}`;
@@ -99,6 +107,24 @@ export function moveTextInstructions(options: {
     ],
   });
   return "moved";
+}
+
+/**
+ * Whether a device the person never approved may have saved settings in this
+ * store: one that is or was paired here, one from a group, or any device of the
+ * Octant this data was imported from. An import brings the settings with the
+ * names they were journaled under, and leaves that Octant's devices behind.
+ */
+export function mayHoldUnapprovedSaves(connection: SqliteConnection): boolean {
+  return (
+    wasInGroup(connection) ||
+    connection
+      .prepare("SELECT 1 FROM event_journal WHERE stream = ? AND event_name = ? LIMIT 1")
+      .get(OCTANT_IMPORT_AGGREGATE_TYPE, OCTANT_IMPORT_RECORDED) !== undefined ||
+    readStoredDeviceRegistrations(connection).some(
+      (device) => !readStoredApprovalByPerson(connection, device.device_id),
+    )
+  );
 }
 
 /**

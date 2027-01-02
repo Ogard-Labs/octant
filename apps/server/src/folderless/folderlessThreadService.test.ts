@@ -3681,6 +3681,41 @@ describe("FolderlessThreadService", () => {
     });
   });
 
+  it("removes the old text while the saved default provider, research and fallback are away", async () => {
+    const stored = {
+      defaultProviderInstanceId: ids.provider,
+      defaultModelId: "model-a",
+      providerFallback: {
+        providerInstanceId: "84000000-0000-4000-8000-000000000007",
+        modelId: "model-a",
+      },
+      defaultResearchEnabled: true,
+      defaultResearchRouting: "automatic",
+      searxngBaseUrl: "https://search.example.test/",
+    } as const;
+    const { service, persistence } = openFixture({
+      providerEnabled: false,
+      settings: { ...settings(), ...stored } as unknown as FolderlessSettings,
+    });
+    const save = {
+      ...stored,
+      kind: THREAD_COMMAND.text.updateSettings,
+      expectedVersion: 1,
+      defaultPersonalityInstructions: "Be calm, direct, and useful.",
+    } as const;
+
+    // Any default chosen anew is still checked.
+    await expect(service.execute({ ...save, defaultResearchEnabled: false })).rejects.toMatchObject(
+      { failure: { category: "unavailable" } },
+    );
+
+    await expect(service.execute(save)).resolves.toMatchObject({ kind: "settings-updated" });
+    expect(persistence.readFolderlessSettings()?.settings).toMatchObject({
+      ...stored,
+      defaultPersonalityInstructions: "Be calm, direct, and useful.",
+    });
+  });
+
   it("clears a stored fallback when an update omits it, and refuses one that is missing or disabled", async () => {
     const fallbackProvider = "84000000-0000-4000-8000-000000000007";
     const fallback = { providerInstanceId: fallbackProvider, modelId: "model-a" };

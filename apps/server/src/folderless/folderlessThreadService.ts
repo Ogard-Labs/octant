@@ -3207,6 +3207,18 @@ export class FolderlessThreadService {
       const stored = this.#persistence.readFolderlessSettings()?.settings;
       const selectedProviderInstanceId = command.defaultProviderInstanceId;
       const selectedModelId = command.defaultModelId;
+      // A save that leaves every default as it stands chooses nothing that needs
+      // checking, so a provider that is away now does not hold it up.
+      const defaultsUnchanged =
+        stored !== undefined &&
+        selectedProviderInstanceId === stored.defaultProviderInstanceId &&
+        selectedModelId === stored.defaultModelId &&
+        command.defaultResearchEnabled === stored.defaultResearchEnabled &&
+        command.defaultResearchRouting === stored.defaultResearchRouting &&
+        searxngBaseUrl === stored.searxngBaseUrl &&
+        command.providerFallback?.providerInstanceId ===
+          stored.providerFallback?.providerInstanceId &&
+        command.providerFallback?.modelId === stored.providerFallback?.modelId;
       // Chat's settings are saved together, so a default or a fallback the
       // person is not choosing now comes along. One Octant Harness keeps back
       // stays as it is, and holds none of the others up.
@@ -3218,6 +3230,7 @@ export class FolderlessThreadService {
           : undefined;
       let selectedProbe: ProviderProbeResult | undefined;
       if (
+        !defaultsUnchanged &&
         keptDefaultRefusal === undefined &&
         selectedProviderInstanceId !== undefined &&
         selectedModelId !== undefined
@@ -3262,6 +3275,7 @@ export class FolderlessThreadService {
       if (
         command.defaultResearchEnabled &&
         selectedProbe === undefined &&
+        !defaultsUnchanged &&
         !(keptDefaultRefusal !== undefined && researchUnchanged)
       ) {
         throw new FolderlessThreadServiceError({
@@ -3297,7 +3311,7 @@ export class FolderlessThreadService {
         }
       }
       const providerFallback = command.providerFallback;
-      if (providerFallback !== undefined) {
+      if (providerFallback !== undefined && !defaultsUnchanged) {
         const fallbackInstance = this.#persistence.readProviderInstance(
           providerFallback.providerInstanceId,
         );
