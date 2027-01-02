@@ -90,6 +90,80 @@ describe("Your instructions in Settings", () => {
     expect((await screen.findAllByRole("button", { name: "Save" }))[0]).toBeDisabled();
   });
 
+  it("shows a text that stayed behind from text conversations, and adds it only when asked", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove: async () => true }}
+      />,
+    );
+
+    const saved = await screen.findByRole("textbox", { name: "Saved for text conversations" });
+    expect(saved).toHaveValue("Keep answers short.");
+    expect(saved).toHaveAttribute("readonly");
+    await user.click(screen.getByRole("button", { name: "Add to your instructions" }));
+
+    expect(change).toHaveBeenCalledWith({
+      kind: "change-person-instructions",
+      expectedVersion: 3,
+      instructions: "Use Work for research.\n\nKeep answers short.",
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: "Saved for text conversations" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("removes the text that stayed behind, and says when the host did not", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    const onRemove = vi.fn(async () => false);
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(await screen.findByText("It could not be removed. Try again.")).toBeVisible();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("says how much room is missing before the text that stayed behind can be added", async () => {
+    const { client } = fakeClient(view({ instructions: "a".repeat(7_990) }));
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove: async () => true }}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: "Add to your instructions" })).toBeDisabled();
+    expect(
+      screen.getByText("Too long to add. Take out 11 characters from your instructions first."),
+    ).toBeVisible();
+  });
+
+  it("offers the text that stayed behind only where your instructions can be changed", async () => {
+    const { client } = fakeClient(view({ canChange: false }));
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove: async () => true }}
+      />,
+    );
+
+    await screen.findByRole("textbox", { name: "Your instructions" });
+    expect(
+      screen.queryByRole("textbox", { name: "Saved for text conversations" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("offers Orchestration under Your instructions, with its 4,000 character limit, and saves it on its own", async () => {
     const user = userEvent.setup();
     const { client, change } = fakeClient(view(), () =>

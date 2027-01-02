@@ -73,10 +73,15 @@ instructions, once, where they can edit or remove it.
 - **Only the person's words.** Any paired device could save the old text, and
   only the person may write Your instructions. The host moves a text the
   journal says was written at this computer or on a device that acts as its
-  person, and journals the change as theirs. Anyone else's stays saved and
-  unsent.
-- **Nothing is cut.** A text that would pass the limit also stays saved and
-  unsent. The host log says so for both, without the text.
+  person, and journals the change as theirs. Builds before 2026-11-13 named no
+  device in that journal, so on a computer that ever let in a device its person
+  did not approve, such as one from an old group, "written at this computer"
+  proves nothing and the text stays.
+- **Nothing is cut.** A text that would pass the limit stays too.
+- **What stays is shown.** A text that stays is unsent. Settings shows it under
+  Your instructions as **Saved for text conversations**, read-only, with **Add
+  to your instructions** and **Remove**, only where the person can change
+  theirs. The host log says it stayed, without the text.
 - **Older apps.** Threads and saved defaults still carry the field, because an
   app from before this needs it. What such an app saves there is moved at the
   next start by the same rules.
@@ -245,7 +250,8 @@ Each slice lands on its own:
 - Domain and contracts: the events decode, stale versions are refused, and the
   limits hold.
 - The text saved for text threads: the person's is added once, also after a
-  start that was cut off; another device's, and one that does not fit, stays.
+  start that was cut off. Another device's, one that may be another device's,
+  and one that does not fit, stay and are shown.
 - Server: each block reaches a new session in every thread on a
   provider that keeps its own conversation and on Octant Harness, in the order
   above, and Octant Harness's own text reaches no other provider; a held session is not sent a block

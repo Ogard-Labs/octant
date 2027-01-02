@@ -410,10 +410,6 @@ function openFixture(options?: {
   /** Per-instance enablement; overrides `providerEnabled` when provided. */
   readonly providerEnabledFor?: (providerInstanceId: string) => boolean;
   readonly missingProviderInstanceIds?: ReadonlyArray<string>;
-  readonly agentEligibleDefaults?: ReadonlyArray<{
-    readonly providerInstanceId: string;
-    readonly modelId: string;
-  }>;
   readonly textThreadsEnabled?: { current: boolean };
   /** Whether Octant Harness is on; absent is a host older than its switch. */
   readonly octantHarness?: { current: boolean };
@@ -653,9 +649,6 @@ function openFixture(options?: {
       version: 1 as AggregateVersion,
       updatedAt: now,
       permissionPersistence: { mode: "approval-gated" },
-      ...(options?.agentEligibleDefaults === undefined
-        ? {}
-        : { agentEligibleModels: options.agentEligibleDefaults }),
     }),
     readFolderlessSettings: () => readFolderlessSettings(connection),
     readThreadWithoutFolder: (threadId: ThreadId) =>

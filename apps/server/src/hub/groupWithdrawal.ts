@@ -229,7 +229,7 @@ function joinedDeviceIds(connection: SqliteConnection): ReadonlyArray<string> {
 }
 
 /** Whether the journal shows this computer was ever in a group, whatever is left of it. */
-function wasInGroup(connection: SqliteConnection): boolean {
+export function wasInGroup(connection: SqliteConnection): boolean {
   return (
     readIntroducedDeviceIds(connection).length > 0 ||
     connection

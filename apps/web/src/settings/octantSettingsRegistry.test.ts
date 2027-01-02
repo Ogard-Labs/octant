@@ -1335,6 +1335,9 @@ describe("octantSettingsRegistry", () => {
  * a page of its own, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // Shown only while an old text waits for an answer: search lands on Your
+  // instructions, right above it.
+  "saved-text-instructions",
   // Update all computers, in a browser: search lands on the Updates row, whose
   // keywords hold it.
   "app-updates-all",

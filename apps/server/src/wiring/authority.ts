@@ -46,11 +46,14 @@ import {
   threadWithActiveTurnPosture,
 } from "../checkout/codeOperationRuntime";
 import { createRestrictedDeviceScope } from "../hostPersonScope";
+import { wasInGroup } from "../hub/groupWithdrawal";
 import { ProcessAuthorityClock } from "../processAuthorityClock";
 import {
   readDeviceAccessLevel,
   readDeviceRegistration,
   readRemoteSessionInvalidation,
+  readStoredApprovalByPerson,
+  readStoredDeviceRegistrations,
 } from "../persistence/remoteAccessProjection";
 import { AgentRunEventStore } from "../agentRun/agentRunEventStore";
 import {
@@ -88,10 +91,7 @@ import { SandboxRestrictionsService } from "../sandboxRestrictionsService";
 import { createSandboxRestrictionsRoutes } from "../sandboxRestrictionsRoutes";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
-import {
-  moveTextInstructions,
-  type TextInstructionsMove,
-} from "../octantInstructions/textInstructionsMove";
+import { moveTextInstructions } from "../octantInstructions/textInstructionsMove";
 import { createOctantInstructionsRouteHandler } from "../octantInstructions/octantInstructionsRoutes";
 import { ReviewFlowsStore } from "../reviewFlows/reviewFlowsStore";
 import { createReviewFlowsRouteHandler } from "../reviewFlows/reviewFlowsRoutes";
@@ -406,22 +406,28 @@ export function wireAuthority(deps: AuthorityDependencies) {
     approvedByPerson: personDevices.isPersonDevice,
     hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
   });
-  let textInstructions: TextInstructionsMove = "kept";
   try {
-    textInstructions = moveTextInstructions({
+    const textInstructions = moveTextInstructions({
       persistence,
       instructions: octantInstructions,
       isPersonDevice: (deviceId) =>
         isPairedDeviceScope(deviceId as WindowId) && !isRestrictedDeviceScope(deviceId as WindowId),
+      hadUnapprovedDevice: () =>
+        wasInGroup(persistence.connection) ||
+        readStoredDeviceRegistrations(persistence.connection).some(
+          (device) => !readStoredApprovalByPerson(persistence.connection, device.device_id),
+        ),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
+    if (textInstructions === "kept") {
+      console.warn(
+        "The instructions saved for text threads were not added to Your instructions: they do not fit, or may be someone else's. Settings shows them under Your instructions.",
+      );
+    }
   } catch {
-    // The text is still saved, and the next start tries again.
-  }
-  if (textInstructions === "kept") {
     console.warn(
-      "The instructions saved for text threads were not added to Your instructions: they do not fit, or someone else wrote them. They are kept, and no thread is sent them.",
+      "The instructions saved for text threads could not be moved. The next start tries again.",
     );
   }
   const isPairedDeviceSessionCurrent = (

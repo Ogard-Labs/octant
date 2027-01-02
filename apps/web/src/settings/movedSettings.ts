@@ -79,7 +79,8 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["sidebar-projects-last-updated", "sidebar-projects-rows"],
   ["sidebar-projects-pull-request", "sidebar-projects-rows"],
   ["sidebar-projects-status", "sidebar-projects-rows"],
-  // One text reaches every thread; what was saved for text threads is at its end.
+  // One text reaches every thread, and what was saved for text threads is in
+  // it or shown beside it.
   ["text-personality", "your-instructions"],
   // The provider's icon is one of the details a thread row shows.
   ["thread-provider-icons", "sidebar-activity-rows"],

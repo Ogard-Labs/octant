@@ -52,6 +52,7 @@ import {
 import { SIDEBAR_BACKGROUND_PRESETS } from "@octant/theme/backgrounds";
 import { drawnInInk } from "@octant/theme/reading-veil";
 import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
+import { UNSENT_TEXT_INSTRUCTIONS } from "@octant/domain/folderless-thread-policy";
 import { octantHarnessPageListed } from "@octant/domain/octant-harness-policy";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
 import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
@@ -105,6 +106,7 @@ import { BrowserFlowsSection } from "../browser/BrowserFlowsSection";
 import { BrowserProfilesSection } from "../browser/BrowserProfilesSection";
 import { BrowserExtensionsSection } from "../browser/BrowserExtensionsSection";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
+import { removeTextInstructionsCommand } from "../folderless/autoConfigureFolderlessDefaults";
 import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
 import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { CheckoutSettingsView } from "../checkout/CheckoutSettingsView";
@@ -133,7 +135,10 @@ import {
 } from "@octant/client-runtime/host-update-client";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
-import { OctantInstructionsSettings } from "../settings/OctantInstructionsSettings";
+import {
+  OctantInstructionsSettings,
+  type SavedForTextThreads,
+} from "../settings/OctantInstructionsSettings";
 import type { ProtectedFilesClient } from "@octant/client-runtime/protected-files-client";
 import type { BlockedToolsClient } from "@octant/client-runtime/blocked-tools-client";
 import type { ArchivedWorktreesClient } from "@octant/client-runtime/archived-worktrees-client";
@@ -552,6 +557,18 @@ function settingLabel(
     if (found !== undefined) return found.label;
   }
   return undefined;
+}
+
+/** What the host kept of the instructions once saved for text threads, and how to remove it. */
+function savedForTextThreads(
+  controller: FolderlessThreadController | undefined,
+): SavedForTextThreads | undefined {
+  const settings = controller?.bootstrap?.settings;
+  if (controller === undefined || settings === undefined) return undefined;
+  const text = settings.defaultPersonalityInstructions;
+  return text === UNSENT_TEXT_INSTRUCTIONS
+    ? undefined
+    : { text, onRemove: () => controller.updateSettings(removeTextInstructionsCommand(settings)) };
 }
 
 export function SettingsView(props: SettingsViewProps) {
@@ -1688,6 +1705,7 @@ function ActiveSectionContent({
           <OctantInstructionsSettings
             client={props.octantInstructionsClient}
             focusedSetting={focusedSetting}
+            savedForTextThreads={savedForTextThreads(props.folderlessThreadController)}
           />
         </section>
       );

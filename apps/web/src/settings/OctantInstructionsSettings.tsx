@@ -181,15 +181,23 @@ export function InstructionsField(props: InstructionsFieldProps) {
   );
 }
 
+/** Instructions once saved for text threads alone that the host did not add by itself. */
+export interface SavedForTextThreads {
+  readonly text: string;
+  /** Resolves to whether the host removed it. */
+  readonly onRemove: () => Promise<boolean>;
+}
+
 export interface OctantInstructionsSettingsProps {
   /** Absent where the window has no host to ask. */
   readonly client: OctantInstructionsClient | undefined;
+  readonly savedForTextThreads?: SavedForTextThreads | undefined;
   readonly focusedSetting?: string | undefined;
 }
 
 /** Settings › Agent instructions: the instructions you write for Octant. */
 export function OctantInstructionsSettings(props: OctantInstructionsSettingsProps) {
-  const { client } = props;
+  const { client, savedForTextThreads: saved } = props;
   const [view, setView] = useState<OctantInstructionsView>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -284,6 +292,14 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
           text="person"
           value={view.instructions}
         />
+        {saved === undefined || !view.canChange || view.instructions.includes(saved.text) ? null : (
+          <SavedForTextThreadsRow
+            busy={busy}
+            onAdd={(instructions) => void save("instructions", instructions)}
+            saved={saved}
+            yours={view.instructions}
+          />
+        )}
       </InstructionsSection>
       <InstructionsSection title="For coordinators">
         <InstructionsField
@@ -303,6 +319,77 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
         />
       </InstructionsSection>
     </>
+  );
+}
+
+/**
+ * A text saved for text threads that stayed behind, because it would not fit or
+ * may not be the person's own. It is only shown, and the person decides.
+ */
+function SavedForTextThreadsRow(props: {
+  readonly saved: SavedForTextThreads;
+  readonly yours: string;
+  readonly busy: boolean;
+  readonly onAdd: (instructions: string) => void;
+}) {
+  const fieldId = useId();
+  const [removing, setRemoving] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const { text, onRemove } = props.saved;
+  const joined = props.yours.trim() === "" ? text : `${props.yours}\n\n${text}`;
+  const fits = octantInstructionsWithinLimit("person", joined);
+  async function remove() {
+    setRemoving(true);
+    setProblem(undefined);
+    try {
+      if (!(await onRemove())) setProblem("It could not be removed. Try again.");
+    } catch {
+      setProblem("It could not be removed. Try again.");
+    } finally {
+      setRemoving(false);
+    }
+  }
+  return (
+    <div className="octant-instructions-row">
+      <SettingRow
+        description="No thread is sent this text until you add it to your instructions."
+        more="Text conversations once had instructions of their own. Octant adds them to yours by itself only when it knows you wrote them and they fit."
+        htmlFor={fieldId}
+        label="Saved for text conversations"
+        problem={
+          problem ??
+          (fits
+            ? undefined
+            : `Too long to add. Take out ${numberFormat.format(
+                joined.length - OCTANT_INSTRUCTIONS_LIMITS.person,
+              )} characters from your instructions first.`)
+        }
+        scope="host"
+        settingId="saved-text-instructions"
+      >
+        <div className="octant-instructions-field">
+          <OctantTextarea id={fieldId} readOnly rows={3} value={text} />
+          <div className="octant-instructions-field__foot">
+            <OctantButton
+              disabled={props.busy || removing}
+              onClick={() => void remove()}
+              type="button"
+              variant="ghost"
+            >
+              Remove
+            </OctantButton>
+            <OctantButton
+              disabled={props.busy || removing || !fits}
+              onClick={() => props.onAdd(joined)}
+              type="button"
+              variant="secondary"
+            >
+              Add to your instructions
+            </OctantButton>
+          </div>
+        </div>
+      </SettingRow>
+    </div>
   );
 }
 

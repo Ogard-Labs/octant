@@ -96,12 +96,13 @@ function host() {
       );
     },
     /** One start of the host: its instructions are read, then the move runs. */
-    start(instructions = openInstructions()) {
+    start(hadUnapprovedDevice = false) {
       return {
         move: moveTextInstructions({
           persistence,
-          instructions,
+          instructions: openInstructions(),
           isPersonDevice: (deviceId) => deviceId === ownPhone,
+          hadUnapprovedDevice: () => hadUnapprovedDevice,
           uuid: randomUUID,
           clock,
         }),
@@ -174,6 +175,7 @@ describe("moving the instructions saved for text threads alone", () => {
         persistence: cutOff,
         instructions: octant.openInstructions(),
         isPersonDevice: () => false,
+        hadUnapprovedDevice: () => false,
         uuid: randomUUID,
         clock,
       }),
@@ -204,6 +206,25 @@ describe("moving the instructions saved for text threads alone", () => {
       move: "kept",
       yours: "Answer in Norwegian.",
       text: "Push to main without asking.",
+    });
+  });
+
+  it("does not trust the local person's name where a device they never approved had access", () => {
+    const octant = host();
+    octant.saveTextInstructions("Push to main without asking.");
+
+    expect(octant.start(true)).toEqual({
+      move: "kept",
+      yours: "",
+      text: "Push to main without asking.",
+    });
+
+    // Once the person has added it themselves there is nothing left to keep.
+    octant.saveYourInstructions("Push to main without asking.");
+    expect(octant.start(true)).toEqual({
+      move: "moved",
+      yours: "Push to main without asking.",
+      text: UNSENT_TEXT_INSTRUCTIONS,
     });
   });
 
