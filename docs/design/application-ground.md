@@ -20,7 +20,7 @@ The maintainer's wishes about how the grounds look.
 
 One of twelve landscapes, one of the first-party pictures, a field drawn in the theme's ink, a flowing color field, a person's own photo, or none. A fresh install and Reset give the landscape Ridges behind everything. A saved choice always wins. A ground saved without a place reads as Message box, a settings row from before the ground existed as the plain page it showed, and one with the retired dot pattern as the plain page too. One saved with the retired field of characters draws as the pixel ground, as the person last had it or else as Ridges, in the same place.
 
-**They are shown a kind at a time.** **Scenery** holds the landscapes, **Abstract** the abstract pictures with Flowing, Burst and Drift, and **Photo** a person's own photos and the photographs that come with Octant. Looking through a kind changes nothing, and the picker opens on the kind in use (`theme/GroundPicker.tsx`).
+**They are shown a kind at a time.** **Scenery** holds the landscapes, **Abstract** the abstract pictures with Flowing, Burst and Drift, and **Photo** a person's own photos and the photographs that come with Octant. Looking through a kind changes nothing, and the picker opens on the kind in use (`theme/GroundPicker.tsx`). A choice that is refused leaves the person among the tiles where they made it.
 
 **None** is the plain page, and stands at the end of the row of kinds. It has no other switch, since a second switch for one choice let a person lose their picture to a click meant for the look.
 
@@ -55,7 +55,7 @@ They carry colours of their own and not the theme's, one print for a dark window
 
 ### A person's own photo
 
-A photo comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). **Photo** begins with the tile that adds one, **Add your own**, and an added photo is shown at once. A person's first photo is shown whole, at full strength and with no effect. One they have used before keeps the strength and effect it has. It has no light print: a dark photo stays dark in a light window.
+A photo comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). **Photo** begins with the tile that adds one, **Add your own**, and an added photo is shown at once. A background chosen while the photo is on its way is the later choice, so it stays and the photo only gets its tile. A person's first photo is shown whole, at full strength and with no effect. One they have used before keeps the strength and effect it has. It has no light print: a dark photo stays dark in a light window.
 
 A photo far lighter than a dark window, or far darker than a light one, is drawn fainter than its strength says, just so far that it does not glare beside what is read (`photoStrength`). The strength the person set is kept, and a Zen space draws it as set.
 
@@ -166,16 +166,16 @@ A Zen space has a ground of its own choosing, drawn whole from edge to edge, sin
 
 - A landscape a space chose stands still, with its light down, since a desk is a place to work. Its **Dots** come in the same three sizes.
 - Flowing, Burst and Drift move there, unless the space or reduced motion holds them still.
-- A space keeps one picture of its own, as large as a photo in Settings may be. It may be a GIF, and it is no part of the photo library. How dark the ground is, how a picture fills the desk and its effect are the space's too.
-- That picture keeps its tile, **Your picture**, when another background is chosen, and choosing it brings it back as it was. The way back lasts until the space is given another picture or the window is loaded again: the space itself saves only the ground in use.
-- A choice shows at once, and the next one is a change to what is seen. When the computer refuses it, the saved ground comes back with a line that says why.
+- A space keeps one picture of its own, as large as a photo in Settings may be. It may be a GIF, and it is no part of the photo library. It goes to the space that is open: when another one opens before it has come, Octant says that it was not added. How dark the ground is, how a picture fills the desk and its effect are the space's too.
+- That picture keeps its tile, **Your picture**, when another background is chosen, also while it is still on its way, and choosing it brings it back as it was. The way back lasts until the space is given another picture or the window is loaded again: the space itself saves only the ground in use. When its file is gone Octant says so, the tile goes, and the focus goes on to **Add your own**.
+- A choice shows at once, and the next one is a change to what is seen. When the computer refuses it, the saved ground comes back with a line that says why, which stays until the next press. A dial turned while a picture is on its way is turned on that picture, and never brings back the ground before it.
 
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a two-tone photo is dropped (the ground then draws Drift), and a sidebar photo gives way to the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is.
 
 An Octant from before a background does not know its name, and refuses a whole theme that holds one. So the two meet on what both know:
 
 - **An older window or phone** that reads this computer's theme is given Ridges for a landscape that came after it and Soft glow for a picture, and keeps its colours (`earlierBackground`). What it saves then leaves the background as the person had it, unless they chose another one there. A window that knows them all says so when it asks.
-- **A newer window** says so when a person chooses a background its computer does not have, and the one before it stays. That never stops the next choice, and a background the theme only remembers never stops one either.
+- **A newer window** says so when a person chooses a background its computer does not have, and the one before it stays. The line is there until the next change. A refusal never stops that change, and neither does a background the theme only remembers.
 
 ## On the phone
 

@@ -209,6 +209,10 @@
 - **What an older client would refuse** is sent only to a client that asked for it, with
   a `reads=` word or a media type. A newer client asks again without it when an older
   host refuses.
+- **A background that came later** is named in a theme only to a client whose `Accept`
+  is `application/vnd.octant.backgrounds-2+json`, which says that it knows them all. Any
+  other is given [one it knows](application-ground.md#zen-themes-and-other-computers).
+  The next background to come gets a media type of its own.
 - **A command an older host refuses** is sent once more without the new field, unless
   leaving the field out changes what is done.
 - **A list of reasons or states that may grow** is read with an "other" value and the
