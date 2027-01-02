@@ -1,11 +1,7 @@
-import type {
-  ProviderInstance,
-  ProviderInstanceId,
-  ProviderObservedState,
-} from "@octant/contracts/providers";
 import type { ReactNode } from "react";
 import { HostProviderAccountsContext } from "./hostProviderAccounts";
 import { OctantHarnessOffContext, useOctantHarnessOffReading } from "./octantHarnessOff";
+import type { ProviderController } from "./useProviderController";
 
 /**
  * The provider accounts of the paired computer a surface shows, for everything
@@ -13,18 +9,14 @@ import { OctantHarnessOffContext, useOctantHarnessOffReading } from "./octantHar
  * there. Neither is ever read from this window's own computer.
  */
 export function PairedProviderAccounts(props: {
-  readonly instances: ReadonlyArray<ProviderInstance>;
-  readonly observedByInstance: ReadonlyMap<
-    ProviderInstanceId,
-    Pick<ProviderObservedState, "threadsOff">
-  >;
+  readonly accounts: Pick<ProviderController, "instances" | "snapshot" | "refresh">;
   /** That computer's name, for a message about a switch only it has. */
   readonly computer?: string | undefined;
   readonly children: ReactNode;
 }) {
-  const harnessOff = useOctantHarnessOffReading(props.observedByInstance, props.computer);
+  const harnessOff = useOctantHarnessOffReading(props.accounts, props.computer);
   return (
-    <HostProviderAccountsContext value={props.instances}>
+    <HostProviderAccountsContext value={props.accounts.instances}>
       <OctantHarnessOffContext value={harnessOff}>{props.children}</OctantHarnessOffContext>
     </HostProviderAccountsContext>
   );

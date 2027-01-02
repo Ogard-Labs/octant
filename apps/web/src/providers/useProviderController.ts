@@ -61,6 +61,7 @@ import { runProviderOAuthCommand } from "./providerOAuthClient";
 import type { ProviderOAuthCommand } from "./ProviderOAuthSignIn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { providerWithheldReason } from "./providerSettingsPresentation";
+import { samePollingData } from "../polling/samePollingData";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { isKeyringAdvice } from "@octant/domain/keyring-advice";
 import { failureMessage } from "../lib/failureMessage";
@@ -390,13 +391,29 @@ export function useProviderController(options: ProviderControllerOptions) {
 
   // Reads the registry again without a loading state. What a host setting
   // outside the registry decides about accounts, such as whether Octant Harness
-  // is on, is part of the answer, so the window that changed it asks again.
+  // is on, is part of the answer, so the window that changed it asks again, and
+  // so does a thread that waits for it. Most of those answers say nothing new.
   const refresh = useCallback(async () => {
     if (client === undefined) return false;
-    await mutationQueue.current;
     try {
-      const read = await client.bootstrap();
-      if (mounted.current) install(read);
+      let before: ProviderRegistrySnapshot | undefined;
+      let read: ProviderRegistrySnapshot;
+      // An answer that was on its way while this window changed an account is
+      // older than what the window holds by then, so it asks once more.
+      do {
+        await mutationQueue.current;
+        before = authoritative.current;
+        read = await client.bootstrap();
+      } while (mounted.current && authoritative.current !== before);
+      if (!mounted.current) return true;
+      // The host keeps the last observation of an account it is checking. Here
+      // it stays cleared until the check ends, as `probe` left it.
+      const checking = pendingProbes.current;
+      const answer = {
+        ...read,
+        observedStates: read.observedStates.filter(({ instanceId }) => !checking.has(instanceId)),
+      };
+      if (!samePollingData(answer, before)) install(answer);
       return true;
     } catch {
       return false;

@@ -275,6 +275,7 @@ describe("a paired computer's Code start screen", () => {
             instances: [GATEWAY],
             defaults: { permissionPersistence: "current-session", version: 0 },
             observedStates: [{ ...GATEWAY_SEEN, threadsOff: "octant-harness-off" }],
+            threadsOffInstanceIds: [GATEWAY.id],
           })
         : undefined,
     );
@@ -282,6 +283,7 @@ describe("a paired computer's Code start screen", () => {
       expect(harnessReadings.at(-1)).toEqual({
         accounts: new Set([String(GATEWAY.id)]),
         computer: "Laptop",
+        readAgain: expect.any(Function),
       }),
     );
   });

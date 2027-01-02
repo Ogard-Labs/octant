@@ -2666,6 +2666,13 @@ export const ProviderRegistrySnapshot = Schema.Struct({
   instances: Schema.Array(ProviderInstance),
   defaults: ProviderDefaults,
   observedStates: Schema.Array(ProviderObservedState),
+  /**
+   * The accounts whose threads and agents wait because Octant Harness is off on
+   * this host. Each one's observation says so too (`threadsOff`), but an account
+   * has none before its first check or while it is checked again, and its
+   * threads wait then as well.
+   */
+  threadsOffInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   catalogs: Schema.optional(Schema.Array(ProviderCatalogSnapshot)),
 });
 export type ProviderRegistrySnapshot = typeof ProviderRegistrySnapshot.Type;

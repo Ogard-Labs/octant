@@ -424,6 +424,66 @@ describe("useProviderController", () => {
     expect(result.current.observedByInstance.get(id)?.threadsOff).toBe("octant-harness-off");
   });
 
+  it("hands the window nothing new when a repeated read says the same", async () => {
+    const answer = snapshot([provider()], [observation()]);
+    const api = client(answer);
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const before = result.current;
+    vi.mocked(api.bootstrap).mockImplementation(async () => structuredClone(answer));
+    await act(async () => {
+      await expect(result.current.refresh()).resolves.toBe(true);
+    });
+    expect(api.bootstrap).toHaveBeenCalledTimes(2);
+    expect(result.current).toBe(before);
+  });
+
+  it("asks once more when this window changed an account while the answer was on its way", async () => {
+    const answer = deferred<ProviderRegistrySnapshot>();
+    const renamed = provider({ displayName: "Work", version: 2 as never });
+    const api = client(snapshot([provider()]));
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    vi.mocked(api.bootstrap)
+      .mockImplementationOnce(() => answer.promise)
+      .mockImplementation(async () => snapshot([renamed]));
+    vi.mocked(api.execute).mockResolvedValueOnce({ kind: "provider-updated", instance: renamed });
+
+    let asked!: Promise<boolean>;
+    await act(async () => {
+      asked = result.current.refresh();
+      await vi.waitFor(() => expect(api.bootstrap).toHaveBeenCalledTimes(2));
+      await result.current.rename(id, "Work");
+      // Read before the rename, so it still has the old name.
+      answer.resolve(snapshot([provider()]));
+      await asked;
+    });
+    expect(api.bootstrap).toHaveBeenCalledTimes(3);
+    expect(result.current.instances.map(({ displayName }) => displayName)).toEqual(["Work"]);
+  });
+
+  it("leaves an account without an observation while it is checked, though the host has the last one", async () => {
+    const api = client(snapshot([provider()], [observation()]));
+    const checked = deferred<ProviderObservedState>();
+    vi.mocked(api.probe).mockImplementationOnce(() => checked.promise);
+    const { result } = renderHook(() => useProviderController({ client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    let check!: Promise<boolean>;
+    act(() => {
+      check = result.current.probe(id);
+    });
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.observedByInstance.has(id)).toBe(false);
+
+    await act(async () => {
+      checked.resolve(observation());
+      await check;
+    });
+    expect(result.current.observedByInstance.has(id)).toBe(true);
+  });
+
   it("keeps the host's withheld reason when a withheld provider is turned off", async () => {
     const fx = provider({
       displayName: "fx local",

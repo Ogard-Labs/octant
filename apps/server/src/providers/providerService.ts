@@ -597,10 +597,14 @@ export class ProviderService implements ProviderServiceApi {
           (providerIndex.get(String(left.instanceId)) ?? Number.MAX_SAFE_INTEGER) -
           (providerIndex.get(String(right.instanceId)) ?? Number.MAX_SAFE_INTEGER),
       );
+      const threadsOffInstanceIds = orderedInstances
+        .filter(({ driverKind }) => this.#harnessWithholds(driverKind))
+        .map(({ id }) => id);
       return decodeProviderRegistrySnapshot({
         instances: orderedInstances.map((instance) => this.#forSettings(instance)),
         defaults,
         observedStates,
+        ...(threadsOffInstanceIds.length === 0 ? {} : { threadsOffInstanceIds }),
         ...(persistedCatalogs === undefined || persistedCatalogs.length === 0
           ? {}
           : { catalogs: persistedCatalogs }),

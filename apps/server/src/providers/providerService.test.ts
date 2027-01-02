@@ -672,20 +672,26 @@ describe("ProviderService", () => {
         return !on;
       },
     });
+    // Nothing has checked the account yet, and its threads wait all the same.
+    expect(await fixture.service.bootstrap(windowId)).toMatchObject({
+      observedStates: [],
+      threadsOffInstanceIds: [instanceId],
+    });
     const probed = await fixture.service.probe(windowId, instanceId);
     expect(probed).toMatchObject({ readiness: "ready", threadsOff: "octant-harness-off" });
-    expect((await fixture.service.bootstrap(windowId)).observedStates).toMatchObject([
-      { instanceId, threadsOff: "octant-harness-off" },
-    ]);
+    expect(await fixture.service.bootstrap(windowId)).toMatchObject({
+      observedStates: [{ instanceId, threadsOff: "octant-harness-off" }],
+      threadsOffInstanceIds: [instanceId],
+    });
     // The account is ready and keeps its models: a feature that only borrows
     // it reads the same observation.
     expect(fixture.runtime.observedState(instanceId)?.threadsOff).toBeUndefined();
     expect(new Set(asked)).toEqual(new Set(["opencode"]));
 
     on = true;
-    expect(
-      (await fixture.service.bootstrap(windowId)).observedStates[0]?.threadsOff,
-    ).toBeUndefined();
+    const turnedOn = await fixture.service.bootstrap(windowId);
+    expect(turnedOn.observedStates[0]?.threadsOff).toBeUndefined();
+    expect(turnedOn.threadsOffInstanceIds).toBeUndefined();
   });
 
   it("keeps a person's price with the model across a probe and lets clearing it return to the built-in list", async () => {

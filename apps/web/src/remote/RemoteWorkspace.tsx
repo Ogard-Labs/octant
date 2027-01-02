@@ -594,11 +594,7 @@ function RemoteModeSurface(
   return (
     <ServerCodeProjectsContext.Provider value={serverCheckoutProjects}>
       <ThreadNativeSetupProvider services={threadNativeSetupServices}>
-        <PairedProviderAccounts
-          computer={props.hostName}
-          instances={providerController.instances}
-          observedByInstance={providerController.observedByInstance}
-        >
+        <PairedProviderAccounts accounts={providerController} computer={props.hostName}>
           <RemoteThreadPane
             mode={props.mode}
             readOnly={common.readOnly}

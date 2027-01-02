@@ -1,7 +1,8 @@
-import type { ProviderInstanceId, ProviderObservedState } from "@octant/contracts/providers";
+import type { ProviderInstanceId } from "@octant/contracts/providers";
 import { octantHarnessOffMessage } from "@octant/domain/octant-harness-policy";
 import { createContext, useContext, useMemo } from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import type { ProviderController } from "./useProviderController";
 
 /** What the computer a surface shows says of Octant Harness's switch. */
 export interface OctantHarnessOffReading {
@@ -9,6 +10,8 @@ export interface OctantHarnessOffReading {
   readonly accounts: ReadonlySet<string>;
   /** That computer's name, where it is not the one this window belongs to. */
   readonly computer?: string | undefined;
+  /** Asks that computer again, for a thread that waits (`useThreadHarnessOff`). */
+  readonly readAgain?: (() => Promise<unknown>) | undefined;
 }
 
 /**
@@ -20,17 +23,22 @@ export const OctantHarnessOffContext = createContext<OctantHarnessOffReading>({
   accounts: new Set(),
 });
 
-/** The reading of the computer whose accounts these are. It changes only when the switch does. */
+/**
+ * The reading of the computer whose accounts these are. It changes only when
+ * the switch does, and an account that is being checked stays in it.
+ */
 export function useOctantHarnessOffReading(
-  observedByInstance: ReadonlyMap<ProviderInstanceId, Pick<ProviderObservedState, "threadsOff">>,
+  { snapshot, refresh }: Pick<ProviderController, "snapshot" | "refresh">,
   computer?: string,
 ): OctantHarnessOffReading {
-  const waiting = [...observedByInstance]
-    .flatMap(([id, state]) => (state.threadsOff === undefined ? [] : [String(id)]))
-    .join(" ");
+  const waiting = (snapshot?.threadsOffInstanceIds ?? []).join(" ");
   return useMemo(
-    () => ({ accounts: new Set(waiting === "" ? [] : waiting.split(" ")), computer }),
-    [computer, waiting],
+    () => ({
+      accounts: new Set(waiting === "" ? [] : waiting.split(" ")),
+      computer,
+      readAgain: refresh,
+    }),
+    [computer, refresh, waiting],
   );
 }
 

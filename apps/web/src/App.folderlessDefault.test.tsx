@@ -139,6 +139,7 @@ describe("a window whose only account waits for Octant Harness", () => {
             observedStates: [
               { ...GATEWAY_SEEN, instanceId: chosen, threadsOff: "octant-harness-off" },
             ],
+            threadsOffInstanceIds: [chosen],
           }),
         }}
         shellClient={client(folderlessShellBootstrap())}

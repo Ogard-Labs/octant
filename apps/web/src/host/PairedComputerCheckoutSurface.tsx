@@ -231,11 +231,7 @@ export function PairedComputerCheckoutSurface(props: PairedComputerCheckoutSurfa
         }
       >
         <ComposerStashScopeContext.Provider value={stashScope}>
-          <PairedProviderAccounts
-            computer={hostName}
-            instances={providerController.instances}
-            observedByInstance={providerController.observedByInstance}
-          >
+          <PairedProviderAccounts accounts={providerController} computer={hostName}>
             <RemoteCheckoutSurface
               onActiveThreadChange={props.onActiveThreadChange}
               clients={clients}

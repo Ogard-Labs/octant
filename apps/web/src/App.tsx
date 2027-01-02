@@ -6050,7 +6050,7 @@ function LaunchedShell(
       providerController.defaults.hiddenModels,
     ],
   );
-  const harnessOffReading = useOctantHarnessOffReading(providerController.observedByInstance);
+  const harnessOffReading = useOctantHarnessOffReading(providerController);
   // What this window lends Navigator to show its conversation as a thread.
   // The popover and Zen's assistant are two fronts on the one conversation, so
   // both are handed the same clients.

@@ -302,7 +302,8 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
-import { octantHarnessOffNotices, useOctantHarnessOff } from "../providers/octantHarnessOff";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOff";
+import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import {
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
@@ -1273,7 +1274,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     providerInstanceId: view?.thread.providerInstanceId,
     strict: threadStrict,
   });
-  const harnessOff = useOctantHarnessOff(view?.thread.providerInstanceId);
+  const harnessOff = useThreadHarnessOff(
+    view?.thread.providerInstanceId,
+    !readOnly && view?.thread.lifecycle === "active",
+  );
   const threadCanvases = useThreadCanvasCards({
     client: view === undefined ? undefined : props.canvasClient,
     mode: THREAD_ROUTE.checkout,

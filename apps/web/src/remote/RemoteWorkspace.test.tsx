@@ -998,18 +998,24 @@ describe("RemoteWorkspace", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull());
   });
 
-  it("says over a thread's message box that Octant Harness is off on that computer, and holds Send", async () => {
+  it("holds Send while Octant Harness is off on that computer, and lets go once it is turned on there", async () => {
     const user = userEvent.setup();
     const { clients, coordinator, executeOperation } = coordinatorFixture();
     const account = { ...GATEWAY, id: coordinator.providerInstanceId };
+    let on = false;
     const provider: ProviderClient = {
       ...clients.provider,
       bootstrap: async () => ({
         instances: [account],
         defaults: { permissionPersistence: "current-session", version: 1 as never },
         observedStates: [
-          { ...GATEWAY_SEEN, instanceId: account.id, threadsOff: "octant-harness-off" },
+          {
+            ...GATEWAY_SEEN,
+            instanceId: account.id,
+            ...(on ? {} : { threadsOff: "octant-harness-off" as const }),
+          },
         ],
+        ...(on ? {} : { threadsOffInstanceIds: [account.id] }),
       }),
     };
     render(
@@ -1033,6 +1039,14 @@ describe("RemoteWorkspace", () => {
     expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
     await user.keyboard("{Enter}");
     expect(executeOperation).not.toHaveBeenCalled();
+
+    // Nothing tells this window of it: the thread asks by itself while it waits.
+    on = true;
+    fireEvent(window, new Event("online"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeEnabled(),
+    );
+    expect(document.body).not.toHaveTextContent("Octant Harness is off");
   });
 
   it("shows a watching device the checkout conversation and pending workers without decision controls", async () => {
