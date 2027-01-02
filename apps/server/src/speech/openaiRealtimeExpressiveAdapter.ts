@@ -528,10 +528,10 @@ export async function synthesizeExpressiveRealtime(
           );
           return;
         }
-        if (
-          Array.isArray(response?.output_modalities) &&
-          response.output_modalities.some((modality) => modality !== "audio")
-        ) {
+        // Record the active response ID before validating modalities so any
+        // immediate refusal sends a targeted out-of-band `response.cancel`.
+        activeResponseId = responseId;
+        if (hasUnsupportedOutputModalities(response)) {
           fail(
             {
               category: "protocol",
@@ -542,25 +542,28 @@ export async function synthesizeExpressiveRealtime(
           );
           return;
         }
-        activeResponseId = responseId;
+        return;
+      }
+
+      if (
+        type.startsWith("response.") &&
+        type !== "response.done" &&
+        (activeResponseId === undefined ||
+          typeof parsed.response_id !== "string" ||
+          parsed.response_id !== activeResponseId)
+      ) {
+        fail(
+          {
+            category: "protocol",
+            message: "OpenAI returned an event for an unexpected expressive playback response.",
+          },
+          "mismatched-response-id",
+          true,
+        );
         return;
       }
 
       if (type === "response.content_part.added" || type === "response.content_part.done") {
-        if (
-          typeof parsed.response_id === "string" &&
-          (activeResponseId === undefined || parsed.response_id !== activeResponseId)
-        ) {
-          fail(
-            {
-              category: "protocol",
-              message: "OpenAI returned content for an unexpected expressive playback response.",
-            },
-            "mismatched-response-id",
-            true,
-          );
-          return;
-        }
         const part = isRecord(parsed.part) ? parsed.part : undefined;
         if (part?.type === "output_text" || part?.type === "text") {
           fail(
@@ -582,21 +585,6 @@ export async function synthesizeExpressiveRealtime(
         type === "conversation.item.created" ||
         type === "conversation.item.done"
       ) {
-        if (
-          (type === "response.output_item.added" || type === "response.output_item.done") &&
-          typeof parsed.response_id === "string" &&
-          (activeResponseId === undefined || parsed.response_id !== activeResponseId)
-        ) {
-          fail(
-            {
-              category: "protocol",
-              message: "OpenAI returned an item for an unexpected expressive playback response.",
-            },
-            "mismatched-response-id",
-            true,
-          );
-          return;
-        }
         const item = isRecord(parsed.item) ? parsed.item : undefined;
         const prohibitedFailure = checkRealtimeOutputItem(item);
         if (prohibitedFailure !== undefined) {
@@ -607,6 +595,17 @@ export async function synthesizeExpressiveRealtime(
 
       if (type === "session.updated") {
         const session = isRecord(parsed.session) ? parsed.session : undefined;
+        if (hasUnsupportedOutputModalities(session)) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI selected a non-audio modality for expressive playback.",
+            },
+            "unexpected-modality",
+            true,
+          );
+          return;
+        }
         const audio = isRecord(session?.audio) ? session.audio : undefined;
         const output = isRecord(audio?.output) ? audio.output : undefined;
         const format = isRecord(output?.format) ? output.format : undefined;
@@ -629,21 +628,6 @@ export async function synthesizeExpressiveRealtime(
       }
 
       if (type === "response.output_audio.delta" || type === "response.audio.delta") {
-        if (
-          activeResponseId === undefined ||
-          typeof parsed.response_id !== "string" ||
-          parsed.response_id !== activeResponseId
-        ) {
-          fail(
-            {
-              category: "protocol",
-              message: "OpenAI returned audio for an unexpected expressive playback response.",
-            },
-            "mismatched-response-id",
-            true,
-          );
-          return;
-        }
         const delta = typeof parsed.delta === "string" ? parsed.delta : undefined;
         const pcm = delta === undefined ? undefined : decodeStrictPcm16Base64(delta);
         if (pcm === undefined) {
@@ -696,6 +680,16 @@ export async function synthesizeExpressiveRealtime(
               message: "OpenAI returned completion for an unexpected expressive playback response.",
             },
             "mismatched-response-id",
+          );
+          return;
+        }
+        if (hasUnsupportedOutputModalities(response)) {
+          fail(
+            {
+              category: "protocol",
+              message: "OpenAI selected a non-audio modality for expressive playback.",
+            },
+            "unexpected-modality",
           );
           return;
         }
@@ -804,6 +798,17 @@ const PROHIBITED_REALTIME_ITEM_TYPES: ReadonlySet<string> = new Set([
   "mcp_approval_request",
   "mcp_approval_response",
 ]);
+
+function hasUnsupportedOutputModalities(payload: Record<string, unknown> | undefined): boolean {
+  if (payload === undefined) return false;
+  for (const field of ["output_modalities", "modalities"] as const) {
+    const value = payload[field];
+    if (value === undefined) continue;
+    if (!Array.isArray(value) || value.length === 0) return true;
+    if (value.some((modality) => modality !== "audio")) return true;
+  }
+  return false;
+}
 
 function checkRealtimeOutputItem(
   item: Record<string, unknown> | undefined,

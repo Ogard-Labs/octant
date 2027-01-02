@@ -971,6 +971,9 @@ describe("OpenAI expressive Realtime playback adapter", () => {
         response_id: "resp_bad_1",
         delta: Buffer.from([1, 2, 3]).toString("base64"),
       },
+      { type: "response.output_audio.done", response_id: "resp_other" },
+      { type: "response.output_audio_transcript.done", response_id: "resp_other", transcript: "x" },
+      { type: "response.output_item.added", item: { type: "message", content: [] } },
     ];
 
     for (const badEvent of badEvents) {
@@ -1040,10 +1043,19 @@ describe("OpenAI expressive Realtime playback adapter", () => {
       ),
     ).toBe(false);
 
-    // Missing response.status or mismatched response.id on response.done fails closed.
+    // Missing response.status, mismatched response.id, or non-audio output_modalities on response.done fails closed.
     for (const badDone of [
       { type: "response.done", response: { id: "resp_term_1", output: [] } },
       { type: "response.done", response: { id: "resp_wrong", status: "completed", output: [] } },
+      {
+        type: "response.done",
+        response: {
+          id: "resp_term_1",
+          status: "completed",
+          output_modalities: ["text"],
+          output: [],
+        },
+      },
     ]) {
       const doneFactory = makeFakeRealtimeSocketFactory();
       const donePending = synthesizeExpressiveRealtime({
@@ -1072,6 +1084,33 @@ describe("OpenAI expressive Realtime playback adapter", () => {
         providerFailure: { category: "protocol" },
       });
     }
+
+    // response.created with a valid ID and unsupported modality still sends targeted response.cancel.
+    const badModalityFactory = makeFakeRealtimeSocketFactory();
+    const badModalityPending = synthesizeExpressiveRealtime({
+      instance: instance(),
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+      text: "Unsupported created modality",
+      credentialResolver,
+      createWebSocket: badModalityFactory.factory,
+    });
+    await vi.waitFor(() => expect(badModalityFactory.created).toHaveLength(1));
+    badModalityFactory.created[0]!.socket.emitOpen();
+    badModalityFactory.created[0]!.socket.emitMessage({
+      type: "response.created",
+      response: { id: "resp_bad_mod_9", status: "in_progress", output_modalities: ["text"] },
+    });
+    expect(await badModalityPending).toMatchObject({
+      status: "failed",
+      providerFailure: { category: "protocol" },
+    });
+    expect(
+      badModalityFactory.created[0]!.socket.sent.some((frame) => {
+        const parsed = JSON.parse(frame) as { type?: string; response_id?: string };
+        return parsed.type === "response.cancel" && parsed.response_id === "resp_bad_mod_9";
+      }),
+    ).toBe(true);
 
     // Audio delta arriving before response.created fails closed.
     const noCreatedFactory = makeFakeRealtimeSocketFactory();

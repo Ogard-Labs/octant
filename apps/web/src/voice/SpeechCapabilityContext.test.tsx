@@ -413,6 +413,7 @@ describe("speech capability", () => {
           status: "ready",
           providerInstanceId: openAiInstance.id,
           modelId: "gpt-realtime-2.1-mini" as ProviderModelId,
+          voice: "marin" as SpeechSynthesisVoice,
         },
       });
       await Promise.resolve();
@@ -434,6 +435,7 @@ describe("speech capability", () => {
         status: "ready",
         providerInstanceId: openAiInstance.id,
         modelId: "gpt-realtime-2.1-mini" as ProviderModelId,
+        voice: "marin" as SpeechSynthesisVoice,
       },
     }));
     const localClient = { ...fakeSpeechClient().client, status: localReadyStatus };
@@ -460,5 +462,100 @@ describe("speech capability", () => {
     );
     expect(screen.getByTestId("expr-top")).toHaveTextContent("unavailable");
     expect(screen.getByTestId("expr-status")).toHaveTextContent("unavailable");
+
+    // Switching to another OpenAI provider rejects a stale host response naming the previous provider.
+    const secondOpenAi: ProviderInstance = {
+      ...openAiInstance,
+      id: "00000000-0000-4000-8000-00000000c077" as ProviderInstanceId,
+      displayName: "OpenAI EU",
+    };
+    const staleProviderClient = {
+      ...fakeSpeechClient().client,
+      status: vi.fn(async (): Promise<SpeechStatusResponse> => ({
+        transcription: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "transcription" as never },
+        },
+        synthesis: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "synthesis" as never },
+        },
+        expressivePlayback: {
+          status: "ready",
+          providerInstanceId: openAiInstance.id,
+          modelId: "gpt-realtime-2.1-mini" as ProviderModelId,
+          voice: "marin" as SpeechSynthesisVoice,
+        },
+      })),
+    };
+    view.rerender(
+      <SpeechCapabilityProvider
+        client={staleProviderClient}
+        instances={[openAiInstance, secondOpenAi]}
+        settings={{
+          expressivePlayback: {
+            providerInstanceId: secondOpenAi.id,
+            modelId: "gpt-realtime-2.1-mini" as ProviderModelId,
+            voice: "marin" as SpeechSynthesisVoice,
+          },
+        }}
+      >
+        <ExpressiveProbe />
+      </SpeechCapabilityProvider>,
+    );
+    await waitFor(() => expect(staleProviderClient.status).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("expr-top")).toHaveTextContent("unavailable");
+    expect(screen.getByTestId("expr-status")).toHaveTextContent("unavailable");
+  });
+
+  it("keeps download polling working for Apple Speech when a focus event supersedes the initial status request", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let resolveFirst!: (value: SpeechStatusResponse) => void;
+      let calls = 0;
+      const status = vi.fn(async (): Promise<SpeechStatusResponse> => {
+        calls += 1;
+        if (calls === 1) {
+          return await new Promise<SpeechStatusResponse>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        if (calls === 2) {
+          return {
+            transcription: { ...unavailable, reason: LOCAL_SPEECH_DOWNLOADING_REASON },
+            synthesis: {
+              status: "unconfigured",
+              settingsTarget: { section: "voice", setting: "synthesis" as never },
+            },
+          };
+        }
+        return {
+          transcription: { status: "ready", engine: "apple-speech" },
+          synthesis: {
+            status: "unconfigured",
+            settingsTarget: { section: "voice", setting: "synthesis" as never },
+          },
+        };
+      });
+      show(status as never, true);
+      expect(status).toHaveBeenCalledTimes(1);
+
+      // Focus fires before the initial request settles.
+      window.dispatchEvent(new Event("focus"));
+      await waitFor(() => expect(status).toHaveBeenCalledTimes(2));
+      resolveFirst({
+        transcription: { ...unavailable, reason: LOCAL_SPEECH_DOWNLOADING_REASON },
+        synthesis: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "synthesis" as never },
+        },
+      });
+
+      // Download polling must still start and pick up the completed download.
+      await vi.advanceTimersByTimeAsync(2_000);
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("ready"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

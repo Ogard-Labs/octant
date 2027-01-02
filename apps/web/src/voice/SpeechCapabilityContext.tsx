@@ -146,6 +146,7 @@ function sameSpeechCapabilityStatus(
         ("providerInstanceId" in right ? right.providerInstanceId : undefined) &&
       ("modelId" in left ? left.modelId : undefined) ===
         ("modelId" in right ? right.modelId : undefined) &&
+      ("voice" in left ? left.voice : undefined) === ("voice" in right ? right.voice : undefined) &&
       ("engine" in left ? left.engine : undefined) ===
         ("engine" in right ? right.engine : undefined)
     );
@@ -192,14 +193,36 @@ function expressiveEndpointKeyOf(
   ].join("|");
 }
 
+function expressiveReadyMatchesSelection(
+  status: SpeechCapabilityStatus,
+  selected: VoiceSettings["expressivePlayback"],
+): boolean {
+  if (status.status !== "ready" || selected === undefined) return false;
+  if (!("providerInstanceId" in status)) return false;
+  return (
+    String(status.providerInstanceId) === String(selected.providerInstanceId) &&
+    String(status.modelId) === String(selected.modelId) &&
+    status.voice !== undefined &&
+    String(status.voice) === String(selected.voice)
+  );
+}
+
+function isPairedExpressiveDenial(status: SpeechCapabilityStatus | undefined): boolean {
+  return (
+    status !== undefined &&
+    status.status === "unavailable" &&
+    status.reason === EXPRESSIVE_PLAYBACK_PAIRED_REASON
+  );
+}
+
 export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   const local = props.settings.transcriptionEngine !== undefined;
   const expressiveConfigured = props.settings.expressivePlayback !== undefined;
-  const localExpressive = expressivePlaybackStatusOf(props.settings, props.instances);
-  const localExpressiveRef = useRef(localExpressive);
-  localExpressiveRef.current = localExpressive;
+  const expressiveSelectionRef = useRef(props.settings.expressivePlayback);
+  expressiveSelectionRef.current = props.settings.expressivePlayback;
   const expressiveKey = expressiveEndpointKeyOf(props.settings, props.instances);
   const client = props.client;
+  const pairedExpressiveClientsRef = useRef<WeakSet<SpeechClient>>(new WeakSet());
   const [hostTranscription, setHostTranscription] = useState<SpeechCapabilityStatus>();
   const [hostExpressive, setHostExpressive] = useState<ConfirmedHostExpressive>();
   const [asked, setAsked] = useState(0);
@@ -232,18 +255,27 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     let latestRequest = 0;
     const read = (upgradeOnly: boolean) => {
       const requestSeq = ++latestRequest;
-      // A read on focus only ever turns the microphone on. A slow or busy
-      // helper must not take it away mid-dictation; a model that is gone is
-      // said by the host when the clip is sent. Expressive playback requires
-      // authoritative host status so paired browsers never see it ready or
-      // show repair controls they cannot use.
+      // A read on focus never downgrades an already-ready microphone mid-dictation,
+      // while still adopting initial unavailable/downloading status so download
+      // polling starts even if focus supersedes the initial status request.
+      // Expressive playback always requires authoritative host confirmation for
+      // the selected provider, model, and voice.
       client.status().then(
         (status) => {
           if (!live || requestSeq !== latestRequest) return;
-          if (local && (!upgradeOnly || status.transcription.status === "ready")) {
-            setHostTranscription((prev) =>
-              sameSpeechCapabilityStatus(prev, status.transcription) ? prev : status.transcription,
-            );
+          if (local) {
+            setHostTranscription((prev) => {
+              if (
+                upgradeOnly &&
+                prev?.status === "ready" &&
+                status.transcription.status !== "ready"
+              ) {
+                return prev;
+              }
+              return sameSpeechCapabilityStatus(prev, status.transcription)
+                ? prev
+                : status.transcription;
+            });
           }
           if (expressiveConfigured) {
             const nextStatus: SpeechCapabilityStatus = status.expressivePlayback ?? {
@@ -251,6 +283,16 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
               reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
               settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
             };
+            if (isPairedExpressiveDenial(nextStatus)) {
+              pairedExpressiveClientsRef.current.add(client);
+            }
+            if (
+              nextStatus.status === "ready" &&
+              !expressiveReadyMatchesSelection(nextStatus, expressiveSelectionRef.current)
+            ) {
+              setHostExpressive(undefined);
+              return;
+            }
             setHostExpressive((prev) =>
               prev !== undefined &&
               prev.client === client &&
@@ -264,12 +306,22 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
         () => {
           if (!live || requestSeq !== latestRequest) return;
           if (expressiveConfigured && !upgradeOnly) {
-            const fallback = localExpressiveRef.current;
-            setHostExpressive(
-              fallback.status === "unavailable"
-                ? { client, key: expressiveKey, status: fallback }
-                : undefined,
-            );
+            setHostExpressive((prev) => {
+              if (pairedExpressiveClientsRef.current.has(client)) {
+                const denial: SpeechCapabilityStatus = {
+                  status: "unavailable",
+                  reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+                  settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+                };
+                return prev !== undefined &&
+                  prev.client === client &&
+                  prev.key === expressiveKey &&
+                  sameSpeechCapabilityStatus(prev.status, denial)
+                  ? prev
+                  : { client, key: expressiveKey, status: denial };
+              }
+              return undefined;
+            });
           }
         },
       );
@@ -340,13 +392,25 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
     } else if (matchedHostExpressive === undefined) {
       expressivePlayback = {
         status: "unavailable",
-        reason: EXPRESSIVE_PLAYBACK_PENDING_REASON,
+        reason: pairedExpressiveClientsRef.current.has(client)
+          ? EXPRESSIVE_PLAYBACK_PAIRED_REASON
+          : EXPRESSIVE_PLAYBACK_PENDING_REASON,
         settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
       };
     } else if (matchedHostExpressive.status === "unavailable") {
       expressivePlayback = matchedHostExpressive;
-    } else if (currentLocalExpressive.status !== "ready") {
-      expressivePlayback = currentLocalExpressive;
+    } else if (
+      currentLocalExpressive.status !== "ready" ||
+      !expressiveReadyMatchesSelection(matchedHostExpressive, props.settings.expressivePlayback)
+    ) {
+      expressivePlayback =
+        currentLocalExpressive.status !== "ready"
+          ? currentLocalExpressive
+          : {
+              status: "unavailable",
+              reason: EXPRESSIVE_PLAYBACK_PENDING_REASON,
+              settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+            };
     } else {
       expressivePlayback = matchedHostExpressive;
     }

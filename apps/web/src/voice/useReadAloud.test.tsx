@@ -605,6 +605,7 @@ describe("reading a reply aloud on the computer", () => {
         status: "ready",
         providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
         modelId: "gpt-realtime-2.1-mini" as never,
+        voice: "marin" as never,
       },
     });
     const openAiInstance = {

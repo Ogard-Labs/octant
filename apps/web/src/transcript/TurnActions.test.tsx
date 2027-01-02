@@ -271,6 +271,7 @@ describe("TurnActions", () => {
           status: "ready",
           providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
           modelId: "gpt-realtime-2.1-mini" as never,
+          voice: "marin" as never,
         },
       });
       const onOpenSettings = vi.fn();
@@ -359,7 +360,7 @@ describe("TurnActions", () => {
         }),
     );
     const client = { ...fakeSpeechClient().client, status };
-    render(
+    const view = render(
       <SpeechCapabilityProvider
         client={client}
         instances={[openAiInstance as never]}
@@ -395,6 +396,22 @@ describe("TurnActions", () => {
     });
     expect(screen.queryByRole("button", { name: /Expressive playback/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Change expressive playback/i })).toBeNull();
+
+    // Even if the account is later disabled and a refresh fails, paired browsers must NOT show repair controls.
+    status.mockRejectedValueOnce(new Error("offline"));
+    view.rerender(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={[{ ...openAiInstance, enabled: false } as never]}
+        onOpenSettings={vi.fn()}
+        settings={speechTestSettings({ expressivePlayback: true })}
+      >
+        <TurnActions copyValue="Paired reply." latest outcome="completed" />
+      </SpeechCapabilityProvider>,
+    );
+    await waitFor(() => expect(status).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: /Expressive playback/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Change expressive playback/i })).toBeNull();
   });
 
   it("surfaces expressive playback failures visibly in TurnActions with zero silent fallback and lets the person dismiss them", async () => {
@@ -414,6 +431,7 @@ describe("TurnActions", () => {
           status: "ready",
           providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
           modelId: "gpt-realtime-2.1-mini" as never,
+          voice: "marin" as never,
         },
         expressiveFailure: new SpeechClientFailure({
           message: "OpenAI rejected the API key for expressive playback.",
