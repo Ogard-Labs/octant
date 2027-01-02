@@ -11,6 +11,7 @@ import {
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { canvasSelectionDisplayName } from "@octant/domain";
 import { canvasStrokeBounds } from "./canvasTools";
 import {
   decodeMentionableThreadId,
@@ -239,14 +240,21 @@ export function canvasCommentsAgentPrompt(input: {
   ].join("\n");
 }
 
+/** The names come from titles, which hold more than a selection's name may. */
+function namedForSending(selection: CanvasSelectionWithoutId): CanvasSelectionWithoutId {
+  const displayName = canvasSelectionDisplayName(selection.displayName);
+  if (selection.scope === "whole-canvas") return { ...selection, displayName };
+  const label = canvasSelectionDisplayName(selection.target.label, displayName);
+  return { ...selection, displayName, target: { ...selection.target, label } };
+}
+
 /**
  * Hands the turn to the owning thread through its message queue, which the
  * composer's own sends use too, so it is the person's ordinary message. A
  * comment sent to the agent and an answer to a choice block both go this way. The
  * host dispatches it as the thread's next turn under the thread's own authority.
- * The Canvas rides along as context where that mode's turn can carry one; a
- * folder or checkout turn names it in the prompt and the agent reads it with the
- * Canvas tool.
+ * Every mode's turn carries the Canvas as context, and the prompt names it too,
+ * so the agent can read it with the Canvas tool.
  */
 export async function enqueueCanvasCommentTurn(
   client: {
@@ -260,14 +268,14 @@ export async function enqueueCanvasCommentTurn(
     threadId: decodeMentionableThreadId(turn.threadId),
   };
   const selectionEntry = {
-    ...turn.canvasSelection,
+    ...namedForSending(turn.canvasSelection),
     id: decodeCanvasContextSelectionId(await stableUuid(turn.attemptKey, "selection")),
   };
   const moreEntries = await Promise.all(
     (turn.moreSelections ?? [])
       .slice(0, MAX_FOLDERLESS_TURN_CANVAS_SELECTIONS - 1)
       .map(async (selection, index) => ({
-        ...selection,
+        ...namedForSending(selection),
         id: decodeCanvasContextSelectionId(
           await stableUuid(turn.attemptKey, `selection:${String(index + 1)}`),
         ),
