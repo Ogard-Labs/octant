@@ -4,8 +4,10 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
   answerMobileCredentialRequest,
   executeMobileCommandCredential,
+  listMobileCredentialRequestActions,
   listMobileCredentialRequests,
   readMobileCommandCredentials,
+  startMobileCredentialRequest,
 } from "./mobileCredentialRequestsClient";
 import { createPairedCredentialRequestsClient } from "./pairedCredentialRequestsClient";
 
@@ -155,5 +157,114 @@ describe("paired and mobile credential request clients", () => {
     await expect(
       listMobileCredentialRequests({ transport, threadId: card.threadId }),
     ).rejects.toThrow();
+  });
+
+  it("supports allow-managed answers and person-initiated action discovery/start on paired web and mobile", async () => {
+    const bindingId = "00000000-0000-4000-8000-0000000000aa";
+    const managedCard = {
+      ...card,
+      threadRoute: "text" as const,
+      hostLabel: "Studio Mac",
+      managedBindings: [
+        {
+          bindingId,
+          displayName: "Work Linear",
+          bindingRevision: "rev-1",
+          hostLabel: "Studio Mac",
+        },
+      ],
+    };
+    const actionsPayload = {
+      available: true,
+      hostLabel: "Studio Mac",
+      operations: [
+        {
+          id: "linear-account-check",
+          label: "Linear API key",
+          reason: "Verify Linear access",
+          consumer: "Linear",
+          destination: "https://api.linear.app",
+          actionLabel: "Check access",
+          readOnly: true,
+          managedBindings: managedCard.managedBindings,
+        },
+      ],
+    };
+
+    const pairedFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/credential-requests/actions")) {
+        return Response.json(actionsPayload);
+      }
+      if (url.includes("/api/credential-requests/start")) {
+        return Response.json({ status: "started", card: managedCard });
+      }
+      if (init?.method === "POST") {
+        return Response.json({ status: "accepted" });
+      }
+      return Response.json({ requests: [managedCard] });
+    });
+    const paired = createPairedCredentialRequestsClient({
+      baseUrl: "http://127.0.0.1",
+      fetch: pairedFetch,
+    });
+    await expect(paired.actions(card.threadId, "text")).resolves.toEqual(actionsPayload);
+    await expect(
+      paired.start({
+        threadId: card.threadId,
+        threadRoute: "text",
+        operationId: "linear-account-check",
+      }),
+    ).resolves.toEqual({ status: "started", card: managedCard });
+    await expect(
+      paired.answer({
+        id: card.id,
+        action: "allow-managed",
+        bindingId,
+        bindingRevision: "rev-1",
+      }),
+    ).resolves.toBe(true);
+
+    const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async (req) => {
+      if (req.path === "/api/credential-requests/actions") {
+        return Response.json(actionsPayload);
+      }
+      if (req.path === "/api/credential-requests/start") {
+        return Response.json({ status: "started", card: managedCard });
+      }
+      if (req.path === "/api/credential-requests" && req.method === "POST") {
+        return Response.json({ status: "accepted" });
+      }
+      return Response.json({ requests: [managedCard] });
+    });
+    const transport: MobileRemoteTransport = { hostId: "h1", authenticatedFetch };
+    await expect(
+      listMobileCredentialRequestActions({
+        transport,
+        threadId: card.threadId,
+        threadRoute: "text",
+      }),
+    ).resolves.toEqual(actionsPayload);
+    await expect(
+      startMobileCredentialRequest({
+        transport,
+        request: {
+          threadId: card.threadId,
+          threadRoute: "text",
+          operationId: "linear-account-check",
+        },
+      }),
+    ).resolves.toEqual({ status: "started", card: managedCard });
+    await expect(
+      answerMobileCredentialRequest({
+        transport,
+        answer: {
+          id: card.id,
+          action: "allow-managed",
+          bindingId,
+          bindingRevision: "rev-1",
+        },
+      }),
+    ).resolves.toBe(true);
   });
 });

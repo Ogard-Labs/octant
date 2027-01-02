@@ -17,6 +17,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { GoogleCliAccountSettings } from "./GoogleCliAccountSettings";
+import { ManagedOnePasswordSettings } from "./ManagedOnePasswordSettings";
 import { ThreadSecretsSettings } from "./ThreadSecretsSettings";
 import "../styles/secret-stores.css";
 import { KeyRound } from "../ui/icons";
@@ -383,6 +384,11 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           <div aria-live="polite">{problemLine}</div>
         </div>
       )}
+
+      <ManagedOnePasswordSettings
+        client={client.managedOnePassword}
+        focusedSetting={props.focusedSetting}
+      />
 
       {threadSecrets === undefined ? null : (
         <ThreadSecretsSettings

@@ -1,6 +1,7 @@
 import { NavigatorAvatar } from "../bots/BotAvatar";
 import "../styles/navigator.css";
 import type { ThreadMentionClient } from "@octant/client-runtime";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
 import { NavigatorFollowing, type NavigatorFollowingClients } from "./NavigatorFollowing";
 import { NavigatorStartContext } from "./navigatorStart";
@@ -74,6 +75,8 @@ export interface NavigatorConversationClients {
    * checkpoints and review flows a hosted conversation has no room for.
    */
   readonly threadMentionClient?: ThreadMentionClient;
+  /** Reads and answers one-use credential cards in Navigator without exposing the full server URL. */
+  readonly credentialRequests?: PairedCredentialRequestsPort;
   /** Follows the threads Navigator's confirmed cards started or messaged; absent, no list is shown. */
   readonly following?: NavigatorFollowingClients;
 }
@@ -706,6 +709,9 @@ function NavigatorConversation(props: {
             {...(props.clients.threadMentionClient === undefined
               ? {}
               : { threadMentionClient: props.clients.threadMentionClient })}
+            {...(props.clients.credentialRequests === undefined
+              ? {}
+              : { pairedCredentialRequests: props.clients.credentialRequests })}
             {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
             {...(props.clients.providerSnapshot === undefined
               ? {}

@@ -216,9 +216,15 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
   tool expansion, and honoring Tools off), folder threads (Work), and checkout
   threads (Code), independently of Bots, when the provider carries app-managed
   tools, the thread is active and outside Plan, the profile allowlist permits
-  the tool where applicable, and the integration is effective; live turns offer
-  `octant_credential` `request` only on routes whose approval card surface is
-  mounted (currently Code, until Chat and Work card surfaces mount).
+  the tool where applicable, and the integration is effective; Chat, Work, and
+  Code turns (and Navigator and Zen cards, with Side Chat withholding the model
+  tool while still allowing person-initiated cards) all mount the same one-use
+  Sign-in card surface. An authorized owner (local window or directly
+  host-person-paired Full device) can also discover and start permitted
+  operations without a model turn via `GET /api/credential-requests/actions`
+  and `POST /api/credential-requests/start`, with the host enforcing archived,
+  Done, Plan, Tools-off, and Chat `readOnly: true` boundaries before opening a
+  card.
   A bundled Azure integration also registers `azure-subscriptions-check`: one
   fixed read-only HTTPS GET to `https://management.azure.com/subscriptions?api-version=2022-12-01`,
   using the person's unexpired short-lived Resource Manager bearer. The card
@@ -241,10 +247,11 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
   rechecks that the same registration still exists at use. The bundled consumer
   registers from its plugin factory through this same port; server startup does
   not import its descriptor or name its operation.
-  - The card is a Sign-in card in the stack of cards that ask above the Code
-    thread's composer, never in the conversation; once the host settles the
-    request, one quiet line with its outcome stays at the end of the
-    conversation ([Thread view: Credential requests](thread-view.md#credential-requests)).
+  - The card is a Sign-in card in the stack of cards that ask above the
+    thread's composer across Chat, Work, Code, Navigator, Zen, Side Chat,
+    paired browsers, and mobile, never in the conversation; once the host
+    settles the request, one quiet line with its outcome stays at the end of
+    the conversation ([Thread view: Credential requests](thread-view.md#credential-requests)).
   - The card submits privately to `/api/credential-requests`, authenticated to
     its originating local window or host-person-paired Full device (maintainer
     decision, 2026-11-12; restricted, read-only, unproved, and
@@ -343,6 +350,16 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
       `secret-store.recorded@1` naming only IDs, `threadRoute`, actor, outcome,
       and typed failure — never secrets, vault addresses, response bodies, or
       raw errors.
+    - **Host-local Settings and management route.** Settings › Password manager
+      exposes the dedicated read-only 1Password vault setup and opaque action
+      binding controls only on the host window through loopback-only
+      `GET`/`POST /api/secret-stores/managed-onepassword` (`cache-control: no-store`,
+      refusing remote/paired principals with `403`). Service account tokens are
+      cleared from renderer state before submission, Broadcast display masking
+      hides draft inputs and vault/account labels, and configuration, binding,
+      and removal changes write redacted `managed-onepassword.*` journal records
+      and immediately abort any in-flight managed lookup on account change or
+      removal.
 
 ## Storage account credentials
 

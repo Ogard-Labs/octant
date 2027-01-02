@@ -4225,14 +4225,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )}
                     {offlineDemo ||
                     transport === undefined ||
+                    !standing.actsAsHostPerson ? null : (
+                      <CredentialRequestCards
+                        allowStartActions={!watchingOnly}
+                        key={`credentials:${selected.hostId}:${selected.threadId}`}
+                        threadId={selected.threadId}
+                        threadRoute={selected.mode}
+                        transport={transport}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
                     !standing.actsAsHostPerson ||
                     selected.mode !== THREAD_ROUTE.checkout ? null : (
                       <>
-                        <CredentialRequestCards
-                          key={`credentials:${selected.hostId}:${selected.threadId}`}
-                          threadId={selected.threadId}
-                          transport={transport}
-                        />
                         {(checkoutState.thread !== undefined
                           ? String(checkoutState.thread.projectId)
                           : selected.projectId) === undefined ? null : (

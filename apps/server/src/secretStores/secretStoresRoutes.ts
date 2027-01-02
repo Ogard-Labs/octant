@@ -16,18 +16,25 @@
 
 import type { WindowId } from "@octant/contracts";
 import {
+  decodeManagedOnePasswordCommand,
   decodeSecretStoresCommand,
+  type ManagedOnePasswordCommand,
   type SecretStoresCommand,
 } from "@octant/contracts/secret-stores";
 import { resolveLocalWindowPrincipal } from "../clientPrincipal";
 import { authenticateRoutePrincipal, readPrincipalRouteContext } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import { secretStoresRefusal, type SecretStoresService } from "./secretStoresService";
+import {
+  managedOnePasswordRefusal,
+  secretStoresRefusal,
+  type SecretStoresService,
+} from "./secretStoresService";
 
 const ROUTES = {
   settings: "/api/secret-stores/settings",
   commands: "/api/secret-stores/commands",
+  managedOnePassword: "/api/secret-stores/managed-onepassword",
 } as const;
 const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
@@ -46,7 +53,10 @@ export function createSecretStoresRouteHandler(dependencies: SecretStoresRouteDe
 
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
-    if (url.pathname !== ROUTES.settings && url.pathname !== ROUTES.commands) return undefined;
+    const isManaged = url.pathname === ROUTES.managedOnePassword;
+    if (url.pathname !== ROUTES.settings && url.pathname !== ROUTES.commands && !isManaged) {
+      return undefined;
+    }
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failure("Secret store requests must use loopback.", 400, null);
@@ -61,8 +71,14 @@ export function createSecretStoresRouteHandler(dependencies: SecretStoresRouteDe
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     if (url.search !== "") return failure("Secret store request is invalid.", 400, origin);
-    const expectedMethod = url.pathname === ROUTES.settings ? "GET" : "POST";
-    if (request.method !== expectedMethod) {
+    const expectedMethod = isManaged
+      ? request.method === "GET" || request.method === "POST"
+        ? request.method
+        : undefined
+      : url.pathname === ROUTES.settings
+        ? "GET"
+        : "POST";
+    if (expectedMethod === undefined || request.method !== expectedMethod) {
       return failure("HTTP method is not supported for this route.", 405, origin);
     }
 
@@ -94,6 +110,21 @@ export function createSecretStoresRouteHandler(dependencies: SecretStoresRouteDe
     }
 
     try {
+      if (isManaged) {
+        if (expectedMethod === "GET") {
+          return json(await dependencies.service.managedOnePasswordStatus(), origin);
+        }
+        let managedCommand: ManagedOnePasswordCommand;
+        try {
+          managedCommand = decodeManagedOnePasswordCommand(body);
+        } catch {
+          return json(managedOnePasswordRefusal("malformed"), origin);
+        }
+        return json(
+          await dependencies.service.executeManagedOnePassword(windowId, managedCommand),
+          origin,
+        );
+      }
       if (expectedMethod === "GET") return json(await dependencies.service.view(), origin);
       let command: SecretStoresCommand;
       try {
@@ -212,7 +243,10 @@ function corsHeaders(origin: string | null): Record<string, string> {
 }
 
 function json(body: unknown, origin: string | null): Response {
-  return Response.json(body, { status: 200, headers: corsHeaders(origin) });
+  return Response.json(body, {
+    status: 200,
+    headers: { ...corsHeaders(origin), "cache-control": "no-store" },
+  });
 }
 
 function failure(message: string, status: number, origin: string | null): Response {

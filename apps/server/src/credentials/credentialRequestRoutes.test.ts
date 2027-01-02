@@ -325,4 +325,227 @@ describe("paired-device one-use credential routes", () => {
     });
     expect(JSON.stringify(receipts)).not.toContain("managed-phone-approved-token");
   });
+
+  it("lists and starts person-initiated 1Password actions for authorized owners across thread routes while enforcing restrictions and racing approvals safely", async () => {
+    const store = new WindowAuthorityStore();
+    const localWindowId = decodeWindowId("00000000-0000-4000-8000-000000000021");
+    const localCapability = randomBytes(32).toString("base64url");
+    store.register({ windowId: localWindowId, capability: localCapability, now: Date.now() });
+    const deviceScope = decodeWindowId(deviceId);
+    const bindingId = "00000000-0000-4000-8000-0000000000cc";
+    const lookupGate = Promise.withResolvers<{ status: "read"; value: string }>();
+    const resolveManaged = vi.fn(async () => lookupGate.promise);
+    const fetch = vi.fn(
+      async (_request: Request) => new Response('{"data":{"viewer":{"id":"account"}}}'),
+    );
+    const service = new CredentialRequests({
+      fetch,
+      hostLabel: "Studio Mac",
+      listManagedBindings: async () => [
+        { bindingId, displayName: "Work Linear", bindingRevision: "rev-1" },
+      ],
+      resolveManaged,
+      verifyManagedBindingCurrent: async () => true,
+    });
+    services.push(service);
+    let threadActive = true;
+    const route = createCredentialRequestRoutes(service, store, {
+      sessionCurrent: () => true,
+      resolveThreadActions: (threadRoute, threadId) => {
+        if (threadId === "plan-thread") {
+          return { available: false, unavailableReason: "Plan mode does not allow 1Password actions." };
+        }
+        if (!threadActive) {
+          return { available: false, unavailableReason: "Archived threads cannot run 1Password actions." };
+        }
+        return {
+          available: true,
+          operations: threadRoute === THREAD_ROUTE.text ? [linearCredentialOperation] : [linearCredentialOperation],
+          current: () => threadActive,
+        };
+      },
+    });
+    const fullPrincipal = createRemoteDevicePrincipal({
+      deviceId: Schema.decodeUnknownSync(DeviceId)(deviceId),
+      hostId: Schema.decodeUnknownSync(StableHostId)(hostId),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(sessionId),
+      credentialGeneration: 1,
+      origin: "https://paired.example",
+      protocolVersion: 1,
+      capabilityDigest: "c".repeat(64),
+      admittedBy: "host-person",
+    });
+    const restrictedPrincipal = createRemoteDevicePrincipal({
+      ...fullPrincipal,
+      accessLevel: "read-only",
+    });
+    const agentPrincipal = createRemoteDevicePrincipal({
+      ...fullPrincipal,
+      origin: AGENT_ACCESS_ORIGIN,
+    });
+    const pairedRequest = (
+      principal: typeof fullPrincipal,
+      path: string,
+      body?: unknown,
+    ): Request => {
+      const req = new Request(`http://127.0.0.1${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        ...(body === undefined
+          ? {}
+          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+      bindPrincipalRouteContext(req, { principal, scopeId: deviceScope });
+      return req;
+    };
+    const localRequest = (path: string, body?: unknown): Request =>
+      new Request(`http://127.0.0.1${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: {
+          "x-octant-window-capability": localCapability,
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+
+    // Unauthorized paired principals get 403 and learn zero binding aliases.
+    for (const denied of [restrictedPrincipal, agentPrincipal]) {
+      const actionsDenied = await route(
+        pairedRequest(denied, "/api/credential-requests/actions?threadId=t-chat&threadRoute=text"),
+      );
+      expect(actionsDenied?.status).toBe(403);
+      expect(await actionsDenied?.text()).not.toContain("Work Linear");
+      const startDenied = await route(
+        pairedRequest(denied, "/api/credential-requests/start", {
+          threadId: "t-chat",
+          threadRoute: THREAD_ROUTE.text,
+          operationId: linearCredentialOperation.id,
+        }),
+      );
+      expect(startDenied?.status).toBe(403);
+    }
+
+    // Plan thread is refused on both listing and starting.
+    const planActions = await route(
+      localRequest("/api/credential-requests/actions?threadId=plan-thread&threadRoute=checkout"),
+    );
+    expect(planActions?.status).toBe(200);
+    expect(await planActions?.json()).toMatchObject({
+      available: false,
+      unavailableReason: "Plan mode does not allow 1Password actions.",
+      operations: [],
+    });
+    const planStart = await route(
+      localRequest("/api/credential-requests/start", {
+        threadId: "plan-thread",
+        threadRoute: THREAD_ROUTE.checkout,
+        operationId: linearCredentialOperation.id,
+      }),
+    );
+    expect(planStart?.status).toBe(403);
+
+    // Owner lists actions on a text thread and starts a card without a model turn.
+    const listed = await route(
+      localRequest("/api/credential-requests/actions?threadId=t-chat&threadRoute=text"),
+    );
+    expect(listed?.status).toBe(200);
+    expect(await listed?.json()).toMatchObject({
+      available: true,
+      hostLabel: "Studio Mac",
+      operations: [
+        {
+          id: linearCredentialOperation.id,
+          readOnly: true,
+          managedBindings: [
+            { bindingId, displayName: "Work Linear", bindingRevision: "rev-1", hostLabel: "Studio Mac" },
+          ],
+        },
+      ],
+    });
+
+    const started = await route(
+      localRequest("/api/credential-requests/start", {
+        threadId: "t-chat",
+        threadRoute: THREAD_ROUTE.text,
+        operationId: linearCredentialOperation.id,
+      }),
+    );
+    expect(started?.status).toBe(200);
+    const startBody = (await started?.json()) as { status: string; card?: { id: string } };
+    expect(startBody.status).toBe("started");
+    const cardId = startBody.card?.id;
+    expect(cardId).toBeDefined();
+
+    // Desktop and phone race to approve the same pending card; strictly one succeeds.
+    const desktopApprove = route(
+      localRequest("/api/credential-requests", {
+        id: cardId,
+        action: "allow-managed",
+        bindingId,
+        bindingRevision: "rev-1",
+      }),
+    );
+    const phoneApprove = route(
+      pairedRequest(fullPrincipal, "/api/credential-requests", {
+        id: cardId,
+        action: "allow-managed",
+        bindingId,
+        bindingRevision: "rev-1",
+      }),
+    );
+    lookupGate.resolve({ status: "read", value: "single-dispatch-token" });
+    const [desktopReply, phoneReply] = await Promise.all([desktopApprove, phoneApprove]);
+    const outcomes = [
+      ((await desktopReply?.json()) as { status: string }).status,
+      ((await phoneReply?.json()) as { status: string }).status,
+    ].sort();
+    expect(outcomes).toEqual(["accepted", "refused"]);
+    expect(resolveManaged).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    threadActive = false;
+  });
+
+  it("aborts an in-flight managed lookup with changed and zero dispatches when the account changes mid-read", async () => {
+    const store = new WindowAuthorityStore();
+    const localWindowId = decodeWindowId("00000000-0000-4000-8000-000000000031");
+    const localCapability = randomBytes(32).toString("base64url");
+    store.register({ windowId: localWindowId, capability: localCapability, now: Date.now() });
+    const bindingId = "00000000-0000-4000-8000-0000000000dd";
+    const lookupGate = Promise.withResolvers<{ status: "read"; value: string }>();
+    const fetch = vi.fn(
+      async (_request: Request) => new Response('{"data":{"viewer":{"id":"account"}}}'),
+    );
+    const service = new CredentialRequests({
+      fetch,
+      listManagedBindings: async () => [
+        { bindingId, displayName: "Work Linear", bindingRevision: "rev-2" },
+      ],
+      resolveManaged: async () => lookupGate.promise,
+      verifyManagedBindingCurrent: async () => true,
+    });
+    services.push(service);
+    const pending = service.request({
+      windowId: String(localWindowId),
+      threadId: "t-unlink",
+      threadRoute: THREAD_ROUTE.folder,
+      ownerVisible: true,
+      operation: linearCredentialOperation,
+      current: () => true,
+      signal: new AbortController().signal,
+    });
+    const id = service.view(String(localWindowId), "t-unlink").requests[0]?.id;
+    const answering = service.answer(
+      String(localWindowId),
+      { id: String(id), action: "allow-managed", bindingId, bindingRevision: "rev-2" },
+      { ownerAuthorized: true },
+    );
+    service.notifyManagedAccountChanged(true);
+    lookupGate.resolve({ status: "read", value: "stale-unlinked-token" });
+    await answering;
+    expect(await pending).toEqual({ status: "failed" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(service.view(String(localWindowId), "t-unlink").requests[0]).toMatchObject({
+      state: "failed",
+      failure: "changed",
+    });
+  });
 });

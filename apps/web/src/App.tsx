@@ -780,6 +780,7 @@ import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import { NavigatorAvatarContext } from "./bots/BotAvatar";
+import { createLocalCredentialRequestsPort } from "./credentials/CredentialRequests";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { useNavigatorAsks, type NavigatorShown } from "./navigator/useNavigatorAsks";
 import type { NavigatorActiveWorkProps } from "./navigator/NavigatorActiveWork";
@@ -6045,6 +6046,10 @@ function LaunchedShell(
       return undefined;
     }
   }, [props.launch.serverUrl, props.projectWindowCapability]);
+  const navigatorCredentialRequestsPort = useMemo(
+    () => createLocalCredentialRequestsPort(props.launch.serverUrl, props.projectWindowCapability),
+    [props.launch.serverUrl, props.projectWindowCapability],
+  );
   // Navigator's Following list reads this computer's active work, as the
   // Agents page does, and opens a thread the way Navigator's own asks do
   // (below); that is read at the click so the clients keep their identity.
@@ -6079,6 +6084,9 @@ function LaunchedShell(
             ...(navigatorMentionClient === undefined
               ? {}
               : { threadMentionClient: navigatorMentionClient }),
+            ...(navigatorCredentialRequestsPort === undefined
+              ? {}
+              : { credentialRequests: navigatorCredentialRequestsPort }),
           },
     [
       folderlessThreadClient,
@@ -6086,6 +6094,7 @@ function LaunchedShell(
       folderlessThreadReads,
       navigatorActiveWorkClient,
       navigatorAssistantClient,
+      navigatorCredentialRequestsPort,
       navigatorMentionClient,
       providerController.snapshot,
     ],

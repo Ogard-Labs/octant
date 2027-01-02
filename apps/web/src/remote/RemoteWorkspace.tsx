@@ -767,7 +767,10 @@ function RemoteFolderlessThreadSurface(
             ? {}
             : { browserAutomationClient: props.clients.browserAutomation })}
           {...(props.actsAsHostPerson && props.readOnly !== true
-            ? { memoryProposalClient: props.clients.project }
+            ? {
+                memoryProposalClient: props.clients.project,
+                pairedCredentialRequests: props.clients.credentialRequests,
+              }
             : {})}
           narrow
           readOnly={toolsOff || props.readOnly === true}
@@ -884,6 +887,11 @@ function RemoteFolderSurface(
               mutationClient={props.clients.workMutation}
               requestClient={props.clients.workRequest}
               pairedThreadSecrets={props.actsAsHostPerson ? props.clients.threadSecrets : undefined}
+              pairedCredentialRequests={
+                props.actsAsHostPerson && props.readOnly !== true
+                  ? props.clients.credentialRequests
+                  : undefined
+              }
               {...(terminalSessionClient === undefined ? {} : { terminalSessionClient })}
               {...(props.actsAsHostPerson && props.readOnly !== true
                 ? { memoryProposalClient: props.clients.project }

@@ -6,6 +6,7 @@ import type {
   CredentialRequestFailure,
   CredentialRequestCard as Card,
 } from "@octant/contracts/credential-request";
+import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { AskAnswer, AskCardHead, useAskPlace, AskCardError } from "../ui/base/OctantApprovalCard";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -23,18 +24,18 @@ const statusText = {
 const failureText: Readonly<Record<CredentialRequestFailure, string>> = {
   locked: "Unlock 1Password yourself, then request a new card.",
   missing: "The selected field was not found. Check its reference, then request a new card.",
-  "not-linked": "Link 1Password in Settings > Password manager, then request a new card.",
+  "not-linked": "Link 1Password in Settings › Password manager, then request a new card.",
   changed: "The linked password manager changed during lookup. Review it, then request a new card.",
   unavailable:
     "1Password could not be reached. Check its CLI and connection, then request a new card.",
   "invalid-reference":
     "Use a valid 1Password field reference containing a token, then request a new card.",
   "invalid-token":
-    "The connected 1Password service account token was rejected or revoked. Replace it in Settings > Password manager, then request a new card.",
+    "The connected 1Password service account token was rejected or revoked. Replace it in Settings › Password manager, then request a new card.",
   "rate-limited": "The request was rate-limited. Wait a moment, then request a new card.",
-  "host-unlock-required": "Unlock this computer's credential store, then request a new card.",
+  "host-unlock-required": "Unlock this computer's credential storage, then request a new card.",
   "unverified-scope":
-    "The connected 1Password vault scope could not be verified. Check Settings > Password manager, then request a new card.",
+    "The connected 1Password vault scope could not be verified. Check Settings › Password manager, then request a new card.",
   "write-access-refused":
     "The connected 1Password service account has write access and was refused. Use a read-only dedicated vault, then request a new card.",
 };
@@ -74,6 +75,8 @@ export function CredentialRequestResult({ card }: { readonly card: SettledCreden
   );
 }
 
+type InputMode = "managed" | "manual" | "linked";
+
 /**
  * A sign-in on the card every ask is drawn on. Its root is the form, so Enter
  * in the field submits; nothing typed is kept once it is sent or the host
@@ -83,7 +86,13 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
   const id = useId();
   const root = useRef<HTMLFormElement>(null);
   const place = useAskPlace(root);
-  const [linked, setLinked] = useState(false);
+  const hideIdentities = useHideAccountIdentities();
+  const managedBindings = props.card.managedBindings ?? [];
+  const hasManaged = managedBindings.length > 0;
+  const [mode, setMode] = useState<InputMode>(hasManaged ? "managed" : "manual");
+  const [selectedBindingId, setSelectedBindingId] = useState<string>(
+    managedBindings[0]?.bindingId ?? "",
+  );
   const [reference, setReference] = useState("");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,17 +100,46 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState<string>();
   const inFlight = useRef(false);
+
+  const effectiveMode: InputMode = mode === "managed" && !hasManaged ? "manual" : mode;
+  const activeBinding =
+    managedBindings.find((binding) => binding.bindingId === selectedBindingId) ??
+    managedBindings[0];
+  const canSubmit =
+    effectiveMode === "managed"
+      ? activeBinding !== undefined
+      : effectiveMode === "linked"
+        ? reference.trim().length > 0
+        : secret.trim().length > 0;
+
+  const switchMode = (next: InputMode) => {
+    setMode(next);
+    setSecret("");
+    setReference("");
+    setRevealed(false);
+    setError(undefined);
+  };
+
   const send = async (action: "allow" | "decline") => {
     if (inFlight.current || accepted) return;
     inFlight.current = true;
     setBusy(true);
     setError(undefined);
-    const answer: CredentialRequestAnswer =
-      action === "decline"
-        ? { id: props.card.id, action }
-        : linked
-          ? { id: props.card.id, action: "allow-linked", store: "onepassword", reference }
-          : { id: props.card.id, action, secret };
+    let answer: CredentialRequestAnswer;
+    if (action === "decline") {
+      answer = { id: props.card.id, action: "decline" };
+    } else if (effectiveMode === "managed" && activeBinding !== undefined) {
+      answer = {
+        id: props.card.id,
+        action: "allow-managed",
+        bindingId: activeBinding.bindingId,
+        bindingRevision: activeBinding.bindingRevision,
+      };
+    } else if (effectiveMode === "linked") {
+      answer = { id: props.card.id, action: "allow-linked", store: "onepassword", reference };
+    } else {
+      answer = { id: props.card.id, action: "allow", secret };
+    }
     // Do not retain the entry after submission, even if the network fails.
     setSecret("");
     setReference("");
@@ -118,6 +156,19 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
       setBusy(false);
     }
   };
+
+  const shownDestination = hideIdentities ? "Hidden destination" : props.card.destination;
+  const shownComputer =
+    props.card.hostLabel === undefined
+      ? undefined
+      : hideIdentities
+        ? "this computer"
+        : props.card.hostLabel;
+  const destinationLine =
+    shownComputer === undefined
+      ? `${shownDestination} · One use`
+      : `${shownDestination} · on ${shownComputer} · One use`;
+
   return (
     <form
       ref={root}
@@ -129,75 +180,159 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
-        if ((linked ? reference : secret).trim()) void send("allow");
+        if (canSubmit) void send("allow");
       }}
     >
       <AskCardHead
         kind="sign-in"
         place={place}
-        question={<label htmlFor={id}>{props.card.label}</label>}
+        question={
+          effectiveMode === "managed" ? (
+            <span id={`${id}-title`}>{props.card.label}</span>
+          ) : (
+            <label htmlFor={id}>{props.card.label}</label>
+          )
+        }
         questionId={`${id}-title`}
         reason={props.card.reason}
       />
       <div className="ask-card__body">
-        <p className="credential-request-card__destination">{props.card.destination} · One use</p>
-        <OctantButton
-          className="credential-request-card__toggle"
-          type="button"
-          variant="ghost"
-          disabled={busy || accepted}
-          onClick={() => {
-            setLinked(!linked);
-            setSecret("");
-            setReference("");
-            setRevealed(false);
-            setError(undefined);
-          }}
-        >
-          {linked ? "Enter token manually" : "Use 1Password reference"}
-        </OctantButton>
-        {linked ? (
-          <p className="credential-request-card__reason">
-            Use a field reference from an already linked password manager. Octant will not link or
-            unlock it.
-          </p>
-        ) : null}
-        <div className="credential-request-card__field">
-          <OctantInput
-            id={id}
-            type={linked || revealed ? "text" : "password"}
-            aria-label={linked ? "1Password field reference" : undefined}
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="off"
-            value={linked ? reference : secret}
-            maxLength={linked ? 512 : 4096}
+        <p className="credential-request-card__destination">{destinationLine}</p>
+        {hasManaged ? (
+          <div className="credential-request-card__modes">
+            {effectiveMode !== "managed" ? (
+              <OctantButton
+                className="credential-request-card__toggle"
+                type="button"
+                variant="ghost"
+                disabled={busy || accepted}
+                onClick={() => switchMode("managed")}
+              >
+                Use connected 1Password account
+              </OctantButton>
+            ) : null}
+            {effectiveMode !== "manual" ? (
+              <OctantButton
+                className="credential-request-card__toggle"
+                type="button"
+                variant="ghost"
+                disabled={busy || accepted}
+                onClick={() => switchMode("manual")}
+              >
+                Enter token manually
+              </OctantButton>
+            ) : null}
+            {effectiveMode !== "linked" ? (
+              <OctantButton
+                className="credential-request-card__toggle"
+                type="button"
+                variant="ghost"
+                disabled={busy || accepted}
+                onClick={() => switchMode("linked")}
+              >
+                Use 1Password CLI (may require unlock)
+              </OctantButton>
+            ) : null}
+          </div>
+        ) : (
+          <OctantButton
+            className="credential-request-card__toggle"
+            type="button"
+            variant="ghost"
             disabled={busy || accepted}
-            onChange={(event) => {
-              if (linked) setReference(event.target.value);
-              else setSecret(event.target.value);
-              setError(undefined);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
-            }}
-            aria-describedby={`${id}-privacy${error === undefined ? "" : ` ${id}-error`}`}
-            aria-invalid={error !== undefined}
-            placeholder={linked ? "op://vault/item/field" : "Paste token"}
-          />
-          {linked ? null : (
-            <OctantIconButton
-              className="credential-request-card__reveal"
-              type="button"
-              label={revealed ? "Hide token" : "Show token"}
-              aria-pressed={revealed}
-              disabled={busy || accepted || !secret}
-              onClick={() => setRevealed(!revealed)}
-            >
-              {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
-            </OctantIconButton>
-          )}
-        </div>
+            onClick={() => switchMode(effectiveMode === "linked" ? "manual" : "linked")}
+          >
+            {effectiveMode === "linked" ? "Enter token manually" : "Use 1Password reference"}
+          </OctantButton>
+        )}
+
+        {effectiveMode === "managed" && activeBinding !== undefined ? (
+          <fieldset
+            aria-label="Connected 1Password account"
+            className="credential-request-card__managed-list"
+            disabled={busy || accepted}
+          >
+            {managedBindings.map((binding, index) => {
+              const label = hideIdentities
+                ? `Connected account ${String(index + 1)}`
+                : binding.displayName;
+              const checked = activeBinding.bindingId === binding.bindingId;
+              return (
+                <label className="credential-request-card__managed-option" key={binding.bindingId}>
+                  <input
+                    checked={checked}
+                    name={`${id}-managed-binding`}
+                    onChange={() => {
+                      setSelectedBindingId(binding.bindingId);
+                      setError(undefined);
+                    }}
+                    type="radio"
+                    value={binding.bindingId}
+                  />
+                  <span>{label}</span>
+                </label>
+              );
+            })}
+            <p className="credential-request-card__reason">
+              Reads from the dedicated read-only 1Password vault on{" "}
+              {shownComputer ?? "this computer"} without an on-screen 1Password prompt.
+            </p>
+          </fieldset>
+        ) : (
+          <>
+            {effectiveMode === "linked" ? (
+              <p className="credential-request-card__reason">
+                Use a field reference from an already linked password manager. May require unlock on
+                this computer; Octant will not link or unlock it.
+              </p>
+            ) : null}
+            <div className="credential-request-card__field">
+              <OctantInput
+                id={id}
+                type={
+                  effectiveMode === "linked"
+                    ? hideIdentities
+                      ? "password"
+                      : "text"
+                    : revealed && !hideIdentities
+                      ? "text"
+                      : "password"
+                }
+                aria-label={effectiveMode === "linked" ? "1Password field reference" : undefined}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="off"
+                value={effectiveMode === "linked" ? reference : secret}
+                maxLength={effectiveMode === "linked" ? 512 : 4096}
+                disabled={busy || accepted}
+                onChange={(event) => {
+                  if (effectiveMode === "linked") setReference(event.target.value);
+                  else setSecret(event.target.value);
+                  setError(undefined);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+                }}
+                aria-describedby={`${id}-privacy${error === undefined ? "" : ` ${id}-error`}`}
+                aria-invalid={error !== undefined}
+                placeholder={effectiveMode === "linked" ? "op://vault/item/field" : "Paste token"}
+              />
+              {effectiveMode === "linked" || hideIdentities ? null : (
+                <OctantIconButton
+                  className="credential-request-card__reveal"
+                  type="button"
+                  label={revealed ? "Hide token" : "Show token"}
+                  aria-pressed={revealed}
+                  disabled={busy || accepted || !secret}
+                  onClick={() => setRevealed(!revealed)}
+                >
+                  {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                </OctantIconButton>
+              )}
+            </div>
+          </>
+        )}
+
         {busy || accepted ? (
           <p className="credential-request-card__progress" role="status">
             {busy ? "Sending request…" : "Waiting for confirmation…"}
@@ -227,11 +362,11 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
           </AskAnswer>
           <AskAnswer
             aria-busy={busy}
-            disabled={busy || accepted || !(linked ? reference : secret).trim()}
+            disabled={busy || accepted || !canSubmit}
             tone="proceed"
             type="submit"
           >
-            {props.card.actionLabel}
+            {effectiveMode === "managed" ? "Allow once" : props.card.actionLabel}
           </AskAnswer>
         </div>
       </div>

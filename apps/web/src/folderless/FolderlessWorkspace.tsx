@@ -150,6 +150,7 @@ import { ThreadWorkShelf } from "./ThreadWorkShelf";
 import type { FolderlessThreadController } from "./useFolderlessThreadController";
 import { ToolsOffConversation } from "./ToolsOffConversation";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
@@ -165,6 +166,11 @@ import type {
 } from "@octant/client-runtime/image-generation-client";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { GeneratedImageJobs, useGeneratedImageJobs } from "../image/GeneratedImageList";
+import {
+  CredentialRequestResults,
+  CredentialRequests,
+} from "../credentials/CredentialRequests";
+import { OnePasswordThreadAction } from "../credentials/OnePasswordThreadAction";
 import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";
 import {
@@ -284,6 +290,7 @@ export interface FolderlessWorkspaceProps {
   readonly onRemoveExtensionSelection?: FolderlessComposerProps["onRemoveExtensionSelection"];
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  readonly pairedCredentialRequests?: PairedCredentialRequestsPort | undefined;
   readonly messageQueueClient?: ThreadMessageQueueClient;
   readonly canvasClient?: CanvasClient;
   readonly imageGenerationClient?: ImageGenerationClient;
@@ -2532,6 +2539,24 @@ function OrdinaryFolderlessWorkspace(
             />
           )}
           <ThreadFoot>
+            {activeThreadId === undefined ? null : (
+              <CredentialRequestResults
+                key={`credentials-${String(activeThreadId)}`}
+                threadId={String(activeThreadId)}
+                serverUrl={props.serverUrl}
+                windowCapability={props.windowCapability}
+                paired={props.pairedCredentialRequests}
+              />
+            )}
+            {activeThreadId === undefined || readOnly || archived ? null : (
+              <OnePasswordThreadAction
+                threadId={String(activeThreadId)}
+                threadRoute={THREAD_ROUTE.text}
+                serverUrl={props.serverUrl}
+                windowCapability={props.windowCapability}
+                paired={props.pairedCredentialRequests}
+              />
+            )}
             <ThreadVideoClips
               scopeId={
                 activeThreadId === undefined
@@ -2665,6 +2690,15 @@ function OrdinaryFolderlessWorkspace(
                 kind="permission"
                 label="Browser origin approval"
                 summary={browserApprovalSummary(pendingBrowserApproval)}
+              />
+            )}
+            {activeThreadId === undefined || readOnly || archived ? null : (
+              <CredentialRequests
+                key={`credentials-${String(activeThreadId)}`}
+                threadId={String(activeThreadId)}
+                serverUrl={props.serverUrl}
+                windowCapability={props.windowCapability}
+                paired={props.pairedCredentialRequests}
               />
             )}
             <ExtensionToolApprovalPrompt

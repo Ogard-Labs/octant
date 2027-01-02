@@ -37,7 +37,10 @@ import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy
 import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CheckoutThreadService } from "../checkout/checkoutThreadService";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import { createCredentialTool } from "../credentials/credentialTool";
+import { registeredCredentialOperations } from "../credentials/credentialRequestTools";
+import type { CredentialRequests } from "../credentials/credentialRequests";
 import {
   closeSecretCardsOnMessage,
   recordDeclineReasonAsMessageSent,
@@ -500,6 +503,9 @@ export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    readonly credentialRequests?: CredentialRequests;
+    readonly credentialOperations?: () => ReadonlyArray<CredentialOperation>;
+    readonly credentialScopeCurrent?: (windowId: WindowId) => boolean;
     /** Inline HTML visual preview and render tool for one folder turn. */
     readonly htmlVisualToolsFor?: (input: {
       readonly windowId: WindowId;
@@ -2445,6 +2451,46 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
                         !isRoutineHostScope(input.windowId)
                       : computer !== undefined),
               }),
+              ...(deps.credentialRequests === undefined ||
+              deps.credentialOperations === undefined ||
+              deps.credentialScopeCurrent === undefined
+                ? {}
+                : {
+                    registered: registeredCredentialOperations({
+                      service: deps.credentialRequests,
+                      windowId: String(input.windowId),
+                      authority: {
+                        mode: THREAD_ROUTE.folder,
+                        threadId: String(input.thread.id),
+                        projectId: String(input.thread.projectId),
+                        ...(input.thread.bindingRevisionId === undefined
+                          ? {}
+                          : { bindingRevisionId: String(input.thread.bindingRevisionId) }),
+                        providerInstanceId: String(input.thread.providerInstanceId),
+                        modelId: input.thread.modelId,
+                        readThread: () => {
+                          const currentThread = folderThreadProjection.read(input.thread.id);
+                          if (currentThread === undefined) return undefined;
+                          const effectiveAccess =
+                            runningFolderTurns.get(String(input.thread.id))?.access ??
+                            currentThread.access;
+                          return {
+                            lifecycle: currentThread.lifecycle,
+                            projectId: String(currentThread.projectId),
+                            ...(currentThread.bindingRevisionId === undefined
+                              ? {}
+                              : { bindingRevisionId: String(currentThread.bindingRevisionId) }),
+                            providerInstanceId: String(currentThread.providerInstanceId),
+                            modelId: currentThread.modelId,
+                            executionPolicy: folderAccessOf(effectiveAccess).executionPolicy,
+                          };
+                        },
+                      },
+                      operations: deps.credentialOperations,
+                      windowCurrent: () => deps.credentialScopeCurrent!(input.windowId),
+                      ownerVisible: true,
+                    }),
+                  }),
             });
         const planProposalTools =
           !browserSupported ||

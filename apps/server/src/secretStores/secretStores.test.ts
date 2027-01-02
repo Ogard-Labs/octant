@@ -857,6 +857,18 @@ describe("an MCP server's secret that comes from a linked store", () => {
 describe("secret store routes", () => {
   function route() {
     const service = {
+      managedOnePasswordStatus: vi.fn(async () => ({
+        kind: "managed-onepassword-status" as const,
+        status: {
+          available: true,
+          configured: false,
+          bindings: [],
+          availableOperations: [],
+        },
+      })),
+      executeManagedOnePassword: vi.fn(async () => ({
+        kind: "managed-onepassword-removed" as const,
+      })),
       view: vi.fn(async () => ({
         kind: "secret-stores-view" as const,
         brokerAvailable: true,
@@ -949,6 +961,181 @@ describe("secret store routes", () => {
     expect(await handler(new Request("http://127.0.0.1:13773/api/replica-store/commands"))).toBe(
       undefined,
     );
+  });
+
+  it("keeps /api/secret-stores/managed-onepassword host-local with no-store and refuses remote devices and malformed commands", async () => {
+    const { handler, service } = route();
+    const getStatus = await handler(
+      asLocalWindow(
+        new Request("http://127.0.0.1:13773/api/secret-stores/managed-onepassword", {
+          headers: { "x-octant-window-capability": "capability" },
+        }),
+      ),
+    );
+    expect(getStatus?.status).toBe(200);
+    expect(getStatus?.headers.get("cache-control")).toBe("no-store");
+    expect(service.managedOnePasswordStatus).toHaveBeenCalledOnce();
+
+    const remotePost = new Request("http://127.0.0.1:13773/api/secret-stores/managed-onepassword", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "remove" }),
+    });
+    bindPrincipalRouteContext(remotePost, {
+      principal: {
+        kind: "remote-device",
+        deviceId: "device" as never,
+        sessionId: "session" as never,
+        hostId: "host" as never,
+      } as never,
+      scopeId: WINDOW,
+    });
+    expect((await handler(remotePost))?.status).toBe(403);
+    expect(service.executeManagedOnePassword).not.toHaveBeenCalled();
+
+    const malformed = await handler(
+      asLocalWindow(
+        new Request("http://127.0.0.1:13773/api/secret-stores/managed-onepassword", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": "capability",
+          },
+          body: JSON.stringify({ kind: "reveal-token" }),
+        }),
+      ),
+    );
+    expect(await malformed?.json()).toMatchObject({
+      kind: "managed-onepassword-refused",
+      reason: "malformed",
+    });
+
+    const validRemove = await handler(
+      asLocalWindow(
+        new Request("http://127.0.0.1:13773/api/secret-stores/managed-onepassword", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": "capability",
+          },
+          body: JSON.stringify({ kind: "remove" }),
+        }),
+      ),
+    );
+    expect(validRemove?.status).toBe(200);
+    expect(service.executeManagedOnePassword).toHaveBeenCalledWith(WINDOW, { kind: "remove" });
+  });
+});
+
+describe("managed 1Password service journaling and callbacks", () => {
+  it("journals redacted configure, binding, and remove records without leaking tokens or vault paths", async () => {
+    const h = await host();
+    const accountId = "11111111-1111-4111-8111-111111111111";
+    const bindingId = "22222222-2222-4222-8222-222222222222";
+    const changes: Array<{ readonly accountChanged: boolean }> = [];
+    const fakeToken = "ops_secret_token_never_journaled_9911";
+    const managedService = createSecretStoresService({
+      broker: {
+        ...makeSecretStoreBrokerClient({ url: h.broker.url, token: h.broker.token }),
+        managedOnePasswordStatus: async () => ({
+          status: "ok",
+          configured: true,
+          account: {
+            accountId,
+            displayName: "Dedicated vault",
+            vaultId: "v".repeat(26),
+            vaultTitle: "Octant Read-Only",
+            signInHost: "my.1password.com",
+            activeItemCount: 2,
+            configuredAt: NOW,
+            revision: "rev-1",
+            ownerConfirmedReadOnlyScope: true,
+          },
+          bindings: [],
+        }),
+        managedOnePasswordConfigure: async () => ({
+          status: "configured",
+          account: {
+            accountId,
+            displayName: "Dedicated vault",
+            vaultId: "v".repeat(26),
+            vaultTitle: "Octant Read-Only",
+            signInHost: "my.1password.com",
+            activeItemCount: 2,
+            configuredAt: NOW,
+            revision: "rev-1",
+            ownerConfirmedReadOnlyScope: true,
+          },
+        }),
+        managedOnePasswordSaveBinding: async () => ({
+          status: "saved",
+          replaced: false,
+          binding: {
+            bindingId,
+            accountId,
+            displayName: "Work Linear",
+            allowedOperationIds: ["linear-account-check"],
+            revision: "brev-1",
+            updatedAt: NOW,
+          },
+        }),
+        managedOnePasswordRemoveBinding: async () => ({ status: "removed" }),
+        managedOnePasswordRemove: async () => ({ status: "removed", accountId }),
+      },
+      journal: h.records,
+      readProviderInstances: () => [],
+      availableCredentialOperations: () => [
+        {
+          id: "linear-account-check",
+          label: "Linear API token",
+          reason: "Check that this token can access your Linear account.",
+          consumer: "Linear",
+          readOnly: true,
+        },
+      ],
+      onManagedOnePasswordChange: (change) => changes.push(change),
+    });
+
+    const configured = await managedService.executeManagedOnePassword(WINDOW, {
+      kind: "configure",
+      displayName: "Dedicated vault",
+      token: fakeToken,
+      ownerConfirmedReadOnlyScope: true,
+    });
+    expect(configured).toMatchObject({ kind: "managed-onepassword-configured" });
+
+    const saved = await managedService.executeManagedOnePassword(WINDOW, {
+      kind: "save-binding",
+      displayName: "Work Linear",
+      itemId: "i".repeat(26),
+      fieldId: "credential",
+      allowedOperationIds: ["linear-account-check"],
+    });
+    expect(saved).toMatchObject({ kind: "managed-onepassword-binding-saved" });
+
+    const removedBinding = await managedService.executeManagedOnePassword(WINDOW, {
+      kind: "remove-binding",
+      bindingId,
+    });
+    expect(removedBinding).toEqual({ kind: "managed-onepassword-binding-removed" });
+
+    const removed = await managedService.executeManagedOnePassword(WINDOW, { kind: "remove" });
+    expect(removed).toEqual({ kind: "managed-onepassword-removed", accountId });
+
+    expect(changes).toEqual([
+      { accountChanged: true },
+      { accountChanged: false },
+      { accountChanged: false },
+      { accountChanged: true },
+    ]);
+    expect(h.journalNames()).toEqual([
+      "managed-onepassword.configured",
+      "managed-onepassword.binding-set",
+      "managed-onepassword.binding-removed",
+      "managed-onepassword.removed",
+    ]);
+    expect(h.journalText()).not.toContain(fakeToken);
+    expect(h.journalText()).not.toContain("op://");
   });
 });
 

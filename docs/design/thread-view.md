@@ -2767,14 +2767,19 @@ session says so in the same place, with the session's own id, whole on hover, an
 
 ## Credential requests
 
-A one-use credential request is a Sign-in card in the stack above the Code
-thread's composer ([Cards above the composer](../../DESIGN.md#cards-above-the-composer)). It shows
-the credential label with the reason, the
-destination and that it is for one use, a choice
-between a pasted token and a 1Password field reference, and a masked input. A
-keyboard-accessible reveal control returns to masked on submit. It says that the token is
-not saved or added to chat, and offers
-**Decline** and the host's action.
+A one-use credential request is a Sign-in card in the stack above the thread's
+composer across Chat, Work, Code, Navigator, Zen, and Side Chat
+([Cards above the composer](../../DESIGN.md#cards-above-the-composer)). It shows
+the credential label with the reason, the destination, the computer it runs on
+(when named), and that it is for one use. When the computer has connected
+dedicated read-only 1Password bindings for that action, the card defaults to
+choosing among those opaque account labels and offers **Decline** beside
+**Allow once**, with separate switches for **Enter token manually** and
+**Use 1Password CLI (may require unlock)**; otherwise it offers a choice
+between a pasted token and a 1Password field reference with a masked input and
+the host's action. Under Broadcast mode, computer names, destinations, and
+account labels are masked. A keyboard-accessible reveal control returns to
+masked on submit. It says that the token is not saved or added to chat.
 Submitting once authorizes only the displayed operation; no second confirmation
 repeats it. There is no remember checkbox. Enter in the credential field submits
 this bounded integration request, except during text composition. The input
@@ -2786,11 +2791,15 @@ not saved, declined, or expired) stays at the end of the conversation.
 While the host cannot be reached no card is offered, rather than a stale one, and
 the end of the conversation says the status is unavailable and Octant is
 reconnecting.
+An authorized owner can also open a one-use card without a model turn through
+the thread's **1Password** action (`GET /api/credential-requests/actions`,
+`POST /api/credential-requests/start`).
 The card is not an administrator-password dialog and is not a saved sign-in.
-Paired browsers (and desktop paired-computer views) reuse this Sign-in card for
-a host-person-paired Full session, and the phone app shows the same card with
-biometric confirmation before submitting; restricted, read-only, and guest
-sessions are never offered it.
+Paired browsers (and desktop paired-computer views) reuse this Sign-in card and
+action menu for a host-person-paired Full session across Chat, Work, and Code,
+and the phone app shows the same card across Chat, Work, and Code with
+biometric confirmation before submitting (**Decline** requires no biometrics);
+restricted, read-only, and guest sessions are never offered it.
 
 ### Secret cards
 

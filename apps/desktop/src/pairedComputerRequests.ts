@@ -257,6 +257,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/memory/proposals/decide" },
   { method: "GET", path: "/api/credential-requests" },
   { method: "POST", path: "/api/credential-requests" },
+  { method: "GET", path: "/api/credential-requests/actions" },
+  { method: "POST", path: "/api/credential-requests/start" },
   { method: "GET", path: "/api/secret-stores/command-bindings" },
   { method: "POST", path: "/api/secret-stores/command-bindings" },
   // Computer settings travel over the same Full person-paired session as

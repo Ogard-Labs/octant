@@ -132,6 +132,7 @@ import {
   type FolderThreadClient,
 } from "@octant/client-runtime/folder-thread-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import {
@@ -326,6 +327,11 @@ import {
   ThreadSecretResults,
   ThreadSecrets,
 } from "../credentials/threadSecretSurfaces";
+import {
+  CredentialRequestResults,
+  CredentialRequests,
+} from "../credentials/CredentialRequests";
+import { OnePasswordThreadAction } from "../credentials/OnePasswordThreadAction";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
@@ -1003,6 +1009,8 @@ export interface FolderWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** The session's port to the host this device acts as the person on, for one-use credential cards. */
+  readonly pairedCredentialRequests?: PairedCredentialRequestsPort | undefined;
   /** Imported terminal session history over the paired session; absent builds one from serverUrl. */
   readonly terminalSessionClient?: TerminalSessionClient;
   readonly messageQueueClient?: ThreadMessageQueueClient;
@@ -4842,6 +4850,22 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         readOnly={readOnly}
                       />
                     ) : null}
+                    <CredentialRequestResults
+                      key={`credentials-${String(props.threadId)}`}
+                      threadId={String(props.threadId)}
+                      serverUrl={props.serverUrl}
+                      windowCapability={props.windowCapability}
+                      paired={props.pairedCredentialRequests}
+                    />
+                    {readOnly || archived ? null : (
+                      <OnePasswordThreadAction
+                        threadId={String(props.threadId)}
+                        threadRoute={THREAD_ROUTE.folder}
+                        serverUrl={props.serverUrl}
+                        windowCapability={props.windowCapability}
+                        paired={props.pairedCredentialRequests}
+                      />
+                    )}
                     <ThreadSecretResults
                       key={`secrets-${String(props.threadId)}`}
                       threadId={String(props.threadId)}
@@ -5056,6 +5080,15 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               windowCapability={props.windowCapability}
               paired={props.pairedThreadSecrets}
             />
+            {readOnly ? null : (
+              <CredentialRequests
+                key={`credentials-${String(props.threadId)}`}
+                threadId={String(props.threadId)}
+                serverUrl={props.serverUrl}
+                windowCapability={props.windowCapability}
+                paired={props.pairedCredentialRequests}
+              />
+            )}
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
               threadId={String(props.threadId)}

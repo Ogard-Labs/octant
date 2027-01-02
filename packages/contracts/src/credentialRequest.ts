@@ -80,6 +80,48 @@ export const CredentialRequestView = Schema.Struct({
 });
 export type CredentialRequestView = typeof CredentialRequestView.Type;
 
+/** One registered action a person can open from the thread's 1Password menu without a model turn. */
+export const CredentialRequestAvailableOperation = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,79}$/)),
+  label: Schema.String,
+  reason: Schema.String,
+  consumer: Schema.String,
+  destination: Schema.String,
+  actionLabel: Schema.String,
+  readOnly: Schema.Boolean,
+  managedBindings: Schema.Array(ManagedCredentialBindingChoice).check(Schema.isMaxLength(16)),
+});
+export type CredentialRequestAvailableOperation = typeof CredentialRequestAvailableOperation.Type;
+
+/** Owner-only thread action discovery response: never exposes aliases to restricted viewers. */
+export const CredentialRequestActionsView = Schema.Struct({
+  available: Schema.Boolean,
+  unavailableReason: Schema.optional(Schema.String),
+  hostLabel: Schema.optional(ManagedHostLabel),
+  operations: Schema.Array(CredentialRequestAvailableOperation).check(Schema.isMaxLength(16)),
+});
+export type CredentialRequestActionsView = typeof CredentialRequestActionsView.Type;
+
+/** Person-initiated start of one private Sign-in card in a thread, without a model turn. */
+export const CredentialRequestStartInput = Schema.Struct({
+  threadId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  threadRoute: ThreadRoute,
+  operationId: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,79}$/)),
+});
+export type CredentialRequestStartInput = typeof CredentialRequestStartInput.Type;
+
+export const CredentialRequestStartResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("started"),
+    card: CredentialRequestCard,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.optional(Schema.String),
+  }),
+]);
+export type CredentialRequestStartResult = typeof CredentialRequestStartResult.Type;
+
 /** Private submission only. This schema must never be used as a journal event. */
 export const CredentialRequestAnswer = Schema.Union([
   Schema.Struct({ id: GuidString, action: Schema.Literal("decline") }),

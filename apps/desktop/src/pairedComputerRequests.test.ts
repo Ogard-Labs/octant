@@ -1810,10 +1810,34 @@ describe("reaching a paired computer when away", () => {
       { method: "POST", path: "/api/host-control/thread-purge", body: "{}" },
       { method: "GET", path: "/api/code/planner/not-a-uuid" },
       { method: "POST", path: "/api/code/planner/commands", body: "{}" },
+      { method: "GET", path: "/api/secret-stores/managed-onepassword" },
+      { method: "POST", path: "/api/secret-stores/managed-onepassword", body: "{}" },
+      { method: "POST", path: "/api/credential-requests/actions", body: "{}" },
+      { method: "GET", path: "/api/credential-requests/start" },
     ]) {
       const result = await ask({ origin: ORIGIN, ...refused }, { pins });
       expect(result.answer.status, `${refused.method} ${refused.path}`).toBe("refused");
       expect(result.fetchFor).not.toHaveBeenCalled();
+    }
+
+    // Person-initiated 1Password action discovery and start routes are permitted on paired computers.
+    for (const allowed of [
+      {
+        method: "GET" as const,
+        path: `/api/credential-requests/actions?threadId=${threadId}&threadRoute=text`,
+      },
+      {
+        method: "POST" as const,
+        path: "/api/credential-requests/start",
+        body: JSON.stringify({
+          threadId,
+          threadRoute: "text",
+          operationId: "linear-account-check",
+        }),
+      },
+    ]) {
+      const result = await ask({ origin: ORIGIN, ...allowed }, { pins });
+      expect(result.answer.status, `${allowed.method} ${allowed.path}`).toBe("answered");
     }
   });
 });

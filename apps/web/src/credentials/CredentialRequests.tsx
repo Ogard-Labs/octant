@@ -117,6 +117,10 @@ class CredentialRequestsFeed {
     }
   }
 
+  refreshNow(): void {
+    if (this.#listeners.size > 0) this.#start();
+  }
+
   #start(): void {
     this.#abort?.abort();
     clearTimeout(this.#timer);
@@ -238,6 +242,42 @@ async function answerRequest(
   if (existing !== undefined) return existing.answer(value);
   const source = sourceOf(input);
   return source === undefined ? false : source.answer(value);
+}
+
+/** Triggers an immediate refresh of the thread's credential card feed after starting one. */
+export function refreshCredentialRequests(input: CredentialRequestsInput): void {
+  feeds.get(keyOf(input))?.refreshNow();
+}
+
+/**
+ * Builds a loopback credential-requests port authenticated with this window's
+ * capability, for hosted Chat surfaces (such as Navigator and Side Chat) that
+ * intentionally do not receive the full loopback `serverUrl`.
+ */
+export function createLocalCredentialRequestsPort(
+  serverUrl: string | undefined,
+  windowCapability: string | undefined,
+): PairedCredentialRequestsPort | undefined {
+  if (serverUrl === undefined || windowCapability === undefined) return undefined;
+  try {
+    const parsed = new URL(serverUrl);
+    if (
+      parsed.protocol !== "http:" ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)
+    ) {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return {
+    baseUrl: serverUrl,
+    fetch: (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set("x-octant-window-capability", windowCapability);
+      return globalThis.fetch(input, { ...init, headers });
+    },
+  };
 }
 
 function endpoint(serverUrl: string | undefined, threadId?: string): string | undefined {

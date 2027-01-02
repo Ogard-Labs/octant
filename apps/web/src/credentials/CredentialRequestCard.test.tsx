@@ -2,9 +2,11 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CredentialRequestCard as Card } from "@octant/contracts/credential-request";
+import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { AskStack } from "../ui/base/OctantApprovalCard";
 import { CredentialRequestCard } from "./CredentialRequestCard";
 import { CredentialRequestResults, CredentialRequests } from "./CredentialRequests";
+import { OnePasswordThreadAction } from "./OnePasswordThreadAction";
 
 const card: Card = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -249,5 +251,122 @@ describe("a thread's credential requests", () => {
       action: "allow",
       secret: "paired-browser-secret",
     });
+  });
+});
+
+describe("managed 1Password cards, Broadcast masking, and person-initiated thread actions", () => {
+  afterEach(() => {
+    writeHideAccountIdentities(false);
+    vi.unstubAllGlobals();
+  });
+
+  const managedCard: Card = {
+    ...card,
+    hostLabel: "Office Studio Mac",
+    managedBindings: [
+      {
+        bindingId: "00000000-0000-4000-8000-0000000000a1",
+        displayName: "Work Linear",
+        bindingRevision: "rev-1",
+        hostLabel: "Office Studio Mac",
+      },
+      {
+        bindingId: "00000000-0000-4000-8000-0000000000a2",
+        displayName: "Personal Linear",
+        bindingRevision: "rev-2",
+        hostLabel: "Office Studio Mac",
+      },
+    ],
+  };
+
+  it("defaults to managed bindings, submits allow-managed for the chosen opaque account, and allows switching to manual or CLI", async () => {
+    const user = userEvent.setup();
+    const answer = vi.fn(async () => true);
+    render(<CredentialRequestCard card={managedCard} answer={answer} />);
+
+    expect(
+      screen.getByText("https://api.linear.app · on Office Studio Mac · One use"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeEnabled();
+
+    await user.click(screen.getByLabelText("Personal Linear"));
+    await user.click(screen.getByRole("button", { name: "Allow once" }));
+
+    expect(answer).toHaveBeenCalledWith({
+      id: managedCard.id,
+      action: "allow-managed",
+      bindingId: "00000000-0000-4000-8000-0000000000a2",
+      bindingRevision: "rev-2",
+    });
+  });
+
+  it("masks computer, destination, and account names while Broadcast mode is active", () => {
+    writeHideAccountIdentities(true);
+    render(<CredentialRequestCard card={managedCard} answer={async () => true} />);
+    expect(document.body.textContent).not.toContain("Office Studio Mac");
+    expect(document.body.textContent).not.toContain("Work Linear");
+    expect(document.body.textContent).not.toContain("https://api.linear.app");
+    expect(screen.getByText("Hidden destination · on this computer · One use")).toBeInTheDocument();
+    expect(screen.getByLabelText("Connected account 1")).toBeInTheDocument();
+  });
+
+  it("fetches actions on demand and starts a card without a model turn", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/credential-requests/actions")) {
+        return Response.json({
+          available: true,
+          hostLabel: "Office Studio Mac",
+          operations: [
+            {
+              id: "linear-account-check",
+              label: "Linear API token",
+              reason: "Check Linear access",
+              consumer: "Linear",
+              destination: "https://api.linear.app",
+              actionLabel: "Check access",
+              readOnly: true,
+              managedBindings: managedCard.managedBindings,
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/credential-requests/start") && init?.method === "POST") {
+        return Response.json({ status: "started", card: managedCard });
+      }
+      return Response.json({ requests: [] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <OnePasswordThreadAction
+        threadId="thread-chat"
+        threadRoute="text"
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="cap"
+      />,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "1Password actions" }));
+    const actionButton = await screen.findByRole("button", { name: "Linear API token" });
+    expect(screen.getByText(/Work Linear, Personal Linear/)).toBeInTheDocument();
+
+    await user.click(actionButton);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:1/api/credential-requests/start",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            threadId: "thread-chat",
+            threadRoute: "text",
+            operationId: "linear-account-check",
+          }),
+        }),
+      );
+    });
+    expect(screen.queryByRole("region", { name: "1Password actions menu" })).not.toBeInTheDocument();
   });
 });

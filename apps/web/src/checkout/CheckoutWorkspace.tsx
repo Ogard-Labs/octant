@@ -61,6 +61,7 @@ import {
 } from "../credentials/threadSecretSurfaces";
 import { CommandCredentialRequests } from "../credentials/CommandCredentialRequests";
 import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
+import { OnePasswordThreadAction } from "../credentials/OnePasswordThreadAction";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type { AutoReview } from "./autoReview";
 import { useDocumentComposer } from "../preview/documentComposer";
@@ -4719,6 +4720,15 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     serverUrl={props.serverUrl}
                     windowCapability={props.windowCapability}
                   />
+                  {readOnly || archived ? null : (
+                    <OnePasswordThreadAction
+                      threadId={String(props.threadId)}
+                      threadRoute={THREAD_ROUTE.checkout}
+                      serverUrl={props.serverUrl}
+                      windowCapability={props.windowCapability}
+                      paired={props.pairedCredentialRequests}
+                    />
+                  )}
                 </ThreadInfoGroup>
                 <ThreadInfoGroup label="Replies and tools">
                   <ThreadReplyDetailMenu labelled />

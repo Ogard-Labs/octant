@@ -456,6 +456,81 @@ export class CredentialRequests {
     return true;
   }
 
+  get hostLabel(): string | undefined {
+    return this.#hostLabel;
+  }
+
+  /** Opaque managed-account bindings allowed for one operation; caller must already be owner-authorized. */
+  async listManagedBindingsForOperation(
+    operationId: string,
+  ): Promise<ReadonlyArray<ManagedCredentialBindingChoice>> {
+    if (this.#listManagedBindings === undefined) return [];
+    const choices = (await this.#listManagedBindings(operationId).catch(() => [])).slice(0, 16);
+    return choices.map((choice) => ({
+      ...choice,
+      ...(this.#hostLabel === undefined ? {} : { hostLabel: this.#hostLabel }),
+    }));
+  }
+
+  /**
+   * Starts a person-initiated private Sign-in card without a model turn.
+   * Returns the pending card immediately so the client can render it above the
+   * composer; the card still requires explicit Allow once or Decline.
+   */
+  async startPersonRequest(input: {
+    readonly windowId: string;
+    readonly threadId: string;
+    readonly threadRoute: ThreadRoute;
+    readonly operation: CredentialOperation;
+    readonly current: () => boolean;
+  }): Promise<CredentialRequestCard | undefined> {
+    this.#sweep();
+    if (!input.current()) return undefined;
+    const url = new URL(input.operation.request.url);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) return undefined;
+    const existing = [...this.#requests.values()].filter(
+      (entry) =>
+        entry.card.threadId === input.threadId && entry.threadRoute === input.threadRoute,
+    );
+    if (
+      existing.some((entry) => entry.state === "pending" || entry.state === "using") ||
+      this.#requests.size >= 128
+    ) {
+      return undefined;
+    }
+    const signal = new AbortController().signal;
+    void this.request({
+      windowId: input.windowId,
+      threadId: input.threadId,
+      threadRoute: input.threadRoute,
+      ownerVisible: true,
+      operation: input.operation,
+      current: input.current,
+      signal,
+    }).catch(() => undefined);
+    const view = await this.viewAsync(input.windowId, input.threadId, { ownerAuthorized: true });
+    return view.requests.find(
+      (card) => card.state === "pending" && card.threadRoute === input.threadRoute,
+    );
+  }
+
+  /**
+   * Notifies open clients after managed 1Password configuration or binding edits.
+   * When the underlying account itself is unlinked or replaced, aborts any
+   * in-flight managed lookup immediately with `changed`.
+   */
+  notifyManagedAccountChanged(accountChanged = false): void {
+    if (accountChanged) {
+      for (const entry of this.#requests.values()) {
+        if (entry.state === "using" && entry.managedReceipt?.bindingId !== undefined) {
+          entry.failure = "changed";
+          this.#settle(entry, "failed");
+        }
+      }
+    }
+    this.#onChanged();
+  }
+
   close(): void {
     clearInterval(this.#timer);
     for (const entry of this.#requests.values()) this.#settle(entry, "cancelled");

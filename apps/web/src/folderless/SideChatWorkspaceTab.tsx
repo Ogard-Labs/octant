@@ -1,5 +1,6 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createThreadMentionClient, type ThreadMentionClient } from "@octant/client-runtime";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { ThreadId } from "@octant/contracts/thread-id";
 import {
@@ -15,6 +16,7 @@ import type { ProviderController } from "../providers/useProviderController";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ToolUnavailable } from "../shell/ToolUnavailable";
 import { RefreshCw } from "../ui/icons";
+import { createLocalCredentialRequestsPort } from "../credentials/CredentialRequests";
 import { SideChatPanel } from "./SideChatPanel";
 import {
   useFolderlessThreadController,
@@ -80,6 +82,10 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
       return undefined;
     }
   }, [serverUrl, threadMentionClient, windowCapability]);
+  const credentialRequestsPort = useMemo(
+    () => createLocalCredentialRequestsPort(serverUrl, windowCapability),
+    [serverUrl, windowCapability],
+  );
   const tab = props.tab;
   const onSidecarOpened = props.onSidecarOpened;
   return (
@@ -107,6 +113,9 @@ export function SideChatWorkspaceTab(props: SideChatWorkspaceTabProps) {
             folderlessThreadClient={props.folderlessThreadClient}
             folderlessThreadReadCursorStore={props.folderlessThreadReadCursorStore}
             {...(mentionClient === undefined ? {} : { threadMentionClient: mentionClient })}
+            {...(credentialRequestsPort === undefined
+              ? {}
+              : { credentialRequests: credentialRequestsPort })}
             {...(props.providerController === undefined
               ? {}
               : { providerController: props.providerController })}
@@ -139,6 +148,7 @@ function SideChatSidecarSurface(props: {
   /** What this conversation can read of the thread it is about, in one sentence. */
   readonly reach: string;
   readonly threadMentionClient?: ThreadMentionClient;
+  readonly credentialRequests?: PairedCredentialRequestsPort;
 }) {
   const controller = useFolderlessThreadController({
     // The App-level controller already refreshes navigation from the Machine
@@ -203,6 +213,9 @@ function SideChatSidecarSurface(props: {
         replyPlaceholder="Ask in Side Chat…"
         sideChat
         sideChatReturnPending={returnPending}
+        {...(props.credentialRequests === undefined
+          ? {}
+          : { pairedCredentialRequests: props.credentialRequests })}
         {...(returnClient === undefined
           ? {}
           : {

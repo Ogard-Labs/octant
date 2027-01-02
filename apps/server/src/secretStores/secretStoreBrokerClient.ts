@@ -18,21 +18,26 @@ import {
  * and never a guess. Only the private request-card lookup and scoped cloud sessions carry transient credential material; they are never renderer responses.
  */
 
-import type {
-  AwsCliKeyReference,
-  GoogleCliAccountReference,
-  SecretStoreBrowseResult,
-  SecretStoreBrowseStep,
-  SecretStoreKind,
-  SecretStoreToolState,
-} from "@octant/contracts/secret-stores";
-import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts";
-
 import {
   decodeGoogleCliAccountReference,
   decodeGoogleCliAccountIdentity,
   decodeSecretStoreBrowseResult,
+  ManagedOnePasswordAccountSummary,
+  ManagedOnePasswordBindingSummary,
+  ManagedOnePasswordFailureReason,
+  ManagedOnePasswordVaultItemSummary,
+  type AwsCliKeyReference,
+  type GoogleCliAccountReference,
+  type ManagedOnePasswordAccountSummary as ManagedOnePasswordAccountSummaryType,
+  type ManagedOnePasswordBindingSummary as ManagedOnePasswordBindingSummaryType,
+  type ManagedOnePasswordFailureReason as ManagedOnePasswordFailureReasonType,
+  type ManagedOnePasswordVaultItemSummary as ManagedOnePasswordVaultItemSummaryType,
+  type SecretStoreBrowseResult,
+  type SecretStoreBrowseStep,
+  type SecretStoreKind,
+  type SecretStoreToolState,
 } from "@octant/contracts/secret-stores";
+import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts";
 import {
   decodeBrowserCredentialCandidateList,
   decodeBrowserCredentialMetadata,
@@ -137,12 +142,96 @@ export type GoogleCliSessionAnswer =
       readonly scopes: ReadonlyArray<string>;
     }
   | { readonly status: "none" | "refused" | Exclude<StoreCheckStatus, "found"> };
+export type ManagedOnePasswordBrokerStatus =
+  | {
+      readonly status: "ok";
+      readonly configured: boolean;
+      readonly account?: ManagedOnePasswordAccountSummaryType;
+      readonly bindings: ReadonlyArray<ManagedOnePasswordBindingSummaryType>;
+      readonly pendingDeletion?: boolean;
+    }
+  | SecretStoreBrokerDown;
+
+export type ManagedOnePasswordBrokerConfigure =
+  | { readonly status: "configured"; readonly account: ManagedOnePasswordAccountSummaryType }
+  | { readonly status: ManagedOnePasswordFailureReasonType }
+  | SecretStoreBrokerDown;
+
+export type ManagedOnePasswordBrokerRemove =
+  | { readonly status: "removed"; readonly accountId?: string }
+  | {
+      readonly status: "host-unlock-required" | "unavailable";
+      readonly accountId?: string;
+      readonly pendingDeletion: true;
+    }
+  | SecretStoreBrokerDown;
+
+export type ManagedOnePasswordBrokerListItems =
+  | {
+      readonly status: "listed";
+      readonly items: ReadonlyArray<ManagedOnePasswordVaultItemSummaryType>;
+      readonly truncated: boolean;
+    }
+  | { readonly status: ManagedOnePasswordFailureReasonType }
+  | SecretStoreBrokerDown;
+
+export type ManagedOnePasswordBrokerSaveBinding =
+  | {
+      readonly status: "saved";
+      readonly binding: ManagedOnePasswordBindingSummaryType;
+      readonly replaced: boolean;
+    }
+  | { readonly status: ManagedOnePasswordFailureReasonType }
+  | SecretStoreBrokerDown;
+
+export type ManagedOnePasswordBrokerRemoveBinding =
+  | { readonly status: "removed" | "not-found" }
+  | SecretStoreBrokerDown;
+
 export interface SecretStoreBrokerClient {
   /** Transient lookup for an already claimed local credential card; never expose to a client. */
   readonly requestCardRead?: (
     reference: CredentialRequestReference,
     signal: AbortSignal,
   ) => Promise<CredentialRequestResolution>;
+  /** Host-local managed 1Password Settings status (non-secret summaries only). */
+  readonly managedOnePasswordStatus?: (
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordBrokerStatus>;
+  /** Host-local managed 1Password service-account setup; token stays inside the broker. */
+  readonly managedOnePasswordConfigure?: (
+    input: {
+      readonly displayName: string;
+      readonly token: string;
+      readonly ownerConfirmedReadOnlyScope: true;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordBrokerConfigure>;
+  /** Host-local managed 1Password unlink/removal. */
+  readonly managedOnePasswordRemove?: (
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordBrokerRemove>;
+  /** Host-local non-secret item/field overview from the dedicated read-only vault. */
+  readonly managedOnePasswordListItems?: (
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordBrokerListItems>;
+  /** Host-local opaque binding creation or update. */
+  readonly managedOnePasswordSaveBinding?: (
+    input: {
+      readonly bindingId?: string;
+      readonly displayName: string;
+      readonly itemId: string;
+      readonly fieldId: string;
+      readonly otp?: boolean;
+      readonly allowedOperationIds: ReadonlyArray<string>;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordBrokerSaveBinding>;
+  /** Host-local opaque binding removal. */
+  readonly managedOnePasswordRemoveBinding?: (
+    bindingId: string,
+    signal?: AbortSignal,
+  ) => Promise<ManagedOnePasswordBrokerRemoveBinding>;
   /** Opaque managed 1Password bindings permitted for one operation; never vault paths or values. */
   readonly managedOnePasswordBindingsForOperation?: (
     operationId: string,
@@ -669,6 +758,126 @@ export function makeSecretStoreBrokerClient(
         typeof answer.reference === "string"
       ) {
         return { status: "linked", store: answer.store, reference: answer.reference };
+      }
+      return DOWN;
+    },
+    managedOnePasswordStatus: async (signal) => {
+      const answer = await post("/v1/managed-onepassword/status", {}, signal);
+      if (
+        answer === undefined ||
+        typeof answer.configured !== "boolean" ||
+        !Array.isArray(answer.bindings)
+      ) {
+        return DOWN;
+      }
+      try {
+        const account =
+          answer.account === undefined
+            ? undefined
+            : Schema.decodeUnknownSync(ManagedOnePasswordAccountSummary, {
+                onExcessProperty: "error",
+              })(answer.account);
+        const bindings = (answer.bindings as ReadonlyArray<unknown>).map((entry) =>
+          Schema.decodeUnknownSync(ManagedOnePasswordBindingSummary, {
+            onExcessProperty: "error",
+          })(entry),
+        );
+        return {
+          status: "ok",
+          configured: answer.configured,
+          ...(account === undefined ? {} : { account }),
+          bindings,
+          ...(answer.pendingDeletion === true ? { pendingDeletion: true } : {}),
+        };
+      } catch {
+        return DOWN;
+      }
+    },
+    managedOnePasswordConfigure: async (input, signal) => {
+      const answer = await post("/v1/managed-onepassword/configure", input, signal);
+      if (answer === undefined) return DOWN;
+      if (answer.status === "configured") {
+        try {
+          const account = Schema.decodeUnknownSync(ManagedOnePasswordAccountSummary, {
+            onExcessProperty: "error",
+          })(answer.account);
+          return { status: "configured", account };
+        } catch {
+          return DOWN;
+        }
+      }
+      try {
+        const reason = Schema.decodeUnknownSync(ManagedOnePasswordFailureReason)(answer.status);
+        return { status: reason };
+      } catch {
+        return DOWN;
+      }
+    },
+    managedOnePasswordRemove: async (signal) => {
+      const answer = await post("/v1/managed-onepassword/remove", {}, signal);
+      if (answer === undefined) return DOWN;
+      const accountId = typeof answer.accountId === "string" ? answer.accountId : undefined;
+      if (answer.status === "removed") {
+        return { status: "removed", ...(accountId === undefined ? {} : { accountId }) };
+      }
+      if (
+        (answer.status === "host-unlock-required" || answer.status === "unavailable") &&
+        answer.pendingDeletion === true
+      ) {
+        return {
+          status: answer.status,
+          ...(accountId === undefined ? {} : { accountId }),
+          pendingDeletion: true,
+        };
+      }
+      return DOWN;
+    },
+    managedOnePasswordListItems: async (signal) => {
+      const answer = await post("/v1/managed-onepassword/list-items", {}, signal);
+      if (answer === undefined) return DOWN;
+      if (answer.status === "listed" && Array.isArray(answer.items)) {
+        try {
+          const items = (answer.items as ReadonlyArray<unknown>).map((entry) =>
+            Schema.decodeUnknownSync(ManagedOnePasswordVaultItemSummary, {
+              onExcessProperty: "error",
+            })(entry),
+          );
+          return { status: "listed", items, truncated: answer.truncated === true };
+        } catch {
+          return DOWN;
+        }
+      }
+      try {
+        const reason = Schema.decodeUnknownSync(ManagedOnePasswordFailureReason)(answer.status);
+        return { status: reason };
+      } catch {
+        return DOWN;
+      }
+    },
+    managedOnePasswordSaveBinding: async (input, signal) => {
+      const answer = await post("/v1/managed-onepassword/save-binding", input, signal);
+      if (answer === undefined) return DOWN;
+      if (answer.status === "saved") {
+        try {
+          const binding = Schema.decodeUnknownSync(ManagedOnePasswordBindingSummary, {
+            onExcessProperty: "error",
+          })(answer.binding);
+          return { status: "saved", binding, replaced: answer.replaced === true };
+        } catch {
+          return DOWN;
+        }
+      }
+      try {
+        const reason = Schema.decodeUnknownSync(ManagedOnePasswordFailureReason)(answer.status);
+        return { status: reason };
+      } catch {
+        return DOWN;
+      }
+    },
+    managedOnePasswordRemoveBinding: async (bindingId, signal) => {
+      const answer = await post("/v1/managed-onepassword/remove-binding", { bindingId }, signal);
+      if (answer?.status === "removed" || answer?.status === "not-found") {
+        return { status: answer.status };
       }
       return DOWN;
     },

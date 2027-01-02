@@ -186,6 +186,180 @@ describe("One-use credential card on the phone", () => {
       },
     ]);
   });
+
+  it("shows managed opaque bindings with computer label, confirms Allow once with biometrics, and submits allow-managed", async () => {
+    const submissions: Array<{ readonly path: string; readonly body: unknown }> = [];
+    const secondBindingId = "68000000-0000-4000-8000-000000000299";
+    const card = {
+      id: requestId,
+      threadId,
+      threadRoute: "text" as const,
+      hostLabel: "Office Mac",
+      label: "Linear API key",
+      reason: "Verify Linear access",
+      consumer: "Linear",
+      destination: "https://api.linear.app",
+      actionLabel: "Check access",
+      state: "pending" as const,
+      managedBindings: [
+        {
+          bindingId,
+          displayName: "Work Linear",
+          bindingRevision: "rev-1",
+          hostLabel: "Office Mac",
+        },
+        {
+          bindingId: secondBindingId,
+          displayName: "Personal Linear",
+          bindingRevision: "rev-2",
+          hostLabel: "Office Mac",
+        },
+      ],
+    };
+    const transport: MobileRemoteTransport = {
+      hostId: "68000000-0000-4000-8000-0000000002ff",
+      authenticatedFetch: async ({ method, path, body }) => {
+        if (method === "POST") {
+          submissions.push({ path, body: JSON.parse(String(body)) });
+          return Response.json({ status: "accepted" });
+        }
+        return Response.json({
+          requests: [submissions.length > 0 ? { ...card, state: "used" } : card],
+        });
+      },
+    };
+    const authenticator = confirming();
+    const container = await render(
+      createElement(CredentialRequestCards, {
+        transport,
+        threadId,
+        authenticator,
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    expect(container.textContent).toContain("https://api.linear.app · on Office Mac · One use");
+    expect(container.textContent).toContain("Work Linear");
+    expect(container.textContent).toContain("Personal Linear");
+    expect(container.textContent).not.toContain("op://");
+
+    const secondOption = [...container.querySelectorAll('[role="radio"]')].find((node) =>
+      node.textContent?.includes("Personal Linear"),
+    );
+    expect(secondOption).toBeDefined();
+    await act(async () => {
+      if (secondOption instanceof HTMLElement) secondOption.click();
+    });
+
+    await press(container, "Allow once");
+
+    expect(authenticator.authenticate).toHaveBeenCalledOnce();
+    expect(submissions).toEqual([
+      {
+        path: "/api/credential-requests",
+        body: {
+          id: requestId,
+          action: "allow-managed",
+          bindingId: secondBindingId,
+          bindingRevision: "rev-2",
+        },
+      },
+    ]);
+    expect(container.querySelector('[data-testid="mobile-credential-request-card"]')).toBeNull();
+  });
+
+  it("loads and starts person-initiated 1Password actions on tap without polling actions in the background", async () => {
+    const requests: Array<{ readonly method: string; readonly path: string; readonly body?: unknown }> = [];
+    let started = false;
+    const card = {
+      id: requestId,
+      threadId,
+      threadRoute: "text" as const,
+      hostLabel: "Office Mac",
+      label: "Linear API key",
+      reason: "Verify Linear access",
+      consumer: "Linear",
+      destination: "https://api.linear.app",
+      actionLabel: "Check access",
+      state: "pending" as const,
+      managedBindings: [
+        {
+          bindingId,
+          displayName: "Work Linear",
+          bindingRevision: "rev-1",
+          hostLabel: "Office Mac",
+        },
+      ],
+    };
+    const transport: MobileRemoteTransport = {
+      hostId: "68000000-0000-4000-8000-0000000002ff",
+      authenticatedFetch: async ({ method, path, body }) => {
+        requests.push({
+          method,
+          path,
+          ...(body === undefined ? {} : { body: JSON.parse(String(body)) }),
+        });
+        if (path === "/api/credential-requests/actions") {
+          return Response.json({
+            available: true,
+            hostLabel: "Office Mac",
+            operations: [
+              {
+                id: "linear-account-check",
+                label: "Linear API key",
+                reason: "Verify Linear access",
+                consumer: "Linear",
+                destination: "https://api.linear.app",
+                actionLabel: "Check access",
+                readOnly: true,
+                managedBindings: card.managedBindings,
+              },
+            ],
+          });
+        }
+        if (path === "/api/credential-requests/start") {
+          started = true;
+          return Response.json({ status: "started", card });
+        }
+        return Response.json({ requests: started ? [card] : [] });
+      },
+    };
+    const container = await render(
+      createElement(CredentialRequestCards, {
+        transport,
+        threadId,
+        threadRoute: "text",
+        allowStartActions: true,
+        authenticator: confirming(),
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    expect(requests.some((entry) => entry.path === "/api/credential-requests/actions")).toBe(false);
+    await press(container, "1Password");
+    expect(requests.some((entry) => entry.path === "/api/credential-requests/actions")).toBe(true);
+
+    const startRow = [...container.querySelectorAll('[role="button"]')].find((node) =>
+      node.textContent?.includes("Linear API key"),
+    );
+    expect(startRow).toBeDefined();
+    await act(async () => {
+      if (startRow instanceof HTMLElement) startRow.click();
+    });
+
+    expect(requests).toContainEqual({
+      method: "POST",
+      path: "/api/credential-requests/start",
+      body: {
+        threadId,
+        threadRoute: "text",
+        operationId: "linear-account-check",
+      },
+    });
+    expect(
+      container.querySelector('[data-testid="mobile-credential-request-card"]'),
+    ).not.toBeNull();
+  });
 });
 
 describe("Saved-command credential approval card on the phone", () => {

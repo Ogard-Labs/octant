@@ -20,6 +20,7 @@ import type {
 import {
   decideProfileToolConstraint,
   defaultShellSettings,
+  folderAccessOf,
   importCanvasHtmlPage,
   parseUnifiedDiff,
   isToolAllowedByAllowlist,
@@ -2277,6 +2278,9 @@ export function startOctantServer(
       codeOperationRuntime,
       providerRuntimeNetwork,
       threadSecretFacts,
+      credentialRequests,
+      credentialOperations,
+      credentialScopeCurrent,
       narrationForTurn,
       hostSiblingThreadsSlot,
       checkoutThreadReads,
@@ -3703,10 +3707,172 @@ export function startOctantServer(
     // Devices a child run had booted when the last host stopped; a boot never
     // waits on a toolchain that may be slow or gone.
     void settleChildDevices().catch(() => undefined);
+    // Live Chat (text-thread) registered credential operations: read-only only,
+    // honoring Tools off and Side Chat exclusion (withheldFromSideChat wraps
+    // folderlessToolContributors) without adding secrets, files, or shell access.
+    contributeFolderlessTools(
+      (windowId, thread) =>
+        createCredentialTool({
+          registered: registeredCredentialOperations({
+            service: credentialRequests,
+            windowId: String(windowId),
+            authority: {
+              mode: THREAD_ROUTE.text,
+              threadId: String(thread.id),
+              ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+              providerInstanceId: String(thread.providerInstanceId),
+              modelId: thread.modelId,
+              readThread: () => {
+                const currentThread = persistence.readThreadWithoutFolder(thread.id);
+                if (currentThread === undefined) return undefined;
+                return {
+                  lifecycle: currentThread.lifecycle,
+                  ...(currentThread.toolsOff === undefined
+                    ? {}
+                    : { toolsOff: currentThread.toolsOff }),
+                  ...(currentThread.projectId === undefined
+                    ? {}
+                    : { projectId: String(currentThread.projectId) }),
+                  providerInstanceId: String(currentThread.providerInstanceId),
+                  modelId: currentThread.modelId,
+                };
+              },
+            },
+            operations: credentialOperations,
+            windowCurrent: () => credentialScopeCurrent(windowId),
+            ownerVisible: true,
+          }),
+        }),
+      { results: "host-answers" },
+    );
+    const resolveThreadCredentialActions = (threadRoute: ThreadRoute, threadId: string) => {
+      let decodedId;
+      try {
+        decodedId = decodeThreadId(threadId);
+      } catch {
+        return {
+          available: false as const,
+          unavailableReason: "This thread was not found.",
+        };
+      }
+      if (threadRoute === THREAD_ROUTE.text) {
+        const thread = persistence.readThreadWithoutFolder(decodedId);
+        if (thread === undefined) {
+          return { available: false as const, unavailableReason: "This thread was not found." };
+        }
+        if (thread.lifecycle !== "active") {
+          return {
+            available: false as const,
+            unavailableReason: "Archived threads cannot run 1Password actions.",
+          };
+        }
+        if (thread.completedAt !== undefined) {
+          return {
+            available: false as const,
+            unavailableReason: "Completed threads cannot run 1Password actions.",
+          };
+        }
+        if (thread.toolsOff === true) {
+          return {
+            available: false as const,
+            unavailableReason: "Tools are off in this thread.",
+          };
+        }
+        const readOnlyOps = credentialOperations().filter((op) => op.readOnly === true);
+        return {
+          available: true as const,
+          operations: readOnlyOps,
+          current: () => {
+            const latest = persistence.readThreadWithoutFolder(decodedId);
+            return (
+              latest !== undefined &&
+              latest.lifecycle === "active" &&
+              latest.completedAt === undefined &&
+              latest.toolsOff !== true
+            );
+          },
+        };
+      }
+      if (threadRoute === THREAD_ROUTE.folder) {
+        const thread = folderThreadProjection.read(decodedId);
+        if (thread === undefined) {
+          return { available: false as const, unavailableReason: "This thread was not found." };
+        }
+        if (thread.lifecycle !== "active") {
+          return {
+            available: false as const,
+            unavailableReason: "Archived threads cannot run 1Password actions.",
+          };
+        }
+        if (thread.completedAt !== undefined) {
+          return {
+            available: false as const,
+            unavailableReason: "Completed threads cannot run 1Password actions.",
+          };
+        }
+        if (folderAccessOf(thread.access).executionPolicy === "plan") {
+          return {
+            available: false as const,
+            unavailableReason: "Plan mode does not allow 1Password actions.",
+          };
+        }
+        return {
+          available: true as const,
+          operations: credentialOperations(),
+          current: () => {
+            const latest = folderThreadProjection.read(decodedId);
+            return (
+              latest !== undefined &&
+              latest.lifecycle === "active" &&
+              latest.completedAt === undefined &&
+              folderAccessOf(latest.access).executionPolicy !== "plan"
+            );
+          },
+        };
+      }
+      const thread = persistence.readThreadWithCheckout(decodedId);
+      if (thread === undefined) {
+        return { available: false as const, unavailableReason: "This thread was not found." };
+      }
+      if (thread.lifecycle !== "active") {
+        return {
+          available: false as const,
+          unavailableReason: "Archived threads cannot run 1Password actions.",
+        };
+      }
+      if (thread.completedAt !== undefined) {
+        return {
+          available: false as const,
+          unavailableReason: "Completed threads cannot run 1Password actions.",
+        };
+      }
+      if (thread.executionPolicy === "plan") {
+        return {
+          available: false as const,
+          unavailableReason: "Plan mode does not allow 1Password actions.",
+        };
+      }
+      return {
+        available: true as const,
+        operations: credentialOperations(),
+        current: () => {
+          const latest = persistence.readThreadWithCheckout(decodedId);
+          return (
+            latest !== undefined &&
+            latest.lifecycle === "active" &&
+            latest.completedAt === undefined &&
+            latest.executionPolicy !== "plan"
+          );
+        },
+      };
+    };
     const credentialRequestRoutes = createCredentialRequestRoutes(
       credentialRequests,
       windowAuthorityStore,
-      { sessionCurrent: isPairedDeviceSessionCurrent },
+      {
+        sessionCurrent: isPairedDeviceSessionCurrent,
+        resolveThreadActions: resolveThreadCredentialActions,
+      },
     );
     // One credential tool, composed from two sides that each keep their own
     // authority check: registered integration operations and saved commands.
@@ -4383,6 +4549,16 @@ export function startOctantServer(
       webSearchSettings,
       folderThreadService,
       onSecretStoreLinkChange: () => commands.linkChanged(),
+      onManagedOnePasswordChange: ({ accountChanged }) =>
+        credentialRequests.notifyManagedAccountChanged(accountChanged),
+      availableCredentialOperations: () =>
+        credentialOperations().map((operation) => ({
+          id: operation.id,
+          label: operation.label,
+          reason: operation.reason,
+          consumer: operation.consumer,
+          readOnly: operation.readOnly === true,
+        })),
       browserUploadPermissions,
       browserDownloadPermissions,
       checkoutThreadService,

@@ -82,6 +82,7 @@ import { ProviderServiceError } from "../providers/providerService";
 import { providerKeyJournal, reconcileProviderKeyChanges } from "../providers/providerKeyJournal";
 import { makeSecretStoreBrokerClient } from "../secretStores/secretStoreBrokerClient";
 import { secretStoresJournal } from "../secretStores/secretStoresJournal";
+import type { ManagedOnePasswordAvailableOperation } from "@octant/contracts/secret-stores";
 import { createSecretStoresRouteHandler } from "../secretStores/secretStoresRoutes";
 import { createSecretStoresService } from "../secretStores/secretStoresService";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -299,6 +300,8 @@ export type RemoteDependencies = {
   readonly purgeStorage?: (threadId: string) => Promise<void>;
   readonly personalMoveActivity: PersonalMoveActivity;
   readonly onSecretStoreLinkChange?: () => void;
+  readonly onManagedOnePasswordChange?: (change: { readonly accountChanged: boolean }) => void;
+  readonly availableCredentialOperations?: () => ReadonlyArray<ManagedOnePasswordAvailableOperation>;
   /** Bound here once the agent access service exists; the product chain asks it. */
   readonly agentGrantRouteSlot: { readonly bind: (routes: AgentGrantRoutes) => void };
   /** Bound here with the routes this wiring builds that a paired device reaches. */
@@ -2595,6 +2598,12 @@ export function wireRemote(deps: RemoteDependencies) {
       ...(deps.onSecretStoreLinkChange === undefined
         ? {}
         : { onLinkChange: deps.onSecretStoreLinkChange }),
+      ...(deps.onManagedOnePasswordChange === undefined
+        ? {}
+        : { onManagedOnePasswordChange: deps.onManagedOnePasswordChange }),
+      ...(deps.availableCredentialOperations === undefined
+        ? {}
+        : { availableCredentialOperations: deps.availableCredentialOperations }),
       broker:
         options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
           ? undefined

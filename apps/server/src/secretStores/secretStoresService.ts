@@ -15,10 +15,16 @@
 
 import type { ProviderInstance, ProviderInstanceId, WindowId } from "@octant/contracts";
 import {
+  decodeManagedOnePasswordResult,
   decodeSecretStoresResult,
+  MANAGED_ONEPASSWORD_FAILURE_MESSAGES,
   SECRET_STORE_REFUSAL_MESSAGES,
   type AwsCliKeyReference,
   type GoogleCliAccountReference,
+  type ManagedOnePasswordAvailableOperation,
+  type ManagedOnePasswordCommand,
+  type ManagedOnePasswordFailureReason,
+  type ManagedOnePasswordResult,
   type SecretStoreJournalRecord,
   type SecretStoreKind,
   type SecretStoreRefusalReason,
@@ -32,6 +38,8 @@ export interface SecretStoresServiceOptions {
   /** Undefined on a host with no credential broker. */
   readonly broker: SecretStoreBrokerClient | undefined;
   readonly onLinkChange?: () => void;
+  readonly onManagedOnePasswordChange?: (change: { readonly accountChanged: boolean }) => void;
+  readonly availableCredentialOperations?: () => ReadonlyArray<ManagedOnePasswordAvailableOperation>;
   readonly journal: SecretStoresJournal;
   readonly beginGoogleCliChange?: () => () => void;
   readonly readProviderInstances: () => ReadonlyArray<ProviderInstance>;
@@ -40,6 +48,11 @@ export interface SecretStoresServiceOptions {
 }
 
 export interface SecretStoresService {
+  readonly managedOnePasswordStatus: () => Promise<ManagedOnePasswordResult>;
+  readonly executeManagedOnePassword: (
+    windowId: WindowId,
+    command: ManagedOnePasswordCommand,
+  ) => Promise<ManagedOnePasswordResult>;
   readonly pointGoogleCliAccount: (
     windowId: WindowId,
     pointer: GoogleCliAccountReference,
@@ -102,6 +115,13 @@ export function secretStoresRefusal(
   message: string = SECRET_STORE_REFUSAL_MESSAGES[reason],
 ): SecretStoresResult {
   return { kind: "secret-stores-refused", reason, message };
+}
+
+export function managedOnePasswordRefusal(
+  reason: ManagedOnePasswordFailureReason | "malformed" | "not-found",
+  message: string = MANAGED_ONEPASSWORD_FAILURE_MESSAGES[reason],
+): ManagedOnePasswordResult {
+  return { kind: "managed-onepassword-refused", reason, message };
 }
 
 const CHECK_REFUSAL: Readonly<
@@ -488,6 +508,183 @@ export function createSecretStoresService(
         reference: answer.status === "linked" ? answer.pointer : null,
       };
     },
+
+    managedOnePasswordStatus: async () => {
+      const availableOperations = options.availableCredentialOperations?.() ?? [];
+      if (broker?.managedOnePasswordStatus === undefined) {
+        return decodeManagedOnePasswordResult({
+          kind: "managed-onepassword-status",
+          status: {
+            available: false,
+            configured: false,
+            bindings: [],
+            availableOperations,
+          },
+        });
+      }
+      const status = await broker.managedOnePasswordStatus();
+      if (status.status === "broker-unavailable") {
+        return decodeManagedOnePasswordResult({
+          kind: "managed-onepassword-status",
+          status: {
+            available: false,
+            configured: false,
+            bindings: [],
+            availableOperations,
+          },
+        });
+      }
+      return decodeManagedOnePasswordResult({
+        kind: "managed-onepassword-status",
+        status: {
+          available: true,
+          configured: status.configured,
+          ...(status.account === undefined ? {} : { account: status.account }),
+          bindings: status.bindings,
+          availableOperations,
+          ...(status.pendingDeletion === true ? { pendingDeletion: true } : {}),
+        },
+      });
+    },
+
+    executeManagedOnePassword: (windowId, command) =>
+      serialized(async () => {
+        if (broker === undefined) return managedOnePasswordRefusal("unavailable");
+        switch (command.kind) {
+          case "configure": {
+            if (broker.managedOnePasswordConfigure === undefined) {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            const configured = await broker.managedOnePasswordConfigure({
+              displayName: command.displayName,
+              token: command.token,
+              ownerConfirmedReadOnlyScope: command.ownerConfirmedReadOnlyScope,
+            });
+            if (configured.status === "broker-unavailable") {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            if (configured.status !== "configured") {
+              return managedOnePasswordRefusal(configured.status);
+            }
+            journaled({
+              name: "managed-onepassword.configured",
+              accountId: configured.account.accountId,
+              displayName: configured.account.displayName,
+              vaultId: configured.account.vaultId,
+              signInHost: configured.account.signInHost,
+              ownerConfirmedReadOnlyScope: true,
+              revision: configured.account.revision,
+              windowId,
+            });
+            options.onManagedOnePasswordChange?.({ accountChanged: true });
+            return decodeManagedOnePasswordResult({
+              kind: "managed-onepassword-configured",
+              account: configured.account,
+            });
+          }
+          case "remove": {
+            if (broker.managedOnePasswordRemove === undefined) {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            const removed = await broker.managedOnePasswordRemove();
+            if (removed.status === "broker-unavailable") {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            if (removed.accountId !== undefined) {
+              journaled({
+                name: "managed-onepassword.removed",
+                accountId: removed.accountId,
+                windowId,
+              });
+            }
+            options.onManagedOnePasswordChange?.({ accountChanged: true });
+            if (removed.status === "removed") {
+              return decodeManagedOnePasswordResult({
+                kind: "managed-onepassword-removed",
+                ...(removed.accountId === undefined ? {} : { accountId: removed.accountId }),
+              });
+            }
+            return decodeManagedOnePasswordResult({
+              kind: "managed-onepassword-removed",
+              ...(removed.accountId === undefined ? {} : { accountId: removed.accountId }),
+              pendingDeletion: true,
+            });
+          }
+          case "list-items": {
+            if (broker.managedOnePasswordListItems === undefined) {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            const listed = await broker.managedOnePasswordListItems();
+            if (listed.status === "broker-unavailable") {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            if (listed.status !== "listed") {
+              return managedOnePasswordRefusal(listed.status);
+            }
+            return decodeManagedOnePasswordResult({
+              kind: "managed-onepassword-items",
+              items: listed.items,
+              truncated: listed.truncated,
+            });
+          }
+          case "save-binding": {
+            if (broker.managedOnePasswordSaveBinding === undefined) {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            const saved = await broker.managedOnePasswordSaveBinding({
+              ...(command.bindingId === undefined ? {} : { bindingId: command.bindingId }),
+              displayName: command.displayName,
+              itemId: command.itemId,
+              fieldId: command.fieldId,
+              ...(command.otp === undefined ? {} : { otp: command.otp }),
+              allowedOperationIds: command.allowedOperationIds,
+            });
+            if (saved.status === "broker-unavailable") {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            if (saved.status !== "saved") {
+              return managedOnePasswordRefusal(saved.status);
+            }
+            journaled({
+              name: "managed-onepassword.binding-set",
+              bindingId: saved.binding.bindingId,
+              accountId: saved.binding.accountId,
+              displayName: saved.binding.displayName,
+              allowedOperationIds: saved.binding.allowedOperationIds,
+              revision: saved.binding.revision,
+              replaced: saved.replaced,
+              windowId,
+            });
+            options.onManagedOnePasswordChange?.({ accountChanged: false });
+            return decodeManagedOnePasswordResult({
+              kind: "managed-onepassword-binding-saved",
+              binding: saved.binding,
+              replaced: saved.replaced,
+            });
+          }
+          case "remove-binding": {
+            if (broker.managedOnePasswordRemoveBinding === undefined) {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            const removed = await broker.managedOnePasswordRemoveBinding(command.bindingId);
+            if (removed.status === "broker-unavailable") {
+              return managedOnePasswordRefusal("unavailable");
+            }
+            if (removed.status === "not-found") {
+              return managedOnePasswordRefusal("not-found");
+            }
+            journaled({
+              name: "managed-onepassword.binding-removed",
+              bindingId: command.bindingId,
+              windowId,
+            });
+            options.onManagedOnePasswordChange?.({ accountChanged: false });
+            return decodeManagedOnePasswordResult({
+              kind: "managed-onepassword-binding-removed",
+            });
+          }
+        }
+      }),
 
     readProviderKeyReference: async (instanceId) => {
       if (broker === undefined) return secretStoresRefusal("broker-unavailable");

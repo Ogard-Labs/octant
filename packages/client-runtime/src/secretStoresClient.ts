@@ -2,7 +2,12 @@ import {
   createCommandCredentialsClient,
   type CommandCredentialsClient,
 } from "./commandCredentialsClient";
-import { type SecretStoresCommand, SecretStoresResult } from "@octant/contracts/secret-stores";
+import {
+  ManagedOnePasswordResult,
+  type ManagedOnePasswordCommand,
+  type SecretStoresCommand,
+  SecretStoresResult,
+} from "@octant/contracts/secret-stores";
 import { decodeHostAnswer } from "@octant/contracts";
 import { bindFetchPort } from "./bindFetchPort";
 
@@ -12,8 +17,17 @@ export interface SecretStoresClientOptions {
   readonly windowCapability: string;
 }
 
+export interface ManagedOnePasswordClient {
+  /** Current dedicated read-only 1Password connection, opaque bindings, and registered actions. */
+  status(signal?: AbortSignal): Promise<ManagedOnePasswordResult>;
+  /** Configure, remove, list vault items, or save/remove an opaque binding on this computer. */
+  execute(command: ManagedOnePasswordCommand): Promise<ManagedOnePasswordResult>;
+}
+
 export interface SecretStoresClient {
   readonly commandBindings?: CommandCredentialsClient;
+  /** Host-local Settings client for the dedicated read-only 1Password service account. */
+  readonly managedOnePassword?: ManagedOnePasswordClient;
   /** This host, for the page that lists threads' secrets: its client loads with that page. */
   readonly threadSecretsHost?: SecretStoresClientOptions;
   /** Which secret stores this host can link, and whether each is linked. */
@@ -45,6 +59,10 @@ export function createSecretStoresClient(options: SecretStoresClientOptions): Se
   const fetch = bindFetchPort(options.fetch);
   const settingsUrl = new URL("/api/secret-stores/settings", options.baseUrl).toString();
   const commandsUrl = new URL("/api/secret-stores/commands", options.baseUrl).toString();
+  const managedOnePasswordUrl = new URL(
+    "/api/secret-stores/managed-onepassword",
+    options.baseUrl,
+  ).toString();
 
   async function send(url: string, init: RequestInit): Promise<unknown> {
     let response: Response;
@@ -75,6 +93,22 @@ export function createSecretStoresClient(options: SecretStoresClientOptions): Se
 
   return {
     commandBindings: createCommandCredentialsClient(options),
+    managedOnePassword: {
+      async status(signal) {
+        const body = await send(managedOnePasswordUrl, {
+          method: "GET",
+          ...(signal === undefined ? {} : { signal }),
+        });
+        return decodeHostAnswer(ManagedOnePasswordResult)(body);
+      },
+      async execute(command) {
+        const body = await send(managedOnePasswordUrl, {
+          method: "POST",
+          body: JSON.stringify(command),
+        });
+        return decodeHostAnswer(ManagedOnePasswordResult)(body);
+      },
+    },
     threadSecretsHost: options,
     async read(signal) {
       const body = await send(settingsUrl, {

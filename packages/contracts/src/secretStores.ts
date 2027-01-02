@@ -355,6 +355,145 @@ export const ManagedOnePasswordOperationOutcome = Schema.Literals([
 ]);
 export type ManagedOnePasswordOperationOutcome = typeof ManagedOnePasswordOperationOutcome.Type;
 
+/** Plain-word explanations for managed 1Password setup, binding, and lookup failures. */
+export const MANAGED_ONEPASSWORD_FAILURE_MESSAGES: Readonly<
+  Record<ManagedOnePasswordFailureReason | "malformed" | "not-found", string>
+> = {
+  malformed: "That request was not understood.",
+  "not-found": "That saved 1Password binding was not found.",
+  "invalid-token":
+    "That 1Password service account token was rejected or is malformed. Paste a valid read-only service account token.",
+  "host-unlock-required":
+    "This computer's credential storage is locked. Unlock it first, then try again.",
+  "not-configured": "Connect a dedicated read-only 1Password vault first.",
+  "binding-not-found": "That saved 1Password binding was not found.",
+  "operation-not-allowed": "That saved 1Password binding is not allowed for this action.",
+  "unverified-scope":
+    "Octant could not verify that this service account accesses only one custom read-only vault. Check its access in 1Password, then try again.",
+  "write-access-refused":
+    "This service account has write access and was refused. Create a read-only service account for one dedicated custom vault.",
+  "rate-limited": "1Password rate-limited the request. Wait a moment and try again.",
+  missing: "The selected item or field was not found in the dedicated 1Password vault.",
+  changed: "The 1Password connection or binding changed while reading. Try again.",
+  unavailable: "Octant could not reach 1Password right now. Try again in a moment.",
+};
+
+const ManagedItemId = StoreItemId;
+const ManagedFieldId = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9._-]{1,128}$/));
+
+/** Non-secret item overview from the dedicated read-only vault; never carries field values. */
+export const ManagedOnePasswordVaultItemSummary = Schema.Struct({
+  id: ManagedItemId,
+  title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+});
+export type ManagedOnePasswordVaultItemSummary = typeof ManagedOnePasswordVaultItemSummary.Type;
+
+/** Non-secret registered action descriptor eligible for managed 1Password bindings. */
+export const ManagedOnePasswordAvailableOperation = Schema.Struct({
+  id: ManagedOperationId,
+  label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
+  reason: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+  consumer: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
+  readOnly: Schema.Boolean,
+});
+export type ManagedOnePasswordAvailableOperation = typeof ManagedOnePasswordAvailableOperation.Type;
+
+export const ManagedOnePasswordStatusView = Schema.Struct({
+  available: Schema.Boolean,
+  configured: Schema.Boolean,
+  account: Schema.optional(ManagedOnePasswordAccountSummary),
+  bindings: Schema.Array(ManagedOnePasswordBindingSummary).check(Schema.isMaxLength(128)),
+  availableOperations: Schema.Array(ManagedOnePasswordAvailableOperation).check(
+    Schema.isMaxLength(32),
+  ),
+  pendingDeletion: Schema.optional(Schema.Boolean),
+});
+export type ManagedOnePasswordStatusView = typeof ManagedOnePasswordStatusView.Type;
+
+/**
+ * Host-local Settings commands for the dedicated read-only 1Password connection.
+ * `configure` carries the service account token only across the loopback Settings
+ * route into the broker's OS credential store; it is never journaled or echoed.
+ */
+export const ManagedOnePasswordCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("configure"),
+    displayName: ManagedDisplayName,
+    token: Schema.String.check(Schema.isMinLength(16), Schema.isMaxLength(4096)),
+    ownerConfirmedReadOnlyScope: Schema.Literal(true),
+  }),
+  Schema.Struct({ kind: Schema.Literal("remove") }),
+  Schema.Struct({ kind: Schema.Literal("list-items") }),
+  Schema.Struct({
+    kind: Schema.Literal("save-binding"),
+    bindingId: Schema.optional(GuidString),
+    displayName: ManagedDisplayName,
+    itemId: ManagedItemId,
+    fieldId: ManagedFieldId,
+    otp: Schema.optional(Schema.Boolean),
+    allowedOperationIds: Schema.Array(ManagedOperationId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(16),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("remove-binding"),
+    bindingId: GuidString,
+  }),
+]);
+export type ManagedOnePasswordCommand = typeof ManagedOnePasswordCommand.Type;
+
+export const ManagedOnePasswordResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-status"),
+    status: ManagedOnePasswordStatusView,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-configured"),
+    account: ManagedOnePasswordAccountSummary,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-removed"),
+    accountId: Schema.optional(GuidString),
+    pendingDeletion: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-items"),
+    items: Schema.Array(ManagedOnePasswordVaultItemSummary).check(Schema.isMaxLength(1_000)),
+    truncated: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-binding-saved"),
+    binding: ManagedOnePasswordBindingSummary,
+    replaced: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-binding-removed"),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("managed-onepassword-refused"),
+    reason: Schema.Union([
+      ManagedOnePasswordFailureReason,
+      Schema.Literals(["malformed", "not-found"]),
+    ]),
+    message: Message,
+  }),
+]);
+export type ManagedOnePasswordResult = typeof ManagedOnePasswordResult.Type;
+
+export const decodeManagedOnePasswordCommand = Schema.decodeUnknownSync(
+  ManagedOnePasswordCommand,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeManagedOnePasswordResult = Schema.decodeUnknownSync(
+  ManagedOnePasswordResult,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeManagedOnePasswordStatusView = Schema.decodeUnknownSync(
+  ManagedOnePasswordStatusView,
+  STRICT_DECODE_OPTIONS,
+);
+
 /**
  * Redacted journal records for managed 1Password accounts, opaque bindings, and
  * one-use operation receipts. Never holds a token, vault item reference,

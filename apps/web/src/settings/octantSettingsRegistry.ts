@@ -2381,6 +2381,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "link unlink 1password op cli secret store vault locked not installed password manager",
         },
         {
+          id: settingId("managed-onepassword"),
+          label: "1Password dedicated read-only vault",
+          scope: "host",
+          needs: "desktop-app",
+          keywords:
+            "1password service account dedicated read-only vault binding allow once approve in thread no prompt",
+        },
+        {
           id: settingId("secret-store-check"),
           label: "Check an item",
           scope: "host",

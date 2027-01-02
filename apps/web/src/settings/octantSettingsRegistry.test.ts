@@ -594,6 +594,7 @@ describe("octantSettingsRegistry", () => {
     expect(section("secret-stores")?.scope).toBe("host");
     expect(ids("secret-stores")).toEqual([
       "secret-store-link",
+      "managed-onepassword",
       "secret-store-check",
       "thread-secrets-active",
       "thread-secrets-remembered",

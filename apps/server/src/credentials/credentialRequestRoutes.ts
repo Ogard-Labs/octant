@@ -1,6 +1,13 @@
 import { Schema } from "effect";
 import type { EventActor } from "@octant/contracts";
-import { CredentialRequestAnswer } from "@octant/contracts/credential-request";
+import {
+  CredentialRequestAnswer,
+  CredentialRequestStartInput,
+  type CredentialRequestActionsView,
+  type CredentialRequestStartResult,
+} from "@octant/contracts/credential-request";
+import { ThreadRoute, type ThreadRoute as ThreadRouteType } from "@octant/contracts/thread-route";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import { isAgentGrantSession, principalActsAsHostPerson } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { readPrincipalRouteContext, resolvePrincipalRouteContext } from "../principalRouteContext";
@@ -13,10 +20,36 @@ type RemotePrincipal = Extract<
   { readonly kind: "remote-device" }
 >;
 
+export type ResolvedThreadCredentialActions =
+  | {
+      readonly available: true;
+      readonly operations: ReadonlyArray<CredentialOperation>;
+      readonly current: () => boolean;
+    }
+  | {
+      readonly available: false;
+      readonly unavailableReason: string;
+    };
+
 export interface CredentialRequestRouteOptions {
   /** Re-checks that a paired device's session still stands at Full access. */
   readonly sessionCurrent?: (principal: RemotePrincipal, sessionNow?: () => number) => boolean;
+  /**
+   * Resolves owner-permitted credential operations for one actual stored thread
+   * (enforcing archived, Plan, and Chat read-only boundaries without inventing
+   * checkouts or activating archived threads).
+   */
+  readonly resolveThreadActions?: (
+    threadRoute: ThreadRouteType,
+    threadId: string,
+  ) => ResolvedThreadCredentialActions;
 }
+
+const PATHS = {
+  root: "/api/credential-requests",
+  actions: "/api/credential-requests/actions",
+  start: "/api/credential-requests/start",
+} as const;
 
 export function createCredentialRequestRoutes(
   service: CredentialRequests,
@@ -25,7 +58,13 @@ export function createCredentialRequestRoutes(
 ) {
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
-    if (url.pathname !== "/api/credential-requests") return undefined;
+    if (
+      url.pathname !== PATHS.root &&
+      url.pathname !== PATHS.actions &&
+      url.pathname !== PATHS.start
+    ) {
+      return undefined;
+    }
     const bound = readPrincipalRouteContext(request);
     const boundRemote = bound?.principal.kind === "remote-device";
     const origin = request.headers.get("origin");
@@ -86,6 +125,154 @@ export function createCredentialRequestRoutes(
     };
     const auth = authenticate();
     if (!auth.ok) return reply({ status: "refused" }, auth.status);
+
+    if (url.pathname === PATHS.actions) {
+      if (request.method !== "GET") return reply({ status: "invalid" }, 405);
+      const threadId = url.searchParams.get("threadId");
+      const rawRoute = url.searchParams.get("threadRoute");
+      if (
+        !threadId ||
+        threadId.length > 256 ||
+        !rawRoute ||
+        [...url.searchParams.keys()].some((key) => key !== "threadId" && key !== "threadRoute")
+      ) {
+        return reply({ status: "invalid" }, 400);
+      }
+      let threadRoute: ThreadRouteType;
+      try {
+        threadRoute = Schema.decodeUnknownSync(ThreadRoute)(rawRoute);
+      } catch {
+        return reply({ status: "invalid" }, 400);
+      }
+      const resolved =
+        options.resolveThreadActions === undefined
+          ? ({
+              available: false,
+              unavailableReason: "No 1Password actions are available in this thread.",
+            } as const)
+          : options.resolveThreadActions(threadRoute, threadId);
+      if (!resolved.available) {
+        const view: CredentialRequestActionsView = {
+          available: false,
+          unavailableReason: resolved.unavailableReason,
+          ...(service.hostLabel === undefined ? {} : { hostLabel: service.hostLabel }),
+          operations: [],
+        };
+        return reply(view);
+      }
+      const operations = await Promise.all(
+        resolved.operations.map(async (operation) => {
+          const opUrl = new URL(operation.request.url);
+          return {
+            id: operation.id,
+            label: operation.label,
+            reason: operation.reason,
+            consumer: operation.consumer,
+            destination: operation.request.method === "GET" ? opUrl.href : opUrl.origin,
+            actionLabel: operation.actionLabel,
+            readOnly: operation.readOnly === true,
+            managedBindings: await service.listManagedBindingsForOperation(operation.id),
+          };
+        }),
+      );
+      const view: CredentialRequestActionsView = {
+        available: operations.length > 0,
+        ...(operations.length > 0
+          ? {}
+          : { unavailableReason: "No 1Password actions are registered on this computer." }),
+        ...(service.hostLabel === undefined ? {} : { hostLabel: service.hostLabel }),
+        operations,
+      };
+      return reply(view);
+    }
+
+    if (url.pathname === PATHS.start) {
+      if (
+        request.method !== "POST" ||
+        url.search ||
+        request.headers.get("content-type")?.split(";", 1)[0] !== "application/json"
+      ) {
+        return reply({ status: "invalid" }, 400);
+      }
+      const reader = request.body?.getReader();
+      if (reader === undefined) return reply({ status: "invalid" }, 400);
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          size += part.value.byteLength;
+          if (size > 4096) return reply({ status: "invalid" }, 413);
+          chunks.push(part.value);
+        }
+        const input = Schema.decodeUnknownSync(CredentialRequestStartInput, {
+          onExcessProperty: "error",
+        })(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        const current = authenticate();
+        if (!current.ok) return reply({ status: "refused" }, current.status);
+        if (current.scopeId !== auth.scopeId) return reply({ status: "refused" }, 403);
+        if (options.resolveThreadActions === undefined) {
+          return reply(
+            {
+              status: "refused",
+              reason: "No 1Password actions are available in this thread.",
+            } satisfies CredentialRequestStartResult,
+            403,
+          );
+        }
+        const resolved = options.resolveThreadActions(input.threadRoute, input.threadId);
+        if (!resolved.available) {
+          return reply(
+            {
+              status: "refused",
+              reason: resolved.unavailableReason,
+            } satisfies CredentialRequestStartResult,
+            403,
+          );
+        }
+        const operation = resolved.operations.find((candidate) => candidate.id === input.operationId);
+        if (operation === undefined) {
+          return reply(
+            {
+              status: "refused",
+              reason: "That action is not available in this thread.",
+            } satisfies CredentialRequestStartResult,
+            403,
+          );
+        }
+        const card = await service.startPersonRequest({
+          windowId: current.scopeId,
+          threadId: input.threadId,
+          threadRoute: input.threadRoute,
+          operation,
+          current: () => {
+            const recheck = options.resolveThreadActions?.(input.threadRoute, input.threadId);
+            return (
+              recheck !== undefined &&
+              recheck.available &&
+              recheck.current() &&
+              recheck.operations.some((candidate) => candidate.id === operation.id)
+            );
+          },
+        });
+        if (card === undefined) {
+          return reply(
+            {
+              status: "refused",
+              reason: "Finish or decline the open credential card in this thread first.",
+            } satisfies CredentialRequestStartResult,
+            409,
+          );
+        }
+        return reply({ status: "started", card } satisfies CredentialRequestStartResult);
+      } catch {
+        return reply({ status: "invalid" }, 400);
+      } finally {
+        await reader.cancel().catch(() => undefined);
+      }
+    }
+
     if (request.method === "GET") {
       const threadId = url.searchParams.get("threadId");
       if (
