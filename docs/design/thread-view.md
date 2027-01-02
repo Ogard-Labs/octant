@@ -401,11 +401,13 @@ normal send/queue path, speaks committed assistant replies and says so when a
 turn fails or ends without one (in fixed words: the reason stays in the thread,
 since it may quote a path or a program's output), on return to the thread also
 for each of its own requests whose turn ended meanwhile (in brief, and only the
-newest where there are many), answers each request of a live voice model from
-the turn that took it, or from the one that sends a stopped turn's message
-again, or says that none comes once the message was removed, forces review if a
-live voice model reformulates instructions, changes scope, or lacks a correlated
-user speech transcript, pauses capture and stops microphone tracks on pending
+newest of them where there are many), answers each request of a live voice model
+from the turn that took it, or, where that turn waits on a usage limit, from the
+one that sends its message again (a turn the thread records as failed is told as
+failed at once, also where a usage limit failed it), or says that none comes
+once the message was removed, forces review if a live voice model reformulates
+instructions, changes scope, or lacks a correlated user speech transcript,
+pauses capture and stops microphone tracks on pending
 approvals/questions/sensitive entry/Done, leaves the words of a refused message
 on screen to send again or discard, with what is said after that waiting behind
 them in order, ignores spoken approval phrases for

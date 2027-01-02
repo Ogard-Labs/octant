@@ -531,8 +531,7 @@ function wordsOfEnds(ends: ReadonlyArray<VoiceCallTurnEnd>): string | undefined 
   const words = ends.map((end) => wordsOfEnd(end, ends.length));
   const newest = words.at(-1);
   if (newest === undefined) return undefined;
-  const spoken = briefSpokenReply(newest);
-  while (!briefSpokenReply(words.join(" ")).endsWith(spoken)) words.shift();
+  while (words.length > 1 && !briefSpokenReply(words.join(" ")).endsWith(newest)) words.shift();
   return words.join(" ");
 }
 

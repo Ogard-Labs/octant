@@ -334,6 +334,8 @@ describe("what a call hears of its thread's turns", () => {
     // A reply that is all code takes two sentences to say so.
     const code = "```ts\nrun();\n```";
     expect(read(code, code, "Done.")).toBe(`${read(code)} Done.`);
+    // A command it names reads like a program's output where it stands alone.
+    expect(read("All good.", "`$ npm test`")).toBe("All good. $ npm test");
   });
 
   it("takes the next turn that ends for the answer where the message is not known", () => {
