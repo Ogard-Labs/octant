@@ -22,6 +22,12 @@ export function signsInWithOwnCli(instance: ProviderInstance): boolean {
       instance.configuration.authentication === "provider-owned"
     );
   }
+  if (instance.driverKind === "grok") {
+    return (
+      instance.configuration.authentication === undefined ||
+      instance.configuration.authentication === "subscription"
+    );
+  }
   return (
     instance.driverKind === "claude" &&
     "authentication" in instance.configuration &&

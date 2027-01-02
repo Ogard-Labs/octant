@@ -16,7 +16,8 @@ import type { ProviderRuntimeTurnReport } from "./providerRuntimeUsageLimitsStor
  *   already on the host (Devin and OpenCode Go from the sign-in the CLI saved;
  *   Mistral Vibe from the API key Settings holds; Google Antigravity personal
  *   sign-in from `agy usage --json`, falling back to any existing passive
- *   `statusLine` snapshot on older `agy` builds). No figures means that sign-in
+ *   `statusLine` snapshot on older `agy` builds; Grok Build subscription and
+ *   isolated accounts from `grok usage --json`). No figures means that sign-in
  *   or CLI is missing.
  * - `response-headers`: the HTTP endpoint attaches quota headers to the
  *   responses Octant already requests.
@@ -32,11 +33,12 @@ export type ProviderLimitsReporting =
   | "local-runtime";
 
 export function providerLimitsReporting(kind: ProviderDriverKind): ProviderLimitsReporting {
-  // The ACP protocol has no limits channel. Devin, Mistral Vibe, and Google
-  // Antigravity differ because Octant reads their plan windows directly from
-  // the account endpoint or the CLI's official `agy usage --json` command.
+  // The ACP protocol has no limits channel. Devin, Mistral Vibe, Google
+  // Antigravity, and Grok Build differ because Octant reads their plan windows
+  // directly from the account endpoint or the CLI's official `usage --json`
+  // command.
   if (isAcpAgentKind(kind)) {
-    if (kind === "devin" || kind === "mistral-vibe" || kind === "antigravity") {
+    if (kind === "devin" || kind === "mistral-vibe" || kind === "antigravity" || kind === "grok") {
       return "account-endpoint";
     }
     return "runtime-does-not-report";

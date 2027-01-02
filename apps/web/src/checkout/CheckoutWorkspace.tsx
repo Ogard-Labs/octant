@@ -8,6 +8,7 @@ import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { rewindFileChanges, type RewindFileScope } from "@octant/client-runtime/rewind-files";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
@@ -94,6 +95,7 @@ import {
   threadAccessOf,
   showsStrictNotice,
   strictKeptSentence,
+  withModelOptionValue,
   type PickerGroup,
 } from "@octant/domain";
 import {
@@ -1517,6 +1519,125 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     },
   });
   const harnessAsk = useThreadHarnessAsk();
+  const voiceQueueFollowUpRef = useRef(false);
+  const voiceLatestCommittedReply = useMemo(() => {
+    for (let i = props.controller.conversation.length - 1; i >= 0; i -= 1) {
+      const msg = props.controller.conversation[i];
+      if (
+        msg !== undefined &&
+        msg.role === "assistant" &&
+        msg.status === "completed" &&
+        msg.text.trim().length > 0
+      ) {
+        return { key: String(msg.id), text: msg.text };
+      }
+    }
+    return undefined;
+  }, [props.controller.conversation]);
+  const voiceThread = view?.thread;
+  const voiceThreadOpen =
+    !readOnly &&
+    !serverCheckout &&
+    voiceThread !== undefined &&
+    voiceThread.lifecycle === "active" &&
+    voiceThread.completedAt === undefined;
+  // What holds Send over the message box holds a spoken message too.
+  const voiceHeldReason = voiceThreadOpen ? harnessOff : undefined;
+  const voiceCanSubmit = voiceThreadOpen && voiceHeldReason === undefined;
+  const voiceAgentLabel =
+    voiceThread === undefined
+      ? "Code agent"
+      : providerInstanceLabel(props.providerGroups ?? [], voiceThread.providerInstanceId) ||
+        "Code agent";
+  const voiceIsCoordinator =
+    voiceThread?.coordinator === true || props.coordinatorWorkers !== undefined;
+  const voiceCallBridge = useMemo<VoiceCallThreadBridge | undefined>(() => {
+    if (voiceThread === undefined) return undefined;
+    return {
+      target: {
+        mode: THREAD_ROUTE.checkout,
+        threadId: String(props.threadId),
+        projectId: String(voiceThread.projectId),
+        title: voiceThread.title,
+        agentLabel: voiceAgentLabel,
+        hostLabel: onAnotherComputer(props.hostId) ? "Remote computer" : "This computer",
+      },
+      canSubmit: voiceCanSubmit,
+      heldReason: voiceHeldReason,
+      isCoordinator: voiceIsCoordinator,
+      pendingDecisions: props.controller.providerRequests.length,
+      ...(voiceLatestCommittedReply === undefined
+        ? {}
+        : { latestCommittedReply: voiceLatestCommittedReply }),
+      ...(props.onOpenCheckoutThread === undefined
+        ? {}
+        : {
+            onInspectThread: (inspectMode: string, inspectThreadId: string) => {
+              if (inspectMode === "code" || inspectMode === THREAD_ROUTE.checkout) {
+                props.onOpenCheckoutThread?.(
+                  inspectThreadId as typeof props.threadId,
+                  "",
+                  voiceThread.projectId,
+                );
+              }
+            },
+          }),
+      submitUtterance: async (_utteranceId, text) => {
+        if (!voiceCanSubmit) {
+          return {
+            ok: false,
+            message: voiceHeldReason ?? "This thread cannot accept voice turns right now.",
+          };
+        }
+        const trimmedText = text.trim();
+        if (trimmedText.length === 0) {
+          return { ok: false, message: "Nothing was heard in that turn." };
+        }
+        try {
+          if (voiceQueueFollowUpRef.current) {
+            const outcome = await messageQueue.enqueue(
+              {
+                mode: THREAD_ROUTE.checkout,
+                prompt: trimmedText,
+                attachmentIds: [],
+                threadMentionIds: [],
+                fileMentionPaths: [],
+                extensionSelections: [],
+              },
+              () => undefined,
+              () => undefined,
+            );
+            return outcome === "accepted"
+              ? { ok: true }
+              : { ok: false, message: "Could not queue that spoken turn." };
+          }
+          const ok = (await props.controller.sendFollowUp(trimmedText)) === true;
+          return ok
+            ? { ok: true }
+            : { ok: false, message: "This thread did not accept that spoken turn." };
+        } catch (error) {
+          return {
+            ok: false,
+            message: error instanceof Error ? error.message : "Could not send that spoken turn.",
+          };
+        }
+      },
+    };
+  }, [
+    props.threadId,
+    voiceThread,
+    voiceAgentLabel,
+    props.hostId,
+    voiceCanSubmit,
+    voiceHeldReason,
+    voiceIsCoordinator,
+    props.controller,
+    props.onOpenCheckoutThread,
+    voiceLatestCommittedReply,
+    messageQueue,
+  ]);
+  useRegisterVoiceCallTarget(voiceCallBridge);
+
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Thread conversation" className="checkout-workspace">
@@ -1632,6 +1753,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     turnSendPreference,
   };
   const queueFollowUp = shouldQueueFollowUp(followUpRoute);
+  voiceQueueFollowUpRef.current = queueFollowUp;
   const providerTurnOperationId = props.controller.latestProviderTurnOperationId;
 
   // A waiting turn tells its error in its own status row. A terminal turn is
@@ -4164,6 +4286,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   copyValue={message.text}
                                   forkDisabled={forking}
                                   latest={message === lastReply}
+                                  readAloudOrigin={{
+                                    id: `code:${String(message.id)}`,
+                                    label: thread.title,
+                                  }}
                                   onFork={
                                     !readOnly &&
                                     message.operationId !== undefined &&
@@ -5008,11 +5134,11 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     ? {}
                     : { modelOptionValues: thread.modelOptionValues })}
                   onModelOptionChange={(id, value) => {
-                    const remaining = Object.fromEntries(
-                      Object.entries(thread.modelOptionValues ?? {}).filter(([key]) => key !== id),
-                    );
+                    const driverKind = threadModelGroups.find(
+                      (group) => String(group.instance.id) === String(thread.providerInstanceId),
+                    )?.instance.driverKind;
                     void changeModelOptions(
-                      value === undefined ? remaining : { ...remaining, [id]: value },
+                      withModelOptionValue(thread.modelOptionValues, id, value, driverKind),
                     );
                   }}
                   onSelect={changeProvider}

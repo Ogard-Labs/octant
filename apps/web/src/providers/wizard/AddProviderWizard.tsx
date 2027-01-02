@@ -187,7 +187,10 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
               kind: "sign-in",
               offer,
             })),
-            ...ENDPOINT_PRESETS.map((preset): EndpointChoice => ({
+            ...ENDPOINT_PRESETS.filter(
+              // Octant Harness is not turned on for a service it can run nothing on.
+              (preset) => props.endpoints?.turnsHarnessOn !== true || preset.voiceOnly !== true,
+            ).map((preset): EndpointChoice => ({
               id: `preset:${preset.id}`,
               kind: "start",
               start: { preset },

@@ -504,21 +504,98 @@ describe("an account that nobody uses", () => {
     expect(store.addresses()).toEqual([BEN, ME]);
   });
 
-  test("goes without a mail where its address was taken off the list", async () => {
+  test("keeps an unlisted account without mailing it even after the deadline", async () => {
     const { leaving, store, telling } = parts();
     account(store, ME);
     account(store, BEN);
     store.departures.setUnusedMonths(MONTHS);
     store.removeAddress(BEN);
-    now = monthsFrom(START, MONTHS) - 1;
+    now = monthsFrom(START, MONTHS);
     await telling.sweep();
     await leaving.sweep();
     expect(store.hasAccount(BEN)).toBe(true);
-    now += 1;
+    expect(store.isListed(BEN)).toBe(false);
+    expect(told()).toEqual([`${ME}: Your unused Octant Connect account will be deleted`]);
+  });
+
+  test("gives a full new warning after access is restored, even if warned before removal", async () => {
+    const { leaving, store, telling } = parts();
+    account(store, BEN);
+    store.departures.setUnusedMonths(MONTHS);
+    now = monthsFrom(START, MONTHS) - UNUSED_TOLD_MS;
     await telling.sweep();
+    const warning = `${BEN}: Your unused Octant Connect account will be deleted`;
+    expect(told()).toEqual([warning]);
+    now += DAY;
+    store.blockAddress(BEN);
+    now += UNUSED_TOLD_MS;
+    await leaving.sweep();
+    expect(store.hasAccount(BEN)).toBe(true);
+    expect(told()).toEqual([]);
+
+    store.addAddress(BEN);
+    now += 1;
+    await leaving.sweep();
+    expect(store.hasAccount(BEN)).toBe(true);
+    await telling.sweep();
+    await telling.sweep();
+    expect(told()).toEqual([warning]);
+    now += UNUSED_TOLD_MS - 1;
+    await leaving.sweep();
+    expect(store.hasAccount(BEN)).toBe(true);
+    now += 1;
     await leaving.sweep();
     expect(store.hasAccount(BEN)).toBe(false);
-    expect(told().every((each) => each.startsWith(ME))).toBe(true);
+    expect(told()).toEqual([`${BEN}: Your Octant Connect account is deleted`]);
+  });
+
+  test("skips a queued warning if the address was taken off while the first was sent", async () => {
+    const { store, telling } = parts();
+    account(store, ME);
+    account(store, BEN);
+    store.departures.setUnusedMonths(MONTHS);
+    now = monthsFrom(START, MONTHS) - UNUSED_TOLD_MS;
+    const sending = telling.sweep();
+    expect(mails).toHaveLength(1);
+    const second = mails[0]?.to === BEN ? ME : BEN;
+    store.removeAddress(second);
+    await sending;
+    expect(mails).toHaveLength(1);
+  });
+
+  test("checks access again before carrying out a deletion selected earlier", async () => {
+    const { store, telling } = parts();
+    const id = account(store, BEN);
+    store.departures.setUnusedMonths(MONTHS);
+    now = monthsFrom(START, MONTHS) - UNUSED_TOLD_MS;
+    await telling.sweep();
+    now += UNUSED_TOLD_MS;
+    expect(store.departures.unusedToGo()).toEqual([{ accountId: id, email: BEN }]);
+    expect(store.departures.stillUnused(id, BEN)).toBe(true);
+    store.removeAddress(BEN);
+    expect(store.departures.stillUnused(id, BEN)).toBe(false);
+    store.addAddress(BEN);
+    expect(store.departures.stillUnused(id, BEN)).toBe(false);
+  });
+
+  test("a warning still on its way cannot count for a later admission", async () => {
+    const { leaving, store, telling } = parts();
+    account(store, BEN);
+    store.departures.setUnusedMonths(MONTHS);
+    now = monthsFrom(START, MONTHS) - UNUSED_TOLD_MS;
+    const sending = telling.sweep();
+    now += DAY;
+    store.removeAddress(BEN);
+    now += DAY;
+    store.addAddress(BEN);
+    await sending;
+    const warning = `${BEN}: Your unused Octant Connect account will be deleted`;
+    expect(told()).toEqual([warning]);
+    now += UNUSED_TOLD_MS;
+    await leaving.sweep();
+    expect(store.hasAccount(BEN)).toBe(true);
+    await telling.sweep();
+    expect(told()).toEqual([warning]);
   });
 
   test("counts from the day of a restore, by which nothing older is known", async () => {

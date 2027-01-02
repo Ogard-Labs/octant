@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeHostId, decodeMentionableThreadId } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
@@ -46,6 +46,7 @@ import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fix
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
+import { callableThread } from "../voice/callableThread.test-support";
 import { CompactingThread } from "../context/compactionTestSupport";
 import {
   ComposerContextMeterGate,
@@ -779,11 +780,37 @@ describe("FolderWorkspace", () => {
         { thread: { completionConfirmed: true } },
         { savesArtifacts: true },
       ] as const) {
-        const { unmount } = renderThread(input);
+        const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+        const { unmount } = renderThread(input, { wrapper: call.Window });
         await screen.findByRole("textbox", { name: "Message" });
         expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+        expect(call.target().heldReason).toBeUndefined();
         unmount();
       }
+    });
+
+    it("takes no spoken message either, and tells a call why, until it has another model", async () => {
+      const call = callableThread(THREAD_ROUTE.folder, String(threadId));
+      const held = renderThread({}, { wrapper: call.Window });
+      await screen.findByLabelText("Message");
+      expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+      expect(await call.target().submitUtterance("spoken-1", "Quick turn")).toEqual({
+        ok: false,
+        message: off,
+      });
+      expect(held.startFirstTurn).not.toHaveBeenCalled();
+      held.unmount();
+
+      const moved = renderThread(
+        { thread: { providerInstanceId: alternateProviderId, modelId: alternateModelId } },
+        { wrapper: call.Window },
+      );
+      await screen.findByLabelText("Message");
+      await waitFor(() => expect(call.target().canSubmit).toBe(true));
+      await act(async () => {
+        await call.target().submitUtterance("spoken-2", "Quick turn");
+      });
+      expect(moved.startFirstTurn).toHaveBeenCalledOnce();
     });
 
     it("still takes a request to move the thread, which goes to no model", async () => {

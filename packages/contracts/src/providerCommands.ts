@@ -144,7 +144,12 @@ export const ProviderAuthenticationCode = Schema.Trimmed.check(
   Schema.isPattern(/^[\x21-\x7e]+$/),
 );
 
-export const ProviderCliInstallDriverKind = Schema.Literals(["claude", "codex", "antigravity"]);
+export const ProviderCliInstallDriverKind = Schema.Literals([
+  "claude",
+  "codex",
+  "antigravity",
+  "grok",
+]);
 export type ProviderCliInstallDriverKind = typeof ProviderCliInstallDriverKind.Type;
 
 /** Why an install did not end with the runtime found; each has its own sentence. */

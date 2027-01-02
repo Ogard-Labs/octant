@@ -121,7 +121,12 @@ features:
 - **The person's own home.** Kimi Code reads its home `AGENTS.md` with any of
   the setup, `skills` with skills, `mcp.json` and `plugins` with tool servers,
   and `hooks` with hooks (never in Chat or Plan). Kilo unsets
-  `KILO_DISABLE_EXTERNAL_SKILLS` with skills.
+  `KILO_DISABLE_EXTERNAL_SKILLS` with skills. Grok Build unsets its external
+  compatibility guards (`GROK_CLAUDE_*_ENABLED` and `GROK_CURSOR_*_ENABLED`)
+  for skills, tool servers, and hooks with the matching switches, and unsets
+  `GROK_SUBAGENTS` and `GROK_CURSOR_AGENTS_ENABLED` when subagents run;
+  `GROK_CLAUDE_AGENTS_ENABLED` scans `CLAUDE.md` project instructions and is
+  never held back.
 - **Instruction files.** A Project's instruction text is never held back:
   fx reads the Project's `AGENTS.md`, and Mistral Vibe its Project context
   (no `VIBE_INCLUDE_PROJECT_CONTEXT` guard), in every mode, with or without
@@ -707,7 +712,7 @@ and its network guard. It opens no shell and grants no login keychain access.
 
 | Separate account                                                                         | Host           | Sign-in                                                                                                                                                                                                                           |
 | ---------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Grok Build](https://docs.grok.com/build/cli/reference)                                  | macOS or Linux | `grok login --device-auth` prints a verification page and code.                                                                                                                                                                   |
+| [Grok Build](https://docs.grok.com/build/cli/reference)                                  | macOS or Linux | `grok login --device-auth` prints either a 1.x verification page and code or a 2.0 direct browser sign-in URL.                                                                                                                    |
 | [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command.html) | macOS or Linux | `kimi login` can include the device code in the verification URL.                                                                                                                                                                 |
 | [Kilo](https://kilo.ai/docs/getting-started/setup-authentication)                        | Linux          | `kilo account login --device` selects `KILO_ACCOUNT_BACKEND=file` for new logins. Kilo keeps an existing backend choice.                                                                                                          |
 | [Devin](https://docs.devin.ai/cli/reference/commands)                                    | macOS or Linux | `devin auth login --force-manual-token-flow --process-model in-process` must offer a PKCE authorization code. A private pseudo-terminal delivers that code to the waiting CLI once. Older prompts asking for a token are refused. |
@@ -735,6 +740,81 @@ When the working directory is the assigned home, Kimi's `.kimi-code`
 contains the login. The sandbox still blocks that folder's hooks, skills,
 plugins, MCP configuration and instructions. A Project's separate
 `.kimi-code` override stays subject to the Project rules.
+
+## Grok Build
+
+Grok Build (`grok`) runs unmodified as `grok agent --no-leader stdio` on
+Octant's shared ACP stack, supporting both legacy 1.x npm releases and unified
+2.0+ releases (`grok 2.0.31 (...) [unified]`):
+
+- **Identity and version parsing.** Legacy 1.x reports `_meta.grokShell: true`.
+  Unified 2.0+ reports `_meta.grokShell: false` alongside `authMethods`
+  containing `grok.com` and `agentCapabilities._meta` carrying `x.ai/fs_notify`
+  or `x.ai/capabilities`; both forms are verified at `initialize`. When
+  discovery finds multiple `grok` binaries (such as an older 1.x install on
+  `PATH` alongside a 2.x install in `~/.local/bin/grok`), `selectPreferredCandidate`
+  prefers the highest semver release.
+- **Modes, permissions, and Auto-review.** Grok Build 2.0 removed
+  `bypassPermissions` from `session/set_mode`, offering `default` (Agent),
+  `plan`, and `ask` (used for Chat), and carries per-session permission modes
+  in `_meta` on `session/new`, `session/load`, and `session/resume`:
+  `yoloMode: true` for Full access outside Chat, and `autoMode: true` for
+  Grok's built-in Auto-review classifier when a Reviewed Code thread selects
+  the agent's own reviewer (`ownReviewerVersions: ["2.0.31"]`). Legacy 1.x
+  keeps its `session/set_mode` mapping (`default`, `plan`, `bypassPermissions`).
+- **Models, context windows, and switching.** Grok Build 2.0 returns
+  `configOptions` (`model`, `reasoning_effort`) alongside per-model metadata in
+  `models.availableModels[]._meta` (`reasoningEfforts`, `totalContextTokens`).
+  Per-model reasoning levels take precedence over the session-wide active
+  option so non-reasoning models do not inherit the active model's effort
+  choices, and `totalContextTokens` populates discovered `contextLimit`. Model
+  switching uses `session/set_config_option` (`modelSwitchVersions: ["2.0.31"]`)
+  while 1.x keeps `session/set_model`.
+- **Sessions, usage, and plan limits.** On 2.0.31+, warm sessions stay open
+  between turns (`retainedSessionVersions: ["2.0.31"]`), tolerate delayed
+  `usage_update` and `session_info_update` notifications while parked,
+  reattach without replay via `session/resume` (with legacy `thinking` saved
+  settings normalized to `reasoning_effort`, and `autoMode: false` verified to
+  re-enable approval prompts when moving from Reviewed back to Guarded),
+  support importing existing sessions via `session/list` + `session/load`
+  (`importsSessions`), and lead slash commands as their own first prompt block
+  (`commandLeadsPrompt`). Turn usage in `session/prompt` arrives under
+  `result._meta.usage` (with `reasoningTokens` and `cacheCreationTokens`) and
+  is read by `acpTurnUsage` for Grok only. Account plan limits come from
+  running the unmodified `grok usage --json` command through a confined,
+  sanitized launch pinned to the chosen account (`~/.grok` or the isolated
+  account's `.grok`, stripping ambient Grok/Cursor credential variables and
+  terminating the process group on timeout/cancel; zero prompts, zero tokens;
+  `usedPercent` on the 0–100 scale; `payAsYouGo` modes `unlimited`,
+  `noPersonalLimit`, and `limited`), cached in memory and invalidated
+  immediately on authentication change. Standard `session/fork` is unsupported
+  on 2.0.31 and `/compact` does not emit standard ACP reduction receipts, so
+  neither rollback nor compaction is claimed.
+- **Sign-in, terminal, confinement, and updates.** Both shared subscription
+  accounts (`~/.grok`) and separate `isolated-account` instances support
+  Settings sign-in via `grok login --device-auth` (handling both 1.x
+  device-code pages and 2.0 direct canonical browser sign-in URLs on
+  `cursor.com/api/auth/login` with `surface=grok-build`) and interactive
+  Provider Terminal (`interactiveArgs: []`); shared subscription accounts also
+  support Settings sign-out (`grok logout`). Strict runtime network rules allow
+  `x.ai`, `grok.com`, `cursor.com`, and `cursor.sh`. `GROK_CONFIG` keeps
+  `remote_fetch: false` on legacy 1.x and leaves `remote_fetch` enabled on 2.0+
+  so the hosted model catalog loads, while `GROK_DISABLE_EXPERIMENTS=1`,
+  `GROK_CAMPAIGNS=0`, `GROK_SHARED_DAEMON=0`, `GROK_MODEL_LIST_REFRESH=0`,
+  `GROK_CURSOR_PROJECT_POLICY=0`, telemetry, feedback, and auto-updater guards
+  remain closed. On macOS for Grok 2.0+, Octant unpacks any missing runtime in
+  an offline, fork-free, exec-free Seatbelt step (walking multi-hop executable
+  symlinks into empty isolated homes), locks `<GROK_HOME>/runtime`,
+  `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads` read-only, denies unlinking or
+  renaming `<GROK_HOME>` and `<GROK_HOME>/agent-host`, denies pre-existing peer
+  `agent-host/daemon-*.sock*` and `leader*.sock*` sockets, scopes proxied Unix
+  sockets to `<GROK_HOME>/agent-host`, and in probes, folderless threads, and
+  Plan narrows `process-exec` to `/bin/sh`, `/bin/bash`, `/bin/dash`, and exact
+  verified literal `<GROK_HOME>/runtime/<sha256>/node/bin/node` paths (legacy
+  1.x keeps fork and exec denied; Linux Bubblewrap keeps fork and exec denied
+  and is not yet live-verified on unified 2.0). Subscription OAuth tokens are never
+  extracted for Octant Harness; direct xAI API use in Octant Harness goes
+  through the `xAI API` API-key preset (`https://api.x.ai/v1`).
 
 ## Google Antigravity
 

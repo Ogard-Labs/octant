@@ -73,6 +73,7 @@ and remove the endpoints.
   its budget is not spent on refusals; Start and Resume answer with the sentence,
   and only the person's Resume takes it on. A helper or worker named to run on an
   endpoint is refused with it, and a model role steps past the endpoint's models.
+  A spoken follow-up to such a worker is refused too, before it is sent or queued.
 - **What a thread is owed waits.** A finished helper's result, a side task's
   report, a helper's question and a wake-up the thread's agent scheduled stay
   owed and start their turn once the harness is on. A merge the thread waits for
@@ -92,6 +93,9 @@ and remove the endpoints.
   paired browser say the sentence over its message box and hold Send, also while
   a turn runs, until the harness is on or the thread has another model. In a
   paired computer's thread the sentence names that computer, whose switch it is.
+  A thread that holds Send takes no spoken message either: it offers no voice
+  call, and one already under way pauses with the sentence and listens again
+  once Send is free.
   A default model in Settings that waits says so under its row.
 - **An older host** reports neither the group nor the mark and always runs its
   harness, so a client reads a missing group as on.

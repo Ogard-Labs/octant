@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlainDictationPill, type ComposerDictation } from "./composerDictation";
 import { DICTATION_BARS, DictationPill } from "./DictationPill";
@@ -146,6 +146,38 @@ describe("DictationPill", () => {
     const still = /\.dictation-pill__level > svg \{\s*display: none;/;
     expect(css.split("@media (prefers-reduced-motion: reduce)")[1]).toMatch(still);
     expect(css.split('html[data-octant-reduced-motion="true"] ')[1]).toMatch(still);
+  });
+
+  it("renders provisional streaming words separately without noisy live announcements and offers Keep words on interruption", async () => {
+    const keepConfirmed = vi.fn();
+    const { rerender } = render(
+      <DictationPill
+        dictation={dictation({
+          phase: "recording",
+          streaming: true,
+          confirmedText: "Sjekk git status",
+          provisionalText: "i Octant",
+        })}
+      />,
+    );
+    const preview = screen.getByText("i Octant").closest(".dictation-pill__preview");
+    expect(preview).toHaveAttribute("aria-live", "off");
+    expect(screen.getByText("Sjekk git status")).toHaveClass("dictation-pill__confirmed");
+    expect(screen.getByText("i Octant")).toHaveClass("dictation-pill__provisional");
+
+    rerender(
+      <DictationPill
+        dictation={dictation({
+          phase: "transcribing",
+          streaming: true,
+          confirmedText: "Sjekk git status",
+          interruptedNotice: "Connection lost before finish.",
+          keepConfirmed,
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Keep words" }));
+    expect(keepConfirmed).toHaveBeenCalledOnce();
   });
 });
 

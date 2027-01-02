@@ -10,6 +10,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -27,6 +28,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   acpNegotiationAccepted,
   acpWindowsSetupOffRefusal,
+  ensureGrokRuntimeUnpacked,
   makeAcpConfinementLive,
   makeAcpProcessLive,
   probeAcpBinary,
@@ -693,7 +695,11 @@ describe.each(profiles)("ACP process boundary ($displayName)", (profile) => {
     expect(spawn).toMatchObject({ args: [], cwd: target.canonicalRoot });
     expect(spawn?.environment).toMatchObject(profile.process.guards);
     expect(spawn?.environment).toMatchObject(
-      profile.process.environment({ managedHome: target.root, executionPolicy: "approval-gated" }),
+      profile.process.environment({
+        managedHome: target.root,
+        executionPolicy: "approval-gated",
+        version: profile.process.minimumVersion.join("."),
+      }),
     );
     for (const key of Object.keys(spawn?.environment ?? {})) {
       expect(key.startsWith("OCTANT_")).toBe(false);
@@ -1667,8 +1673,9 @@ describe.each(denyDefaultProfiles)("ACP deny-default confinement ($displayName)"
     );
     expect(plan.args[1]).not.toContain(`(allow file-write* (subpath "${target.canonicalRoot}"))`);
     expect(plan.args[1]).not.toContain("(allow process-exec)");
-    // A keychain sign-in read forks `/usr/bin/security`, the only exec its
-    // rules add; no other profile forks in Plan.
+    // A keychain sign-in read forks `/usr/bin/security`; no other profile
+    // without a detected 2.0+ bundled daemon forks in Plan, and none opens
+    // general `process-exec`.
     if (profile.process.readsLoginKeychain === true) {
       expect(plan.args[1]).toContain("(allow process-fork)");
     } else {
@@ -2013,12 +2020,13 @@ describe("Grok Build consumed configuration", () => {
     expect(launch.environment.GROK_HOME).toBe(canonicalHostPath);
     expect(launch.environment.GROK_HOME).not.toBe(managedHome);
     expect(launch.environment.GROK_DISABLE_AUTOUPDATER).toBe("1");
+    expect(launch.environment.GROK_DISABLE_EXPERIMENTS).toBe("1");
+    expect(launch.environment.GROK_MODEL_LIST_REFRESH).toBe("0");
     expect(JSON.parse(launch.environment.GROK_CONFIG ?? "{}")).toEqual({
       features: {
         telemetry: false,
         feedback: false,
         codebase_indexing: false,
-        remote_fetch: false,
       },
     });
     expect(existsSync(join(managedHome, "config.toml"))).toBe(false);
@@ -2034,7 +2042,7 @@ describe("Grok Build consumed configuration", () => {
       "GROK_FEEDBACK_ENABLED",
     ];
     const closed = { telemetry: false, feedback: false };
-    const kept = { codebase_indexing: false, remote_fetch: false };
+    const kept = { codebase_indexing: false };
     const on = { telemetry: true, selfUpdate: false };
 
     const open = launch({ managedHome: "/x", strict: false, ownChannels: on });
@@ -4428,4 +4436,628 @@ describe("where an ACP thread's sessions live across its launches", () => {
     expect(strict.XDG_DATA_HOME).toBe("/Users/test/agent-data");
     expect(open.HOME).toBe(strict.HOME);
   });
+});
+
+describe("Grok Build 2.0 unified profile", () => {
+  it("parses 2.0 unified version lines and verifies both 1.x and 2.0 initialize payloads", () => {
+    const version = grok.process.versionPattern.exec(
+      "grok 2.0.31 (6601fc1d2a9d, public 1.0.122) [unified]\n",
+    );
+    expect(version?.slice(1, 4)).toEqual(["2", "0", "31"]);
+    expect(
+      grok.process.versionPattern.exec("grok 2.1.0 (deadbeef) [unified-alpha]\n")?.slice(1, 4),
+    ).toEqual(["2", "1", "0"]);
+
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: {},
+        _meta: { grokShell: true },
+      }),
+    ).toBe(true);
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: { _meta: { "x.ai/fs_notify": true } },
+        authMethods: [{ id: "grok.com" }],
+        _meta: { grokShell: false, agentVersion: "2.0.31" },
+      }),
+    ).toBe(true);
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: {},
+        _meta: { grokShell: false },
+      }),
+    ).toBe(false);
+    expect(
+      grok.process.verifyAgentInfo?.({
+        protocolVersion: 1,
+        agentCapabilities: { _meta: { "x.ai/fs_notify": true } },
+        _meta: {},
+      }),
+    ).toBe(false);
+  });
+
+  it("holds external compatibility loaders behind nativeSetup while keeping CLAUDE.md enabled", () => {
+    const strictEnv = sanitizeAcpEnvironment(
+      grok,
+      {},
+      { managedHome: "/x", executionPolicy: "approval-gated", mode: "code" },
+    );
+    expect(strictEnv.GROK_CLAUDE_SKILLS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CLAUDE_MCPS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CLAUDE_HOOKS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_SKILLS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_MCPS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_HOOKS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_AGENTS_ENABLED).toBe("0");
+    expect(strictEnv.GROK_CURSOR_PROJECT_POLICY).toBe("0");
+    expect(strictEnv.GROK_CAMPAIGNS).toBe("0");
+    expect(strictEnv.GROK_SHARED_DAEMON).toBe("0");
+    // GROK_CLAUDE_AGENTS_ENABLED scans CLAUDE.md project instructions and must never be blocked.
+    expect(strictEnv.GROK_CLAUDE_AGENTS_ENABLED).toBeUndefined();
+
+    // Legacy 1.x keeps remote_fetch suppressed; 2.0+ leaves it enabled for hosted catalog discovery.
+    const legacyOverlay = JSON.parse(
+      sanitizeAcpEnvironment(grok, {}, { managedHome: "/x", version: "1.0.104" }).GROK_CONFIG ??
+        "{}",
+    ) as { readonly features?: Record<string, unknown> };
+    expect(legacyOverlay.features?.remote_fetch).toBe(false);
+    const unifiedOverlay = JSON.parse(
+      sanitizeAcpEnvironment(grok, {}, { managedHome: "/x", version: "2.0.31" }).GROK_CONFIG ??
+        "{}",
+    ) as { readonly features?: Record<string, unknown> };
+    expect(unifiedOverlay.features?.remote_fetch).toBeUndefined();
+
+    const setupEnv = sanitizeAcpEnvironment(
+      grok,
+      {},
+      {
+        managedHome: "/x",
+        executionPolicy: "approval-gated",
+        mode: "code",
+        nativeSetup: {
+          subagents: true,
+          webTools: true,
+          skills: true,
+          toolServers: true,
+          hooks: true,
+          projectCode: true,
+        },
+      },
+    );
+    expect(setupEnv.GROK_CLAUDE_SKILLS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_SKILLS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CLAUDE_MCPS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_MCPS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CLAUDE_HOOKS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_HOOKS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_AGENTS_ENABLED).toBeUndefined();
+    expect(setupEnv.GROK_CURSOR_PROJECT_POLICY).toBeUndefined();
+    expect(setupEnv.GROK_SUBAGENTS).toBeUndefined();
+    expect(setupEnv.GROK_CAMPAIGNS).toBe("0");
+    expect(setupEnv.GROK_SHARED_DAEMON).toBe("0");
+  });
+
+  it("strips Grok and Cursor credential variables from isolated Grok Build launches even outside Strict", () => {
+    const isolated = accountAcpProfile("grok", "isolated-account");
+    const env = sanitizeAcpEnvironment(
+      isolated,
+      {
+        PATH: "/usr/bin:/bin",
+        XAI_API_KEY: "xai-key",
+        GROK_API_KEY: "grok-key",
+        GROK_CODE_XAI_API_KEY: "legacy-xai-key",
+        CURSOR_API_KEY: "cursor-key",
+        CURSOR_AUTH_TOKEN: "cursor-token",
+        GROK_AUTH: "grok-auth",
+        GROK_AUTH_PATH: "/other/auth.json",
+        GROK_HOME: "/other/.grok",
+      },
+      { managedHome: "/accounts/grok-isolated", strict: false },
+    );
+    expect(env.GROK_HOME).toBe("/accounts/grok-isolated/.grok");
+    expect(env.XAI_API_KEY).toBeUndefined();
+    expect(env.GROK_API_KEY).toBeUndefined();
+    expect(env.GROK_CODE_XAI_API_KEY).toBeUndefined();
+    expect(env.CURSOR_API_KEY).toBeUndefined();
+    expect(env.CURSOR_AUTH_TOKEN).toBeUndefined();
+    expect(env.GROK_AUTH).toBeUndefined();
+    expect(env.GROK_AUTH_PATH).toBeUndefined();
+  });
+
+  it("gates bundled daemon Seatbelt rules to 2.0+, locks runtime read-only, pins literal node paths, and denies peer sockets", async () => {
+    const target = fixture(grok);
+    const grokHome = join(target.canonicalRoot, 'grok home (a "b" [c] $1)');
+    const validHash = "74a33910499885a4a4f4cc61a51a9c525be1cf18bf62b0626b84cffd78925383";
+    const validNode = join(grokHome, "runtime", validHash, "node", "bin", "node");
+    mkdirSync(dirname(validNode), { recursive: true });
+    writeFileSync(validNode, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+    // A symlinked runtime binary must never be admitted into the exec allowlist.
+    const outsideBinary = join(target.canonicalRoot, "outside-binary");
+    writeFileSync(outsideBinary, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const symlinkHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const symlinkNode = join(grokHome, "runtime", symlinkHash, "node", "bin", "node");
+    mkdirSync(dirname(symlinkNode), { recursive: true });
+    symlinkSync(outsideBinary, symlinkNode);
+
+    // Pre-existing peer daemon and leader sockets must be explicitly denied.
+    const agentHost = join(grokHome, "agent-host");
+    mkdirSync(agentHost, { recursive: true });
+    const peerDaemonSock = join(agentHost, "daemon-140.sock");
+    const peerLeaderSock = join(grokHome, "leader.sock");
+    writeFileSync(peerDaemonSock, "");
+    writeFileSync(peerLeaderSock, "");
+
+    const managedHome = join(target.canonicalRoot, "managed-home");
+    const prepareWith = (version: string, proxied: boolean) =>
+      Effect.runPromise(
+        makeAcpConfinementLive({
+          platform: "darwin",
+          sandboxPath: target.sandboxPath,
+          temporaryDirectory: join(target.canonicalRoot, "tmp"),
+          hostAuthenticationPath: grokHome,
+        }).prepare({
+          profile: grok,
+          binaryPath: target.binaryPath,
+          root: target.canonicalRoot,
+          managedHome,
+          mode: "code",
+          executionPolicy: "plan",
+          version,
+          environment: {},
+          ...(proxied
+            ? {
+                network: {
+                  endpoint: { kind: "loopback" as const, port: 47001 },
+                  environment: { HTTPS_PROXY: "http://127.0.0.1:47001" },
+                },
+              }
+            : {}),
+        }),
+      );
+
+    // Legacy 1.x receives zero fork/exec bundled-daemon exceptions (the fixture
+    // binary itself is a #!/bin/sh script, so /bin/sh appears as its shebang
+    // interpreter, while /bin/bash, /bin/dash, fork, and runtime node stay off).
+    const legacy = await prepareWith("1.0.104", false);
+    const legacyProfile = seatbeltProfile(legacy);
+    expect(legacyProfile).not.toContain("(allow process-fork)");
+    expect(legacyProfile).not.toContain('"/bin/bash"');
+    expect(legacyProfile).not.toContain('"/bin/dash"');
+    expect(legacyProfile).not.toContain(validHash);
+
+    // Grok 2.0.31 gets exact literal node path, read-only runtime, peer socket denials, and scoped proxied unix sockets.
+    const unified = await prepareWith("2.0.31", true);
+    const unifiedProfile = seatbeltProfile(unified);
+    expect(unifiedProfile).toContain("(allow process-fork)");
+    expect(unifiedProfile).not.toContain("(allow process-exec)");
+    expect(unifiedProfile).not.toContain("(allow process-exec (regex");
+    expect(unifiedProfile).toContain(validHash);
+    expect(unifiedProfile).not.toContain(symlinkHash);
+    expect(unifiedProfile).not.toContain("outside-binary");
+    expect(unifiedProfile).toContain('(deny file-write* (subpath "');
+    expect(unifiedProfile).toContain('/runtime"))');
+    expect(unifiedProfile).toContain('/bin"))');
+    expect(unifiedProfile).toContain('/downloads"))');
+    expect(unifiedProfile).toContain('(deny file-write-unlink (literal "');
+    expect(unifiedProfile).toContain('/agent-host"))');
+    expect(unifiedProfile).toContain("daemon-140.sock");
+    expect(unifiedProfile).toContain("leader.sock");
+    expect(unifiedProfile).toContain('(allow network-bind (local unix-socket (subpath "');
+    expect(unifiedProfile).toContain('/agent-host")))');
+  });
+
+  it.skipIf(process.platform !== "darwin")(
+    "enforces read-only runtime, bin, downloads, blocks agent-host rename, and blocks planted executables under real macOS sandbox-exec",
+    async () => {
+      const target = fixture(grok);
+      const grokHome = join(target.canonicalRoot, "grok-home");
+      const validHash = "74a33910499885a4a4f4cc61a51a9c525be1cf18bf62b0626b84cffd78925383";
+      const validNode = join(grokHome, "runtime", validHash, "node", "bin", "node");
+      mkdirSync(dirname(validNode), { recursive: true });
+      writeFileSync(validNode, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      mkdirSync(join(grokHome, "bin"), { recursive: true });
+      writeFileSync(join(grokHome, "bin", "grok"), "orig", { mode: 0o755 });
+      mkdirSync(join(grokHome, "downloads"), { recursive: true });
+      writeFileSync(join(grokHome, "downloads", "agent"), "orig", { mode: 0o755 });
+      mkdirSync(join(grokHome, "agent-host"), { recursive: true });
+      writeFileSync(join(grokHome, "agent-host", "daemon-1.sock"), "");
+
+      const managedHome = join(target.canonicalRoot, "managed-home");
+      const launch = await Effect.runPromise(
+        makeAcpConfinementLive({
+          platform: "darwin",
+          sandboxPath: "/usr/bin/sandbox-exec",
+          temporaryDirectory: join(target.canonicalRoot, "tmp"),
+          hostAuthenticationPath: grokHome,
+        }).prepare({
+          profile: grok,
+          binaryPath: target.binaryPath,
+          root: target.canonicalRoot,
+          managedHome,
+          mode: "code",
+          executionPolicy: "plan",
+          version: "2.0.31",
+          environment: {},
+        }),
+      );
+
+      const profile = seatbeltProfile(launch);
+      // Run in-process JS operations under the real generated profile (adding
+      // exec only for the test runner binary itself) so every denied write and
+      // rename is proven to fail due to the Seatbelt filesystem rules rather
+      // than a denied external `/bin/mv` or `/bin/mkdir` exec.
+      const runnerExec = realpathSync(process.execPath);
+      const inProcessProfile = `${profile}\n(allow process-exec (literal "${runnerExec}"))\n`;
+      mkdirSync(join(grokHome, "ok-dir"), { recursive: true });
+      const plantTarget = join(grokHome, "runtime", "deadbeefdeadbeef", "node", "bin", "node");
+      const newFileInsideAgentHost = join(grokHome, "agent-host", "own-marker");
+      const probeScript = `
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const attempt = (fn) => {
+          try { fn(); return "ok"; } catch (e) { return e.code || "err"; }
+        };
+        const out = {
+          positiveRename: attempt(() => fs.renameSync(${JSON.stringify(join(grokHome, "ok-dir"))}, ${JSON.stringify(join(grokHome, "ok-dir-renamed"))})),
+          plantRuntime: attempt(() => fs.mkdirSync(${JSON.stringify(dirname(plantTarget))}, { recursive: true })),
+          overwriteBin: attempt(() => fs.writeFileSync(${JSON.stringify(join(grokHome, "bin", "grok"))}, "pwn")),
+          overwriteDownloads: attempt(() => fs.writeFileSync(${JSON.stringify(join(grokHome, "downloads", "agent"))}, "pwn")),
+          renameAgentHost: attempt(() => fs.renameSync(${JSON.stringify(join(grokHome, "agent-host"))}, ${JSON.stringify(join(grokHome, "ah2"))})),
+          writeInsideAgentHost: attempt(() => fs.writeFileSync(${JSON.stringify(newFileInsideAgentHost)}, "ok")),
+        };
+        process.stdout.write(JSON.stringify(out));
+      `;
+      const fsCheck = spawnSync(
+        "/usr/bin/sandbox-exec",
+        ["-p", inProcessProfile, "--", runnerExec, "-e", probeScript],
+        { encoding: "utf8" },
+      );
+      expect(fsCheck.status).toBe(0);
+      expect(JSON.parse(fsCheck.stdout)).toEqual({
+        positiveRename: "ok",
+        plantRuntime: "EPERM",
+        overwriteBin: "EPERM",
+        overwriteDownloads: "EPERM",
+        renameAgentHost: "EPERM",
+        writeInsideAgentHost: "ok",
+      });
+      expect(existsSync(join(grokHome, "ok-dir-renamed"))).toBe(true);
+      expect(existsSync(plantTarget)).toBe(false);
+      expect(readFileSync(join(grokHome, "bin", "grok"), "utf8")).toBe("orig");
+      expect(readFileSync(join(grokHome, "downloads", "agent"), "utf8")).toBe("orig");
+      expect(existsSync(join(grokHome, "agent-host"))).toBe(true);
+      expect(existsSync(join(grokHome, "ah2"))).toBe(false);
+      expect(existsSync(newFileInsideAgentHost)).toBe(true);
+
+      // Executing an arbitrary host binary outside the allowlist is hard-denied.
+      const execAttempt = spawnSync(
+        "/usr/bin/sandbox-exec",
+        ["-p", profile, "--", "/bin/sh", "-c", "/usr/bin/true"],
+        { encoding: "utf8" },
+      );
+      expect(execAttempt.status).not.toBe(0);
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "keeps shared ~/.grok unreadable and pins managedHome from moves on isolated Grok 2.0 accounts",
+    async () => {
+      const target = fixture(grok);
+      const fakeSharedGrok = join(target.canonicalRoot, "fake-home", ".grok");
+      const fakeDownloads = join(fakeSharedGrok, "downloads");
+      const fakeBin = join(fakeSharedGrok, "bin");
+      const fakeLocalBin = join(target.canonicalRoot, "fake-home", ".local", "bin");
+      mkdirSync(fakeDownloads, { recursive: true });
+      mkdirSync(fakeBin, { recursive: true });
+      mkdirSync(fakeLocalBin, { recursive: true });
+      writeFileSync(join(fakeSharedGrok, "auth.json"), '{"secret":"shared"}', { mode: 0o600 });
+      const realBin = join(fakeDownloads, "agent-host-2.0.31");
+      writeFileSync(realBin, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const link1 = join(fakeBin, "grok");
+      const link0 = join(fakeLocalBin, "grok");
+      symlinkSync(realBin, link1);
+      symlinkSync(link1, link0);
+
+      const isolatedManagedHome = join(target.canonicalRoot, "isolated-account");
+      const isolatedGrokHome = join(isolatedManagedHome, ".grok");
+      const hash = "74a33910499885a4a4f4cc61a51a9c525be1cf18bf62b0626b84cffd78925383";
+      const nodePath = join(isolatedGrokHome, "runtime", hash, "node", "bin", "node");
+      mkdirSync(dirname(nodePath), { recursive: true });
+      writeFileSync(nodePath, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+
+      const isolatedProfile = accountAcpProfile("grok", "isolated-account");
+      const launch = await Effect.runPromise(
+        makeAcpConfinementLive({
+          platform: "darwin",
+          sandboxPath: target.sandboxPath,
+          temporaryDirectory: join(target.canonicalRoot, "tmp"),
+        }).prepare({
+          profile: isolatedProfile,
+          binaryPath: link0,
+          root: target.canonicalRoot,
+          managedHome: isolatedManagedHome,
+          mode: "code",
+          executionPolicy: "approval-gated",
+          version: "2.0.31",
+          environment: { GROK_HOME: isolatedGrokHome },
+        }),
+      );
+      const profile = seatbeltProfile(launch);
+      expect(profile).not.toContain(`(allow file-read* (subpath "${fakeSharedGrok}"))`);
+      expect(profile).toContain(`(allow file-read* (subpath "${fakeDownloads}"))`);
+      expect(profile).toContain(`(allow file-read* (subpath "${fakeBin}"))`);
+      expect(profile).toContain(`(deny file-write-unlink (literal "${isolatedManagedHome}"))`);
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "unpacks Grok runtime across a multi-hop symlink chain into an empty isolated home and fails on non-zero, timeout, or empty unpack",
+    async () => {
+      const target = fixture(grok);
+      const downloadsDir = join(target.canonicalRoot, "install-root", "downloads");
+      const binDir = join(target.canonicalRoot, "install-root", "bin");
+      const localBinDir = join(target.canonicalRoot, "local-bin");
+      mkdirSync(downloadsDir, { recursive: true });
+      mkdirSync(binDir, { recursive: true });
+      mkdirSync(localBinDir, { recursive: true });
+
+      const hash = "1111111111111111111111111111111111111111111111111111111111111111";
+      const realBinary = join(downloadsDir, "agent-host-2.0.31");
+      // Uses the current JS runtime directly (no /bin/sh dispatch, no fork/exec)
+      // to simulate Grok 2.0 unpacking its runtime during offline `initialize`.
+      writeFileSync(
+        realBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const nodePath = path.join(process.env.GROK_HOME, "runtime", ${JSON.stringify(hash)}, "node", "bin", "node");
+fs.mkdirSync(path.dirname(nodePath), { recursive: true });
+fs.writeFileSync(nodePath, "#!/bin/sh\\nexit 0\\n", { mode: 0o755 });
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      const hop1 = join(binDir, "grok");
+      const hop0 = join(localBinDir, "grok");
+      symlinkSync(realBinary, hop1);
+      symlinkSync(hop1, hop0);
+
+      const isolatedHome = join(target.canonicalRoot, "empty-isolated", ".grok");
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: hop0,
+          profileHome: isolatedHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: true,
+        }),
+      );
+      expect(existsSync(join(isolatedHome, "runtime", hash, "node", "bin", "node"))).toBe(true);
+
+      // 1) Non-zero exit before initialize fails visibly.
+      const failingBinary = join(downloadsDir, "broken-grok");
+      writeFileSync(failingBinary, `#!${process.execPath}\nprocess.exit(71);\n`, { mode: 0o755 });
+      const failingLink = join(localBinDir, "broken-grok");
+      symlinkSync(failingBinary, failingLink);
+      await expect(
+        failureOf(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: failingLink,
+            profileHome: join(target.canonicalRoot, "failed-isolated", ".grok"),
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: true,
+          }),
+        ),
+      ).resolves.toMatchObject({ category: "unavailable" });
+
+      // 2) Timeout / signal termination without unpacking fails visibly.
+      const hangingBinary = join(downloadsDir, "hanging-grok");
+      writeFileSync(hangingBinary, `#!${process.execPath}\nsetTimeout(() => {}, 10_000);\n`, {
+        mode: 0o755,
+      });
+      await expect(
+        failureOf(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: hangingBinary,
+            profileHome: join(target.canonicalRoot, "timeout-isolated", ".grok"),
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: true,
+            timeoutMs: 150,
+          }),
+        ),
+      ).resolves.toMatchObject({ category: "unavailable" });
+
+      // 3) Clean exit 0 without producing a verified runtime fails visibly.
+      const noopBinary = join(downloadsDir, "noop-grok");
+      writeFileSync(
+        noopBinary,
+        `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");\n`,
+        { mode: 0o755 },
+      );
+      await expect(
+        failureOf(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: noopBinary,
+            profileHome: join(target.canonicalRoot, "noop-isolated", ".grok"),
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: true,
+          }),
+        ),
+      ).resolves.toMatchObject({ category: "unavailable" });
+
+      // 4) Deleting a cached runtime evicts the cache entry and re-unpacks.
+      rmSync(join(isolatedHome, "runtime"), { recursive: true, force: true });
+      expect(existsSync(join(isolatedHome, "runtime", hash, "node", "bin", "node"))).toBe(false);
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: hop0,
+          profileHome: isolatedHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: true,
+        }),
+      );
+      expect(existsSync(join(isolatedHome, "runtime", hash, "node", "bin", "node"))).toBe(true);
+    },
+    15_000,
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "rejects failed upgrade unpacks even with an older verified runtime on disk and retries uncached attempts",
+    async () => {
+      const target = fixture(grok);
+      const downloadsDir = join(target.canonicalRoot, "upgrade-downloads");
+      mkdirSync(downloadsDir, { recursive: true });
+      const upgradeHome = join(target.canonicalRoot, "upgrade-isolated", ".grok");
+      const oldHashDir = join(upgradeHome, "runtime", "b".repeat(64));
+      const oldNode = join(oldHashDir, "node", "bin", "node");
+      mkdirSync(dirname(oldNode), { recursive: true });
+      writeFileSync(oldNode, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const oldTime = new Date(Date.now() - 60_000);
+      utimesSync(oldNode, oldTime, oldTime);
+      utimesSync(oldHashDir, oldTime, oldTime);
+
+      const upgradeCrashBinary = join(downloadsDir, "upgrade-crash-grok");
+      writeFileSync(
+        upgradeCrashBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "crash-attempts.txt"), "x");
+process.exit(71);
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          failureOf(
+            ensureGrokRuntimeUnpacked({
+              binaryPath: upgradeCrashBinary,
+              profileHome: upgradeHome,
+              inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+              createProfileHome: false,
+            }),
+          ),
+        ).resolves.toMatchObject({ category: "unavailable" });
+      }
+      expect(readFileSync(join(upgradeHome, "crash-attempts.txt"), "utf8")).toBe("xx");
+
+      const upgradeTimeoutBinary = join(downloadsDir, "upgrade-timeout-grok");
+      writeFileSync(
+        upgradeTimeoutBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "timeout-attempts.txt"), "x");
+setTimeout(() => {}, 10_000);
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          failureOf(
+            ensureGrokRuntimeUnpacked({
+              binaryPath: upgradeTimeoutBinary,
+              profileHome: upgradeHome,
+              inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+              createProfileHome: false,
+              timeoutMs: 800,
+            }),
+          ),
+        ).resolves.toMatchObject({ category: "unavailable" });
+      }
+      expect(readFileSync(join(upgradeHome, "timeout-attempts.txt"), "utf8")).toBe("xx");
+
+      const upgradeErrorBinary = join(downloadsDir, "upgrade-error-grok");
+      writeFileSync(
+        upgradeErrorBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "error-attempts.txt"), "x");
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32603, message: "unpack failed" } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await expect(
+          failureOf(
+            ensureGrokRuntimeUnpacked({
+              binaryPath: upgradeErrorBinary,
+              profileHome: upgradeHome,
+              inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+              createProfileHome: false,
+            }),
+          ),
+        ).resolves.toMatchObject({ category: "unavailable" });
+      }
+      expect(readFileSync(join(upgradeHome, "error-attempts.txt"), "utf8")).toBe("xx");
+
+      const upgradeReuseBinary = join(downloadsDir, "upgrade-reuse-grok");
+      writeFileSync(
+        upgradeReuseBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "reuse-attempts.txt"), "x");
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await Effect.runPromise(
+          ensureGrokRuntimeUnpacked({
+            binaryPath: upgradeReuseBinary,
+            profileHome: upgradeHome,
+            inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+            createProfileHome: false,
+          }),
+        );
+      }
+      expect(readFileSync(join(upgradeHome, "reuse-attempts.txt"), "utf8")).toBe("x");
+
+      // Deleting only the newly unpacked runtime while the older runtime stays must still re-unpack.
+      const newHash = "c".repeat(64);
+      const upgradeNewBinary = join(downloadsDir, "upgrade-new-grok");
+      writeFileSync(
+        upgradeNewBinary,
+        `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+fs.appendFileSync(path.join(process.env.GROK_HOME, "new-attempts.txt"), "x");
+const nodePath = path.join(process.env.GROK_HOME, "runtime", ${JSON.stringify(newHash)}, "node", "bin", "node");
+fs.mkdirSync(path.dirname(nodePath), { recursive: true });
+fs.writeFileSync(nodePath, "#!/bin/sh\\nexit 0\\n", { mode: 0o755 });
+process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: 1, agentCapabilities: {} } }) + "\\n");
+`,
+        { mode: 0o755 },
+      );
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: upgradeNewBinary,
+          profileHome: upgradeHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: false,
+        }),
+      );
+      const newNode = join(upgradeHome, "runtime", newHash, "node", "bin", "node");
+      expect(existsSync(newNode)).toBe(true);
+      rmSync(join(upgradeHome, "runtime", newHash), { recursive: true, force: true });
+      expect(existsSync(oldNode)).toBe(true);
+      expect(existsSync(newNode)).toBe(false);
+      await Effect.runPromise(
+        ensureGrokRuntimeUnpacked({
+          binaryPath: upgradeNewBinary,
+          profileHome: upgradeHome,
+          inheritedEnvironment: { PATH: "/usr/bin:/bin" },
+          createProfileHome: false,
+        }),
+      );
+      expect(existsSync(newNode)).toBe(true);
+      expect(readFileSync(join(upgradeHome, "new-attempts.txt"), "utf8")).toBe("xx");
+    },
+    15_000,
+  );
 });

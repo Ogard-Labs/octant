@@ -1827,3 +1827,22 @@ CLI designation or resolution are not added. The rules are:
   enters the ordinary first-send path. Admission/failure facts carry bounded
   metadata, not raw provider errors. The list bounds rendered history to fifty
   proposals, pending first.
+- **Coordinator voice briefings and follow-ups.** Spoken status briefings
+  (`packages/domain/src/coordinatorVoicePolicy.ts`,
+  `apps/server/src/coordinator/coordinatorVoiceBriefing.ts`, and host routes
+  `POST /api/speech/coordinator/briefing` and
+  `POST /api/speech/coordinator/follow-up` exposed to host windows via the call
+  panel's **Brief me** control and spoken follow-up commands) read strictly from
+  linked, active-grant, caller-visible Code (`coordinatorService`) and Work
+  (`workCoordinatorService` + `linkedWorkers`) workers across permitted
+  Projects, disambiguate duplicate worker titles with Project and short ID,
+  report stale or disconnected hosts honestly, suppress duplicate announcements
+  across views or reconnects via evidence keys, never mark items read as a side
+  effect of sampling, and expose inspectable source links to worker threads
+  (including workers with waiting approval cards, without switching the active
+  call target).
+  Spoken follow-ups reserve utterance IDs synchronously before dispatch, record
+  uncertain receipts on thrown send errors, resolve strictly within authorized
+  scope, and refuse with zero side effects on ambiguous names, external or
+  revoked workers, target drift after resolution, Done threads, spoken approval
+  attempts for waiting cards, or uncertain prior delivery receipts.

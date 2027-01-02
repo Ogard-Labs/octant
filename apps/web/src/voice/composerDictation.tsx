@@ -16,6 +16,16 @@ export interface ComposerDictation {
    * is called; `undefined` where no level can be read.
    */
   readonly listen?: ((heard: (level: number) => void) => (() => void) | undefined) | undefined;
+  /** True when live streaming dictation is active for this capture. */
+  readonly streaming?: boolean | undefined;
+  /** Confirmed words from live streaming (still separate from the editable draft until finish). */
+  readonly confirmedText?: string | undefined;
+  /** Changing provisional words currently being recognized; replaced in place. */
+  readonly provisionalText?: string | undefined;
+  /** Optional interrupted status when confirmed words can be kept explicitly. */
+  readonly interruptedNotice?: string | undefined;
+  /** Explicitly appends confirmed words to the captured draft after an interruption. */
+  readonly keepConfirmed?: (() => void) | undefined;
   /** How many times a send was asked for and refused, so the pill can say why. */
   readonly refusedSends: number;
   readonly refuseSend: () => void;

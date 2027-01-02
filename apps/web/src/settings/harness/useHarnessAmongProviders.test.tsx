@@ -214,6 +214,13 @@ describe("adding Octant Harness as a provider", () => {
     expect(probe).toHaveBeenCalledWith(LOCAL.id, { quiet: true });
   });
 
+  it("isn't turned on for a service that only has voices", async () => {
+    renderProviders();
+    const dialog = await chooseHarness(userEvent.setup());
+    expect(within(dialog).getByRole("radio", { name: /^Mistral/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("radio", { name: /^ElevenLabs/ })).toBeNull();
+  });
+
   it("leaves it off when the endpoint could not be added", async () => {
     const user = userEvent.setup();
     const { onChange, createOllama } = renderProviders();
@@ -250,6 +257,8 @@ describe("adding Octant Harness as a provider", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add endpoint" });
     expect(within(dialog).getByText("Where do Octant Harness's models come from?")).toBeVisible();
     expect(within(dialog).queryByText("Adding one turns Octant Harness on.")).toBeNull();
+    // A service for dictation and read-aloud only is an endpoint too.
+    expect(within(dialog).getByRole("radio", { name: /^ElevenLabs/ })).toBeInTheDocument();
     // There is no question before this one to go back to.
     expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
 

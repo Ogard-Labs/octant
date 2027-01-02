@@ -1623,6 +1623,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           latest={props.tailAttempt}
           onFork={onFork}
           outcome={props.attempt.outcome}
+          readAloudOrigin={{ id: `chat:${String(props.attempt.id)}` }}
           {...(canRegenerate && props.onRetryAttempt !== undefined
             ? {
                 onRegenerate: () => props.onRetryAttempt?.(props.attempt.turnId, props.attempt.id),

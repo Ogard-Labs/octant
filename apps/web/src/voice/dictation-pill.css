@@ -22,6 +22,19 @@
 .dictation-pill__words {
   flex: 1 1 0;
 }
+.dictation-pill__preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--oct-fg);
+}
+.dictation-pill__provisional {
+  color: var(--oct-muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
 .dictation-pill__time {
   flex: none;
   font-variant-numeric: tabular-nums;

@@ -333,7 +333,7 @@
 
   | Runtime (module)                                                          | Plan                                                                        | Approval-gated, auto-accept-edits                                                                                                  | OS egress below Full access                          | Plan's read-only enforced by                                                                                                                                                                                                               |
   | ------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; Work and Code outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork                                                                                                                                                                                             |
+  | ACP, OpenCode, Pi (`acpProcess.ts`, `openCodeProcess.ts`, `piProcess.ts`) | Wrapped                                                                     | Wrapped under Strict; Work and Code outside Strict unwrapped on the provider's own approvals                                       | `proxied` on macOS; `allow` on Linux; none unwrapped | Octant sandbox: no root write, no exec or fork (except Grok Build 2.0+ on macOS, noted below)                                                                                                                                              |
   | Claude Agent SDK (`claudeProcess.ts`)                                     | Wrapped; Chat children run here                                             | Unwrapped; under Strict the runtime's own sandbox, project root only; outside Strict no Octant-configured sandbox in Work and Code | `allow` on Plan; commands `proxied` on macOS         | Octant sandbox: project and checkout read-only; write only `sessions/` and this session's own transcript and folder; on macOS exec only zsh and listed read-only tools, which get no network and write only the launch temporary directory |
   | Codex app-server (`codexProcess.ts`)                                      | Wrapped                                                                     | Wrapped under Strict; outside Strict unwrapped in Codex's own workspace-write sandbox                                              | `proxied` on macOS; `allow` on Linux                 | Octant sandbox: root read-only; writes only the account home (not its configuration) and a private temporary directory; Codex's own sandbox set to external                                                                                |
   | Oh My Pi (`piProcess.ts`, `ohMyPiLaunch.ts`)                              | Wrapped                                                                     | Wrapped under Strict. Work and Code outside Strict use the thread’s approvals.                                                     | As for Pi                                            | Read-only tools and the Octant sandbox                                                                                                                                                                                                     |
@@ -366,6 +366,30 @@
     safe networks rather than a blanket `allow` (built on macOS, behind the
     Network limits switch, which ships off;
     [provider runtime network](network-egress.md#provider-runtime-network)).
+    - **Grok Build 2.0+ bundled daemon exception (macOS):** Grok Build 2.0's
+      Rust entrypoint spawns its bundled Node service
+      (`<GROK_HOME>/runtime/<sha256>/node/bin/node`) via `/bin/sh` on every
+      session (including probes, folderless threads, Plan, and `grok usage --json`).
+      Before launching, Octant unpacks any missing runtime inside an offline,
+      fork-free, exec-free Seatbelt step (walking the executable's symlink
+      chain so `~/.local/bin/grok` -> `~/.grok/bin/grok` -> `~/.grok/downloads/...`
+      unpacks cleanly into empty isolated homes); the session profile then
+      locks `<GROK_HOME>/runtime`, `<GROK_HOME>/bin`, and `<GROK_HOME>/downloads`
+      read-only (`deny file-write*`), denies renaming `<GROK_HOME>` or
+      `<GROK_HOME>/agent-host` (`deny file-write-unlink`), denies pre-existing
+      peer `agent-host/daemon-*.sock*` and `leader*.sock*` sockets, scopes
+      Unix sockets under proxied network to `<GROK_HOME>/agent-host`, and
+      narrows `process-exec` in probes, folderless threads, and Plan to exact
+      literal rules for `/bin/sh`, `/bin/bash`, `/bin/dash`, and the verified
+      immutable `node` path(s). Accepted trade-off: `/bin/sh` and `node` can
+      run builtins or scripts if Grok's own `ask`/`plan` mode fails, and a
+      sibling Grok daemon started after launch under the same shared `~/.grok`
+      creates a new socket under `agent-host/` that literal pre-existing rules
+      do not name; bound-root writes, secret-guard files, runtime/binary
+      writes, pre-existing peer sockets, and arbitrary host binaries remain
+      Seatbelt-denied. Legacy Grok 1.x keeps fork and exec fully denied. Linux
+      Bubblewrap retains its fork/exec denials; Grok Build 2.0 unified startup
+      under Bubblewrap is not yet live-verified.
   - **ACP agents, OpenCode and Pi outside Strict** (maintainer decision, 2026-11-21;
     built): a Work or Code launch below Full access starts unwrapped, as on
     Windows, and the provider's own approvals hold the thread's level

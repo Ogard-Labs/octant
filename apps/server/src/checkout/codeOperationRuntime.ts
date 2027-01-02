@@ -3416,7 +3416,11 @@ export function createCodeOperationRuntime(
           }
           if (
             model === undefined ||
-            unsupportedModelOptionValues(thread.modelOptionValues, model.options).length > 0
+            unsupportedModelOptionValues(
+              thread.modelOptionValues,
+              model.options,
+              options.readProviderInstance?.(thread.providerInstanceId)?.driverKind,
+            ).length > 0
           ) {
             throw new CheckoutThreadServiceError(
               decodeCheckoutThreadFailure({

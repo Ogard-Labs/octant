@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { TURN_ENDED_FOR_LEVEL } from "@octant/domain/turn-outcome-words";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
@@ -55,6 +55,7 @@ import {
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { callableThread } from "../voice/callableThread.test-support";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
 import {
   fakeSpeechClient,
@@ -1728,6 +1729,38 @@ describe("CheckoutWorkspace", () => {
       rerender(workspace("archived"));
       expect(noticePill()).toHaveTextContent("This thread is archived.");
       expect(screen.queryByText(/Octant Harness is off/)).not.toBeInTheDocument();
+    });
+
+    it("takes no spoken message either, and tells a call why, except on an archived thread", async () => {
+      const call = callableThread(THREAD_ROUTE.checkout, String(threadId));
+      const sendFollowUp = vi.fn(async () => true);
+      const base = controller({ sendFollowUp });
+      const view = base.activeView!;
+      const workspace = (thread: Partial<typeof view.thread> = {}) =>
+        waiting(
+          <CheckoutWorkspace
+            controller={{ ...base, activeView: { ...view, thread: { ...view.thread, ...thread } } }}
+            threadId={threadId}
+          />,
+        );
+      const { rerender } = render(workspace(), { wrapper: call.Window });
+      expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+      expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
+        ok: false,
+        message: off,
+      });
+      expect(sendFollowUp).not.toHaveBeenCalled();
+
+      rerender(workspace({ providerInstanceId: alternateProviderId, modelId: alternateModelId }));
+      await waitFor(() => expect(call.target().canSubmit).toBe(true));
+      await act(async () => {
+        await call.target().submitUtterance("spoken-2", "Check tests too.");
+      });
+      expect(sendFollowUp).toHaveBeenCalledExactlyOnceWith("Check tests too.");
+
+      rerender(workspace({ lifecycle: "archived" }));
+      await waitFor(() => expect(call.target().canSubmit).toBe(false));
+      expect(call.target().heldReason).toBeUndefined();
     });
 
     it("still takes a request to move the thread, which goes to no model", async () => {

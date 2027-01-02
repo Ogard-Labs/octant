@@ -15,6 +15,7 @@ import {
   findPickerModel,
   pickerCatalogs,
   providerAccountAccent,
+  selectedModelOptionValue,
 } from "@octant/domain";
 import { Check, ChevronDown, ChevronLeft, Clock, Plus, Search, Star, X } from "../ui/icons";
 import "./composer-model-picker.css";
@@ -686,20 +687,22 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         );
   const modelOptions =
     props.modelOptions ??
-    declaredOptions.flatMap((option) =>
-      option.kind === "selection"
-        ? [
-            {
-              id: option.id,
-              displayName: option.displayName,
-              values: option.values,
-              ...(props.modelOptionValues?.[option.id] === undefined
-                ? {}
-                : { value: props.modelOptionValues[option.id] }),
-            },
-          ]
-        : [],
-    );
+    declaredOptions.flatMap((option) => {
+      if (option.kind !== "selection") return [];
+      const selectedValue = selectedModelOptionValue(
+        props.modelOptionValues,
+        option.id,
+        selectedGroup?.instance.driverKind,
+      );
+      return [
+        {
+          id: option.id,
+          displayName: option.displayName,
+          values: option.values,
+          ...(selectedValue === undefined ? {} : { value: selectedValue }),
+        },
+      ];
+    });
   const levelOption = modelOptions.find(isComposerReasoningOption);
   const tierOption = modelOptions.find(
     (option) => !isComposerReasoningOption(option) && isComposerServiceTierOption(option),

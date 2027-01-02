@@ -460,10 +460,12 @@ function emptyHost(overrides: Partial<FirstRunProviderStepProps> = {}) {
   const snapshot = {
     status: "completed",
     candidates: [{ driverKind: "pi", binaryPath: "/opt/bin/pi" }],
-    searchedDirectories: ["claude", "codex", "antigravity", "opencode", "pi"].map((driverKind) => ({
-      driverKind,
-      directories: ["/opt/bin"],
-    })),
+    searchedDirectories: ["claude", "codex", "grok", "antigravity", "opencode", "pi"].map(
+      (driverKind) => ({
+        driverKind,
+        directories: ["/opt/bin"],
+      }),
+    ),
   } as unknown as DiscoverySnapshot;
   const setup = {
     instances: [],
@@ -515,7 +517,7 @@ it("lists every supported provider with a state and one button on a computer wit
   const user = userEvent.setup();
   const { props } = emptyHost();
 
-  expect(rowNames()).toEqual(["Codex", "Claude Code", "Google Antigravity", "Pi", "OpenCode"]);
+  expect(rowNames()).toEqual(["Codex", "Claude Code", "Grok Build", "Google Antigravity", "Pi"]);
   expect(
     rows().map((row) => [
       row.querySelector(".first-run__row-note")?.textContent,
@@ -524,14 +526,15 @@ it("lists every supported provider with a state and one button on a computer wit
   ).toEqual([
     ["Not installed · From\u00a0chatgpt.com", "Install"],
     ["Not installed · From\u00a0claude.ai", "Install"],
+    ["Not installed · From\u00a0x.ai", "Install"],
     ["Not installed · From\u00a0antigravity.google", "Install"],
     ["Installed", "Set up"],
-    ["Not installed", "Set up"],
   ]);
   for (const row of rows()) expect(row.querySelector("svg")).not.toBeNull();
 
   // A runtime that is there is set up here; one Octant cannot install has its
   // page in Settings.
+  await user.click(screen.getByRole("button", { name: /\d+ more providers/ }));
   await user.click(screen.getByRole("button", { name: "Set up OpenCode" }));
   expect(props.onOpenProviderSettings).toHaveBeenCalledOnce();
   await user.click(screen.getByRole("button", { name: "Set up Pi" }));
@@ -544,8 +547,8 @@ it("calls a kind missing only when a finished scan looked for it", () => {
     "Checking",
     "Checking",
     "Checking",
-    "Installed",
     "Checking",
+    "Installed",
   ]);
 });
 
@@ -565,7 +568,7 @@ it("switches an installed kind on when its account arrives, and keeps its row", 
   await vi.waitFor(() =>
     expect(props.onSetProviderEnabled).toHaveBeenCalledExactlyOnceWith(arrived.id, true),
   );
-  expect(rowNames()[2]).toBe("Google Antigravity");
+  expect(rowNames()[3]).toBe("Google Antigravity");
 });
 
 function withSetup(state: "ready" | "unauthenticated", enabled = true) {

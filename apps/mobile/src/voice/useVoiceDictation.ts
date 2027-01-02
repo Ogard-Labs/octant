@@ -4,6 +4,7 @@ import { transcribeMobileClip, type MobileRemoteTransport } from "@octant/client
 import { useExpoVoiceRecorder } from "./expoVoiceRecorder";
 import { useVoiceSource } from "./useVoiceSource";
 import { VoiceDictation, type VoiceDictationView } from "./voiceDictation";
+import type { MobileVoiceRecorderPort } from "./voiceRecorderPort";
 import { t, tShared } from "../language/translate";
 
 /** What a composer needs to draw its microphone; absent, it draws none. */
@@ -15,6 +16,8 @@ export interface ComposerVoice {
   readonly onShowSource?: () => void;
   readonly onPress: () => void;
   readonly notice: string | undefined;
+  /** Shared foreground microphone port for the active screen. */
+  readonly recorder?: MobileVoiceRecorderPort;
 }
 
 /**
@@ -94,6 +97,7 @@ export function useVoiceDictation(input: {
   return {
     state: view.kind,
     source,
+    recorder,
     onShowSource: () => setShowSource(true),
     onPress: () => {
       setShowSource(false);

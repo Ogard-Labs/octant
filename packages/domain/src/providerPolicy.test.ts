@@ -518,9 +518,29 @@ describe("provider CLI update policy", () => {
   it("names an official npm package only for a CLI Octant can also update", () => {
     expect(providerLatestVersionNpmPackage("codex")).toBe("@openai/codex");
     expect(providerLatestVersionNpmPackage("claude")).toBe("@anthropic-ai/claude-code");
+    expect(providerLatestVersionNpmPackage("grok")).toBe("@xai-official/grok");
     expect(providerLatestVersionNpmPackage("kimi-code")).toBeUndefined();
     expect(providerLatestVersionNpmPackage("opencode")).toBeUndefined();
     expect(providerLatestVersionNpmPackage("pi")).toBeUndefined();
+  });
+
+  it("uses Grok Build's unified latest feed on 2.0+ and provides a CLI install plan", () => {
+    expect(providerPolicy.providerLatestVersionUrl("grok", "2.0.31")).toBe(
+      "https://x.ai/cli/unified/latest",
+    );
+    expect(providerPolicy.providerLatestVersionUrl("grok", "1.0.104")).toBeUndefined();
+    expect(providerPolicy.providerLatestVersionUrl("grok")).toBeUndefined();
+    expect(providerPolicy.providerLatestVersionUrl("claude", "2.0.0")).toBeUndefined();
+    expect(providerPolicy.providerCliInstallPlan("grok", "darwin")).toEqual({
+      scriptUrl: "https://x.ai/cli/unified/install.sh",
+      program: "bash",
+      argsBeforeScript: [],
+      scriptExtension: ".sh",
+      environment: {},
+    });
+    expect(providerPolicy.providerCliInstallPlan("grok", "win32")?.scriptUrl).toBe(
+      "https://x.ai/cli/unified/install.ps1",
+    );
   });
 
   it("keeps update command support shared by server and renderer", () => {

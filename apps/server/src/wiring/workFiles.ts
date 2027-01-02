@@ -6,13 +6,21 @@ import type { ProjectTerminalService } from "../checkout/projectTerminalService"
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
   decodeThreadId,
+  decodeThreadMessageQueueCommand,
+  decodeThreadMessageQueueScope,
+  decodeWindowId,
   IMAGE_LIBRARY_SCOPE_ID,
   type ImageGenerationSaveResult,
   type ProjectId,
   type Project,
+  type ProviderInstance,
+  type ProviderInstanceId,
+  type ThreadId,
+  type ThreadWithCheckout,
+  type ThreadWithFolderGrant,
   type WindowId,
 } from "@octant/contracts";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWorkMutationRouteHandler } from "../workMutationRoutes";
 import { createWorkFileListingRouteHandler } from "../workFileListingRoutes";
 import { WorkFileListingService } from "../folder/workFileListingService";
@@ -36,6 +44,7 @@ import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
 import { RepoLessonService } from "../lessons/repoLessonService";
 import { repoLessonRoots } from "../lessons/repoLessonRoots";
 import type { HarnessWiring } from "./harness";
+import { harnessOffRefusal, type OctantHarnessSwitchStore } from "../harness/octantHarnessSwitch";
 import { createServiceOfferRouteHandler } from "../offers/serviceOfferRoutes";
 import type { AppleSpeechEngine } from "../speech/appleSpeechEngine";
 import { createSpeechRouteHandler } from "../speech/speechRoutes";
@@ -85,15 +94,30 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     ProvidersWiring,
-    "credentialResolver" | "imageJobService" | "providerDataDirectory" | "videoJobService"
+    | "credentialResolver"
+    | "imageJobService"
+    | "providerDataDirectory"
+    | "subscriptionOAuth"
+    | "videoJobService"
   > &
   Pick<HarnessWiring, "completeRepoLesson"> &
   Pick<
     CheckoutRuntimeWiring,
-    "routeCheckoutThreadService" | "checkoutThreadService" | "codeOperationRuntime"
+    | "routeCheckoutThreadService"
+    | "checkoutThreadService"
+    | "codeOperationRuntime"
+    | "coordinatorService"
   > &
   Pick<CheckoutThreadWiring, "roots"> &
-  Pick<FolderThreadWiring, "folderThreadService" | "folderTurnService" | "canOpenWorkspaceThread"> &
+  Pick<
+    FolderThreadWiring,
+    | "folderThreadService"
+    | "folderTurnService"
+    | "canOpenWorkspaceThread"
+    | "workCoordinatorService"
+    | "sendThreadTurn"
+    | "threadMessageQueue"
+  > &
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
     folderThreadProjection: FolderThreadProjection;
@@ -235,6 +259,253 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     readStrict: deps.resolveHostStrict,
     windowAuthorityStore,
     ...(credentialResolver === undefined ? {} : { credentialResolver }),
+    ...(deps.subscriptionOAuth === undefined
+      ? {}
+      : { subscriptionOAuthHost: deps.subscriptionOAuth }),
+    verifyCallTarget: async ({ principal, target }) => {
+      if (principal.kind !== "local-window") {
+        return {
+          ok: false,
+          message: "Live voice sessions require a local desktop window.",
+          status: 403,
+        };
+      }
+      const threadKind =
+        target.mode === THREAD_ROUTE.checkout
+          ? ("thread.checkout" as const)
+          : target.mode === THREAD_ROUTE.folder
+            ? ("thread.folder" as const)
+            : ("thread.text" as const);
+      let threadId: ReturnType<typeof decodeThreadId>;
+      try {
+        threadId = decodeThreadId(target.threadId);
+      } catch {
+        return { ok: false, message: "The requested call thread ID is invalid.", status: 400 };
+      }
+      const canOpen = await windowCanOpenThread(
+        decodeWindowId(principal.windowId),
+        threadKind,
+        String(threadId),
+        principal,
+      );
+      if (!canOpen) {
+        return { ok: false, message: "This window cannot open the requested thread.", status: 403 };
+      }
+      if (target.mode === THREAD_ROUTE.checkout) {
+        const thread = persistence.readThreadWithCheckout(threadId);
+        if (
+          thread === undefined ||
+          thread.lifecycle !== "active" ||
+          thread.completedAt !== undefined
+        ) {
+          return {
+            ok: false,
+            message: "Voice calls require an active thread that is not marked Done.",
+            status: 409,
+          };
+        }
+        return { ok: true };
+      }
+      if (target.mode === THREAD_ROUTE.folder) {
+        const thread = folderThreadProjection.read(threadId);
+        if (
+          thread === undefined ||
+          thread.lifecycle !== "active" ||
+          thread.completedAt !== undefined
+        ) {
+          return {
+            ok: false,
+            message: "Voice calls require an active thread that is not marked Done.",
+            status: 409,
+          };
+        }
+        return { ok: true };
+      }
+      const textView = persistence.readFolderlessThreadView(threadId);
+      if (textView === undefined || textView.thread.lifecycle !== "active") {
+        return {
+          ok: false,
+          message: "Voice calls require an active thread.",
+          status: 409,
+        };
+      }
+      return { ok: true };
+    },
+    coordinatorVoice: {
+      readEvidence: async ({ principal, mode, coordinatorThreadId }) => {
+        if (principal.kind !== "local-window") {
+          return {
+            ok: false,
+            message: "Coordinator voice briefings require a local desktop window.",
+            status: 403,
+          };
+        }
+        const winId = decodeWindowId(principal.windowId);
+        const threadKind =
+          mode === "checkout" ? ("thread.checkout" as const) : ("thread.folder" as const);
+        const canOpen = await windowCanOpenThread(
+          winId,
+          threadKind,
+          coordinatorThreadId,
+          principal,
+        );
+        if (!canOpen) {
+          return {
+            ok: false,
+            message: "This window cannot access the requested coordinator thread.",
+            status: 403,
+          };
+        }
+        if (mode === "folder") {
+          const rawWorkItems = deps.workCoordinatorService.readVoiceEvidence(
+            coordinatorThreadId,
+            winId,
+          );
+          const visibleWorkIds = new Set<string>();
+          for (const item of rawWorkItems) {
+            if (item.evidenceKey.startsWith("linked:")) {
+              if (item.grantActive && item.visibleToCaller) visibleWorkIds.add(item.workerId);
+              continue;
+            }
+            const allowed = await windowCanOpenThread(
+              winId,
+              "thread.folder",
+              item.workerId,
+              principal,
+            );
+            if (allowed) visibleWorkIds.add(item.workerId);
+          }
+          return {
+            ok: true,
+            items: rawWorkItems.map((item) => ({
+              ...item,
+              visibleToCaller: item.visibleToCaller && visibleWorkIds.has(item.workerId),
+            })),
+          };
+        }
+        // Pre-verify caller visibility on every local Code worker and active grant on linked workers.
+        const rawItems = deps.coordinatorService.readVoiceEvidence(coordinatorThreadId);
+        const visibleIds = new Set<string>();
+        for (const item of rawItems) {
+          if (item.evidenceKey.startsWith("linked:")) {
+            if (item.grantActive && item.visibleToCaller) visibleIds.add(item.workerId);
+            continue;
+          }
+          const allowed = await windowCanOpenThread(
+            winId,
+            "thread.checkout",
+            item.workerId,
+            principal,
+          );
+          if (allowed) visibleIds.add(item.workerId);
+        }
+        return {
+          ok: true,
+          items: rawItems.map((item) => ({
+            ...item,
+            visibleToCaller: item.visibleToCaller && visibleIds.has(item.workerId),
+          })),
+        };
+      },
+      sendToWorker: async ({
+        principal,
+        mode,
+        coordinatorThreadId,
+        workerId,
+        text,
+        utteranceId,
+      }) => {
+        if (principal.kind !== "local-window") {
+          return {
+            status: "refused",
+            message: "Coordinator voice follow-ups require a local host window.",
+          };
+        }
+        const winId = decodeWindowId(principal.windowId);
+        // Revalidate live coordinator membership immediately before dispatch.
+        const liveRoster =
+          mode === "folder"
+            ? deps.workCoordinatorService.readVoiceEvidence(coordinatorThreadId, winId)
+            : deps.coordinatorService.readVoiceEvidence(coordinatorThreadId);
+        const member = liveRoster.find((item) => item.workerId === workerId);
+        if (member === undefined || !member.linked || !member.grantActive) {
+          return {
+            status: "refused",
+            message:
+              "That worker is no longer in this coordinator's active scope. Nothing was sent.",
+          };
+        }
+        if (member.evidenceKey.startsWith("linked:")) {
+          return {
+            status: "refused",
+            message:
+              "Cross-computer spoken follow-ups are not dispatched locally. Open that linked worker directly.",
+          };
+        }
+        const threadKind =
+          mode === "checkout" ? ("thread.checkout" as const) : ("thread.folder" as const);
+        const canOpen = await windowCanOpenThread(winId, threadKind, workerId, principal);
+        if (!canOpen) {
+          return {
+            status: "refused",
+            message: "This window cannot access that worker thread. Nothing was sent.",
+          };
+        }
+        const harnessOff = workerHarnessRefusal(
+          persistence,
+          folderThreadProjection,
+          mode,
+          workerId,
+        );
+        if (harnessOff !== undefined) return { status: "refused", message: harnessOff };
+        const routeMode = mode === "checkout" ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
+        try {
+          const accepted = await deps.sendThreadTurn({
+            windowId: principal.windowId,
+            mode: routeMode,
+            threadId: workerId,
+            prompt: text,
+          });
+          if (accepted) return { receiptId: utteranceId };
+          // If the worker is currently busy, enqueue via the thread message queue with
+          // idempotent utteranceId instead of reporting an uncertain receipt.
+          const scope = decodeThreadMessageQueueScope({ mode: routeMode, threadId: workerId });
+          const read = await deps.threadMessageQueue.read(winId, scope);
+          if (read.status !== "ready") {
+            return {
+              status: "refused",
+              message: "That worker cannot accept queued follow-ups right now.",
+            };
+          }
+          const queued = await deps.threadMessageQueue.execute(
+            winId,
+            decodeThreadMessageQueueCommand({
+              kind: "enqueue",
+              scope,
+              requestId: randomUUID(),
+              expectedVersion: read.snapshot.version,
+              messageId: utteranceIdToQueueGuid(utteranceId),
+              payload: {
+                mode: routeMode,
+                prompt: text,
+              },
+            }),
+          );
+          if (queued.status === "applied" || queued.status === "duplicate") {
+            return { receiptId: utteranceId };
+          }
+          if (queued.status === "refused") {
+            return {
+              status: "refused",
+              message: queued.message ?? "Could not queue follow-up for that busy worker.",
+            };
+          }
+          return { status: "uncertain" };
+        } catch {
+          return { status: "uncertain" };
+        }
+      },
+    },
   });
   const imageProfiles = {
     listInstances: () => persistence.readProviderInstances(),
@@ -553,6 +824,55 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
 }
 
 export type WorkFilesWiring = ReturnType<typeof wireWorkFiles>;
+
+const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TRAILING_GUID_PATTERN = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+/**
+ * Maps any voice utterance ID (including prefixed desktop IDs like `call-utt-<uuid>`
+ * or provider call IDs) to a deterministic RFC 4122 GUID so busy-worker queue
+ * commands satisfy `GuidSchema` while preserving exact duplicate idempotency.
+ */
+export function utteranceIdToQueueGuid(utteranceId: string): string {
+  const trimmed = utteranceId.trim();
+  if (GUID_PATTERN.test(trimmed)) return trimmed.toLowerCase();
+  const embedded = TRAILING_GUID_PATTERN.exec(trimmed);
+  if (embedded?.[1] !== undefined) return embedded[1].toLowerCase();
+  const bytes = Uint8Array.from(
+    createHash("sha256").update(`octant-voice-utt:${trimmed}`).digest().subarray(0, 16),
+  );
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Buffer.from(bytes).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Why a worker takes no spoken follow-up now: Octant Harness runs it, and the
+ * harness is off. Asked before anything is sent or queued, so the person hears
+ * a refusal and never that the delivery is uncertain.
+ */
+export function workerHarnessRefusal(
+  store: OctantHarnessSwitchStore & {
+    readonly readThreadWithCheckout: (
+      id: ThreadId,
+    ) => Pick<ThreadWithCheckout, "providerInstanceId"> | undefined;
+    readonly readProviderInstance: (
+      id: ProviderInstanceId,
+    ) => Pick<ProviderInstance, "driverKind"> | undefined;
+  },
+  folderThreads: {
+    readonly read: (id: ThreadId) => Pick<ThreadWithFolderGrant, "providerInstanceId"> | undefined;
+  },
+  mode: "checkout" | "folder",
+  workerId: string,
+): string | undefined {
+  const id = decodeThreadId(workerId);
+  const worker = mode === "checkout" ? store.readThreadWithCheckout(id) : folderThreads.read(id);
+  return worker === undefined
+    ? undefined
+    : harnessOffRefusal(store, store.readProviderInstance(worker.providerInstanceId));
+}
 
 /** A saved artifact's root is its immutable recorded add/binding identity, never today's default. */
 export function workArtifactPreviewSource(project: Project | undefined, entry: WorkArtifactEntry) {

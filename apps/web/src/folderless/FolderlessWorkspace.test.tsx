@@ -47,6 +47,7 @@ import { decodeThreadExternalContentState } from "@octant/contracts/content-prov
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
 import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
+import { callableThread } from "../voice/callableThread.test-support";
 import { ThreadNoticesWithoutWindow, useSayInThread } from "../shell/threadNotices";
 
 const now = "2026-07-20T08:00:00.000Z";
@@ -3424,6 +3425,87 @@ describe("FolderlessWorkspace", () => {
     expect(screen.queryByRole("combobox", { name: "Speed" })).toBeNull();
   });
 
+  it("displays and canonicalizes legacy Grok thinking values against reasoning_effort in folderless threads", async () => {
+    const user = userEvent.setup();
+    const base = providerSnapshot();
+    const grokInstance = {
+      ...base.instances[0]!,
+      driverKind: "grok" as const,
+      displayName: "Grok Build",
+      configuration: { kind: "grok-acp" as const, binaryPath: "/usr/local/bin/grok" },
+    };
+    const baseModel = base.observedStates[0]!.models[0]!;
+    const grokSnapshot: ProviderRegistrySnapshot = {
+      ...base,
+      instances: [grokInstance],
+      observedStates: [
+        {
+          ...base.observedStates[0]!,
+          models: [
+            {
+              ...baseModel,
+              options: [
+                {
+                  id: "reasoning_effort",
+                  displayName: "Reasoning Effort",
+                  kind: "selection",
+                  values: ["low", "medium", "high"],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const controller = controllerFixture({}, { modelOptionValues: { thinking: "high" } });
+    render(
+      <FolderlessWorkspace
+        controller={controller}
+        providerGroups={[
+          {
+            driverLabel: "Grok Build",
+            endpointHost: "local",
+            executionHost: "local",
+            instance: grokInstance,
+            readiness: "ready",
+            appManagedTools: "supported",
+            sections: [
+              {
+                label: "Models",
+                models: [{ model: grokSnapshot.observedStates[0]!.models[0]! }],
+              },
+            ],
+          } as never,
+        ]}
+        providerSnapshot={grokSnapshot}
+      />,
+    );
+
+    // Upgraded thread with saved `thinking: "high"` displays "High" on the picker trigger rather than Default.
+    const trigger = screen.getByRole("button", { name: "Provider and model" });
+    expect(trigger).toHaveTextContent(/Model A/i);
+    expect(trigger).toHaveTextContent(/High/i);
+    await user.click(trigger);
+
+    // Changing to "Low" replaces legacy `thinking` with canonical `reasoning_effort`.
+    await user.click(await screen.findByRole("button", { name: "Low" }));
+    expect(controller.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.changeProvider,
+        modelOptionValues: { reasoning_effort: "low" },
+      }),
+    );
+
+    // Clearing to Default removes the obsolete `thinking` key cleanly.
+    await user.click(await screen.findByRole("button", { name: "Default" }));
+    expect(controller.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: THREAD_COMMAND.text.changeProvider,
+        modelOptionValues: {},
+      }),
+    );
+  });
+
   it("applies a second option change made before the first command's thread arrives", async () => {
     const user = userEvent.setup();
     const commands: FolderlessRouteCommand[] = [];
@@ -3697,6 +3779,44 @@ describe("FolderlessWorkspace", () => {
     expect(noticePill()).toHaveTextContent(
       "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
     );
+  });
+
+  it("takes no spoken message either while Octant Harness is off, and tells a call why", async () => {
+    const off =
+      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+    const snapshot = providerSnapshot();
+    const controller = controllerFixture();
+    const call = callableThread(THREAD_ROUTE.text, threadId);
+    const workspace = (waits: boolean) => (
+      <OctantHarnessOffContext value={{ accounts: new Set(waits ? [providerId] : []) }}>
+        <FolderlessWorkspace
+          controller={controller}
+          providerSnapshot={{
+            ...snapshot,
+            observedStates: [
+              {
+                ...snapshot.observedStates[0]!,
+                ...(waits ? { threadsOff: "octant-harness-off" as const } : {}),
+              },
+            ],
+          }}
+        />
+      </OctantHarnessOffContext>
+    );
+    const { rerender } = render(workspace(true), { wrapper: call.Window });
+    expect(call.target()).toMatchObject({ canSubmit: false, heldReason: off });
+    expect(await call.target().submitUtterance("spoken-1", "Quick turn")).toEqual({
+      ok: false,
+      message: off,
+    });
+    expect(controller.sendTurn).not.toHaveBeenCalled();
+
+    rerender(workspace(false));
+    await waitFor(() => expect(call.target().canSubmit).toBe(true));
+    await act(async () => {
+      await call.target().submitUtterance("spoken-2", "Quick turn");
+    });
+    expect(controller.sendTurn).toHaveBeenCalledOnce();
   });
 
   it("says a provider must be set up when none is ready, but not while one is checked", () => {

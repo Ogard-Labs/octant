@@ -1529,8 +1529,15 @@ export class SessionCompactionService {
     threadId: string,
     thread: SessionCompactionThread,
   ): "admitted" | "model-options-unsupported" | "thread-paused" | "host-draining" {
-    const model = this.#options.providerFacts(thread.providerInstanceId, thread.modelId)?.model;
-    if (unsupportedModelOptionValues(thread.modelOptionValues, model?.options ?? []).length > 0) {
+    const facts = this.#options.providerFacts(thread.providerInstanceId, thread.modelId);
+    const model = facts?.model;
+    if (
+      unsupportedModelOptionValues(
+        thread.modelOptionValues,
+        model?.options ?? [],
+        facts?.provider.driverKind,
+      ).length > 0
+    ) {
       return "model-options-unsupported";
     }
     const admission = this.#options.harnessAdmission?.({
