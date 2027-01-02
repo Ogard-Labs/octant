@@ -1,12 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import {
-  decodeWorkResearchCommand,
-  decodeWorkResearchCommandResult,
-  type WorkResearchCommand,
-  type WorkResearchCommandResult,
-  type ProjectId,
-  type WindowId,
-} from "@octant/contracts";
+import type { ProjectId, WindowId } from "@octant/contracts";
 import type { WorkResearchBriefEntry } from "./folder/workResearchProjection";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import type { PersistenceService } from "./persistence/persistenceService";
@@ -14,56 +7,43 @@ import type { ProjectService } from "./projectService";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
-const JSON_BODY_LIMIT = 1_048_576;
-const METHODS = "GET, POST, OPTIONS";
+const METHODS = "GET, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
-const COMMANDS_PATH = "/api/work/research/commands";
 const BRIEFS_PATH = "/api/work/research/briefs";
 const UNREBUILT_MESSAGE =
   "Research is unavailable on this host until its records are rebuilt from the journal.";
 
 export interface WorkResearchRouteDependencies {
-  readonly service: {
-    execute(
-      command: WorkResearchCommand,
-      options?: { readonly signal?: AbortSignal },
-    ): Promise<WorkResearchCommandResult>;
-  };
   readonly projection: {
     snapshot(): ReadonlyMap<unknown, WorkResearchBriefEntry>;
   };
   /**
    * Whether the projection is a faithful rebuild of the authoritative journal.
-   * False when the event store reported `snapshot-required`, in which case the
+   * False when the saved history is past the scan cap, in which case the
    * projection holds fewer briefs than the journal does. The route then answers
-   * unavailable for every research request so a caller can tell "this host
-   * cannot currently read your briefs" from "you have no briefs", and so a
-   * mutation never reports a durable brief missing.
+   * unavailable, so a caller can tell "this host cannot currently read your
+   * briefs" from "you have no briefs".
    */
   readonly projectionRebuilt: () => boolean;
   readonly persistence: Pick<PersistenceService, "readProject">;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly windowAuthorityStore: WindowAuthorityStore;
-  readonly maxJsonBodySize?: number;
   readonly now?: () => number;
 }
 
 /**
- * Authoritative Work research surface.
- *
- * The service, event store, and projection enforce provenance, source policy,
- * and citation authority; this route only proves window authority and that the
- * command's Project is an active folder Project reachable from that window,
- * then hands the decoded command to the service. Project access is re-checked
- * per request rather than trusted from the renderer.
+ * Reads the research briefs saved on a folder Project. Nothing records research
+ * any more, so this is the whole surface: the route proves window authority and
+ * that the Project is an active folder Project reachable from that window, then
+ * returns its briefs. Project access is re-checked per request rather than
+ * trusted from the renderer.
  */
 export function createWorkResearchRouteHandler(dependencies: WorkResearchRouteDependencies) {
   const now = dependencies.now ?? Date.now;
-  const jsonLimit = dependencies.maxJsonBodySize ?? JSON_BODY_LIMIT;
 
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
-    if (url.pathname !== COMMANDS_PATH && url.pathname !== BRIEFS_PATH) return undefined;
+    if (url.pathname !== BRIEFS_PATH) return undefined;
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
       return failure("Work research API requests must use loopback.", 400, null);
@@ -75,10 +55,7 @@ export function createWorkResearchRouteHandler(dependencies: WorkResearchRouteDe
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
-    if (url.pathname === BRIEFS_PATH) {
-      return await handleBriefs(dependencies, request, url, origin, now);
-    }
-    return await handleCommand(dependencies, request, url, origin, now, jsonLimit);
+    return await handleBriefs(dependencies, request, url, origin, now);
   };
 }
 
@@ -129,63 +106,6 @@ async function handleBriefs(
     .filter((entry) => String(entry.brief.projectId) === String(projectId))
     .map(serializeBrief);
   return json({ briefs }, 200, origin);
-}
-
-async function handleCommand(
-  dependencies: WorkResearchRouteDependencies,
-  request: Request,
-  url: URL,
-  origin: string | null,
-  now: () => number,
-  jsonLimit: number,
-): Promise<Response> {
-  if (request.method !== "POST" || url.search !== "") {
-    return failure("Work research request is invalid.", 400, origin);
-  }
-
-  let body: unknown;
-  try {
-    requireJsonContentType(request);
-    body = parseJson(await readBoundedBytes(request, jsonLimit));
-  } catch (error) {
-    if (error instanceof WorkResearchRouteRejected) {
-      return failure(error.message, error.status, origin);
-    }
-    return failure("Work research request is invalid.", 400, origin);
-  }
-
-  let authenticatedWindowId: WindowId;
-  try {
-    authenticatedWindowId = authenticateProjectRequest({
-      request,
-      body,
-      store: dependencies.windowAuthorityStore,
-      now: now(),
-    });
-  } catch (error) {
-    return authFailure(error, origin);
-  }
-
-  let command: WorkResearchCommand;
-  try {
-    command = decodeWorkResearchCommand(body);
-  } catch {
-    return failure("Work research command is invalid.", 400, origin);
-  }
-
-  try {
-    await assertAccessibleWorkProject(dependencies, authenticatedWindowId, command.projectId);
-    if (!dependencies.projectionRebuilt()) {
-      throw new WorkResearchRouteRejected(UNREBUILT_MESSAGE, 503);
-    }
-    const result = await dependencies.service.execute(command, { signal: request.signal });
-    return json(decodeWorkResearchCommandResult(result), 200, origin);
-  } catch (error) {
-    if (error instanceof WorkResearchRouteRejected) {
-      return failure(error.message, error.status, origin);
-    }
-    return failure("Octant research service is unavailable.", 503, origin);
-  }
 }
 
 /**
@@ -242,43 +162,6 @@ function json(body: unknown, status: number, origin: string | null): Response {
 
 function failure(message: string, status: number, origin: string | null): Response {
   return json({ message }, status, origin);
-}
-
-function requireJsonContentType(request: Request): void {
-  if (request.headers.get("content-type")?.trim().toLowerCase() !== "application/json") {
-    throw new WorkResearchRouteRejected("Work research content type is invalid.", 400);
-  }
-}
-
-async function readBoundedBytes(request: Request, maximumBytes: number): Promise<Uint8Array> {
-  const declared = request.headers.get("content-length");
-  if (declared !== null) {
-    if (!/^\d+$/.test(declared)) {
-      throw new WorkResearchRouteRejected("Content length is invalid.", 400);
-    }
-    if (BigInt(declared) > BigInt(maximumBytes)) {
-      throw new WorkResearchRouteRejected("Request body is too large.", 413);
-    }
-  }
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength > maximumBytes) {
-    throw new WorkResearchRouteRejected("Request body is too large.", 413);
-  }
-  return bytes;
-}
-
-function parseJson(bytes: Uint8Array): unknown {
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    throw new WorkResearchRouteRejected("Work research body must be valid UTF-8 JSON.", 400);
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new WorkResearchRouteRejected("Work research body must be valid JSON.", 400);
-  }
 }
 
 function isAllowedOrigin(origin: string): boolean {

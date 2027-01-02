@@ -50,7 +50,6 @@ export function providerSettingsViewProps(
     onCreateIdeogramImage: controller.createIdeogramImage,
     onPermissionPersistenceChange: controller.updatePermissionPersistence,
     onProviderOrderChange: controller.updateProviderOrder,
-    onAgentEligibleModelsChange: controller.updateAgentEligibleModels,
     onHiddenModelsChange: controller.updateHiddenModels,
     onVerifyModelTools: controller.verifyModelTools,
     onProviderCredentialStatus: controller.providerCredentialStatus,

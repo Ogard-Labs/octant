@@ -940,10 +940,6 @@
   background-size: 100% 1px;
 }
 
-.endpoint-tag[data-kind="without-tools"] {
-  border-style: dashed;
-}
-
 .endpoint-data__inline {
   display: inline-flex;
   align-items: center;
@@ -1664,14 +1660,6 @@
 
 /* Advanced holds whole sections, each a section's step from the next, and the
    catalog last, under a hairline of its own. */
-/* The page's two folds are one list, so they share the line between them. */
-.settings-section-stack:has(.agent-eligible-models):not([hidden])
-  + .settings-beside-providers
-  > .provider-advanced {
-  margin-top: calc(-1 * var(--oct-settings-section-gap));
-  border-top: 0;
-}
-
 .settings-view .provider-advanced > .setfold > .setfold__body {
   gap: var(--oct-settings-section-gap);
   padding-block: var(--oct-space-5) 0;
@@ -1679,20 +1667,6 @@
 
 .settings-view .provider-advanced .provider-catalog-group.setgroup {
   border-top: 1px solid var(--oct-part-line);
-}
-
-/* A provider's mark and name head its agent-eligible models, which stand under
-   the name. Advanced stands clear of the last provider's. */
-.settings-view .agent-eligible-models .setfold__body {
-  padding-block-end: var(--oct-space-5);
-}
-
-.settings-view .agent-eligible-models .setgroup > .setgroup-head {
-  gap: var(--oct-icon-gap);
-}
-
-.settings-view .agent-eligible-models .setgroup > .crow > .crow__line {
-  padding-inline-start: calc(var(--oct-settings-row-start) + 16px + var(--oct-icon-gap));
 }
 
 /* Add image source ends its group on the controls' edge, as Add image

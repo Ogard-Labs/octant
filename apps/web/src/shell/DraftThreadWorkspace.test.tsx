@@ -1384,14 +1384,6 @@ describe("DraftThreadWorkspace", () => {
     },
   );
 
-  it.each(["chat", "code", "work"] as const)(
-    "does not show a multi-model pool control for %s drafts",
-    (mode) => {
-      render(<DraftThreadWorkspace {...baseProps} mode={mode} projects={projects} />);
-      expect(screen.queryByRole("button", { name: "Use multiple models" })).toBeNull();
-    },
-  );
-
   it("disables the textarea while creating", () => {
     render(<DraftThreadWorkspace {...baseProps} creating />);
     expect(screen.getByRole("textbox", { name: "First message" })).toBeDisabled();

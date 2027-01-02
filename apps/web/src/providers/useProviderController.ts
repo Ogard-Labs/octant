@@ -13,7 +13,6 @@ import {
   decodeProviderFailure,
   type AcpAgentConfiguration,
   type AcpAgentKind,
-  type AgentEligibleModelRef,
   type HiddenProviderModelRef,
   type AnthropicCompatibleProviderConfiguration,
   type AmazonBedrockProviderConfiguration,
@@ -2523,19 +2522,6 @@ export function useProviderController(options: ProviderControllerOptions) {
       })),
     [execute],
   );
-  // Settings-defined default agent-eligible pool. Membership is a
-  // selection default only: it never configures credentials, activates a
-  // provider, or widens authority. An empty list clears the stored pool.
-  const updateAgentEligibleModels = useCallback(
-    (agentEligibleModels: ReadonlyArray<AgentEligibleModelRef>) =>
-      execute((current) => ({
-        kind: "update-provider-defaults",
-        expectedVersion: current.defaults.version,
-        permissionPersistence: current.defaults.permissionPersistence,
-        agentEligibleModels,
-      })),
-    [execute],
-  );
   const updateHiddenModels = useCallback(
     (hiddenModels: ReadonlyArray<HiddenProviderModelRef>) =>
       execute((current) => ({
@@ -2800,7 +2786,6 @@ export function useProviderController(options: ProviderControllerOptions) {
     checkModelTools,
     updatePermissionPersistence,
     updateProviderOrder,
-    updateAgentEligibleModels,
     updateHiddenModels,
     providerOAuth,
   });

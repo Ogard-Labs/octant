@@ -122,6 +122,7 @@ import {
   MAX_FOLDERLESS_NAVIGATION_THREADS,
   MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   type FolderlessThreadCommandResult,
+  type ThreadFollowUpUpdated,
   type FolderlessContentBody,
   type FolderlessContentReference,
   type FolderlessThreadEventFrame,
@@ -138,7 +139,6 @@ import {
   type FolderlessTranscriptSearch,
   type FolderlessTurn,
   type HelperQuestionRequest,
-  type FolderlessTurnRouteDecision,
   type AgentRun,
   type AgentRunId,
   type AggregateVersion,
@@ -201,17 +201,9 @@ type LinearIssueContextPort = Pick<
   | "consumeFramedForFirstTurn"
   | "takeFramedForFirstTurn"
 >;
-import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
 import type { PreviewContextSelection } from "@octant/contracts/previews";
-import type { ThreadRoute } from "@octant/contracts/thread-route";
-import {
-  decodeMultiModelRoutingVendorId,
-  type MultiModelPool,
-  type MultiModelPoolCandidate,
-} from "@octant/contracts/multi-model-pool";
-import { poolCandidateCostRank } from "@octant/domain/local-usage-pricing";
-import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
   FolderlessThreadPolicyRejected,
   activeFolderlessTurns,
@@ -229,6 +221,7 @@ import {
   resumeFolderlessTurn,
   transitionFolderlessAttempt,
   unsupportedModelOptionValues,
+  UNSENT_TEXT_INSTRUCTIONS,
 } from "@octant/domain/folderless-thread-policy";
 import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import {
@@ -348,7 +341,6 @@ import {
   readFolderlessThreadBootstrapThreads,
   readFolderlessThreadIdsWithRunningAttempts,
   readFolderlessTurnAttachmentIds,
-  readThreadWorkState,
   purgeThreadContent,
   writeFolderlessContent,
 } from "../persistence/folderlessThreadProjection";
@@ -391,12 +383,7 @@ import type { LiveTurnMcpServerAttachment, LiveTurnRegistry } from "../liveTurn/
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
 import type { ResearchRouteDecision, ResearchRouter } from "./research/researchRouter";
 import { SearxngEndpointRejected, validateSearxngEndpoint } from "./research/searxngEndpoint";
-import {
-  ThreadWorkService,
-  ThreadWorkServiceError,
-  type ThreadWorkCommandResult,
-} from "./threadWorkService";
-import { MultiModelRouteService } from "./multiModelRouteService";
+import { ThreadWorkService, ThreadWorkServiceError } from "./threadWorkService";
 import {
   decodeArchivedThreadsCursor,
   isArchivedThreadsLimit,
@@ -415,14 +402,9 @@ import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
-import {
-  accountRunsThreads,
-  harnessOffRefusal,
-  harnessOffRouteRefusal,
-} from "../harness/octantHarnessSwitch";
+import { accountRunsThreads, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
-const DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
 const THREAD_ID_IN_USE_MESSAGE = "That thread ID is already in use.";
 /**
  * What a turn is planned against when neither the provider nor the reviewed
@@ -525,17 +507,6 @@ const STREAMED_DELTA_BATCH_WINDOW_MS = 100;
 const STREAMED_DELTA_BATCH_MAX_DELTAS = 64;
 
 /**
- * The thread as one route actually runs it.
- *
- * Multi-model pool routing can send a turn to a different provider instance or
- * model than the thread selected. Model option values belong to the selected
- * model and are validated against its declared options, so an alternate
- * candidate runs on provider defaults instead of inheriting settings it never
- * declared. Every derivation of a routed thread — the turn's execution thread
- * and each attempt's run — goes through here, so preflight and the driver
- * agree on which options this route carries.
- */
-/**
  * Whether an appended envelope's frame would only repeat what the next
  * envelope already answers. Both are read back as the same attempt's current
  * state for a subscriber without `appended`, so the earlier one of two
@@ -567,6 +538,17 @@ function appendedEnvelopeSuperseded(
   }
 }
 
+/**
+ * The thread as one route actually runs it.
+ *
+ * The provider fallback can send a turn to a different provider instance or
+ * model than the thread selected. Model option values belong to the selected
+ * model and are validated against its declared options, so the other one runs
+ * on provider defaults instead of inheriting settings it never declared. Every
+ * derivation of a routed thread, the turn's execution thread and each
+ * attempt's run, goes through here, so preflight and the driver agree on which
+ * options this route carries.
+ */
 function threadAsRoutedFor(
   thread: ThreadWithoutFolder,
   route: {
@@ -609,10 +591,6 @@ function providerTurnFacts(
     models: probe.models.map((model) => model.id),
     capabilities: { ...probe.capabilities, appManagedTools },
   };
-}
-
-function poolCandidateKey(candidate: MultiModelPoolCandidate): string {
-  return `${candidate.hostId}:${candidate.providerInstanceId}:${candidate.modelId}`;
 }
 
 /**
@@ -1165,22 +1143,8 @@ export interface FolderlessThreadServiceOptions {
     readonly dialogueEnabled?: boolean;
     readonly observeConnectorSource?: (source: ConnectorHistoryHandoffSource) => void;
   }) => Promise<ReadonlyArray<FolderlessThreadMentionContext>>;
-  /**
-   * Gathers per-candidate runtime facts for multi-model pool routing.
-   * Injectable so tests can supply synthetic facts directly; the production
-   * default probes each candidate's configured provider instance and derives
-   * `costRank` from the checked-in standard API pricing table (leaving unknown
-   * or local models undefined so fallback fails closed unless opted in).
-   * Composer capability selection is not yet supported, so
-   * `requiredCapabilities` and `supportedCapabilities` stay empty.
-   */
   readonly issueContext?: GithubIssueContextPort;
   readonly linearIssueContext?: LinearIssueContextPort;
-  readonly gatherMultiModelRuntimeFacts?: (input: {
-    readonly pool: MultiModelPool;
-    readonly mode: ThreadRoute;
-    readonly activeHostId: HostId;
-  }) => Promise<ReadonlyArray<MultiModelCandidateRuntimeFacts>>;
   /**
    * Reviewed context limits for models no provider reports limits for. Absent,
    * or empty, leaves the conservative built-in limits in place.
@@ -1542,10 +1506,6 @@ export class FolderlessThreadService {
   readonly #contextHarness: ContextHarnessService;
   readonly #capacityScheduler: ProviderCapacityScheduler;
   readonly #threadWork: ThreadWorkService;
-  readonly #multiModelRoute: MultiModelRouteService;
-  readonly #gatherMultiModelRuntimeFacts: NonNullable<
-    FolderlessThreadServiceOptions["gatherMultiModelRuntimeFacts"]
-  >;
   readonly #conversationInputTransfer: FolderlessThreadServiceOptions["conversationInputTransfer"];
   readonly #connectorHistory: ConnectorHistoryPolicy | undefined;
   readonly #accountSessionCarrier: FolderlessThreadServiceOptions["accountSessionCarrier"];
@@ -1622,14 +1582,6 @@ export class FolderlessThreadService {
     this.#contextHarness = options.contextHarness;
     this.#capacityScheduler = options.capacityScheduler;
     this.#threadWork = options.threadWork;
-    this.#multiModelRoute = new MultiModelRouteService({
-      persistence: options.persistence,
-      uuid: options.uuid,
-      clock: options.clock,
-    });
-    this.#gatherMultiModelRuntimeFacts =
-      options.gatherMultiModelRuntimeFacts ??
-      ((input) => this.#probeMultiModelRuntimeFacts(input.pool));
     this.#attachmentStore =
       options.attachmentStore ?? new FolderlessAttachmentStore(options.dataDirectory);
     this.#conversationInputTransfer = options.conversationInputTransfer;
@@ -1731,245 +1683,6 @@ export class FolderlessThreadService {
         ? {}
         : { connectorAppNotes: options.connectorAppNotes }),
     });
-  }
-
-  /**
-   * Server-authoritative parent-turn multi-model pool routing. Returns
-   * `undefined` when the thread has no opt-in pool (the ordinary
-   * single-provider path is unaffected). When a pool is set, computes exactly
-   * one route decision for `turnId` WITHOUT persisting it, and — only for a
-   * "selected" decision — returns an `executionThread` with
-   * `providerInstanceId`/`modelId` overridden to the selected candidate,
-   * mirroring the existing retry/resume provider-handoff pattern. The
-   * decision is durably committed by `#sendTurn` only when its parent turn is
-   * accepted; a "waiting" decision is persisted as the actionable reason
-   * before the command rejects. The thread's own persisted
-   * provider/model are never mutated by routing, so a later pool change only
-   * ever affects the next turn's resolution (the next safe execution
-   * boundary).
-   */
-  async #computeTurnRouting(
-    thread: ThreadWithoutFolder,
-    turnId: FolderlessTurn["id"],
-  ): Promise<
-    | undefined
-    | {
-        readonly decision: FolderlessTurnRouteDecision;
-        readonly executionThread: ThreadWithoutFolder;
-      }
-  > {
-    const pool = thread.multiModelPool;
-    if (pool === undefined) return undefined;
-
-    const activeHostId = LOCAL_HOST_ID;
-    const mode: ThreadRoute = THREAD_ROUTE.text;
-    // A disabled mixed-vendor pool remains bound to the thread's persisted
-    // route.  Do not let the pool's arbitrary first candidate silently
-    // become that route: a pool which omits it is invalid rather than an
-    // authorization to hand the conversation to another provider.
-    const inheritedCandidate = pool.candidates.find(
-      (candidate) =>
-        candidate.hostId === activeHostId &&
-        String(candidate.providerInstanceId) === String(thread.providerInstanceId) &&
-        String(candidate.modelId) === String(thread.modelId),
-    );
-    if (!pool.mixedVendorEnabled && inheritedCandidate === undefined) {
-      throw new FolderlessThreadServiceError(
-        decodeFolderlessThreadFailure({
-          category: "invalid",
-          message:
-            "A mixed-vendor-disabled pool must include the thread's current provider and model.",
-        }),
-      );
-    }
-    // The pool's first candidate is the request only where mixed routing is
-    // enabled.  With it disabled, the persisted thread route is the parent.
-    const parentCandidate = inheritedCandidate ?? pool.candidates[0];
-    if (parentCandidate === undefined) {
-      throw new FolderlessThreadServiceError(
-        decodeFolderlessThreadFailure({
-          category: "invalid",
-          message: "A multi-model pool must include at least one candidate.",
-        }),
-      );
-    }
-    const runtimeFacts = await this.#gatherMultiModelRuntimeFacts({ pool, mode, activeHostId });
-    const parentFacts = runtimeFacts.find(
-      (entry) => poolCandidateKey(entry.candidate) === poolCandidateKey(parentCandidate),
-    );
-    const parentRoutingVendorId =
-      parentFacts?.routingVendorId ?? decodeMultiModelRoutingVendorId("unresolved-vendor");
-
-    const decision = await this.#multiModelRoute.computeTurnRoute({
-      threadId: thread.id,
-      turnId,
-      request: { pool, requiredCapabilities: [] },
-      activeHostId,
-      mode,
-      parentRoutingVendorId,
-      parentCandidate,
-      runtimeFacts,
-    });
-
-    const executionThread: ThreadWithoutFolder =
-      decision.decision.kind === "selected"
-        ? threadAsRoutedFor(thread, decision.decision.selectedCandidate)
-        : thread;
-
-    return { decision, executionThread };
-  }
-
-  /**
-   * Production per-candidate runtime-fact gatherer for multi-model pool
-   * routing. Probes each candidate's configured provider instance the
-   * same way single-provider Chat does, but never throws: an unconfigured,
-   * disabled, or unreachable candidate is reported as ineligible runtime
-   * facts rather than failing the whole resolution, so the pure policy
-   * (`resolveMultiModelRoute`) can fail closed per-candidate. `costRank`
-   * is derived from the checked-in standard API pricing table for known
-   * models and left undefined for local or unknown models so fallback
-   * never silently escalates spend when `higherCostFallbackAllowed` is
-   * false. Composer capability selection is not yet supported, so
-   * `supportedCapabilities` stays empty.
-   */
-  async #probeMultiModelRuntimeFacts(
-    pool: MultiModelPool,
-  ): Promise<ReadonlyArray<MultiModelCandidateRuntimeFacts>> {
-    const probes = new Map<string, Promise<ProviderProbeResult | undefined>>();
-    const facts: Array<MultiModelCandidateRuntimeFacts> = [];
-    for (const candidate of pool.candidates) {
-      facts.push(await this.#probeOneMultiModelCandidate(candidate, probes));
-    }
-    return facts;
-  }
-
-  async #probeOneMultiModelCandidate(
-    candidate: MultiModelPoolCandidate,
-    probes: Map<string, Promise<ProviderProbeResult | undefined>>,
-  ): Promise<MultiModelCandidateRuntimeFacts> {
-    // Host authority is known from the candidate itself.  Never resolve a
-    // local provider or call its probe for a candidate owned by another host.
-    if (candidate.hostId !== LOCAL_HOST_ID) {
-      return this.#ineligibleMultiModelCandidate(candidate, "foreign-host");
-    }
-    const providerInstanceId = decodeProviderInstanceId(candidate.providerInstanceId);
-    const instance = this.#persistence.readProviderInstance(providerInstanceId);
-    if (instance === undefined) {
-      return {
-        candidate,
-        routingVendorId: decodeMultiModelRoutingVendorId("unconfigured"),
-        configured: false,
-        readiness: "unavailable",
-        modelAvailable: false,
-        compatibleModes: [],
-        projectAllowed: true,
-        profileAllowed: true,
-        supportedCapabilities: [],
-        authorityAllowed: false,
-      };
-    }
-    const routingVendorId = decodeMultiModelRoutingVendorId(instance.driverKind);
-    const baseCostRank = poolCandidateCostRank(instance.driverKind, String(candidate.modelId));
-    if (personalSignInRefusals(instance)?.refusesAutomaticCrossModelRouting !== undefined) {
-      return {
-        candidate,
-        routingVendorId,
-        configured: true,
-        readiness: "unavailable",
-        modelAvailable: false,
-        compatibleModes: [],
-        projectAllowed: true,
-        profileAllowed: true,
-        supportedCapabilities: [],
-        authorityAllowed: false,
-        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
-      };
-    }
-    if (!accountRunsThreads(this.#persistence, instance)) {
-      // A disabled instance is ineligible without constructing its driver or
-      // invoking probe(), which could spawn a CLI, touch credentials, or make
-      // network requests before the authority failure is recorded.
-      return {
-        candidate,
-        routingVendorId,
-        configured: true,
-        readiness: "unavailable",
-        modelAvailable: false,
-        compatibleModes: [],
-        projectAllowed: true,
-        profileAllowed: true,
-        supportedCapabilities: [],
-        authorityAllowed: false,
-        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
-      };
-    }
-    try {
-      let probePromise = probes.get(String(providerInstanceId));
-      if (probePromise === undefined) {
-        probePromise = this.#probeProvider(
-          this.#driver(providerInstanceId),
-          providerInstanceId,
-        ).catch(() => undefined);
-        probes.set(String(providerInstanceId), probePromise);
-      }
-      const probe = await probePromise;
-      if (probe === undefined) throw new Error("Provider probe failed.");
-      const probedModel = probe.models.find(
-        (model) => String(model.id) === String(candidate.modelId),
-      );
-      // Prefer the endpoint's observed servedModelId when present (leaving
-      // costRank undefined if that identity is unpriced) so a cheaper-sounding
-      // deployment alias cannot masquerade as a lower-cost fallback.
-      const costRank =
-        probedModel?.servedModelId !== undefined
-          ? poolCandidateCostRank(instance.driverKind, probedModel.servedModelId)
-          : baseCostRank;
-      return {
-        candidate,
-        routingVendorId,
-        configured: true,
-        readiness: probe.readiness,
-        modelAvailable: probedModel !== undefined,
-        compatibleModes: [THREAD_ROUTE.text],
-        projectAllowed: true,
-        profileAllowed: true,
-        supportedCapabilities: [],
-        authorityAllowed: instance.enabled,
-        ...(costRank === undefined ? {} : { costRank }),
-      };
-    } catch {
-      return {
-        candidate,
-        routingVendorId,
-        configured: true,
-        readiness: "unavailable",
-        modelAvailable: false,
-        compatibleModes: [],
-        projectAllowed: true,
-        profileAllowed: true,
-        supportedCapabilities: [],
-        authorityAllowed: instance.enabled,
-        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
-      };
-    }
-  }
-
-  #ineligibleMultiModelCandidate(
-    candidate: MultiModelPoolCandidate,
-    reason: "foreign-host",
-  ): MultiModelCandidateRuntimeFacts {
-    return {
-      candidate,
-      routingVendorId: decodeMultiModelRoutingVendorId(reason),
-      configured: false,
-      readiness: "unavailable",
-      modelAvailable: false,
-      compatibleModes: [],
-      projectAllowed: true,
-      profileAllowed: true,
-      supportedCapabilities: [],
-      authorityAllowed: false,
-    };
   }
 
   async bootstrap(): Promise<FolderlessThreadBootstrap> {
@@ -2530,7 +2243,7 @@ export class FolderlessThreadService {
   async execute(
     input: unknown,
     executionContext?: FolderlessThreadServiceExecutionContext,
-  ): Promise<FolderlessThreadCommandResult | ThreadWorkCommandResult> {
+  ): Promise<FolderlessThreadCommandResult | ThreadFollowUpUpdated> {
     try {
       this.#assertTextThreadsEnabled();
       const named = threadIdNamedBy(input);
@@ -2549,12 +2262,6 @@ export class FolderlessThreadService {
       )
         this.#refuseUnattendedTurn(command.threadId, executionContext);
       switch (command.kind) {
-        case THREAD_COMMAND.text.addWorkItem:
-        case THREAD_COMMAND.text.editWorkItem:
-        case THREAD_COMMAND.text.cancelWorkItem:
-        case THREAD_COMMAND.text.completeWorkItem:
-        case THREAD_COMMAND.text.reopenWorkItem:
-        case THREAD_COMMAND.text.reorderWorkItems:
         case THREAD_COMMAND.text.openFollowUp:
         case THREAD_COMMAND.text.completeFollowUp:
           return await this.#threadWork.execute(command);
@@ -2578,9 +2285,7 @@ export class FolderlessThreadService {
         case THREAD_COMMAND.text.snooze:
         case THREAD_COMMAND.text.wake:
         case THREAD_COMMAND.text.changeProvider:
-        case THREAD_COMMAND.text.selectMultiModelPool:
         case THREAD_COMMAND.text.changeResearch:
-        case THREAD_COMMAND.text.changeInstructions:
         case THREAD_COMMAND.text.setRestartContinuation:
           return await this.#withThreadAdmission(command.threadId, () =>
             this.#updateThread(command, executionContext?.actor),
@@ -3393,27 +3098,21 @@ export class FolderlessThreadService {
       return;
     }
     if (thread === undefined) return;
-    // A pool may route the turn to any of its candidates, and routing probes
-    // them all, so each is checked before a route is computed.
     this.#refuseUnattendedOn(thread.providerInstanceId, context);
-    for (const candidate of thread.multiModelPool?.candidates ?? [])
-      if (candidate.hostId === LOCAL_HOST_ID)
-        this.#refuseUnattendedOn(candidate.providerInstanceId, context, "routable-only");
   }
 
   /**
-   * The same refusal for the provider a turn actually resolved to: a model
-   * pool or the Chat provider fallback can route a turn to a provider other
-   * than the thread's own, and a retry or resume runs on its attempt's.
+   * The same refusal for the provider a turn actually resolved to: the
+   * provider fallback can route a turn to a provider other than the thread's
+   * own, and a retry or resume runs on its attempt's.
    */
   #refuseUnattendedOn(
     providerInstanceId: string,
     context: FolderlessThreadServiceExecutionContext | undefined,
     /**
-     * `routable-only` for a pool candidate or the fallback: routing and
-     * fallback probing skip a provider that is off, so one still named there
-     * blocks no turn. The thread's own, routed or attempt provider is always
-     * checked.
+     * `routable-only` for the fallback: its probing skips a provider that is
+     * off, so one still named there blocks no turn. The thread's own, routed or
+     * attempt provider is always checked.
      */
     among: "routable-only" | "always" = "always",
   ): void {
@@ -3428,13 +3127,13 @@ export class FolderlessThreadService {
     );
     if (among === "routable-only" && instance?.enabled !== true) return;
     const refusals = personalSignInRefusals(instance);
-    // Routing and fallback probing already skip providers that refuse automatic
-    // cross-model routing without probing them, so a pool or fallback entry
-    // pointing at one never receives an unattended or outside-agent turn.
+    // Fallback probing already skips a provider that refuses automatic
+    // cross-model routing without probing it, so a fallback pointing at one
+    // never receives an unattended or outside-agent turn.
     if (among === "routable-only" && refusals?.refusesAutomaticCrossModelRouting !== undefined)
       return;
-    // The grant's own check read the thread's provider; a pool or fallback
-    // can still route the agent's turn onto one that refuses outside agents.
+    // The grant's own check read the thread's provider; the fallback can still
+    // route the agent's turn onto one that refuses outside agents.
     const refusal = unattended ? refusals?.refusesUnattendedRuns : refusals?.refusesOutsideAgents;
     if (refusal !== undefined)
       throw new FolderlessThreadServiceError({ category: "unauthorized", message: refusal });
@@ -3459,7 +3158,6 @@ export class FolderlessThreadService {
     const decision = decideProviderAccountMove({
       actor,
       turnRunning: this.isTurnActive(current.id),
-      modelPoolOn: current.multiModelPool !== undefined,
       from: this.#persistence.readProviderInstance(
         decodeProviderInstanceId(current.providerInstanceId),
       ),
@@ -3509,6 +3207,18 @@ export class FolderlessThreadService {
       const stored = this.#persistence.readFolderlessSettings()?.settings;
       const selectedProviderInstanceId = command.defaultProviderInstanceId;
       const selectedModelId = command.defaultModelId;
+      // A save that leaves every default as it stands chooses nothing that needs
+      // checking, so a provider that is away now does not hold it up.
+      const defaultsUnchanged =
+        stored !== undefined &&
+        selectedProviderInstanceId === stored.defaultProviderInstanceId &&
+        selectedModelId === stored.defaultModelId &&
+        command.defaultResearchEnabled === stored.defaultResearchEnabled &&
+        command.defaultResearchRouting === stored.defaultResearchRouting &&
+        searxngBaseUrl === stored.searxngBaseUrl &&
+        command.providerFallback?.providerInstanceId ===
+          stored.providerFallback?.providerInstanceId &&
+        command.providerFallback?.modelId === stored.providerFallback?.modelId;
       // Chat's settings are saved together, so a default or a fallback the
       // person is not choosing now comes along. One Octant Harness keeps back
       // stays as it is, and holds none of the others up.
@@ -3520,6 +3230,7 @@ export class FolderlessThreadService {
           : undefined;
       let selectedProbe: ProviderProbeResult | undefined;
       if (
+        !defaultsUnchanged &&
         keptDefaultRefusal === undefined &&
         selectedProviderInstanceId !== undefined &&
         selectedModelId !== undefined
@@ -3564,6 +3275,7 @@ export class FolderlessThreadService {
       if (
         command.defaultResearchEnabled &&
         selectedProbe === undefined &&
+        !defaultsUnchanged &&
         !(keptDefaultRefusal !== undefined && researchUnchanged)
       ) {
         throw new FolderlessThreadServiceError({
@@ -3599,7 +3311,7 @@ export class FolderlessThreadService {
         }
       }
       const providerFallback = command.providerFallback;
-      if (providerFallback !== undefined) {
+      if (providerFallback !== undefined && !defaultsUnchanged) {
         const fallbackInstance = this.#persistence.readProviderInstance(
           providerFallback.providerInstanceId,
         );
@@ -3882,46 +3594,6 @@ export class FolderlessThreadService {
               },
             }),
       });
-    } else if (command.kind === THREAD_COMMAND.text.selectMultiModelPool) {
-      // Data-layer seam only: selects/clears the thread's opt-in
-      // multi-model pool. Per-candidate eligibility (readiness, mode,
-      // Project, authority, capability, vendor, and cost policy) is
-      // evaluated fresh for each parent turn by resolveMultiModelRoute, not
-      // here, so this command performs no provider probing of its own.
-      if (command.pool !== undefined) {
-        // Narrow-only guard: when Settings define a default
-        // agent-eligible pool, a composer selection may only narrow it —
-        // never widen it. Clearing the pool (single-model restoration) is
-        // always allowed, and absent defaults keep the behaviour
-        // where per-turn eligibility alone fail-closes each candidate.
-        const eligibleDefaults = this.#persistence.readProviderDefaults().agentEligibleModels;
-        if (eligibleDefaults !== undefined) {
-          const eligibleKeys = new Set(
-            eligibleDefaults.map((ref) => `${ref.providerInstanceId}:${ref.modelId}`),
-          );
-          const widening = command.pool.candidates.some(
-            (candidate) =>
-              !eligibleKeys.has(`${candidate.providerInstanceId}:${candidate.modelId}`),
-          );
-          if (widening) {
-            throw new FolderlessThreadServiceError({
-              category: "invalid",
-              message:
-                "A pool can hold only the agent-eligible models chosen in Settings › Providers & Models.",
-            });
-          }
-        }
-      }
-      next = decodeThreadWithoutFolder({
-        ...current,
-        ...(command.pool === undefined ? {} : { multiModelPool: command.pool }),
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      });
-      if (command.pool === undefined) {
-        const { multiModelPool: _clearedPool, ...withoutPool } = next;
-        next = decodeThreadWithoutFolder(withoutPool);
-      }
     } else if (command.kind === THREAD_COMMAND.text.setUsageLimitHandoff) {
       const target =
         command.providerInstanceId === undefined
@@ -3929,7 +3601,6 @@ export class FolderlessThreadService {
           : decodeProviderInstanceId(command.providerInstanceId);
       const decision = decideUsageLimitHandoffSetting({
         actor,
-        modelPoolOn: current.multiModelPool !== undefined,
         from: this.#persistence.readProviderInstance(
           decodeProviderInstanceId(current.providerInstanceId),
         ),
@@ -3963,13 +3634,6 @@ export class FolderlessThreadService {
         expectedVersion: command.expectedVersion,
         updatedAt: timestamp,
       });
-    } else if (command.kind === THREAD_COMMAND.text.changeInstructions) {
-      next = {
-        ...current,
-        personalityInstructions: command.personalityInstructions,
-        version: (command.expectedVersion + 1) as AggregateVersion,
-        updatedAt: timestamp,
-      };
     } else {
       throw new FolderlessThreadServiceError({
         category: "invalid",
@@ -4022,7 +3686,7 @@ export class FolderlessThreadService {
    * began while the attempt prepared refuses it here, and an accepted attempt
    * counts as running from here until its provider reports a start or the
    * journal write fails. Octant Harness turned off meanwhile refuses it too,
-   * read for the account the attempt runs on, which a pool or the fallback
+   * read for the account the attempt runs on, which the fallback
    * may have made another than the thread's.
    */
   async #acceptHarnessTurn(
@@ -4171,20 +3835,8 @@ export class FolderlessThreadService {
               executionContext?.windowId,
               "skipped",
             );
-      const routing = await this.#computeTurnRouting(thread, turnId);
-      if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        // Durably recorded as the actionable Waiting reason (text-turn-route
-        // aggregate) before any text turn/attempt is created, so no
-        // eligible route still produces a durable actionable Waiting reason.
-        // A Waiting parent route never produces a turn.
-        if (executionContext?.hostRun === true)
-          await this.#keepWaitingRouteOnce(routing.decision, view);
-        else await this.#multiModelRoute.persistTurnRoute(routing.decision);
-        throw this.#waitingRouteRefusal(routing.decision.decision);
-      }
-      const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
-        executionThread,
+        thread,
         command.prompt,
         userMessageRef,
         command.attachmentIds,
@@ -4302,14 +3954,6 @@ export class FolderlessThreadService {
                     }),
                   ]),
               this.#pending("thread.text.turn-created@1", { kind: "turn-created", turn }),
-              ...(routing !== undefined && routing.decision.decision.kind === "selected"
-                ? [
-                    this.#pending("thread.text.turn-route-decided@1", {
-                      kind: "turn-route-decided",
-                      decision: routing.decision,
-                    }),
-                  ]
-                : []),
             ],
           },
           {
@@ -4431,14 +4075,8 @@ export class FolderlessThreadService {
       this.#assertNotCompacting(thread.id);
       const sequence = (view?.turns.length ?? 0) + 1;
       const turnId = this.#uuid() as FolderlessTurn["id"];
-      const routing = await this.#computeTurnRouting(thread, turnId);
-      if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        await this.#keepWaitingRouteOnce(routing.decision, view);
-        throw this.#waitingRouteRefusal(routing.decision.decision);
-      }
-      const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
-        executionThread,
+        thread,
         prompt,
         userMessageRef,
         undefined,
@@ -4522,18 +4160,6 @@ export class FolderlessThreadService {
                 { kind: "turn-created", turn },
                 { actorKind: "system" },
               ),
-              ...(routing !== undefined && routing.decision.decision.kind === "selected"
-                ? [
-                    this.#pending(
-                      "thread.text.turn-route-decided@1",
-                      {
-                        kind: "turn-route-decided",
-                        decision: routing.decision,
-                      },
-                      { actorKind: "system" },
-                    ),
-                  ]
-                : []),
             ],
           },
           {
@@ -4718,14 +4344,8 @@ export class FolderlessThreadService {
       const userMessageRef = userMessage.reference;
       const sequence = (view?.turns.length ?? 0) + 1;
       const turnId = this.#uuid() as FolderlessTurn["id"];
-      const routing = await this.#computeTurnRouting(thread, turnId);
-      if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-        await this.#keepWaitingRouteOnce(routing.decision, view);
-        throw this.#waitingRouteRefusal(routing.decision.decision);
-      }
-      const executionThread = routing?.executionThread ?? thread;
       const prepared = await this.#prepareTurnExecution(
-        executionThread,
+        thread,
         prompt,
         userMessageRef,
         undefined,
@@ -4791,18 +4411,6 @@ export class FolderlessThreadService {
                 { kind: "turn-created", turn },
                 { actorKind: "system" },
               ),
-              ...(routing !== undefined && routing.decision.decision.kind === "selected"
-                ? [
-                    this.#pending(
-                      "thread.text.turn-route-decided@1",
-                      {
-                        kind: "turn-route-decided",
-                        decision: routing.decision,
-                      },
-                      { actorKind: "system" },
-                    ),
-                  ]
-                : []),
             ],
           },
           {
@@ -6499,7 +6107,7 @@ export class FolderlessThreadService {
         });
       // An outside agent's grant checked the thread's providers before the
       // request reached here; the answer goes to the attempt's own provider,
-      // which a pool or fallback chose, so that is read too.
+      // which the fallback may have chosen, so that is read too.
       if (context?.fromOutsideAgent === true) {
         const refusal = personalSignInRefusals(
           this.#persistence.readProviderInstance(
@@ -6611,14 +6219,8 @@ export class FolderlessThreadService {
         const userMessageRef = userMessage.reference;
         const sequence = (view?.turns.length ?? 0) + 1;
         const turnId = this.#uuid() as FolderlessTurn["id"];
-        const routing = await this.#computeTurnRouting(thread, turnId);
-        if (routing !== undefined && routing.decision.decision.kind === "waiting") {
-          await this.#multiModelRoute.persistTurnRoute(routing.decision);
-          throw this.#waitingRouteRefusal(routing.decision.decision);
-        }
-        const executionThread = routing?.executionThread ?? thread;
         const prepared = await this.#prepareTurnExecution(
-          executionThread,
+          thread,
           continuationPrompt,
           userMessageRef,
           undefined,
@@ -6701,14 +6303,6 @@ export class FolderlessThreadService {
                   kind: "turn-created",
                   turn: continuationTurn,
                 }),
-                ...(routing !== undefined && routing.decision.decision.kind === "selected"
-                  ? [
-                      this.#pending("thread.text.turn-route-decided@1", {
-                        kind: "turn-route-decided",
-                        decision: routing.decision,
-                      }),
-                    ]
-                  : []),
               ],
             },
             {
@@ -6823,8 +6417,8 @@ export class FolderlessThreadService {
     assertOrdinaryFolderless(requestedThread);
     const settings = this.#requireFolderlessSettings();
     // Every send, retry, resume and delivery is prepared here, before its
-    // turn or attempt is journaled: the provider it was routed to (a pool's
-    // choice, or a retry's attempt) is checked before it is probed, and the
+    // turn or attempt is journaled: the provider it was routed to (the thread's
+    // own, or a retry's attempt) is checked before it is probed, and the
     // fallback is checked before it is, so no session opens for a refusal.
     this.#refuseUnattendedOn(requestedThread.providerInstanceId, executionContext);
     const routed = await this.#resolveTurnProvider(
@@ -8052,7 +7646,7 @@ export class FolderlessThreadService {
     return {
       defaultResearchEnabled: false,
       defaultResearchRouting: "automatic",
-      defaultPersonalityInstructions: DEFAULT_FOLDERLESS_PERSONALITY_INSTRUCTIONS,
+      defaultPersonalityInstructions: UNSENT_TEXT_INSTRUCTIONS,
       version: 0 as AggregateVersion,
       updatedAt: decodeTimestamp(this.#clock()),
     };
@@ -8088,31 +7682,6 @@ export class FolderlessThreadService {
     return harnessOffRefusal(
       this.#persistence,
       this.#persistence.readProviderInstance(providerInstanceId),
-    );
-  }
-
-  /**
-   * Keeps why a turn of the host's own waits for a model. The host offers it
-   * again until it lands, so a receipt for each try would fill the
-   * conversation: one is enough until the pool has answered something.
-   */
-  async #keepWaitingRouteOnce(
-    waiting: FolderlessTurnRouteDecision,
-    view: FolderlessThreadView | undefined,
-  ): Promise<void> {
-    if (view?.routeDecisions?.at(-1)?.decision.kind === "waiting") return;
-    await this.#multiModelRoute.persistTurnRoute(waiting);
-  }
-
-  /** The refusal of a message that the thread's pool has no model for. */
-  #waitingRouteRefusal(
-    route: Extract<FolderlessTurnRouteDecision["decision"], { readonly kind: "waiting" }>,
-  ): FolderlessThreadServiceError {
-    return new FolderlessThreadServiceError(
-      decodeFolderlessThreadFailure({
-        category: "waiting",
-        message: harnessOffRouteRefusal(this.#persistence, route) ?? route.message,
-      }),
     );
   }
 
@@ -8734,7 +8303,6 @@ export class FolderlessThreadService {
       aggregateType: "thread.text",
       aggregateId: String(thread.id),
     });
-    const work = readThreadWorkState(this.#persistence.connection, thread.id);
     const view = this.#persistence.readFolderlessThreadView(thread.id);
     const contentById = new Map(
       (view?.contents ?? []).map((content) => [content.contentId, content]),
@@ -9070,17 +8638,6 @@ export class FolderlessThreadService {
           ]
         : [];
     const entries = [
-      contextEntry(
-        this.#contextEntry(
-          thread,
-          "user-instructions",
-          thread.personalityInstructions,
-          48,
-          "required",
-          { kind: "instruction", referenceId: `thread:${thread.id}:instructions` },
-        ),
-        { kind: "instructions", text: thread.personalityInstructions },
-      ),
       ...(canvasOffered
         ? [
             contextEntry(
@@ -9141,17 +8698,6 @@ export class FolderlessThreadService {
       ...summaryEntries,
       ...transcriptEntries,
       ...handoffEntries,
-      ...work.workList.items
-        .filter((item) => item.status !== "completed" && item.status !== "cancelled")
-        .map((item) =>
-          contextEntry(
-            this.#contextEntry(thread, "workspace-context", item.title, 24, "compressible", {
-              kind: "artifact",
-              referenceId: `work:${item.id}`,
-            }),
-            { kind: "work-item", text: item.title },
-          ),
-        ),
       ...sideChatSourceEntries,
       ...threadMentionEntries,
       ...issueContextEntries,
@@ -9895,7 +9441,6 @@ export class FolderlessThreadService {
       targetProviderInstanceId: String(toId),
       lastStopId: handoff.last?.stopId,
       limitStopId,
-      modelPoolOn: current.multiModelPool !== undefined,
       from: this.#persistence.readProviderInstance(fromId),
       to: this.#persistence.readProviderInstance(toId),
     });
@@ -10120,7 +9665,6 @@ export class FolderlessThreadService {
     thread: ThreadWithoutFolder,
     category:
       | "octant-policy"
-      | "user-instructions"
       | OctantInstructionsCategory
       | "current-request"
       | "conversation"

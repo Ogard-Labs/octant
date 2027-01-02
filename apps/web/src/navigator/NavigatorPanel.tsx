@@ -283,7 +283,6 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       <NavigatorConversation
         clients={conversation}
         quickChat={props.quickChat}
-        narrow={variant !== "workspace"}
         onActivity={reportActivity}
         onBegun={setBegun}
         takeFocus={props.takeFocus === true}
@@ -588,7 +587,6 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
 function NavigatorConversation(props: {
   readonly quickChat: NavigatorQuickChatOptions | undefined;
   readonly clients: NavigatorConversationClients;
-  readonly narrow: boolean;
   readonly onActivity: (activity: NavigatorConversationActivity | undefined) => void;
   /** Told whether the conversation holds a turn. */
   readonly onBegun: (begun: boolean) => void;
@@ -701,7 +699,6 @@ function NavigatorConversation(props: {
                 />
               </>
             )}
-            {...(props.narrow ? { narrow: true } : {})}
             providerGroups={ownModelGroups}
             {...(props.clients.threadMentionClient === undefined
               ? {}

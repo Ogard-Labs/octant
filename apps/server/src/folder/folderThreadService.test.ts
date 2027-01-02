@@ -5876,7 +5876,6 @@ describe("moving a folder thread to another account", () => {
           stopLeftToUsageLimitHandoff({
             thread: current,
             stopId: stop.turnId,
-            modelPoolOn: false,
             from: account(current.providerInstanceId),
             to: target === undefined ? undefined : account(target),
           })

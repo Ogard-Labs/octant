@@ -459,8 +459,6 @@ export function wireContinuation(deps: ContinuationDependencies) {
         return stopLeftToUsageLimitHandoff({
           thread: current,
           stopId,
-          // Chat's handoff stays put while a model pool is on; Work and Code have none.
-          modelPoolOn: "multiModelPool" in current && current.multiModelPool !== undefined,
           from: persistence.readProviderInstance(current.providerInstanceId),
           to: target === undefined ? undefined : persistence.readProviderInstance(target),
         });

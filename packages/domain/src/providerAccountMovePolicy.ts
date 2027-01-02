@@ -11,7 +11,6 @@ import { providerCopiesSessionBetweenAccounts } from "./providerPolicy";
 export type ProviderAccountMoveRefusal =
   | "unattended"
   | "turn-running"
-  | "model-pool"
   | "same-account"
   | "account-missing"
   | "account-disabled"
@@ -28,7 +27,6 @@ export type ProviderAccountMoveDecision =
 const refusalMessages: Readonly<Record<ProviderAccountMoveRefusal, string>> = {
   unattended: "A thread moves to another account only when you ask for it.",
   "turn-running": "Wait for the running answer to finish before moving this thread.",
-  "model-pool": "Turn off the model pool first; its models stay on the current account.",
   "same-account": "This thread is already on that account.",
   "account-missing": "That account is no longer set up on this computer.",
   "account-disabled": "That account is turned off.",
@@ -49,12 +47,6 @@ function refused(reason: ProviderAccountMoveRefusal): ProviderAccountMoveDecisio
 export function decideProviderAccountMove(input: {
   readonly actor: EventActor | undefined;
   readonly turnRunning: boolean;
-  /**
-   * The thread routes its turns through a model pool. The pool names the
-   * current account's instance, so after a move the next turn would either
-   * refuse or go back to the old account while the move reported success.
-   */
-  readonly modelPoolOn: boolean;
   readonly from: Pick<ProviderInstance, "id" | "driverKind"> | undefined;
   readonly to: Pick<ProviderInstance, "id" | "driverKind" | "enabled"> | undefined;
 }): ProviderAccountMoveDecision {
@@ -66,7 +58,6 @@ export function decideProviderAccountMove(input: {
     return refused("unattended");
   }
   if (input.turnRunning) return refused("turn-running");
-  if (input.modelPoolOn) return refused("model-pool");
   if (input.to === undefined) return refused("account-missing");
   if (input.from !== undefined && String(input.from.id) === String(input.to.id)) {
     return refused("same-account");
@@ -134,7 +125,6 @@ export function accountMoveMayCopySession(input: {
  */
 export function decideUsageLimitHandoffSetting(input: {
   readonly actor: EventActor | undefined;
-  readonly modelPoolOn: boolean;
   readonly from: Pick<ProviderInstance, "id" | "driverKind"> | undefined;
   /** The account to hand off to, or `off` to turn the opt-in off. */
   readonly to: Pick<ProviderInstance, "id" | "driverKind" | "enabled"> | "off" | undefined;
@@ -158,7 +148,6 @@ export function decideUsageLimitHandoffSetting(input: {
       ...input,
       to: undefined,
       turnRunning: false,
-      modelPoolOn: false,
     });
     return refusal.kind === "refused" && refusal.reason === "unattended"
       ? refusal
@@ -214,7 +203,6 @@ export function decideUsageLimitHandoff(input: {
   readonly lastStopId: string | undefined;
   /** The stop that just ended the turn, when it was a usage limit. */
   readonly limitStopId: string | undefined;
-  readonly modelPoolOn: boolean;
   readonly from: Pick<ProviderInstance, "id" | "driverKind" | "displayName"> | undefined;
   readonly to: Pick<ProviderInstance, "id" | "driverKind" | "enabled" | "displayName"> | undefined;
 }): UsageLimitHandoffDecision {
@@ -229,12 +217,6 @@ export function decideUsageLimitHandoff(input: {
     return {
       kind: "stopped",
       message: `${input.from.displayName} hit its usage limit too, so the thread waits here.`,
-    };
-  }
-  if (input.modelPoolOn) {
-    return {
-      kind: "stopped",
-      message: "The model pool is on, so the thread stays on its account.",
     };
   }
   if (input.to === undefined) {
@@ -339,8 +321,8 @@ export function parkedStopReleased(
  * thread for it now. Both act on the same stopped turn, and the handoff's
  * provider change waits on the new account's validation, so a default written
  * meanwhile took the thread's version and left the thread on the limited
- * account. A handoff the policy refuses (a disabled or missing account, a
- * multi-model pool, the account the thread is already on) or one that already
+ * account. A handoff the policy refuses (a disabled or missing
+ * account, or the account the thread is already on) or one that already
  * stopped on this stop moves nothing, so the defaults still apply.
  */
 export function stopLeftToUsageLimitHandoff(input: {
@@ -353,7 +335,6 @@ export function stopLeftToUsageLimitHandoff(input: {
       | undefined;
   };
   readonly stopId: string;
-  readonly modelPoolOn: boolean;
   readonly from: Parameters<typeof decideUsageLimitHandoff>[0]["from"];
   readonly to: Parameters<typeof decideUsageLimitHandoff>[0]["to"];
 }): boolean {
@@ -365,7 +346,6 @@ export function stopLeftToUsageLimitHandoff(input: {
         handoff === undefined ? undefined : String(handoff.providerInstanceId),
       lastStopId: handoff?.last?.stopId,
       limitStopId: input.stopId,
-      modelPoolOn: input.modelPoolOn,
       from: input.from,
       to: input.to,
     }).kind === "hands-off"

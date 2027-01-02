@@ -1368,7 +1368,6 @@ describe("Tools off Chat", () => {
         ...target,
         providerInstanceId: randomUUID(),
       },
-      { kind: THREAD_COMMAND.text.selectMultiModelPool, ...target },
       { kind: THREAD_COMMAND.text.setRestartContinuation, ...target, continueAfterRestart: true },
       {
         kind: THREAD_COMMAND.text.changeResearch,

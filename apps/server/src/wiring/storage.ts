@@ -65,7 +65,8 @@ function posture(thread: Thread, strict: boolean) {
       thread.toolConstraints,
       thread.toolsOff,
       thread.coordinatorThreadId,
-      thread.multiModelPool,
+      // The place of a retired setting, kept so grants saved before still match.
+      null,
       strict,
     ]),
   );
@@ -182,7 +183,6 @@ export function storageAdmission(input: Input) {
         thread.completionConfirmed ||
         thread.coordinatorThreadId ||
         thread.toolsOff ||
-        thread.multiModelPool ||
         !isToolAllowedByAllowlist(thread.toolConstraints ?? [], "octant_storage")
       )
         return;

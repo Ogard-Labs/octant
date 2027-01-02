@@ -43,7 +43,6 @@ import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/doma
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import {
   OCTANT_HARNESS_OFF_MESSAGE,
-  OCTANT_HARNESS_OFF_POOL_MESSAGE,
   defaultOctantHarnessSettings,
 } from "@octant/domain/octant-harness-policy";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
@@ -85,7 +84,6 @@ import {
 import { resolveSideChatSourceContext } from "./sideChatSource";
 import { decodeMentionableThreadId, WEB_SEARCH_TOOL_DEFINITION } from "@octant/contracts";
 import {
-  ThreadWorkItemId,
   EventActor,
   MAX_PROVIDER_TOOLS,
   THREAD_EXTERNAL_CONTENT_AGGREGATE,
@@ -160,12 +158,6 @@ import {
 import { CanvasEventStore } from "../canvas/canvasEventStore";
 import { CanvasService } from "../canvas/canvasService";
 import type { HostId } from "@octant/contracts/host";
-import type {
-  MultiModelPool,
-  MultiModelPoolCandidate,
-  MultiModelRoutingVendorId,
-} from "@octant/contracts/multi-model-pool";
-import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import { Effect, Queue, Schema, Stream } from "effect";
 import {
   activeFolderlessTurns,
@@ -418,10 +410,6 @@ function openFixture(options?: {
   /** Per-instance enablement; overrides `providerEnabled` when provided. */
   readonly providerEnabledFor?: (providerInstanceId: string) => boolean;
   readonly missingProviderInstanceIds?: ReadonlyArray<string>;
-  readonly agentEligibleDefaults?: ReadonlyArray<{
-    readonly providerInstanceId: string;
-    readonly modelId: string;
-  }>;
   readonly textThreadsEnabled?: { current: boolean };
   /** Whether Octant Harness is on; absent is a host older than its switch. */
   readonly octantHarness?: { current: boolean };
@@ -516,13 +504,6 @@ function openFixture(options?: {
     readonly recordIngestion: () => boolean;
   };
   readonly helperQuestions?: FolderlessThreadServiceOptions["helperQuestions"];
-  readonly gatherMultiModelRuntimeFacts?: (input: {
-    readonly pool: import("@octant/contracts/multi-model-pool").MultiModelPool;
-    readonly mode: import("@octant/contracts/thread-route").ThreadRoute;
-    readonly activeHostId: import("@octant/contracts/host").HostId;
-  }) => Promise<
-    ReadonlyArray<import("@octant/domain/multi-model-pool-policy").MultiModelCandidateRuntimeFacts>
-  >;
   readonly contextMaintenanceTimeoutMs?: number;
   readonly contextMaintenanceShutdownTimeoutMs?: number;
   readonly issueContext?: ConstructorParameters<typeof FolderlessThreadService>[0]["issueContext"];
@@ -668,9 +649,6 @@ function openFixture(options?: {
       version: 1 as AggregateVersion,
       updatedAt: now,
       permissionPersistence: { mode: "approval-gated" },
-      ...(options?.agentEligibleDefaults === undefined
-        ? {}
-        : { agentEligibleModels: options.agentEligibleDefaults }),
     }),
     readFolderlessSettings: () => readFolderlessSettings(connection),
     readThreadWithoutFolder: (threadId: ThreadId) =>
@@ -1005,9 +983,6 @@ function openFixture(options?: {
     ...(options?.providerRuntimeRegistry === undefined
       ? {}
       : { providerRuntimeRegistry: options.providerRuntimeRegistry }),
-    ...(options?.gatherMultiModelRuntimeFacts === undefined
-      ? {}
-      : { gatherMultiModelRuntimeFacts: options.gatherMultiModelRuntimeFacts }),
     ...(options?.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options?.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
     ...(options?.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
@@ -2734,6 +2709,10 @@ describe("FolderlessThreadService", () => {
         { kind: "project-instructions", key: "octant-project-instructions:p", text: "Ship." },
       ],
       personMemoryBlock: () => "Remembered: prefers tables.",
+      resolveAppManagedTools: () => ({
+        definitions: [{ name: "octant_canvas", inputSchema: { type: "object" } }],
+        execute: async () => ({ result: {} }),
+      }),
     });
     const planSpy = vi.spyOn(contextHarness, "planTurn");
     const created = await service.execute({
@@ -2743,12 +2722,15 @@ describe("FolderlessThreadService", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
-    await service.execute({
-      kind: THREAD_COMMAND.text.sendTurn,
-      threadId: created.thread.id,
-      expectedVersion: service.read(created.thread.id).thread.version,
-      prompt: "Hello",
-    });
+    await service.execute(
+      {
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "Hello",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-000000000013") },
+    );
 
     const kinds = (fakeDriver.sentTurns[0]?.context ?? []).map((block) => block.kind);
     const yours = kinds.indexOf("person-instructions");
@@ -3330,7 +3312,7 @@ describe("FolderlessThreadService", () => {
     ).not.toContain("could not be read");
   });
 
-  it("rejects Chat and work mutations while Chat mode is disabled", async () => {
+  it("rejects thread and follow-up mutations while text threads are off", async () => {
     const textThreadsEnabled = { current: true };
     const { service, persistence } = openFixture({ textThreadsEnabled });
     const created = await service.execute({
@@ -3350,14 +3332,12 @@ describe("FolderlessThreadService", () => {
         title: "Blocked rename",
       },
       {
-        kind: THREAD_COMMAND.text.addWorkItem,
+        kind: THREAD_COMMAND.text.openFollowUp,
         threadId: created.thread.id,
         expectedVersion: 0,
-        itemId: crypto.randomUUID(),
-        title: "Blocked work",
-        status: "pending",
-        position: 0,
-        origin: "user",
+        triggerSequence: 1,
+        reason: "Blocked follow-up",
+        origin: "manual",
       },
       {
         kind: THREAD_COMMAND.text.delete,
@@ -3519,22 +3499,21 @@ describe("FolderlessThreadService", () => {
     );
   });
 
-  it("preserves invalid thread-work failures through the Chat command boundary", async () => {
+  it("preserves invalid follow-up failures through the command boundary", async () => {
     const { service } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
       hostId: "local",
-      title: "Work errors",
+      title: "Follow-up errors",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
 
     await expect(
       service.execute({
-        kind: THREAD_COMMAND.text.editWorkItem,
+        kind: THREAD_COMMAND.text.completeFollowUp,
         threadId: created.thread.id,
         expectedVersion: 0,
-        itemId: crypto.randomUUID(),
-        title: "Missing",
+        acknowledgedThroughSequence: 1,
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
   });
@@ -3699,6 +3678,41 @@ describe("FolderlessThreadService", () => {
     expect(updated).toMatchObject({
       kind: "settings-updated",
       settings: { searxngBaseUrl: "https://search.example.test/base/" },
+    });
+  });
+
+  it("removes the old text while the saved default provider, research and fallback are away", async () => {
+    const stored = {
+      defaultProviderInstanceId: ids.provider,
+      defaultModelId: "model-a",
+      providerFallback: {
+        providerInstanceId: "84000000-0000-4000-8000-000000000007",
+        modelId: "model-a",
+      },
+      defaultResearchEnabled: true,
+      defaultResearchRouting: "automatic",
+      searxngBaseUrl: "https://search.example.test/",
+    } as const;
+    const { service, persistence } = openFixture({
+      providerEnabled: false,
+      settings: { ...settings(), ...stored } as unknown as FolderlessSettings,
+    });
+    const save = {
+      ...stored,
+      kind: THREAD_COMMAND.text.updateSettings,
+      expectedVersion: 1,
+      defaultPersonalityInstructions: "Be calm, direct, and useful.",
+    } as const;
+
+    // Any default chosen anew is still checked.
+    await expect(service.execute({ ...save, defaultResearchEnabled: false })).rejects.toMatchObject(
+      { failure: { category: "unavailable" } },
+    );
+
+    await expect(service.execute(save)).resolves.toMatchObject({ kind: "settings-updated" });
+    expect(persistence.readFolderlessSettings()?.settings).toMatchObject({
+      ...stored,
+      defaultPersonalityInstructions: "Be calm, direct, and useful.",
     });
   });
 
@@ -4071,7 +4085,6 @@ describe("FolderlessThreadService", () => {
     const planned = planSpy.mock.calls.at(-1)?.[0];
     expect(planned?.entries.map((entry) => entry.category)).toEqual(
       expect.arrayContaining([
-        "user-instructions",
         "project-memory",
         "current-request",
         "workspace-context",
@@ -4084,10 +4097,7 @@ describe("FolderlessThreadService", () => {
       bytes: attachmentBytes,
     });
     expect(fakeDriver.sentTurns[0]?.context).toEqual(
-      expect.arrayContaining([
-        { kind: "instructions", text: "Be calm." },
-        { kind: "project-memory", text: "Remember the launch date." },
-      ]),
+      expect.arrayContaining([{ kind: "project-memory", text: "Remember the launch date." }]),
     );
   });
 
@@ -8376,7 +8386,7 @@ describe("FolderlessThreadService", () => {
     expect(service.read(created.thread.id).turns).toEqual(beforeResume.turns);
   });
 
-  it("sends accepted prior transcript and unresolved work as provider context", async () => {
+  it("sends accepted prior transcript as provider context", async () => {
     const { service, fakeDriver } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
@@ -8384,16 +8394,6 @@ describe("FolderlessThreadService", () => {
       title: "Context",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId: created.thread.id,
-      expectedVersion: 0,
-      itemId: crypto.randomUUID(),
-      title: "Verify context delivery",
-      status: "pending",
-      position: 0,
-      origin: "user",
-    });
     await service.execute({
       kind: THREAD_COMMAND.text.sendTurn,
       threadId: created.thread.id,
@@ -8408,13 +8408,13 @@ describe("FolderlessThreadService", () => {
       prompt: "Second question",
     });
 
-    expect(fakeDriver.sentTurns[1]?.context).toEqual(
-      expect.arrayContaining([
-        { kind: "instructions", text: "Be calm." },
-        { kind: "user-message", text: "First question" },
-        { kind: "work-item", text: "Verify context delivery" },
-      ]),
-    );
+    expect(fakeDriver.sentTurns[1]?.context).toContainEqual({
+      kind: "user-message",
+      text: "First question",
+    });
+    // The instructions saved with an older thread are kept and never sent.
+    expect(service.read(created.thread.id).thread.personalityInstructions).toBe("Be calm.");
+    expect(JSON.stringify(fakeDriver.sentTurns)).not.toContain("Be calm.");
     expect(
       fakeDriver.sentTurns[1]?.context?.some((block) => block.text === "Second question"),
     ).toBe(false);
@@ -10537,7 +10537,7 @@ describe("FolderlessThreadService", () => {
       driver: {
         // A summary the provider reports as nearly as large as the material it
         // replaced: it is journaled, and the replan then has to drop it to fit.
-        ...compactionDriver(sent, { maintenanceOutputTokens: 320 }),
+        ...compactionDriver(sent, { maintenanceOutputTokens: 368 }),
         contextFacts: compactionContextFacts(probe),
       } as unknown as ProviderDriver,
     });
@@ -11575,1136 +11575,50 @@ describe("FolderlessThreadService", () => {
     expect(service.read(created.thread.id).turns).toHaveLength(1);
   });
 
-  describe("multi-model pool routing", () => {
-    // The fixture's single synthetic driver/probe is stamped for one
-    // provider instance (`ids.provider`), so candidates here vary by model
-    // id rather than provider instance id — a second candidate on the SAME
-    // provider instance with a distinct model, which the dual-model probe
-    // below advertises as available. This keeps the fixture's context/model
-    // limit plumbing (which requires a single consistent provider instance
-    // id per turn) satisfied while still exercising real requested/fallback
-    // routing between two distinct pool candidates.
-    const fallbackModelId = "model-b";
-
-    function dualModelProbe(): ProviderProbeResult {
-      return probeFixture({
-        models: [
-          {
-            id: "model-a",
-            displayName: "Model A",
-            contextLimit: 8_000,
-            reasoning: "supported",
-            inputModalities: ["text", "document"],
-            // Only the requested candidate declares an option, so a turn that
-            // falls back must not carry this model's settings with it.
-            options: [
-              {
-                id: "effort",
-                displayName: "Effort",
-                kind: "selection" as const,
-                values: ["low", "high"] as [string, ...string[]],
-              },
-            ],
-            source: "discovered",
-            verification: "verified",
+  it("answers on its own model when the thread was saved with a pool of several", async () => {
+    const fixture = openFixture();
+    const created = await fixture.service.execute({
+      kind: THREAD_COMMAND.text.create,
+      hostId: "local",
+      title: "Saved with a pool",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    const before = fixture.service.read(threadId).thread;
+    fixture.persistence.connection
+      .prepare("UPDATE thread_projection SET thread_json = ? WHERE thread_id = ?")
+      .run(
+        JSON.stringify({
+          ...created.thread,
+          multiModelPool: {
+            candidates: ["model-b", "model-c"].map((modelId) => ({
+              hostId: "local",
+              providerInstanceId: ids.provider,
+              modelId,
+            })),
+            mixedVendorEnabled: false,
+            fallbackAllowed: true,
+            higherCostFallbackAllowed: true,
           },
-          {
-            id: fallbackModelId,
-            displayName: "Model B",
-            contextLimit: 8_000,
-            reasoning: "supported",
-            inputModalities: ["text", "document"],
-            options: [],
-            source: "discovered",
-            verification: "verified",
-          },
-        ],
-      } as unknown as Partial<ProviderProbeResult>);
-    }
-
-    function poolCandidate(
-      modelId = "model-a",
-      providerInstanceId: string = ids.provider,
-    ): MultiModelPoolCandidate {
-      return {
-        hostId: "local" as HostId,
-        providerInstanceId,
-        modelId,
-      } as MultiModelPoolCandidate;
-    }
-
-    function poolFacts(
-      target: MultiModelPoolCandidate,
-      overrides: Partial<MultiModelCandidateRuntimeFacts> = {},
-    ): MultiModelCandidateRuntimeFacts {
-      return {
-        candidate: target,
-        routingVendorId: "openai" as MultiModelRoutingVendorId,
-        configured: true,
-        readiness: "ready",
-        modelAvailable: true,
-        compatibleModes: ["chat"],
-        projectAllowed: true,
-        profileAllowed: true,
-        supportedCapabilities: [],
-        authorityAllowed: true,
-        ...overrides,
-      };
-    }
-
-    function pool(overrides: Partial<MultiModelPool> = {}): MultiModelPool {
-      return {
-        candidates: [poolCandidate("model-a"), poolCandidate(fallbackModelId)],
-        mixedVendorEnabled: true,
-        fallbackAllowed: true,
-        higherCostFallbackAllowed: false,
-        ...overrides,
-      } as MultiModelPool;
-    }
-
-    async function threadWithPool(
-      gatherMultiModelRuntimeFacts: (input: {
-        readonly pool: MultiModelPool;
-        readonly mode: import("@octant/contracts/thread-route").ThreadRoute;
-        readonly activeHostId: HostId;
-      }) => Promise<ReadonlyArray<MultiModelCandidateRuntimeFacts>>,
-      poolOverride: Partial<MultiModelPool> = {},
-      fixtureOverrides: Parameters<typeof openFixture>[0] = {},
-    ) {
-      const fixture = openFixture({
-        probe: dualModelProbe(),
-        ...fixtureOverrides,
-        gatherMultiModelRuntimeFacts,
-      });
-      const created = await fixture.service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Pooled thread",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await fixture.service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool(poolOverride),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-      return { ...fixture, thread: updated.thread };
-    }
-
-    it("routes an unattended turn to an eligible pool candidate instead of failing on an excluded Google Antigravity personal sign-in entry", async () => {
-      const antigravity = "84000000-0000-4000-8000-000000000031";
-      let antigravityOn = false;
-      const antigravityCandidate = {
-        hostId: "local" as HostId,
-        providerInstanceId: antigravity,
-        modelId: "model-a",
-      } as MultiModelPoolCandidate;
-      const { service, thread } = await threadWithPool(
-        async ({ pool: p }) =>
-          p.candidates.map((candidate) =>
-            String(candidate.providerInstanceId) === antigravity
-              ? poolFacts(candidate, { readiness: "unavailable", authorityAllowed: false })
-              : poolFacts(candidate),
-          ),
-        { candidates: [poolCandidate("model-a"), antigravityCandidate] },
-        {
-          driverKindFor: (id) => (id === antigravity ? "antigravity" : "openai-compatible"),
-          providerEnabledFor: (id) => id !== antigravity || antigravityOn,
-        },
+        }),
+        String(threadId),
       );
-      const send = (prompt: string, context?: Parameters<typeof service.execute>[1]) =>
-        service.execute(
-          {
-            kind: THREAD_COMMAND.text.sendTurn,
-            threadId: thread.id,
-            expectedVersion: service.read(thread.id).thread.version,
-            prompt,
-          },
-          context,
-        );
-      // Routing skips disabled providers and providers that refuse automatic
-      // cross-model routing, so an unattended turn (or Chat-to-Chat dialogue)
-      // routes to the eligible OpenAI candidate whether Antigravity is off or on.
-      await expect(send("While it is off")).resolves.toMatchObject({ kind: "turn-created" });
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
+    expect(fixture.service.read(threadId).thread).toEqual(before);
 
-      antigravityOn = true;
-      await expect(send("Once it is on", { coordinationDepth: 1 })).resolves.toMatchObject({
-        kind: "turn-created",
-      });
-      await until(() => service.read(thread.id).turns[1]?.attempts[0]?.outcome === "completed");
-      expect(service.read(thread.id).turns[1]?.attempts[0]?.providerInstanceId).toBe(ids.provider);
+    await fixture.service.execute({
+      kind: THREAD_COMMAND.text.sendTurn,
+      threadId,
+      expectedVersion: created.thread.version,
+      submissionId: "86000000-0000-4000-8000-000000000003" as never,
+      prompt: "Who answers now?",
     });
-
-    it("includes Google Antigravity on personal sign-in in automatic multi-model pool routing", async () => {
-      const antigravity = "84000000-0000-4000-8000-000000000032";
-      const window = decodeWindowId("84000000-0000-4000-8000-000000000019");
-      let antigravityProbes = 0;
-      const antigravityCandidate = {
-        hostId: "local" as HostId,
-        providerInstanceId: antigravity,
-        modelId: "model-a",
-      } as MultiModelPoolCandidate;
-      const { service } = openFixture({
-        probe: dualModelProbe(),
-        driverKindFor: (id) => (id === antigravity ? "antigravity" : "openai-compatible"),
-        probeFor: (id) => {
-          if (id !== antigravity) return undefined;
-          antigravityProbes += 1;
-          return probeFixture({ instanceId: decodeProviderInstanceId(antigravity) });
-        },
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Pooled thread with Antigravity",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [antigravityCandidate, poolCandidate("model-a")],
-          higherCostFallbackAllowed: true,
-        }),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-      const thread = updated.thread;
-      const sent = await service.execute(
-        {
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: thread.id,
-          expectedVersion: service.read(thread.id).thread.version,
-          prompt: "Route me",
-        },
-        { windowId: window },
-      );
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-      expect(antigravityProbes).toBeGreaterThan(0);
-      expect(String(service.read(thread.id).turns[0]?.attempts[0]?.providerInstanceId)).toBe(
-        antigravity,
-      );
+    const view = fixture.service.read(threadId);
+    expect(view.turns[0]?.attempts[0]).toMatchObject({
+      providerInstanceId: ids.provider,
+      modelId: created.thread.modelId,
+      outcome: "completed",
     });
-
-    it("persists exactly one selected route decision for the requested candidate before provider execution starts", async () => {
-      const { service, thread } = await threadWithPool(async ({ pool: p }) =>
-        p.candidates.map((candidate) => poolFacts(candidate)),
-      );
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        prompt: "Hello pool",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-
-      const view = service.read(thread.id);
-      expect(view.turns[0]?.attempts[0]?.providerInstanceId).toBe(ids.provider);
-      expect(view.routeDecisions).toHaveLength(1);
-      expect(String(view.routeDecisions?.[0]?.turnId)).toBe(String(sent.turn.id));
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("selected");
-      if (view.routeDecisions?.[0]?.decision.kind === "selected") {
-        expect(view.routeDecisions[0].decision.selectionKind).toBe("requested");
-      }
-    });
-
-    it("selects only an explicitly permitted fallback when the requested candidate is unavailable, and execution runs on that fallback", async () => {
-      const { service, thread, fakeDriver } = await threadWithPool(async ({ pool: p }) =>
-        p.candidates.map((candidate, index) =>
-          poolFacts(
-            candidate,
-            index === 0 ? { readiness: "unavailable", costRank: 1 } : { costRank: 1 },
-          ),
-        ),
-      );
-      // Settings chosen for the requested model. The fallback model declares
-      // no such option, so it must run on provider defaults instead.
-      const withEffort = await service.execute({
-        kind: THREAD_COMMAND.text.changeProvider,
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        providerInstanceId: ids.provider,
-        modelId: "model-a",
-        modelOptionValues: { effort: "high" },
-      });
-      if (withEffort.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: thread.id,
-        expectedVersion: withEffort.thread.version,
-        prompt: "Hello fallback",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-
-      const view = service.read(thread.id);
-      expect(view.turns[0]?.attempts[0]?.modelId).toBe(fallbackModelId);
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("selected");
-      if (view.routeDecisions?.[0]?.decision.kind === "selected") {
-        expect(view.routeDecisions[0].decision.selectionKind).toBe("fallback");
-        expect(view.routeDecisions[0].decision.selectedCandidate.modelId).toBe(fallbackModelId);
-      }
-      expect(fakeDriver.sentTurns).toHaveLength(1);
-      expect(fakeDriver.startInputs[0]).toMatchObject({ modelId: fallbackModelId });
-      expect(fakeDriver.startInputs[0]).not.toHaveProperty("modelOptionValues");
-    });
-
-    it("rejects the command with a durable, actionable Waiting decision and never starts provider execution when no candidate is eligible", async () => {
-      const { service, thread, fakeDriver } = await threadWithPool(async ({ pool: p }) =>
-        p.candidates.map((candidate) => poolFacts(candidate, { readiness: "unavailable" })),
-      );
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: thread.id,
-          expectedVersion: thread.version,
-          prompt: "Hello waiting",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "waiting" } });
-
-      const view = service.read(thread.id);
-      expect(view.turns).toHaveLength(0);
-      expect(view.routeDecisions).toHaveLength(1);
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
-      if (view.routeDecisions?.[0]?.decision.kind === "waiting") {
-        expect(view.routeDecisions[0].decision.reason).toBe("no-eligible-candidate");
-        expect(view.routeDecisions[0].decision.message.length).toBeGreaterThan(0);
-      }
-      expect(fakeDriver.acquireInputs).toHaveLength(0);
-      expect(fakeDriver.sentTurns).toHaveLength(0);
-    });
-
-    it("keeps an already-accepted route unchanged across retry; retry never re-evaluates the pool", async () => {
-      let resolveCalls = 0;
-      const { service, thread } = await threadWithPool(
-        async ({ pool: p }) => {
-          resolveCalls += 1;
-          return p.candidates.map((candidate, index) =>
-            poolFacts(
-              candidate,
-              index === 0 ? { readiness: "unavailable", costRank: 1 } : { costRank: 1 },
-            ),
-          );
-        },
-        {},
-        { turnOutcome: "interrupted" },
-      );
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        prompt: "Hello retry",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "interrupted");
-      expect(resolveCalls).toBe(1);
-
-      const afterSend = service.read(thread.id);
-      const turn = afterSend.turns[0]!;
-      const attempt = turn.attempts[0]!;
-      expect(attempt.modelId).toBe(fallbackModelId);
-
-      const retried = await service.execute({
-        kind: THREAD_COMMAND.text.retryTurn,
-        threadId: thread.id,
-        turnId: turn.id,
-        attemptId: attempt.id,
-        expectedVersion: afterSend.thread.version,
-      });
-      if (retried.kind !== "attempt-updated") throw new Error("Expected attempt-updated result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[1]?.outcome === "interrupted");
-
-      expect(resolveCalls).toBe(1);
-      expect(retried.attempt.modelId).toBe(fallbackModelId);
-      expect(service.read(thread.id).routeDecisions).toHaveLength(1);
-    });
-
-    it("applies a pool change only to the next turn, leaving an already-created turn's route unaffected", async () => {
-      const { service, thread } = await threadWithPool(async ({ pool: p }) =>
-        p.candidates.map((candidate) => poolFacts(candidate)),
-      );
-
-      const firstSend = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        prompt: "Turn one",
-      });
-      if (firstSend.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-      const afterFirst = service.read(thread.id);
-      expect(afterFirst.routeDecisions).toHaveLength(1);
-
-      const changedPool = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: thread.id,
-        expectedVersion: afterFirst.thread.version,
-        pool: pool({
-          candidates: [poolCandidate(fallbackModelId), poolCandidate("model-a")],
-        }),
-      });
-      if (changedPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      const secondSend = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: thread.id,
-        expectedVersion: changedPool.thread.version,
-        prompt: "Turn two",
-      });
-      if (secondSend.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[1]?.attempts[0]?.outcome === "completed");
-
-      const afterSecond = service.read(thread.id);
-      expect(afterSecond.routeDecisions).toHaveLength(2);
-      // The first turn's persisted route decision and executed attempt are untouched.
-      expect(afterSecond.turns[0]?.attempts[0]?.modelId).toBe("model-a");
-      // The second turn resolves against the NEW pool's first (requested) candidate.
-      expect(afterSecond.turns[1]?.attempts[0]?.modelId).toBe(fallbackModelId);
-    });
-
-    it("publishes chat.turn-route-decided as a thread-scoped event visible via subscribe/replay", async () => {
-      const { service, thread } = await threadWithPool(async ({ pool: p }) =>
-        p.candidates.map((candidate) => poolFacts(candidate)),
-      );
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        prompt: "Hello subscribe",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-
-      const frames = [];
-      for await (const frame of service.subscribe(thread.id, 0)) frames.push(frame);
-      const decided = frames.filter((frame) => frame.event.kind === "turn-route-decided");
-      expect(decided).toHaveLength(1);
-      expect(decided[0]?.event).toMatchObject({
-        kind: "turn-route-decided",
-        decision: { threadId: thread.id, decision: { kind: "selected" } },
-      });
-    });
-
-    it("uses the default production runtime-fact gatherer, deriving authority from the candidate provider instance so a disabled instance fails closed to Waiting", async () => {
-      const { service } = openFixture({ providerEnabled: false });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Authority",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool(),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: updated.thread.id,
-          expectedVersion: updated.thread.version,
-          prompt: "Hello disabled",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "waiting" } });
-
-      const view = service.read(updated.thread.id);
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
-      if (view.routeDecisions?.[0]?.decision.kind === "waiting") {
-        expect(
-          view.routeDecisions[0].decision.eligibility.every((entry) =>
-            entry.reasons.includes("authority-incompatible"),
-          ),
-        ).toBe(true);
-      }
-    });
-
-    it("says Octant Harness is off when that leaves the pool without a model, and keeps its receipt", async () => {
-      const { service, thread } = await threadWithPool(
-        async ({ pool: p }) =>
-          p.candidates.map((candidate) => poolFacts(candidate, { authorityAllowed: false })),
-        {},
-        { octantHarness: { current: false } },
-      );
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: thread.id,
-          expectedVersion: thread.version,
-          prompt: "Hello pool",
-        }),
-      ).rejects.toMatchObject({
-        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
-      });
-
-      const view = service.read(thread.id);
-      expect(view.turns).toHaveLength(0);
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
-    });
-
-    it("goes by the pool while Octant Harness is off, whichever account the conversation shows", async () => {
-      const endpoint = "84000000-0000-4000-8000-000000000033";
-      const octantHarness = { current: false };
-      const { service } = openFixture({
-        octantHarness,
-        driverKindFor: (id) => (id === endpoint ? "openai-compatible" : "codex"),
-        probeFor: (id) =>
-          id === endpoint
-            ? probeFixture({ instanceId: decodeProviderInstanceId(endpoint) })
-            : undefined,
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Every model on an endpoint",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const threadId = created.thread.id;
-      await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [
-            poolCandidate("model-a", endpoint),
-            poolCandidate(fallbackModelId, endpoint),
-          ],
-        }),
-      });
-      const send = () =>
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId,
-          expectedVersion: service.read(threadId).thread.version,
-          prompt: "Hello pool",
-        });
-
-      await expect(send()).rejects.toMatchObject({
-        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
-      });
-      expect(service.read(threadId).turns).toHaveLength(0);
-
-      octantHarness.current = true;
-      await expect(send()).resolves.toMatchObject({ kind: "turn-created" });
-      await until(() => service.read(threadId).turns[0]?.attempts[0]?.outcome === "completed");
-      expect(service.read(threadId).turns[0]?.attempts[0]?.providerInstanceId).toBe(endpoint);
-    });
-
-    it("says once in the conversation that a turn the host keeps offering waits for a model", async () => {
-      const octantHarness = { current: false };
-      // The conversation orders its receipts by their time.
-      let tick = Date.parse(now);
-      const { service, thread } = await threadWithPool(
-        async ({ pool: p }) =>
-          p.candidates.map((candidate) =>
-            poolFacts(candidate, { authorityAllowed: octantHarness.current }),
-          ),
-        {},
-        { octantHarness, clock: () => new Date((tick += 1000)).toISOString() },
-      );
-      const send = (context?: Parameters<typeof service.execute>[1]) =>
-        service.execute(
-          {
-            kind: THREAD_COMMAND.text.sendTurn,
-            threadId: thread.id,
-            expectedVersion: service.read(thread.id).thread.version,
-            prompt: "Hello pool",
-          },
-          context,
-        );
-      const receipts = () =>
-        (service.read(thread.id).routeDecisions ?? []).map(({ decision }) => decision.kind);
-      const waits = {
-        failure: { category: "waiting", message: OCTANT_HARNESS_OFF_POOL_MESSAGE },
-      };
-
-      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
-      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
-      expect(receipts()).toEqual(["waiting"]);
-      // A person's own message keeps its receipt each time.
-      await expect(send()).rejects.toMatchObject(waits);
-      expect(receipts()).toEqual(["waiting", "waiting"]);
-
-      octantHarness.current = true;
-      await expect(send({ hostRun: true })).resolves.toMatchObject({ kind: "turn-created" });
-      await until(() => service.read(thread.id).turns[0]?.attempts[0]?.outcome === "completed");
-
-      // The pool has answered since, so a later turn that waits says so once more.
-      octantHarness.current = false;
-      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
-      await expect(send({ hostRun: true })).rejects.toMatchObject(waits);
-      expect(receipts()).toEqual(["waiting", "waiting", "selected", "waiting"]);
-    });
-
-    it("leaves Octant Harness out of it where the pool waits for something else", async () => {
-      // The harness keeps back the account the conversation shows, and none of the pool's.
-      const turnedOff = "84000000-0000-4000-8000-000000000034";
-      const { service, thread } = await threadWithPool(
-        async ({ pool: p }) =>
-          p.candidates.map((candidate) => poolFacts(candidate, { authorityAllowed: false })),
-        {
-          candidates: [
-            poolCandidate("model-a", turnedOff),
-            poolCandidate(fallbackModelId, turnedOff),
-          ],
-        },
-        {
-          octantHarness: { current: false },
-          driverKindFor: (id) => (id === turnedOff ? "codex" : "openai-compatible"),
-          providerEnabledFor: (id) => id !== turnedOff,
-        },
-      );
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: thread.id,
-          expectedVersion: thread.version,
-          prompt: "Hello pool",
-        }),
-      ).rejects.toMatchObject({
-        failure: {
-          category: "waiting",
-          message: expect.stringContaining("No selected model is currently eligible"),
-        },
-      });
-    });
-
-    it("fails closed to an eligible fallback when a pooled model was removed or renamed from the probed catalog", async () => {
-      const { service, fakeDriver } = openFixture();
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Removed model",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [poolCandidate("model-removed"), poolCandidate("model-a")],
-          higherCostFallbackAllowed: true,
-        }),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: updated.thread.id,
-        expectedVersion: updated.thread.version,
-        prompt: "Hello removed model",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(
-        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
-      );
-
-      const view = service.read(updated.thread.id);
-      expect(view.turns[0]?.attempts[0]?.modelId).toBe("model-a");
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("selected");
-      if (view.routeDecisions?.[0]?.decision.kind === "selected") {
-        expect(view.routeDecisions[0].decision.selectionKind).toBe("fallback");
-        expect(view.routeDecisions[0].decision.selectedCandidate.modelId).toBe("model-a");
-        const removed = view.routeDecisions[0].decision.eligibility.find(
-          (entry) => entry.candidate.modelId === "model-removed",
-        );
-        expect(removed?.eligible).toBe(false);
-        expect(removed?.reasons).toContain("model-unavailable");
-      }
-      expect(fakeDriver.sentTurns).toHaveLength(1);
-    });
-
-    it("never commits a selected route receipt when turn preparation fails, so no immutable receipt references an unaccepted turn", async () => {
-      const { service, thread } = await threadWithPool(async ({ pool: p }) =>
-        p.candidates.map((candidate) => poolFacts(candidate)),
-      );
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: thread.id,
-          expectedVersion: thread.version,
-          prompt: "Hello phantom receipt",
-          attachmentIds: [decodeFolderlessAttachmentId("85000000-0000-4000-8000-000000000099")],
-        }),
-      ).rejects.toMatchObject({ failure: { category: "invalid" } });
-
-      const view = service.read(thread.id);
-      expect(view.turns).toHaveLength(0);
-      expect(view.routeDecisions).toBeUndefined();
-    });
-
-    it("skips the provider probe entirely for a disabled provider instance, so no driver construction, credential access, or network work precedes the ineligible receipt", async () => {
-      const probeCalls: string[] = [];
-      const { service } = openFixture({
-        providerEnabled: false,
-        driver: {
-          probe: () => {
-            probeCalls.push("probe");
-            throw new Error("probe must not run for a disabled provider instance");
-          },
-        } as unknown as ProviderDriver,
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Disabled probe",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool(),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: updated.thread.id,
-          expectedVersion: updated.thread.version,
-          prompt: "Hello disabled probe",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "waiting" } });
-
-      expect(probeCalls).toHaveLength(0);
-      const view = service.read(updated.thread.id);
-      expect(view.routeDecisions?.[0]?.decision.kind).toBe("waiting");
-      if (view.routeDecisions?.[0]?.decision.kind === "waiting") {
-        expect(
-          view.routeDecisions[0].decision.eligibility.every((entry) =>
-            entry.reasons.includes("authority-incompatible"),
-          ),
-        ).toBe(true);
-      }
-    });
-
-    it("allows narrowing but rejects widening beyond the Settings-defined agent-eligible defaults", async () => {
-      const { service } = openFixture({
-        probe: dualModelProbe(),
-        agentEligibleDefaults: [
-          { providerInstanceId: ids.provider, modelId: "model-a" },
-          { providerInstanceId: ids.provider, modelId: fallbackModelId },
-          { providerInstanceId: ids.provider, modelId: "model-c" },
-        ],
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Narrow-only pool",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-
-      // Narrowing the Settings-defined default pool succeeds.
-      const narrowed = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool(),
-      });
-      if (narrowed.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-      expect(narrowed.thread.multiModelPool?.candidates).toHaveLength(2);
-
-      // Widening beyond the defaults is rejected and nothing is persisted.
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.selectMultiModelPool,
-          threadId: created.thread.id,
-          expectedVersion: narrowed.thread.version,
-          pool: pool({
-            candidates: [poolCandidate("model-a"), poolCandidate("model-not-eligible")],
-          }),
-        }),
-      ).rejects.toMatchObject({ failure: { category: "invalid" } });
-      const view = service.read(created.thread.id);
-      expect(view.thread.multiModelPool?.candidates.map((candidate) => candidate.modelId)).toEqual([
-        "model-a",
-        fallbackModelId,
-      ]);
-
-      // Clearing back to the single-model flow is always allowed.
-      const restored = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: narrowed.thread.version,
-        pool: undefined,
-      });
-      if (restored.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-      expect(restored.thread.multiModelPool).toBeUndefined();
-    });
-
-    it("falls back cleanly to a ready equal- or lower-cost known model using the production probe without requiring higher-cost opt-in", async () => {
-      const backupProvider = "84000000-0000-4000-8000-000000000041";
-      const pricedModel = (id: string, displayName: string) => ({
-        id,
-        displayName,
-        contextLimit: 8_000,
-        reasoning: "supported" as const,
-        inputModalities: ["text", "document"] as const,
-        options: [],
-        source: "discovered" as const,
-        verification: "verified" as const,
-      });
-      const { service, fakeDriver } = openFixture({
-        probeFor: (id) => {
-          if (id === ids.provider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(ids.provider),
-              readiness: "unavailable",
-              models: [pricedModel("gpt-5.4", "GPT-5.4")],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          if (id === backupProvider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(backupProvider),
-              readiness: "ready",
-              models: [pricedModel("gpt-5.4-mini", "GPT-5.4 Mini")],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          return undefined;
-        },
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Priced fallback",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [
-            poolCandidate("gpt-5.4"),
-            {
-              hostId: "local" as HostId,
-              providerInstanceId: backupProvider,
-              modelId: "gpt-5.4-mini",
-            } as MultiModelPoolCandidate,
-          ],
-          higherCostFallbackAllowed: false,
-        }),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: updated.thread.id,
-        expectedVersion: updated.thread.version,
-        prompt: "Fall back to mini",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(
-        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
-      );
-
-      const view = service.read(updated.thread.id);
-      expect(String(view.turns[0]?.attempts[0]?.providerInstanceId)).toBe(backupProvider);
-      expect(view.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4-mini");
-      const receipt = view.routeDecisions?.[0]?.decision;
-      expect(receipt?.kind).toBe("selected");
-      if (receipt?.kind === "selected") {
-        expect(receipt.selectionKind).toBe("fallback");
-        expect(receipt.selectedCandidate.modelId).toBe("gpt-5.4-mini");
-        expect(receipt.eligibility[0]?.costRank).toBeGreaterThan(
-          receipt.eligibility[1]?.costRank ?? Number.POSITIVE_INFINITY,
-        );
-      }
-      expect(fakeDriver.sentTurns).toHaveLength(1);
-    });
-
-    it("blocks pricier or unpriced fallback on the production probe while higher-cost fallback is off, and succeeds once opted in", async () => {
-      const pricierProvider = "84000000-0000-4000-8000-000000000042";
-      const customProvider = "84000000-0000-4000-8000-000000000043";
-      const modelEntry = (id: string, displayName: string) => ({
-        id,
-        displayName,
-        contextLimit: 8_000,
-        reasoning: "supported" as const,
-        inputModalities: ["text", "document"] as const,
-        options: [],
-        source: "discovered" as const,
-        verification: "verified" as const,
-      });
-      const { service, fakeDriver } = openFixture({
-        driverKindFor: (id) => (id === customProvider ? "ollama" : "openai-compatible"),
-        probeFor: (id) => {
-          if (id === ids.provider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(ids.provider),
-              readiness: "unavailable",
-              models: [modelEntry("gpt-5.4-mini", "GPT-5.4 Mini")],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          if (id === pricierProvider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(pricierProvider),
-              readiness: "ready",
-              models: [modelEntry("gpt-5.4", "GPT-5.4")],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          if (id === customProvider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(customProvider),
-              readiness: "ready",
-              models: [modelEntry("gpt-5.4-nano", "Local Alias")],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          return undefined;
-        },
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Guarded fallback",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const pricierCandidate = {
-        hostId: "local" as HostId,
-        providerInstanceId: pricierProvider,
-        modelId: "gpt-5.4",
-      } as MultiModelPoolCandidate;
-      const ollamaCandidate = {
-        hostId: "local" as HostId,
-        providerInstanceId: customProvider,
-        modelId: "gpt-5.4-nano",
-      } as MultiModelPoolCandidate;
-
-      const blockedPool = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [poolCandidate("gpt-5.4-mini"), pricierCandidate, ollamaCandidate],
-          higherCostFallbackAllowed: false,
-        }),
-      });
-      if (blockedPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: blockedPool.thread.id,
-          expectedVersion: blockedPool.thread.version,
-          prompt: "Should wait without opt-in",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "waiting" } });
-
-      const afterBlocked = service.read(blockedPool.thread.id);
-      const blockedDecision = afterBlocked.routeDecisions?.[0]?.decision;
-      expect(blockedDecision?.kind).toBe("waiting");
-      if (blockedDecision?.kind === "waiting") {
-        expect(blockedDecision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
-        // Ollama models never inherit cloud API pricing even if a local alias matches a cloud name.
-        expect(blockedDecision.eligibility[2]?.costRank).toBeUndefined();
-        expect(blockedDecision.eligibility[2]?.reasons).toContain("cost-not-comparable");
-      }
-      expect(fakeDriver.sentTurns).toHaveLength(0);
-
-      // Once the user opts into higher-cost fallback, the ready backup serves the turn.
-      const optedInPool = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: blockedPool.thread.id,
-        expectedVersion: afterBlocked.thread.version,
-        pool: pool({
-          candidates: [poolCandidate("gpt-5.4-mini"), pricierCandidate, ollamaCandidate],
-          higherCostFallbackAllowed: true,
-        }),
-      });
-      if (optedInPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: optedInPool.thread.id,
-        expectedVersion: optedInPool.thread.version,
-        prompt: "Now allowed",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(
-        () => service.read(optedInPool.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
-      );
-
-      const afterOptIn = service.read(optedInPool.thread.id);
-      expect(String(afterOptIn.turns[0]?.attempts[0]?.providerInstanceId)).toBe(pricierProvider);
-      expect(afterOptIn.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4");
-      expect(fakeDriver.sentTurns).toHaveLength(1);
-    });
-
-    it("still compares known model cost ranks when the primary provider is disabled so a cheaper ready backup can serve the turn", async () => {
-      const backupProvider = "84000000-0000-4000-8000-000000000044";
-      const modelEntry = (id: string, displayName: string) => ({
-        id,
-        displayName,
-        contextLimit: 8_000,
-        reasoning: "supported" as const,
-        inputModalities: ["text", "document"] as const,
-        options: [],
-        source: "discovered" as const,
-        verification: "verified" as const,
-      });
-      const { service } = openFixture({
-        providerEnabledFor: (id) => id !== ids.provider,
-        probeFor: (id) =>
-          id === backupProvider
-            ? probeFixture({
-                instanceId: decodeProviderInstanceId(backupProvider),
-                readiness: "ready",
-                models: [modelEntry("gpt-5.4-mini", "GPT-5.4 Mini")],
-              } as unknown as Partial<ProviderProbeResult>)
-            : undefined,
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Disabled primary fallback",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [
-            poolCandidate("gpt-5.4"),
-            {
-              hostId: "local" as HostId,
-              providerInstanceId: backupProvider,
-              modelId: "gpt-5.4-mini",
-            } as MultiModelPoolCandidate,
-          ],
-          higherCostFallbackAllowed: false,
-        }),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      const sent = await service.execute({
-        kind: THREAD_COMMAND.text.sendTurn,
-        threadId: updated.thread.id,
-        expectedVersion: updated.thread.version,
-        prompt: "Primary disabled",
-      });
-      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
-      await until(
-        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
-      );
-
-      const view = service.read(updated.thread.id);
-      expect(String(view.turns[0]?.attempts[0]?.providerInstanceId)).toBe(backupProvider);
-      expect(view.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4-mini");
-      expect(view.routeDecisions?.[0]?.decision).toMatchObject({
-        kind: "selected",
-        selectionKind: "fallback",
-      });
-    });
-
-    it("prices a deployment by its observed servedModelId rather than a cheaper-sounding alias", async () => {
-      const pricierAliasedProvider = "44444444-4444-4444-8444-444444444447" as ProviderInstanceId;
-      const unpricedAliasedProvider = "44444444-4444-4444-8444-444444444448" as ProviderInstanceId;
-      const { service, fakeDriver } = openFixture({
-        probeFor: (id) => {
-          if (id === pricierAliasedProvider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(pricierAliasedProvider),
-              readiness: "ready",
-              models: [
-                {
-                  id: decodeProviderModelId("gpt-5.4-mini"),
-                  servedModelId: "gpt-5.4-pro",
-                  displayName: "Aliased Pro Deployment",
-                  contextLimit: 8_000,
-                  reasoning: "supported" as const,
-                  inputModalities: ["text", "document"] as const,
-                  options: [],
-                  source: "discovered" as const,
-                  verification: "verified" as const,
-                },
-              ],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          if (id === unpricedAliasedProvider) {
-            return probeFixture({
-              instanceId: decodeProviderInstanceId(unpricedAliasedProvider),
-              readiness: "ready",
-              models: [
-                {
-                  id: decodeProviderModelId("gpt-5.4-nano"),
-                  servedModelId: "custom-unpriced-v1",
-                  displayName: "Aliased Custom Deployment",
-                  contextLimit: 8_000,
-                  reasoning: "supported" as const,
-                  inputModalities: ["text", "document"] as const,
-                  options: [],
-                  source: "discovered" as const,
-                  verification: "verified" as const,
-                },
-              ],
-            } as unknown as Partial<ProviderProbeResult>);
-          }
-          return probeFixture({
-            instanceId: decodeProviderInstanceId(ids.provider),
-            readiness: "unavailable",
-            models: [],
-          } as unknown as Partial<ProviderProbeResult>);
-        },
-      });
-      const created = await service.execute({
-        kind: THREAD_COMMAND.text.create,
-        hostId: "local",
-        title: "Observed servedModelId cost rank",
-      });
-      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-      const updated = await service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        pool: pool({
-          candidates: [
-            poolCandidate("gpt-5.4"),
-            {
-              hostId: "local" as HostId,
-              providerInstanceId: pricierAliasedProvider,
-              modelId: "gpt-5.4-mini",
-            } as MultiModelPoolCandidate,
-            {
-              hostId: "local" as HostId,
-              providerInstanceId: unpricedAliasedProvider,
-              modelId: "gpt-5.4-nano",
-            } as MultiModelPoolCandidate,
-          ],
-          higherCostFallbackAllowed: false,
-        }),
-      });
-      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
-
-      await expect(
-        service.execute({
-          kind: THREAD_COMMAND.text.sendTurn,
-          threadId: updated.thread.id,
-          expectedVersion: updated.thread.version,
-          prompt: "Must block pricier and unpriced served models",
-        }),
-      ).rejects.toMatchObject({ failure: { category: "waiting" } });
-
-      const decision = service.read(updated.thread.id).routeDecisions?.[0]?.decision;
-      expect(decision?.kind).toBe("waiting");
-      if (decision?.kind === "waiting") {
-        expect(decision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
-        expect(decision.eligibility[2]?.costRank).toBeUndefined();
-        expect(decision.eligibility[2]?.reasons).toContain("cost-not-comparable");
-      }
-      expect(fakeDriver.sentTurns).toHaveLength(0);
-    });
+    expect(view.routeDecisions).toBeUndefined();
   });
 
   describe("rewinding and branching a conversation", () => {
@@ -14873,8 +13787,8 @@ describe("FolderlessThreadService tool steps past the limit", () => {
 });
 
 describe("FolderlessThreadService event stream slices", () => {
-  it("streams the work and follow-up frames that journal on their own aggregates, in journal order", async () => {
-    const { service } = openFixture();
+  it("streams follow-ups and to-dos saved earlier, which journal on their own aggregates, in journal order", async () => {
+    const { service, persistence } = openFixture();
     const created = await service.execute({
       kind: THREAD_COMMAND.text.create,
       hostId: "local",
@@ -14882,15 +13796,34 @@ describe("FolderlessThreadService event stream slices", () => {
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
     const thread = created.thread;
-    await service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId: thread.id,
-      expectedVersion: 0 as AggregateVersion,
-      itemId: "84000000-0000-4000-8000-0000000000e1" as ThreadWorkItemId,
-      title: "Review the handoff",
-      status: "pending",
-      position: 0,
-      origin: "user",
+    // No command makes one any more, but a thread's history may hold them.
+    persistence.journal.append({
+      aggregate: { aggregateType: "thread-work-list", aggregateId: thread.id },
+      expectedVersion: 0,
+      events: [
+        {
+          eventId: crypto.randomUUID(),
+          eventName: "thread.work-updated@1",
+          eventVersion: 1,
+          correlationId: crypto.randomUUID(),
+          actor: { kind: "system", actorId: ids.actor },
+          occurredAt: now,
+          payload: {
+            kind: "work-updated",
+            workItem: {
+              id: "84000000-0000-4000-8000-0000000000e1",
+              threadId: thread.id,
+              title: "Review the handoff",
+              status: "pending",
+              position: 0,
+              origin: "user",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+            },
+          },
+        },
+      ],
     });
     await service.execute({
       kind: THREAD_COMMAND.text.openFollowUp,
@@ -15536,61 +14469,6 @@ describe("agent result delivery", () => {
 
     octantHarness.current = true;
     await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
-  });
-
-  it("says once in the conversation that a child's result waits for a model in the pool", async () => {
-    const runs = new Map<string, AgentRun>();
-    const octantHarness = { current: true };
-    const fixture = openFixture({
-      octantHarness,
-      agentRuns: {
-        getById: (runId) => runs.get(String(runId)),
-        resultText: () => "the subagent's reply",
-      },
-    });
-    const created = await fixture.service.execute({
-      kind: THREAD_COMMAND.text.create,
-      hostId: "local",
-      title: "Parent",
-    });
-    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    // Every model of the pool is on an endpoint.
-    await fixture.service.execute({
-      kind: THREAD_COMMAND.text.selectMultiModelPool,
-      threadId: created.thread.id,
-      expectedVersion: created.thread.version,
-      pool: {
-        candidates: ["model-a", "model-b"].map((modelId) => ({
-          hostId: "local",
-          providerInstanceId: ids.provider,
-          modelId,
-        })),
-        mixedVendorEnabled: false,
-        fallbackAllowed: false,
-        higherCostFallbackAllowed: false,
-      },
-    });
-    const run = deliveryRunFor(created.thread.id);
-    runs.set(String(run.id), run);
-    const port = createFolderlessAgentResultDeliveryPort({
-      readThread: (threadId) => fixture.persistence.readThreadWithoutFolder(threadId),
-      chat: fixture.service,
-    });
-
-    const receipts = () =>
-      (fixture.service.read(created.thread.id).routeDecisions ?? [])
-        .map(({ decision }) => decision.kind)
-        .toSorted();
-
-    octantHarness.current = false;
-    const deferred = { kind: "deferred", detail: OCTANT_HARNESS_OFF_POOL_MESSAGE };
-    await expect(port.dispatch([run])).resolves.toEqual(deferred);
-    await expect(port.dispatch([run])).resolves.toEqual(deferred);
-    expect(receipts()).toEqual(["waiting"]);
-
-    octantHarness.current = true;
-    await expect(port.dispatch([run])).resolves.toMatchObject({ kind: "dispatched" });
-    expect(receipts()).toEqual(["selected", "waiting"]);
   });
 
   it("delivers a child's result on Chat's fallback while Octant Harness keeps the parent's own account back", async () => {
@@ -17130,31 +16008,6 @@ describe("handing a folderless conversation to a new provider session", () => {
       expect(String(fixture.service.read(threadId).thread.providerInstanceId)).toBe(native);
     });
 
-    it("refuses to move a thread whose model pool is on, and leaves the thread unchanged", async () => {
-      const fixture = openMoving({ nativeConversationFor: ownsConversation });
-      const threadId = await answeredThread(fixture);
-      await fixture.service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId,
-        expectedVersion: fixture.service.read(threadId).thread.version,
-        pool: {
-          candidates: [
-            { hostId: "local", providerInstanceId: native, modelId: "model-a" },
-            { hostId: "local", providerInstanceId: native, modelId: "model-b" },
-          ],
-          mixedVendorEnabled: false,
-          fallbackAllowed: false,
-          higherCostFallbackAllowed: false,
-        },
-      } as never);
-      const before = fixture.service.read(threadId).thread;
-
-      await expect(moveAccount(fixture, threadId, { actor: person })).rejects.toThrow(
-        "Turn off the model pool",
-      );
-      expect(fixture.service.read(threadId).thread).toEqual(before);
-    });
-
     const setHandoff = (
       fixture: ReturnType<typeof openFixture>,
       threadId: ThreadId,
@@ -17331,7 +16184,7 @@ describe("handing a folderless conversation to a new provider session", () => {
       expect(after.usageLimitHandoff).toBeUndefined();
     });
 
-    it("refuses the opt-in on a pooled thread and from anyone but the person", async () => {
+    it("refuses the opt-in from anyone but the person", async () => {
       const fixture = openMoving({ nativeConversationFor: ownsConversation });
       const threadId = await answeredThread(fixture);
       await expect(
@@ -17342,24 +16195,6 @@ describe("handing a folderless conversation to a new provider session", () => {
           providerInstanceId: otherNative,
         }),
       ).rejects.toThrow("only when you ask for it");
-      await fixture.service.execute({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId,
-        expectedVersion: fixture.service.read(threadId).thread.version,
-        pool: {
-          candidates: [
-            { hostId: "local", providerInstanceId: native, modelId: "model-a" },
-            { hostId: "local", providerInstanceId: native, modelId: "model-b" },
-          ],
-          mixedVendorEnabled: false,
-          fallbackAllowed: false,
-          higherCostFallbackAllowed: false,
-        },
-      } as never);
-
-      await expect(setHandoff(fixture, threadId, otherNative)).rejects.toThrow(
-        "Turn off the model pool",
-      );
       expect(fixture.service.read(threadId).thread.usageLimitHandoff).toBeUndefined();
     });
   });

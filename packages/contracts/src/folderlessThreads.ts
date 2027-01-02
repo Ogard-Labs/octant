@@ -611,9 +611,8 @@ export const ThreadConversationFields = {
   personalityInstructions: NonEmptyTrimmedString,
   handoffWarning: Schema.optional(FolderlessHandoffWarning),
   /**
-   * Server-authoritative opt-in multi-model pool for this thread's parent
-   * turns. Absent means single-model routing via
-   * providerInstanceId/modelId above, unchanged.
+   * The models a thread once spread its turns over. Only saved events and
+   * threads from then carry it. The host leaves it behind when it reads one.
    */
   multiModelPool: Schema.optional(MultiModelPool),
   /** Present only on threads created by branching another text thread. */
@@ -847,8 +846,7 @@ export const MoveFolderlessThreadAccountCommand = Schema.Struct({
 
 /**
  * The person's "when this account hits its usage limit, hand off to" choice
- * for the thread. Absent `providerInstanceId` turns it off. Refused while the
- * thread's model pool is on, since the pool names the current account.
+ * for the thread. Absent `providerInstanceId` turns it off.
  */
 export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
   kind: threadCommandKind(THREAD_COMMAND.text.setUsageLimitHandoff),
@@ -858,29 +856,11 @@ export const SetFolderlessThreadUsageLimitHandoffCommand = Schema.Struct({
   continuesTurn: Schema.optional(Schema.Boolean),
 });
 
-/**
- * Server-authoritative selection/clearing of a thread's multi-model pool
- * This is a data-layer seam only: it adds no Composer/Settings UI.
- * Omitting `pool` clears pool mode and restores ordinary
- * single-model routing via the thread's providerInstanceId/modelId.
- */
-export const SelectFolderlessMultiModelPoolCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.selectMultiModelPool),
-  ...FolderlessThreadCommandFields,
-  pool: Schema.optional(MultiModelPool),
-});
-
 export const ChangeFolderlessResearchCommand = Schema.Struct({
   kind: threadCommandKind(THREAD_COMMAND.text.changeResearch),
   ...FolderlessThreadCommandFields,
   researchEnabled: Schema.Boolean,
   researchRouting: FolderlessResearchRouting,
-});
-
-export const ChangeFolderlessInstructionsCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.changeInstructions),
-  ...FolderlessThreadCommandFields,
-  personalityInstructions: NonEmptyTrimmedString,
 });
 
 /** The thread's Continue after restart switch; only a person at a local window. */
@@ -1156,58 +1136,6 @@ export const UpdateFolderlessSettingsCommand = Schema.Struct({
     ),
   );
 
-export const AddThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.addWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-  title: NonEmptyTrimmedString,
-  detail: Schema.optional(NonEmptyTrimmedString),
-  status: Schema.Literals(["pending", "in-progress", "blocked", "completed", "cancelled"]),
-  position: NonNegativeInt,
-  origin: Schema.Literals(["user", "agent", "provider"]),
-});
-
-export const EditThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.editWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-  title: Schema.optional(NonEmptyTrimmedString),
-  detail: Schema.optional(NonEmptyTrimmedString),
-  position: Schema.optional(NonNegativeInt),
-});
-
-export const CompleteThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.completeWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-});
-
-export const CancelThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.cancelWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-});
-
-export const ReopenThreadWorkItemCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.reopenWorkItem),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemId: ThreadWorkItemId,
-});
-
-export const ReorderThreadWorkItemsCommand = Schema.Struct({
-  kind: threadCommandKind(THREAD_COMMAND.text.reorderWorkItems),
-  threadId: ThreadId,
-  expectedVersion: AggregateVersion,
-  itemIds: Schema.Array(ThreadWorkItemId).check(
-    Schema.makeFilter((ids) => new Set(ids).size === ids.length),
-  ),
-});
-
 export const OpenFolderlessFollowUpCommand = Schema.Struct({
   kind: threadCommandKind(THREAD_COMMAND.text.openFollowUp),
   threadId: ThreadId,
@@ -1223,16 +1151,6 @@ export const CompleteFolderlessFollowUpCommand = Schema.Struct({
   expectedVersion: AggregateVersion,
   acknowledgedThroughSequence: NonNegativeInt,
 });
-
-export const ThreadWorkCommand = Schema.Union([
-  AddThreadWorkItemCommand,
-  EditThreadWorkItemCommand,
-  CompleteThreadWorkItemCommand,
-  CancelThreadWorkItemCommand,
-  ReopenThreadWorkItemCommand,
-  ReorderThreadWorkItemsCommand,
-]);
-export type ThreadWorkCommand = typeof ThreadWorkCommand.Type;
 
 export const ThreadFollowUpCommand = Schema.Union([
   OpenFolderlessFollowUpCommand,
@@ -1255,9 +1173,7 @@ export const FolderlessThreadCommand = Schema.Union([
   ChangeFolderlessProviderCommand,
   MoveFolderlessThreadAccountCommand,
   SetFolderlessThreadUsageLimitHandoffCommand,
-  SelectFolderlessMultiModelPoolCommand,
   ChangeFolderlessResearchCommand,
-  ChangeFolderlessInstructionsCommand,
   SetFolderlessThreadRestartContinuationCommand,
   SetFolderlessThreadHelperModelCommand,
   SendFolderlessTurnCommand,
@@ -1275,7 +1191,6 @@ export const FolderlessThreadCommand = Schema.Union([
   DeliverFolderlessHelperQuestionCommand,
   DeleteFolderlessThreadCommand,
   UpdateFolderlessSettingsCommand,
-  ThreadWorkCommand,
   ThreadFollowUpCommand,
 ]);
 export type FolderlessThreadCommand = typeof FolderlessThreadCommand.Type;
@@ -1317,6 +1232,11 @@ export const FolderlessThreadFailure = Schema.Struct({
 });
 export type FolderlessThreadFailure = typeof FolderlessThreadFailure.Type;
 
+/**
+ * A to-do saved on a text thread. Nothing adds or changes one any more; the
+ * view still carries them, since older clients require the field and old
+ * history holds the events.
+ */
 export const ThreadWorkItemStatus = Schema.Literals([
   "pending",
   "in-progress",
@@ -1989,9 +1909,7 @@ export const decodeFolderlessSettings = Schema.decodeUnknownSync(
   FolderlessSettings,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeThreadWorkRequest = threadCommandDecoder(
-  Schema.Union([ThreadWorkCommand, ThreadFollowUpCommand]),
-);
+export const decodeThreadFollowUpRequest = threadCommandDecoder(ThreadFollowUpCommand);
 export const decodeFolderlessThreadCommand = threadCommandDecoder(FolderlessThreadCommand);
 export const decodeFolderlessThreadFailure = Schema.decodeUnknownSync(
   FolderlessThreadFailure,

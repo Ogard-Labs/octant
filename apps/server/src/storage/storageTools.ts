@@ -186,8 +186,6 @@ function admission(host: Host, turn: Turn) {
     live.completionConfirmed ||
     live.coordinatorThreadId ||
     thread.coordinatorThreadId ||
-    live.multiModelPool ||
-    thread.multiModelPool ||
     live.toolsOff ||
     thread.toolsOff ||
     live.projectId !== thread.projectId ||

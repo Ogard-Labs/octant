@@ -32,6 +32,9 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsDeepLink>
  * page needs no entry: the page that holds it is looked up.
  */
 const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
+  // One message no longer goes to several models. Model roles say which
+  // models agents use.
+  ["agent-eligible-models", "model-roles"],
   ["appearance.fonts", "appearance.typography.ui.family"],
   // Plain is the background's first choice, so the row that switched the
   // picture on and off is the background's own.
@@ -76,6 +79,9 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["sidebar-projects-last-updated", "sidebar-projects-rows"],
   ["sidebar-projects-pull-request", "sidebar-projects-rows"],
   ["sidebar-projects-status", "sidebar-projects-rows"],
+  // One text reaches every thread, and what was saved for text threads is in
+  // it or shown beside it.
+  ["text-personality", "your-instructions"],
   // The provider's icon is one of the details a thread row shows.
   ["thread-provider-icons", "sidebar-activity-rows"],
 ]);

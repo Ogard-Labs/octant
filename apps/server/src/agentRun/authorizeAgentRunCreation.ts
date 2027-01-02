@@ -255,7 +255,7 @@ export function authorizeAgentRunCreation(
   const parent = authorizeParentThread(input);
   if (parent === undefined) return undefined;
   // The agent asking for a helper is the one on the thread's running turn,
-  // which a Chat model pool or provider fallback may have put on another
+  // which the provider fallback may have put on another
   // provider than the thread's own; with no turn running, a retry or resume
   // of an earlier helper is judged by the provider the thread has now.
   const provider =

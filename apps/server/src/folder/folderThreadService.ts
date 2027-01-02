@@ -2052,7 +2052,6 @@ export class FolderThreadService {
         const decision = decideProviderAccountMove({
           actor: isRoutineHostScope(authenticatedWindowId) ? undefined : actor,
           turnRunning: (await this.#restSignals(current.id)).executing,
-          modelPoolOn: false,
           from: this.#persistence.readProviderInstance(current.providerInstanceId),
           to: this.#persistence.readProviderInstance(command.providerInstanceId),
         });
@@ -2080,7 +2079,6 @@ export class FolderThreadService {
         const target = command.providerInstanceId;
         const decision = decideUsageLimitHandoffSetting({
           actor: isRoutineHostScope(authenticatedWindowId) ? undefined : actor,
-          modelPoolOn: false,
           from: this.#persistence.readProviderInstance(current.providerInstanceId),
           to: target === undefined ? "off" : this.#persistence.readProviderInstance(target),
           namedByHandoff:
@@ -3328,7 +3326,6 @@ export class FolderThreadService {
       targetProviderInstanceId: String(handoff.providerInstanceId),
       lastStopId: handoff.last?.stopId,
       limitStopId,
-      modelPoolOn: false,
       from,
       to,
     });

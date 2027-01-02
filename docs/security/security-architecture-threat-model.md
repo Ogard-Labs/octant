@@ -374,10 +374,8 @@ governed by external stacks.
 - Tool evidence is recorded as bounded opaque references (`ToolEvidence.reference` rejects paths),
   and journaled events are versioned data with actor and correlation identity — the journal never
   replays content as commands.
-- Folder research already classifies source freshness and evidence leakage
-  (`packages/domain/src/workResearchPolicy.ts`), and skill/plugin content contributes zero
-  context unless explicitly selected and effectively enabled
-  (`packages/plugin-host/src/activation.ts`, composer reference rules).
+- Skill/plugin content contributes zero context unless explicitly selected and effectively
+  enabled (`packages/plugin-host/src/activation.ts`, composer reference rules).
 
 ### Newly specified
 

@@ -57,8 +57,7 @@ export interface AcpPersonalSignInRefusals {
   /** A turn an outside agent sends under an agent grant. */
   readonly refusesOutsideAgents?: string;
   /**
-   * Automatic cross-model routing (Chat multi-model pool selection or
-   * automatic Chat provider fallback) that would route a turn onto this
+   * Automatic cross-model routing (the provider fallback) that would route a turn onto this
    * account without the person explicitly switching the thread.
    */
   readonly refusesAutomaticCrossModelRouting?: string;

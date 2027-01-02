@@ -1,7 +1,6 @@
 import type { MultiModelPoolCandidate } from "@octant/contracts/multi-model-pool";
 import { decodeMultiModelRouteDecisionReceipt } from "@octant/contracts/multi-model-pool";
 import { describe, expect, it } from "vitest";
-import { estimateModelCostRank } from "./localUsagePricing";
 import {
   resolveMultiModelRoute,
   type MultiModelCandidateRuntimeFacts,
@@ -280,8 +279,13 @@ describe("resolveMultiModelRoute", () => {
     const cheaper = candidate("20000000-0000-4000-8000-000000000002", "gpt-5.4-mini");
     const pricier = candidate("20000000-0000-4000-8000-000000000002", "gpt-5.4-pro");
     const unpriced = candidate("30000000-0000-4000-8000-000000000003", "custom-local-model");
+    const ranks = new Map([
+      ["gpt-5.4-mini", 1],
+      ["gpt-5.4", 2],
+      ["gpt-5.4-pro", 3],
+    ]);
     const rankOf = (target: MultiModelPoolCandidate) => {
-      const costRank = estimateModelCostRank(String(target.modelId));
+      const costRank = ranks.get(String(target.modelId));
       return costRank === undefined ? {} : { costRank };
     };
     const withoutRank = (

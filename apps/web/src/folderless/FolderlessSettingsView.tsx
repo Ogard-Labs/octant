@@ -9,16 +9,14 @@ import type {
   ProviderRegistrySnapshot,
 } from "@octant/contracts/providers";
 import { buildModelPickerGroups } from "@octant/domain";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { waitingModelProblem } from "../settings/harness/waitingModel";
 import { SettingRow } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import "../settings/octant-instructions.css";
 
 export type UpdateFolderlessSettingsCommand = Extract<
   FolderlessThreadCommand,
@@ -39,18 +37,14 @@ export interface FolderlessSettingsViewProps {
   readonly onOpenProviders?: (() => void) | undefined;
 }
 
-const characterCount = new Intl.NumberFormat("en-US");
-
 /**
  * Defaults for text conversations in Settings › Threads.
  */
 export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
-  const personalityId = useId();
-  const personalityCountId = useId();
   const [draft, setDraft] = useState(() => draftFrom(props.settings));
   const [previousSettings, setPreviousSettings] = useState(props.settings);
-  // Saved revisions update untouched fields without remounting a focused editor
-  // or replacing text the user is still composing in another field.
+  // Saved revisions update untouched fields without undoing a choice another
+  // field is still saving.
   if (previousSettings !== props.settings) {
     const before = draftFrom(previousSettings);
     const next = draftFrom(props.settings);
@@ -83,10 +77,6 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
           current.searxngBaseUrl === before.searxngBaseUrl
             ? next.searxngBaseUrl
             : current.searxngBaseUrl,
-        defaultPersonalityInstructions:
-          current.defaultPersonalityInstructions === before.defaultPersonalityInstructions
-            ? next.defaultPersonalityInstructions
-            : current.defaultPersonalityInstructions,
         fallbackProviderInstanceId: fallbackUntouched
           ? next.fallbackProviderInstanceId
           : current.fallbackProviderInstanceId,
@@ -160,9 +150,7 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
 
   /**
    * Every page in Settings keeps what you change; a Save button here meant a
-   * choice could look made and not be. A pick commits as it is made, and free
-   * text commits when it is finished, because a URL is not valid halfway
-   * through typing it.
+   * choice could look made and not be. A pick commits as it is made.
    */
   async function commit(change: Partial<ReturnType<typeof draftFrom>>) {
     const next = { ...draft, ...change };
@@ -174,11 +162,6 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       next.defaultModelId === "" ? undefined : (next.defaultModelId as ProviderModelId);
     if (providerInstanceId === undefined || modelId === undefined) {
       setFormError("Choose a ready provider and model for text conversations.");
-      return;
-    }
-    const instructions = next.defaultPersonalityInstructions.trim();
-    if (instructions.length === 0) {
-      setFormError("Enter at least one instruction.");
       return;
     }
     setFormError(undefined);
@@ -194,7 +177,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       defaultResearchEnabled: next.defaultResearchEnabled,
       defaultResearchRouting: next.defaultResearchRouting,
       ...(searxngBaseUrl === "" ? {} : { searxngBaseUrl }),
-      defaultPersonalityInstructions: instructions,
+      // Nothing is sent this text any more; the host still requires the field.
+      defaultPersonalityInstructions: props.settings.defaultPersonalityInstructions,
       ...(next.fallbackProviderInstanceId === "" || next.fallbackModelId === ""
         ? {}
         : {
@@ -225,12 +209,8 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
       aria-label="Text conversations"
       className="setgroup folderless-settings"
       noValidate
-      onSubmit={(event) => {
-        // Enter in a text field submits without blurring it, so the commit
-        // that blur would have made has to happen here too.
-        event.preventDefault();
-        void commit({});
-      }}
+      // Every row saves by itself, so there is nothing to submit.
+      onSubmit={(event) => event.preventDefault()}
     >
       <div className="setgroup-head">Text conversations</div>
       {props.leading}
@@ -353,53 +333,6 @@ export function FolderlessSettingsView(props: FolderlessSettingsViewProps) {
           value={draft.defaultResearchRouting}
         />
       </SettingRow>
-      {/* The same field as Your instructions and Orchestration on Instructions:
-            the text under its label at the row's width, its count and Save on
-            one line beneath. */}
-      <div className="octant-instructions-row">
-        <SettingRow
-          htmlFor={personalityId}
-          label="Instructions for text conversations"
-          scope="host"
-          focused={props.focusedSetting === "text-personality"}
-          settingId="text-personality"
-        >
-          <div className="octant-instructions-field">
-            <OctantTextarea
-              aria-describedby={`text-personality-description ${personalityCountId}`}
-              disabled={busy}
-              id={personalityId}
-              onChange={(event) => {
-                const defaultPersonalityInstructions = event.currentTarget.value;
-                setDraft((current) => ({
-                  ...current,
-                  defaultPersonalityInstructions,
-                }));
-              }}
-              rows={6}
-              value={draft.defaultPersonalityInstructions}
-            />
-            <div className="octant-instructions-field__foot">
-              <span className="octant-instructions-field__count" id={personalityCountId}>
-                {characterCount.format(draft.defaultPersonalityInstructions.length)} characters
-              </span>
-              <OctantButton
-                disabled={
-                  busy ||
-                  draft.defaultPersonalityInstructions.trim() === "" ||
-                  draft.defaultPersonalityInstructions ===
-                    props.settings.defaultPersonalityInstructions
-                }
-                onClick={() => void commit({})}
-                type="button"
-                variant="secondary"
-              >
-                Save
-              </OctantButton>
-            </div>
-          </div>
-        </SettingRow>
-      </div>
       <SettingRow
         description="Picks up an interrupted reply after a crash, quit or restart."
         more="You can turn it off for one conversation in its own menu."
@@ -444,7 +377,6 @@ function draftFrom(settings: FolderlessSettings) {
     defaultResearchEnabled: settings.defaultResearchEnabled,
     defaultResearchRouting: settings.defaultResearchRouting,
     searxngBaseUrl: settings.searxngBaseUrl ?? "",
-    defaultPersonalityInstructions: settings.defaultPersonalityInstructions,
     fallbackProviderInstanceId:
       settings.providerFallback === undefined
         ? ""

@@ -3,8 +3,8 @@ import type { ProviderRegistrySnapshot } from "@octant/contracts/providers";
 
 /**
  * Whether the runtime executing this attempt can kill its own process alone.
- * Read from the attempt's provider, because a multi-model pool can run an
- * attempt on a different provider than the one the thread has saved.
+ * Read from the attempt's provider, because the provider fallback can run
+ * an attempt on a different provider than the one the thread has saved.
  */
 export function attemptCanForceStop(
   snapshot: ProviderRegistrySnapshot | undefined,

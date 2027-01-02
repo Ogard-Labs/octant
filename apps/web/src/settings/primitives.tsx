@@ -543,8 +543,6 @@ export function SettingsFormFoot(props: {
 
 export interface SettingGroupProps {
   readonly label: string;
-  /** Drawn before the label, for a group that is one provider's. */
-  readonly mark?: ReactNode;
   readonly description?: ReactNode;
   readonly children: ReactNode;
 }
@@ -552,13 +550,10 @@ export interface SettingGroupProps {
 /**
  * A labelled group of {@link SettingRow}s within a section.
  */
-export function SettingGroup({ label, mark, description, children }: SettingGroupProps) {
+export function SettingGroup({ label, description, children }: SettingGroupProps) {
   return (
     <div className="setgroup" role="group" aria-label={label}>
-      <div className="setgroup-head">
-        {mark}
-        {label}
-      </div>
+      <div className="setgroup-head">{label}</div>
       {description === undefined ? null : <p className="setgroup-note">{description}</p>}
       {children}
     </div>

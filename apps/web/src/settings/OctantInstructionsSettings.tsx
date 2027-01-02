@@ -71,6 +71,10 @@ export interface InstructionsFieldProps {
   readonly focused?: boolean;
   readonly scope: "host" | "project";
   readonly onSave: (value: string) => void;
+  /** The host is changing this text for the person, so typing would only be lost. */
+  readonly changing?: boolean;
+  /** Told whenever the field starts or stops holding something not yet saved. */
+  readonly onUnsavedChange?: (unsaved: boolean) => void;
 }
 
 /**
@@ -99,6 +103,8 @@ export function InstructionsField(props: InstructionsFieldProps) {
   const fits = octantInstructionsWithinLimit(props.text, draft);
   const over = draft.length - limit;
   const changed = draft !== props.value;
+  const { onUnsavedChange } = props;
+  useEffect(() => onUnsavedChange?.(changed), [changed, onUnsavedChange]);
   const warnsOfSecret = props.canChange && looksLikeSecret(draft);
   const describedBy = [
     `${props.settingId}-description`,
@@ -131,7 +137,7 @@ export function InstructionsField(props: InstructionsFieldProps) {
             onChange={(event) => setDraft(event.target.value)}
             // An example in a field nobody here can write in would read as its text.
             placeholder={props.canChange ? props.example : undefined}
-            readOnly={!props.canChange}
+            readOnly={!props.canChange || props.changing === true}
             rows={6}
             value={draft}
           />
@@ -181,18 +187,28 @@ export function InstructionsField(props: InstructionsFieldProps) {
   );
 }
 
+/** Instructions once saved for text threads alone that the host did not add by itself. */
+export interface SavedForTextThreads {
+  readonly text: string;
+  /** Resolves to whether the host removed it. */
+  readonly onRemove: () => Promise<boolean>;
+}
+
 export interface OctantInstructionsSettingsProps {
   /** Absent where the window has no host to ask. */
   readonly client: OctantInstructionsClient | undefined;
+  readonly savedForTextThreads?: SavedForTextThreads | undefined;
   readonly focusedSetting?: string | undefined;
 }
 
 /** Settings › Agent instructions: the instructions you write for Octant. */
 export function OctantInstructionsSettings(props: OctantInstructionsSettingsProps) {
-  const { client } = props;
+  const { client, savedForTextThreads: saved } = props;
   const [view, setView] = useState<OctantInstructionsView>();
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<{
     readonly field: "instructions" | "orchestration";
     readonly message: string;
@@ -212,8 +228,9 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
     void load();
   }, [load]);
 
-  async function save(field: "instructions" | "orchestration", text: string) {
-    if (client === undefined || view === undefined) return;
+  /** Resolves to whether the host saved it. */
+  async function save(field: "instructions" | "orchestration", text: string): Promise<boolean> {
+    if (client === undefined || view === undefined) return false;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -232,7 +249,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
       );
       if (result.kind === "octant-instructions") {
         setView(result);
-        return;
+        return true;
       }
       if (result.kind === "octant-instructions-refused") {
         setProblem({ field, message: result.message });
@@ -243,6 +260,14 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
     } finally {
       setBusy(false);
     }
+    return false;
+  }
+
+  async function addSaved(instructions: string): Promise<boolean> {
+    setAdding(true);
+    const added = await save("instructions", instructions);
+    setAdding(false);
+    return added;
   }
 
   if (client === undefined || view === undefined) {
@@ -272,10 +297,12 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
         <InstructionsField
           busy={busy}
           canChange={view.canChange}
+          changing={adding}
           example={YOUR_INSTRUCTIONS_EXAMPLE}
           focused={props.focusedSetting === "your-instructions"}
           label="Your instructions"
           onSave={(value) => void save("instructions", value)}
+          onUnsavedChange={setUnsaved}
           problem={problem?.field === "instructions" ? problem.message : undefined}
           purpose={YOUR_INSTRUCTIONS_PURPOSE}
           purposeMore={YOUR_INSTRUCTIONS_MORE}
@@ -284,6 +311,15 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
           text="person"
           value={view.instructions}
         />
+        {saved === undefined || !view.canChange ? null : (
+          <SavedForTextThreadsRow
+            busy={busy}
+            onAdd={addSaved}
+            saved={saved}
+            unsaved={unsaved}
+            yours={view.instructions}
+          />
+        )}
       </InstructionsSection>
       <InstructionsSection title="For coordinators">
         <InstructionsField
@@ -303,6 +339,111 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
         />
       </InstructionsSection>
     </>
+  );
+}
+
+/**
+ * A text saved for text threads that stayed behind, because it would not fit or
+ * may not be the person's own. It is only shown, and the person decides. Once
+ * added it is removed here: left behind, the next start would put back the words
+ * the person had since reworded or taken out.
+ */
+function SavedForTextThreadsRow(props: {
+  readonly saved: SavedForTextThreads;
+  readonly yours: string;
+  /** The field above holds changes that adding to the saved text would leave out. */
+  readonly unsaved: boolean;
+  readonly busy: boolean;
+  /** Resolves to whether the host saved your instructions with the text in them. */
+  readonly onAdd: (instructions: string) => Promise<boolean>;
+}) {
+  const fieldId = useId();
+  const noteId = useId();
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const { text } = props.saved;
+  // Removing saves every text default as the window last read it, and Add takes
+  // a request first, so it uses what the window has read by then.
+  const latest = useRef(props.saved);
+  useEffect(() => {
+    latest.current = props.saved;
+  }, [props.saved]);
+  const joined = props.yours.trim() === "" ? text : `${props.yours}\n\n${text}`;
+  const added = props.yours.includes(text) && !working;
+  const fits = added || working || octantInstructionsWithinLimit("person", joined);
+  async function remove(failure: string) {
+    setWorking(true);
+    setProblem(undefined);
+    try {
+      if (!(await latest.current.onRemove())) setProblem(failure);
+    } catch {
+      setProblem(failure);
+    } finally {
+      setWorking(false);
+    }
+  }
+  async function add() {
+    setWorking(true);
+    setProblem(undefined);
+    if (await props.onAdd(joined)) {
+      await remove("It was added, but this copy could not be removed. Try again.");
+    } else {
+      setWorking(false);
+    }
+  }
+  return (
+    <div className="octant-instructions-row">
+      <SettingRow
+        description={
+          added
+            ? "Your instructions already hold this text. You can remove this copy."
+            : "No thread is sent this text until you add it to your instructions."
+        }
+        more="Text conversations once had instructions of their own. Octant adds them to yours by itself only when it knows you wrote them and they fit."
+        htmlFor={fieldId}
+        label="Saved for text conversations"
+        problem={
+          problem ??
+          (fits
+            ? undefined
+            : `Too long to add. Take out ${numberFormat.format(
+                joined.length - OCTANT_INSTRUCTIONS_LIMITS.person,
+              )} characters from your instructions first.`)
+        }
+        scope="host"
+        settingId="saved-text-instructions"
+      >
+        <div className="octant-instructions-field">
+          <OctantTextarea id={fieldId} readOnly rows={3} value={text} />
+          <div className="octant-instructions-field__foot">
+            <OctantButton
+              disabled={props.busy || working}
+              onClick={() => void remove("It could not be removed. Try again.")}
+              type="button"
+              variant="ghost"
+            >
+              Remove
+            </OctantButton>
+            {props.unsaved && !added ? (
+              <span className="octant-instructions-field__note" id={noteId}>
+                Save your changes above first.
+              </span>
+            ) : null}
+            {added ? null : (
+              <OctantButton
+                aria-describedby={props.unsaved ? noteId : undefined}
+                disabled={props.busy || working || props.unsaved || !fits}
+                onClick={() => void add()}
+                type="button"
+                variant="secondary"
+              >
+                Add to your instructions
+              </OctantButton>
+            )}
+          </div>
+        </div>
+      </SettingRow>
+    </div>
   );
 }
 

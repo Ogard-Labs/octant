@@ -17,16 +17,9 @@ import { isNativeHarnessDriverKind } from "./providerPolicy";
 export const OCTANT_HARNESS_OFF_MESSAGE =
   "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
 
-/**
- * The same where a conversation uses multiple models and waits for one of
- * those. They answer whichever model it shows, so choosing another is no way on.
- */
-export const OCTANT_HARNESS_OFF_POOL_MESSAGE =
-  "Octant Harness is off. Turn it on in Settings › Octant Harness, or turn off Use multiple models.";
-
-/** Whether a message was refused with one of these, so that its thread never took it. */
+/** Whether a message was refused with that, so that its thread never took it. */
 export function isOctantHarnessOffRefusal(message: string): boolean {
-  return message === OCTANT_HARNESS_OFF_MESSAGE || message === OCTANT_HARNESS_OFF_POOL_MESSAGE;
+  return message === OCTANT_HARNESS_OFF_MESSAGE;
 }
 
 /** What a conversation with a fixed model says instead: it has no other model to choose. */

@@ -624,7 +624,7 @@
   lifted if the runtime declines the message. It lives in memory on the running
   turn alone, as the turn does. The steered message is journaled with the device
   as its actor. A text message is steered under these same checks; a text turn that
-  a multi-model pool routed to a provider instance other than the thread's is
+  the provider fallback moved to a provider instance other than the thread's is
   not steered, and the message waits for the next turn (maintainer decision,
   2026-12-13). A decline reason is not a queue message: it
   travels with the denial of a provider runtime's tool-call ask, so the host

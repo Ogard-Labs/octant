@@ -101,9 +101,8 @@ export function renderProviderContextSections(
 }
 
 /**
- * Whether a block is Octant's own instruction (or the person's own, for a
- * thread's personality), rather than a skill's text or material such as
- * files, memory, and earlier messages.
+ * Whether a block is Octant's own instruction, rather than a skill's text or
+ * material such as files, memory, and earlier messages.
  */
 export function isOctantInstructionContext(block: ProviderContextBlock): boolean {
   return block.kind === "instructions" || block.kind === "turn-instructions";

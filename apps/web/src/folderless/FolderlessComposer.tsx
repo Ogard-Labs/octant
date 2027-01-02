@@ -244,10 +244,6 @@ export interface FolderlessComposerProps {
   };
   /** Registered composer drop zone. Absent when mentions are unreachable. */
   readonly threadDropKey?: string;
-  /** Compact opt-in multi-model pool control, rendered by the caller. */
-  readonly poolControl?: ReactNode;
-  /** A model pool is on, which the row marks as a changed model option. */
-  readonly poolActive?: boolean;
   /** Model options declared by the selected model, rendered beside the picker. */
   readonly modelOptions?: ReadonlyArray<FolderlessComposerModelOption>;
   /** `undefined` clears the option back to the provider default. */
@@ -386,13 +382,12 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
   const [modelOptionsOpen, setModelOptionsOpen] = useState(false);
   const declaredModelOptions = props.modelOptions ?? [];
   // The compact picker owns all model settings. The fallback composer keeps
-  // its separate option controls, and this surface still owns pool controls.
+  // its separate option controls.
   const optionsSurfaceModelOptions =
     props.providerGroups !== undefined && props.onSelectModel !== undefined
       ? []
       : declaredModelOptions.filter((option) => !isComposerReasoningOption(option));
-  const hasModelOptionControls =
-    optionsSurfaceModelOptions.length > 0 || props.poolControl !== undefined;
+  const hasModelOptionControls = optionsSurfaceModelOptions.length > 0;
   // "Set" mirrors the select's own fallback: a stored value the model no
   // longer declares renders as the provider default, so it must not light the
   // trigger either.
@@ -839,7 +834,7 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
           open={modelOptionsOpen}
           panelClassName="folderless-composer__model-options-panel"
           set={
-            anyModelOptionSet || props.poolActive === true
+            anyModelOptionSet
               ? { name: "Model options", label: "Model options, changed" }
               : undefined
           }
@@ -869,7 +864,6 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
               />
             </label>
           ))}
-          {props.poolControl}
         </ComposerPanelMark>
       ) : null}
     </>

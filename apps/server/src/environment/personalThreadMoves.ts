@@ -555,14 +555,9 @@ export class PersonalThreadMoves {
       return {
         error: "Finish pending work and queued messages before moving this conversation.",
       } as const;
-    if (
-      thread.projectId ||
-      view.workItems.length ||
-      view.followUp ||
-      turns.some((t) => t.originalInputs?.length)
-    )
+    if (thread.projectId || view.followUp || turns.some((t) => t.originalInputs?.length))
       return {
-        error: "Choose a text conversation without a Project, linked inputs or to-dos.",
+        error: "Choose a text conversation without a Project, a follow-up or linked inputs.",
       } as const;
     const referenced = new Set(view.turns.flatMap((turn) => turn.attachmentIds));
     if (view.attachments.some((file) => file.status !== "purged" && !referenced.has(file.id)))

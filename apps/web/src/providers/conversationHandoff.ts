@@ -192,37 +192,16 @@ export function pendingThreadHandoff(input: {
    * the removed turns, or the turn stopped before its session started.
    */
   readonly noSessionToCopy?: boolean | undefined;
-  /**
-   * The thread routes its turns through this model pool. The pool picks each
-   * turn's provider when the message is sent and never changes the thread's
-   * own, so nothing here says where the next turn runs: a boundary drawn from
-   * the thread's provider named a handoff after every routed turn, also when
-   * the next one went back to the same session.
-   */
-  readonly modelPool?:
-    | { readonly candidates: ReadonlyArray<{ readonly providerInstanceId: unknown }> }
-    | undefined;
 }): TranscriptHandoffEntry | undefined {
-  const keepsItsSession = (providerInstanceId: unknown) => {
-    const group = input.groups.find(
-      (candidate) => String(candidate.instance.id) === String(providerInstanceId),
-    );
-    return group !== undefined && providerKeepsConversation(group.instance.driverKind);
-  };
-  if (input.modelPool !== undefined) {
-    // A branch or fork still starts its first session from its source's
-    // messages whichever model the pool picks, as long as each keeps a
-    // session of its own. Where it will run is not known, so no route.
-    return input.copyWithoutSession !== undefined &&
-      input.modelPool.candidates.every((candidate) => keepsItsSession(candidate.providerInstanceId))
-      ? pendingTranscriptHandoff({
-          kind: input.copyWithoutSession,
-          from: undefined,
-          to: input.selected,
-        })
-      : undefined;
+  const selectedGroup = input.groups.find(
+    (candidate) => String(candidate.instance.id) === String(input.selected.providerInstanceId),
+  );
+  if (
+    selectedGroup === undefined ||
+    !providerKeepsConversation(selectedGroup.instance.driverKind)
+  ) {
+    return undefined;
   }
-  if (!keepsItsSession(input.selected.providerInstanceId)) return undefined;
   if (input.copyWithoutSession !== undefined) {
     return pendingTranscriptHandoff({
       kind: input.copyWithoutSession,

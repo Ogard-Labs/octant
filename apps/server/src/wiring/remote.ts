@@ -2259,7 +2259,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const thread = readAgentThread(persistence, threadId);
       if (!thread) return undefined;
       // The running turn's provider is read as well as the thread's own: a
-      // Folderless turn a pool or fallback moved takes an answer on that provider.
+      // Folderless turn the fallback moved takes an answer on that provider.
       const live = deps.liveTurns.connection(threadId)?.providerInstanceId;
       const refusalOf = (...providerInstanceIds: ReadonlyArray<string | undefined>) => {
         for (const providerInstanceId of providerInstanceIds) {
@@ -2283,14 +2283,6 @@ export function wireRemote(deps: RemoteDependencies) {
             ...folderlessTurnProviders({
               selected: String(thread.providerInstanceId),
               ...(live === undefined ? {} : { live: String(live) }),
-              ...(thread.multiModelPool === undefined
-                ? {}
-                : {
-                    pool: thread.multiModelPool.candidates.map((candidate) => ({
-                      hostId: String(candidate.hostId),
-                      providerInstanceId: String(candidate.providerInstanceId),
-                    })),
-                  }),
               ...(fallback === undefined ? {} : { fallback: String(fallback) }),
               isEnabled: (providerInstanceId) =>
                 persistence

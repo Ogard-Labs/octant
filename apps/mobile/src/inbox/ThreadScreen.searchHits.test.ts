@@ -364,8 +364,6 @@ vi.mock("./thread/useFolderlessThread", () => ({
     setModelOptionValue: () => undefined,
     choiceWaits: false,
     reconnecting: false,
-    completeWorkItem: () => undefined,
-    cancelWorkItem: () => undefined,
     completeFollowUp: () => undefined,
   }),
 }));

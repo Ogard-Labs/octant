@@ -88,6 +88,10 @@ import { SandboxRestrictionsService } from "../sandboxRestrictionsService";
 import { createSandboxRestrictionsRoutes } from "../sandboxRestrictionsRoutes";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
+import {
+  mayHoldUnapprovedSaves,
+  moveTextInstructions,
+} from "../octantInstructions/textInstructionsMove";
 import { createOctantInstructionsRouteHandler } from "../octantInstructions/octantInstructionsRoutes";
 import { ReviewFlowsStore } from "../reviewFlows/reviewFlowsStore";
 import { createReviewFlowsRouteHandler } from "../reviewFlows/reviewFlowsRoutes";
@@ -402,6 +406,26 @@ export function wireAuthority(deps: AuthorityDependencies) {
     approvedByPerson: personDevices.isPersonDevice,
     hasFullAccess: (deviceId) => readDeviceAccessLevel(persistence.connection, deviceId) === "full",
   });
+  try {
+    const textInstructions = moveTextInstructions({
+      persistence,
+      instructions: octantInstructions,
+      isPersonDevice: (deviceId) =>
+        isPairedDeviceScope(deviceId as WindowId) && !isRestrictedDeviceScope(deviceId as WindowId),
+      mayHoldUnapprovedSaves: () => mayHoldUnapprovedSaves(persistence.connection),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    });
+    if (textInstructions === "kept") {
+      console.warn(
+        "The instructions saved for text threads were not added to Your instructions: they do not fit, or may be someone else's. Settings shows them under Your instructions.",
+      );
+    }
+  } catch {
+    console.warn(
+      "The instructions saved for text threads could not be moved. The next start tries again.",
+    );
+  }
   const isPairedDeviceSessionCurrent = (
     principal: {
       readonly deviceId: unknown;

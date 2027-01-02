@@ -31,11 +31,9 @@ import type { WorkArtifactEntry } from "../folder/workArtifactProjection";
 import { WorkMutationService } from "../folder/workMutationService";
 import { WorkResolutionService } from "../folder/workResolutionService";
 import { createWorkResearchRouteHandler } from "../workResearchRoutes";
-import { WorkResearchService } from "../folder/workResearchService";
-import { WorkResearchEventStore } from "../folder/workResearchEventStore";
+import { hydrateWorkResearch } from "../folder/workResearchEventStore";
 import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 import { WorkResearchProjection } from "../folder/workResearchProjection";
-import { createWorkResearchSourcePort } from "../folder/workResearchSourcePort";
 import { saveGeneratedCodeImage, saveGeneratedImageUnder } from "../image/generatedImageSave";
 import { createImageRouteHandler } from "../image/imageRoutes";
 import { createVideoRouteHandler } from "../video/videoRoutes";
@@ -618,50 +616,26 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     },
     windowAuthorityStore,
   });
-  // Work research. Sources are observed read-only through the
-  // confined filesystem port, so a brief can only cite files inside the
-  // approved Project root; kinds this host cannot re-read without egress
-  // are reported unsupported rather than recorded as fresh.
+  // Saved research briefs. Nothing records research any more; what was saved
+  // stays readable. If the history outgrows the scan bound the projection is
+  // not a faithful rebuild, so the route reports research unavailable instead
+  // of serving one that would read as "you have no briefs".
   const workResearchProjection = new WorkResearchProjection();
-  const workResearchService = new WorkResearchService({
-    projection: workResearchProjection,
-    eventStore: new WorkResearchEventStore({
-      journal: persistence.journal,
-      uuid: randomUUID,
-      actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
-    }),
-    sources: createWorkResearchSourcePort({
-      filesystem: liveWorkFilesystem,
-      resolveProjectRoot: (projectId) => {
-        const project = persistence.readProject(projectId);
-        if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
-        if (project.lifecycle !== "active") return undefined;
-        return project.binding.canonicalRoot;
-      },
-    }),
-    actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
-    clock: () => new Date().toISOString(),
-  });
-  // Hydration replays only `work-research` history, so unrelated journal
-  // growth cannot abort it. If the research history itself outgrows the scan
-  // bound the projection is not a faithful rebuild, so the routes report
-  // research unavailable instead of serving a projection that would read as
-  // "you have no briefs" and answer mutations on durable briefs as missing.
-  const workResearchProjectionRebuilt =
-    workResearchService.hydrate().status !== "snapshot-required";
+  const workResearchProjectionRebuilt = hydrateWorkResearch(
+    persistence.journal,
+    workResearchProjection,
+  );
   if (!workResearchProjectionRebuilt) {
     console.warn(
       "Work research projection requires a snapshot; research reports unavailable on this host.",
     );
   }
   const workResearchRoutes = createWorkResearchRouteHandler({
-    service: workResearchService,
     projection: workResearchProjection,
     projectionRebuilt: () => workResearchProjectionRebuilt,
     persistence,
     projects: projectService,
     windowAuthorityStore,
-    maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   });
   const codeFiles = new CodeFilePreviews({
     hostId: previewHostId,

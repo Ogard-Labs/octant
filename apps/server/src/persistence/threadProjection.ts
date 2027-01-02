@@ -137,12 +137,24 @@ export function decodeThreadRow(connection: SqliteConnection, row: ThreadRow): T
   );
 }
 
+/**
+ * A saved thread as the host reads it. Threads saved while one could spread its
+ * turns over several models still carry that pool. Nothing routes by it, so it
+ * is left behind here and such a thread answers on its own model.
+ */
+export function storedThreadRecord(threadJson: string): unknown {
+  const { multiModelPool: _retiredPool, ...record } = JSON.parse(threadJson) as Readonly<
+    Record<string, unknown>
+  >;
+  return record;
+}
+
 function decodeRecord(row: ThreadRow): Thread {
   if (row.schema_version !== THREAD_SCHEMA_VERSION)
     throw new Error("unsupported thread projection schema version");
   // Pre-outcome checkout snapshots had no delivery outcome. The versioned
   // decoder supplies the old default before the record enters the host.
-  const value: unknown = JSON.parse(row.thread_json);
+  const value = storedThreadRecord(row.thread_json);
   const thread =
     row.checkout_id === null ? decodeThread(value) : decodePersistedThreadWithCheckout(value);
   if (

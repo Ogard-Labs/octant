@@ -1,9 +1,6 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
-import {
-  OCTANT_HARNESS_OFF_MESSAGE,
-  OCTANT_HARNESS_OFF_POOL_MESSAGE,
-} from "@octant/domain/octant-harness-policy";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -997,7 +994,6 @@ describe("queued turn admission", () => {
 
   it.each([
     ["chat", OCTANT_HARNESS_OFF_MESSAGE],
-    ["chat", OCTANT_HARNESS_OFF_POOL_MESSAGE],
     ["work", OCTANT_HARNESS_OFF_MESSAGE],
   ] as const)(
     "reads a %s send as refused while Octant Harness is off, and as unknown after another error (%s)",

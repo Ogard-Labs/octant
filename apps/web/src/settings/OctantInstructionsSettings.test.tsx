@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/octant-instructions";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   INSTRUCTIONS_READ_ONLY_NOTE,
@@ -48,6 +49,25 @@ function fakeClient(
   };
 }
 
+/** The page over a host that holds a text saved for text threads until it is removed. */
+function SavedTextPage(props: {
+  readonly client: ReturnType<typeof fakeClient>["client"];
+  readonly onRemove: () => Promise<boolean>;
+}) {
+  const [held, setHeld] = useState(true);
+  const onRemove = async () => {
+    const removed = await props.onRemove();
+    if (removed) setHeld(false);
+    return removed;
+  };
+  return (
+    <OctantInstructionsSettings
+      client={props.client}
+      savedForTextThreads={held ? { text: "Keep answers short.", onRemove } : undefined}
+    />
+  );
+}
+
 /** Matches an accessible description that holds `text` anywhere. */
 function containing(text: string): RegExp {
   return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
@@ -88,6 +108,165 @@ describe("Your instructions in Settings", () => {
       instructions: "Plan in Code.",
     });
     expect((await screen.findAllByRole("button", { name: "Save" }))[0]).toBeDisabled();
+  });
+
+  it("adds a text that stayed behind only when asked, and then removes the old copy", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    const onRemove = vi.fn(async () => true);
+    render(<SavedTextPage client={client} onRemove={onRemove} />);
+
+    const saved = await screen.findByRole("textbox", { name: "Saved for text conversations" });
+    expect(saved).toHaveValue("Keep answers short.");
+    expect(saved).toHaveAttribute("readonly");
+    await user.click(screen.getByRole("button", { name: "Add to your instructions" }));
+
+    expect(change).toHaveBeenCalledWith({
+      kind: "change-person-instructions",
+      expectedVersion: 3,
+      instructions: "Use Work for research.\n\nKeep answers short.",
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: "Saved for text conversations" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(onRemove).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the old copy to remove when only adding it worked, and never adds it twice", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    const onRemove = vi.fn(async () => true).mockResolvedValueOnce(false);
+    render(<SavedTextPage client={client} onRemove={onRemove} />);
+
+    await user.click(await screen.findByRole("button", { name: "Add to your instructions" }));
+    expect(
+      await screen.findByText("It was added, but this copy could not be removed. Try again."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Add to your instructions" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("textbox", { name: "Saved for text conversations" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(change).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the old copy alone when adding it was refused", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(view(), () => ({
+      kind: "octant-instructions-refused",
+      reason: "stale-version",
+      message: "Your instructions changed elsewhere.",
+    }));
+    const onRemove = vi.fn(async () => true);
+    render(<SavedTextPage client={client} onRemove={onRemove} />);
+
+    await user.click(await screen.findByRole("button", { name: "Add to your instructions" }));
+    expect(await screen.findByText("Your instructions changed elsewhere.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add to your instructions" })).toBeEnabled();
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
+  it("takes no typing while it adds, and removes the copy the page shows by then", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    let answer: (result: OctantInstructionsResult) => void = () => undefined;
+    change.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const before = vi.fn(async () => true);
+    const after = vi.fn(async () => true);
+    const page = (onRemove: () => Promise<boolean>) => (
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove }}
+      />
+    );
+    const { rerender } = render(page(before));
+
+    await user.click(await screen.findByRole("button", { name: "Add to your instructions" }));
+    const field = screen.getByRole("textbox", { name: "Your instructions" });
+    await user.type(field, " More.");
+    expect(field).toHaveValue("Use Work for research.");
+
+    rerender(page(after));
+    const joined = "Use Work for research.\n\nKeep answers short.";
+    answer(view({ instructions: joined, version: 4 }));
+    await waitFor(() => expect(after).toHaveBeenCalledOnce());
+    expect(before).not.toHaveBeenCalled();
+    expect(field).toHaveValue(joined);
+    await waitFor(() => expect(field).not.toHaveAttribute("readonly"));
+  });
+
+  it("waits with adding while your instructions hold changes that are not saved", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(view());
+    render(<SavedTextPage client={client} onRemove={async () => true} />);
+
+    const add = await screen.findByRole("button", { name: "Add to your instructions" });
+    expect(add).toBeEnabled();
+    await user.type(screen.getByRole("textbox", { name: "Your instructions" }), " More.");
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription("Save your changes above first.");
+
+    await user.click(screen.getAllByRole("button", { name: "Save" })[0] as HTMLElement);
+    await waitFor(() => expect(add).toBeEnabled());
+  });
+
+  it("removes the text that stayed behind, and says when the host did not", async () => {
+    const user = userEvent.setup();
+    const { client, change } = fakeClient(view());
+    const onRemove = vi.fn(async () => false);
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(onRemove).toHaveBeenCalledOnce();
+    expect(await screen.findByText("It could not be removed. Try again.")).toBeVisible();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("says how much room is missing before the text that stayed behind can be added", async () => {
+    const { client } = fakeClient(view({ instructions: "a".repeat(7_990) }));
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove: async () => true }}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: "Add to your instructions" })).toBeDisabled();
+    expect(
+      screen.getByText("Too long to add. Take out 11 characters from your instructions first."),
+    ).toBeVisible();
+  });
+
+  it("offers the text that stayed behind only where your instructions can be changed", async () => {
+    const { client } = fakeClient(view({ canChange: false }));
+    render(
+      <OctantInstructionsSettings
+        client={client}
+        savedForTextThreads={{ text: "Keep answers short.", onRemove: async () => true }}
+      />,
+    );
+
+    await screen.findByRole("textbox", { name: "Your instructions" });
+    expect(
+      screen.queryByRole("textbox", { name: "Saved for text conversations" }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers Orchestration under Your instructions, with its 4,000 character limit, and saves it on its own", async () => {

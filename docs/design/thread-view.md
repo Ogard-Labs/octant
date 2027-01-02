@@ -262,14 +262,7 @@ recorded source of a switch, or as **Branched context** or **Forked context**
 again for a branch's or fork's first turn. It is not drawn again while that
 turn is still going (queued, streaming, or parked and holding the thread): the
 host records the handoff when it creates the turn, and under a reply still
-streaming the sentence would be false as soon as the reply finishes. A text thread that routes its
-turns through a model pool draws none: the pool picks each turn's provider
-when the message is sent and leaves the thread's own unchanged, so nothing
-says beforehand whether the next turn changes hands; the recorded boundary
-still marks one that did. The one thing known ahead is a pooled branch that
-has run no turn of its own, when every model in the pool keeps a session of
-its own: its first message starts a new session whichever is picked, so
-**Branched context** still stands there, without a route.
+streaming the sentence would be false as soon as the reply finishes.
 
 ## Loop and stall notices
 

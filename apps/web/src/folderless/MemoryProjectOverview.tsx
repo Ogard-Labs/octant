@@ -90,7 +90,7 @@ export interface MemoryProjectOverviewModel {
   readonly memory: FolderlessOverviewSection;
   readonly outcomesAndDecisions: FolderlessOverviewSection;
   readonly threads: FolderlessOverviewSection;
-  readonly unfinishedWork: FolderlessOverviewSection;
+  readonly followUps: FolderlessOverviewSection;
 }
 
 export interface MemoryProjectOverviewProps {
@@ -127,7 +127,7 @@ const OVERVIEW_THREAD_LIMIT = 8;
 
 const SECTIONS: ReadonlyArray<readonly [keyof MemoryProjectOverviewModel, string]> = [
   ["threads", "Active threads"],
-  ["unfinishedWork", "Unfinished work and follow-up"],
+  ["followUps", "Follow-ups"],
   ["memory", "Approved memory"],
   ["attachmentsAndContext", "Attachments and pinned context"],
   ["outcomesAndDecisions", "Outcomes and decisions"],
@@ -494,7 +494,7 @@ function useMemoryProjectOverviewModel(
       memory: projectChanged ? loadingSection() : current.memory,
       outcomesAndDecisions: projectChanged ? loadingSection() : current.outcomesAndDecisions,
       threads,
-      unfinishedWork: projectChanged ? loadingSection() : current.unfinishedWork,
+      followUps: projectChanged ? loadingSection() : current.followUps,
     }));
 
     void Promise.allSettled(overviewThreads.map((thread) => props.client!.thread(thread.id))).then(
@@ -507,7 +507,7 @@ function useMemoryProjectOverviewModel(
               "Attachments and pinned context are unauthorized.",
             ),
             threads: unauthorizedSection("Project threads are unauthorized."),
-            unfinishedWork: unauthorizedSection("Unfinished work and follow-up are unauthorized."),
+            followUps: unauthorizedSection("Follow-ups are unauthorized."),
           }));
           return;
         }
@@ -530,15 +530,8 @@ function useMemoryProjectOverviewModel(
             label: attachment.displayName,
             detail: attachment.status,
           }));
-        const unfinished = fulfilledViews.flatMap((view) => [
-          ...view.workItems
-            .filter((item) => item.status !== "completed" && item.status !== "cancelled")
-            .map((item) => ({
-              id: String(item.id),
-              label: item.title,
-              detail: item.status,
-            })),
-          ...(view.followUp?.state === "open"
+        const followUps = fulfilledViews.flatMap((view) =>
+          view.followUp?.state === "open"
             ? [
                 {
                   id: `follow-up-${view.thread.id}`,
@@ -546,8 +539,8 @@ function useMemoryProjectOverviewModel(
                   detail: "Follow-up",
                 },
               ]
-            : []),
-        ]);
+            : [],
+        );
         setModel((current) => ({
           ...current,
           attachmentsAndContext:
@@ -562,15 +555,12 @@ function useMemoryProjectOverviewModel(
               "project-threads",
               unqueriedThreadsNotice,
             ),
-          unfinishedWork:
-            viewsFailure(
-              "Unfinished work and follow-up are unavailable.",
-              "Some unfinished work and follow-up may be out of date.",
-            ) ??
+          followUps:
+            viewsFailure("Follow-ups are unavailable.", "Some follow-ups may be out of date.") ??
             boundedSection(
-              unfinished,
-              "No unfinished work or follow-up in this Project.",
-              "unfinished work and follow-up items",
+              followUps,
+              "No follow-ups in this Project.",
+              "follow-ups",
               "project-threads",
               unqueriedThreadsNotice,
             ),
@@ -1086,7 +1076,7 @@ function loadingModel(): MemoryProjectOverviewModel {
     memory: loading,
     outcomesAndDecisions: loading,
     threads: loading,
-    unfinishedWork: loading,
+    followUps: loading,
   };
 }
 
@@ -1097,7 +1087,7 @@ function unavailableModel(message: string): MemoryProjectOverviewModel {
     memory: unavailable,
     outcomesAndDecisions: unavailable,
     threads: unavailable,
-    unfinishedWork: unavailable,
+    followUps: unavailable,
   };
 }
 
@@ -1118,7 +1108,7 @@ function staleModel(
       message,
     },
     threads: { ...model.threads, status: "stale", message },
-    unfinishedWork: { ...model.unfinishedWork, status: "stale", message },
+    followUps: { ...model.followUps, status: "stale", message },
   };
 }
 

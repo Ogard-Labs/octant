@@ -197,7 +197,6 @@
     "./memory-policy": "./src/memoryPolicy.ts",
     "./mode-policy": "./src/modePolicy.ts",
     "./multi-model-pool-policy": "./src/multiModelPoolPolicy.ts",
-    "./composer-pool-policy": "./src/composerPoolPolicy.ts",
     "./debug-launch-file-import": "./src/debugLaunchFileImport.ts",
     "./debug-session-start-policy": "./src/debugSessionStartPolicy.ts",
     "./language-server-launch-policy": "./src/languageServerLaunchPolicy.ts",

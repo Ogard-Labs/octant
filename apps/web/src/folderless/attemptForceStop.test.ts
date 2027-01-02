@@ -11,7 +11,7 @@ const snapshot = {
 
 describe("offering Force stop for the running attempt", () => {
   it("follows the provider the attempt runs on, not the thread's saved provider", () => {
-    // A multi-model pool can run one attempt on Claude while the thread's saved
+    // The provider fallback can run one attempt on Claude while the thread's saved
     // provider is Codex; the escape hatch has to match the process that is stuck.
     expect(attemptCanForceStop(snapshot, { providerInstanceId: "claude-1" } as never)).toBe(true);
     expect(attemptCanForceStop(snapshot, { providerInstanceId: "codex-1" } as never)).toBe(false);

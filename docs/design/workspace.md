@@ -420,9 +420,10 @@ The page has three tabs, each as wide as the pane:
   folder Project's tab goes on with what its `STATUS.md` and its folder say: one
   section each for what is in the folder, what Octant produced, approvals,
   versions, validation and exports, drawn only when it holds something or could
-  not be read. It also holds **Research** and **Continue in another Project** (a
-  proposed thread there that starts from an artifact made here); a proposal that
-  waits stands open.
+  not be read. It also holds **Continue in another Project** (a proposed thread
+  there that starts from an artifact made here); a proposal that waits stands
+  open. A Project with research briefs from an earlier version also shows
+  **Research**, to read: nothing makes or changes a brief any more.
 - **Memory & instructions**: what agents remember, the Project's instructions,
   and the switch that lets agents write memory without asking.
 - **Settings**: its name and colour, and every other choice, in a few named parts. A part with nothing in

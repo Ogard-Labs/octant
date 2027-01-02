@@ -28,6 +28,7 @@ import {
   type FolderlessThreadView,
   type FolderlessTurn,
 } from "@octant/contracts";
+import { UNSENT_TEXT_INSTRUCTIONS } from "@octant/domain/folderless-thread-policy";
 import { OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { createThread } from "@octant/domain/thread-lifecycle";
 import {
@@ -145,8 +146,7 @@ export class ToolsOffThreadService {
         researchEnabled: false,
         researchRouting: "automatic",
         restartContinuationOff: true,
-        // The existing wire format requires this field. No instructions are sent.
-        personalityInstructions: "Be calm, direct, and useful.",
+        personalityInstructions: UNSENT_TEXT_INSTRUCTIONS,
         createdAt: now,
       }),
     );

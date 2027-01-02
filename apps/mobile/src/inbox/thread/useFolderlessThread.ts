@@ -2,9 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  cancelMobileThreadWorkItem,
   completeMobileFolderlessFollowUp,
-  completeMobileThreadWorkItem,
   decodeMobileModelOptionId,
   keepDeclaredModelOptionValues,
   interruptMobileFolderlessTurn,
@@ -24,7 +22,6 @@ import type {
   FolderlessThreadView,
   ProviderModelOptionValues,
   ThreadFollowUp,
-  ThreadWorkItem,
 } from "@octant/contracts";
 import { folderlessSettingsToSend } from "../modelSettings";
 import { runFolderlessEventLoop } from "./folderlessEventLoop";
@@ -433,30 +430,6 @@ export function useFolderlessThread(
     );
   };
 
-  const completeWorkItem = (item: ThreadWorkItem) => {
-    if (transport === undefined || view === undefined) return;
-    void mutateView(t("Could not complete the work item."), () =>
-      completeMobileThreadWorkItem({
-        transport,
-        threadId: String(view.thread.id),
-        expectedVersion: view.workListVersion,
-        itemId: String(item.id),
-      }),
-    );
-  };
-
-  const cancelWorkItem = (item: ThreadWorkItem) => {
-    if (transport === undefined || view === undefined) return;
-    void mutateView(t("Could not cancel the work item."), () =>
-      cancelMobileThreadWorkItem({
-        transport,
-        threadId: String(view.thread.id),
-        expectedVersion: view.workListVersion,
-        itemId: String(item.id),
-      }),
-    );
-  };
-
   /** Put the page before the oldest turn on the phone above the turns it holds. */
   const loadEarlier = async () => {
     const oldest = view?.turns[0];
@@ -549,8 +522,6 @@ export function useFolderlessThread(
     send,
     stop,
     retry,
-    completeWorkItem,
-    cancelWorkItem,
     completeFollowUp,
   };
 }

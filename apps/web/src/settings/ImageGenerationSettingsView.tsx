@@ -291,7 +291,6 @@ export function MediaProviderSettings(props: {
         instances={imageInstances}
         note={props.note ?? null}
         observedByInstance={controller.observedByInstance}
-        onAgentEligibleModelsChange={controller.updateAgentEligibleModels}
         onBeginProviderAuthentication={controller.beginProviderAuthentication}
         onChangeAnthropicCompatibleConfiguration={controller.changeAnthropicCompatibleConfiguration}
         onChangeAzureFoundryConfiguration={controller.changeAzureFoundryConfiguration}
@@ -322,7 +321,6 @@ export function MediaProviderSettings(props: {
         onVerifyModelTools={controller.verifyModelTools}
         presentationObservedByInstance={controller.presentationObservedByInstance}
         probingIds={controller.probingIds}
-        showAgentEligibleModels={false}
         showReorder={false}
         status={controller.status}
       />

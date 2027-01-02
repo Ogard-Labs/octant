@@ -3,7 +3,6 @@ import {
   isOutsideDriverProviderInstance,
 } from "@octant/contracts/providers";
 import type {
-  AgentEligibleModelRef,
   DiscoverySnapshot,
   HiddenProviderModelRef,
   HostPlatform,
@@ -11,7 +10,6 @@ import type {
   ProviderInstanceId,
   ProviderDataTag,
   ProviderDataTags,
-  ProviderModelId,
   ProviderObservedState,
 } from "@octant/contracts";
 import { ProviderRuntimeIntegrationFacts } from "./ProviderRuntimeIntegrationFacts";
@@ -29,7 +27,6 @@ import {
   isMediaProfileDriverKind,
   isKeyProviderDriverKind,
   isNewerProviderRelease,
-  modelCanTakeDelegatedWork,
   subscriptionDescriptorIdOf,
   supportsProviderCliUpdate,
 } from "@octant/domain";
@@ -65,10 +62,8 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
-  SettingGroup,
   SettingRow,
   SettingsAddRow,
-  SettingsCompactRow,
   SettingsEmptyRow,
   SettingsFold,
   SettingsLinkedSetting,
@@ -76,7 +71,6 @@ import {
   SettingsStateWord,
   type SettingsStateTone,
 } from "../settings/primitives";
-import { readableModelId } from "./providerModelLabel";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import { ProviderGlyph } from "./ProviderGlyph";
 import {
@@ -181,7 +175,6 @@ export type ProviderSettingsListProps = Pick<
   | "onProbe"
   | "onVerifyModelTools"
   | "onProviderOrderChange"
-  | "onAgentEligibleModelsChange"
   | "onHiddenModelsChange"
 > & {
   readonly discoverySnapshot: DiscoverySnapshot | undefined;
@@ -201,13 +194,6 @@ export type ProviderSettingsListProps = Pick<
   readonly scan?: ProviderSettingsViewProps["scan"];
   /** Stands for the whole list while there is no provider at all. */
   readonly setupCard?: ReactNode;
-  readonly showAgentEligibleModels?: boolean;
-  /**
-   * The instances whose models the agent-eligible pool offers, when the pool
-   * spans more than this list shows: the pool is one setting across every
-   * page that lists providers.
-   */
-  readonly agentEligibleInstances?: ReadonlyArray<ProviderInstance>;
   /** The endpoint whose subscription sign-in begins as soon as it is shown. */
   readonly signInStartingId?: ProviderInstanceId;
   /** The Providers page separates detected rows from supported rows. */
@@ -280,14 +266,6 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
     const remaining = props.instances.filter((instance) => !explicitSet.has(instance.id));
     return [...orderedInstances, ...remaining];
   }, [props.instances, props.defaults.providerOrder]);
-  // The pool follows the list above it, then the providers listed elsewhere.
-  const poolInstances = useMemo(
-    () => [
-      ...ordered,
-      ...(props.agentEligibleInstances ?? []).filter((instance) => !ordered.includes(instance)),
-    ],
-    [ordered, props.agentEligibleInstances],
-  );
   const harnessStanding = props.harness?.standing;
   const readinessSummary = useMemo(() => {
     let ready = 0;
@@ -718,170 +696,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         )}
         {nothingListed || !showDetectionGroups ? null : createRow}
       </SettingsSection>
-      {(harnessOn === null && ordered.length === 0) ||
-      poolInstances.length === 0 ||
-      props.showAgentEligibleModels === false ||
-      detailInstance !== undefined ? null : (
-        <AgentEligibleModelsControls
-          agentEligibleModels={props.defaults.agentEligibleModels}
-          busy={busy}
-          instances={poolInstances}
-          observedByInstance={props.observedByInstance}
-          onAgentEligibleModelsChange={props.onAgentEligibleModelsChange}
-        />
-      )}
     </>
-  );
-}
-
-function agentEligibleModelKey(ref: {
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly modelId: ProviderModelId;
-}): string {
-  return `${ref.providerInstanceId}:${ref.modelId}`;
-}
-
-/** One provider's part of the pool: the models it offers, then those it no longer does. */
-interface AgentEligibleGroup {
-  readonly id: string;
-  readonly name: string;
-  readonly mark?: ReactNode;
-  readonly models: ReadonlyArray<{
-    readonly id: ProviderModelId;
-    readonly name: string;
-    readonly offered: boolean;
-    /** What its switch turns on or off. Several removed providers can have had one model. */
-    readonly refs: ReadonlyArray<AgentEligibleModelRef>;
-  }>;
-}
-
-const REMOVED_PROVIDERS = "removed";
-
-/**
- * Settings-defined default agent-eligible pool. Membership is a
- * selection default consumed by the composer pool control: toggling a model
- * never configures credentials, activates a provider, or widens authority,
- * and only configured, ready providers expose selectable models.
- */
-function AgentEligibleModelsControls(props: {
-  readonly busy: boolean;
-  readonly instances: ReadonlyArray<ProviderInstance>;
-  readonly observedByInstance: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
-  readonly agentEligibleModels: ReadonlyArray<AgentEligibleModelRef> | undefined;
-  readonly onAgentEligibleModelsChange: (
-    agentEligibleModels: ReadonlyArray<AgentEligibleModelRef>,
-  ) => Promise<boolean>;
-}) {
-  const selected = props.agentEligibleModels ?? [];
-  const selectedKeys = useMemo(
-    () => new Set(selected.map(agentEligibleModelKey)),
-    [props.agentEligibleModels],
-  );
-  const groups = useMemo(() => {
-    const listed: Array<AgentEligibleGroup> = props.instances.map((instance) => {
-      const observed =
-        instance.enabled && !isMediaProfileDriverKind(instance.driverKind)
-          ? props.observedByInstance.get(instance.id)
-          : undefined;
-      const offered =
-        observed === undefined
-          ? []
-          : observed.models.filter((model) =>
-              modelCanTakeDelegatedWork(instance.driverKind, observed, model.id),
-            );
-      return {
-        id: instance.id,
-        name: instance.displayName,
-        mark: <ProviderGlyph displayName={instance.displayName} driverKind={instance.driverKind} />,
-        models: offered.map((model) => ({
-          id: model.id,
-          name: readableModelId(model.displayName),
-          offered: true,
-          refs: [{ providerInstanceId: instance.id, modelId: model.id }],
-        })),
-      };
-    });
-    // A stored model its provider no longer lists stays on show and can be
-    // turned off, so a stale default never silently lingers. Two stored ids can
-    // read as one name ("anthropic/…"), which is then one row with one switch.
-    listed.push({ id: REMOVED_PROVIDERS, name: "Removed providers", models: [] });
-    for (const ref of selected) {
-      const own = listed.findIndex((group) => group.id === ref.providerInstanceId);
-      const at = own < 0 ? listed.length - 1 : own;
-      const group = listed[at];
-      if (group === undefined) continue;
-      if (group.models.some((model) => model.offered && model.id === ref.modelId)) continue;
-      const name = readableModelId(String(ref.modelId));
-      const same = group.models.find((model) => !model.offered && model.name === name);
-      const gone = {
-        id: same?.id ?? ref.modelId,
-        name,
-        offered: false,
-        refs: [...(same?.refs ?? []), ref],
-      };
-      const models =
-        same === undefined
-          ? [...group.models, gone]
-          : group.models.map((model) => (model === same ? gone : model));
-      listed[at] = { ...group, models };
-    }
-    return listed.filter((group) => group.models.length > 0);
-  }, [props.agentEligibleModels, props.instances, props.observedByInstance]);
-  const isOn = (model: AgentEligibleGroup["models"][number]) =>
-    model.refs.some((ref) => selectedKeys.has(agentEligibleModelKey(ref)));
-  const chosen = groups.flatMap((group) => group.models).filter(isOn).length;
-
-  function toggle(refs: ReadonlyArray<AgentEligibleModelRef>, enabled: boolean) {
-    const named = new Set(refs.map(agentEligibleModelKey));
-    const others = selected.filter((value) => !named.has(agentEligibleModelKey(value)));
-    void props.onAgentEligibleModelsChange(enabled ? [...others, ...refs] : others);
-  }
-
-  // The shared fold row in a group of its own: a card whose chevron sat on
-  // the right was one more fold style on the page.
-  return (
-    <section aria-label="Agent-eligible models" className="setgroup agent-eligible-models">
-      <SettingsFold
-        state={chosen === 0 ? "None" : `${chosen} ${chosen === 1 ? "model" : "models"}`}
-        settingId="agent-eligible-models"
-        title="Agent-eligible models"
-      >
-        <p className="settings-section-note" id="agent-eligible-models-list">
-          The models the composer offers when one message goes to several.
-        </p>
-        {groups.length === 0 ? (
-          <SettingsEmptyRow>
-            No model is ready yet. A provider lists its models once it is connected.
-          </SettingsEmptyRow>
-        ) : null}
-        {groups.map((group) => (
-          <SettingGroup key={group.id} label={group.name} mark={group.mark}>
-            {group.models.map((model) => {
-              const key = `${group.id}:${model.id}`;
-              const provider = group.id === REMOVED_PROVIDERS ? "a removed provider" : group.name;
-              const name = `${model.name} from ${provider}`;
-              return (
-                <SettingsCompactRow
-                  key={key}
-                  label={model.name}
-                  labelWraps
-                  meta={model.offered ? undefined : "No longer offered"}
-                  settingId={`agent-eligible-${key}`}
-                  tooltip={String(model.id)}
-                >
-                  <OctantSwitch
-                    checked={isOn(model)}
-                    disabled={props.busy}
-                    label={model.offered ? name : `${name}, no longer offered`}
-                    onCheckedChange={(checked) => toggle(model.refs, checked)}
-                  />
-                </SettingsCompactRow>
-              );
-            })}
-          </SettingGroup>
-        ))}
-      </SettingsFold>
-    </section>
   );
 }
 
@@ -2014,8 +1829,8 @@ function ProviderRow(props: ProviderRowProps) {
               </section>
             </div>
           )}
-          {/* The shared fold row, as Runtime details after it and Agent-eligible
-              models are: a filled pill when open was another fold style. */}
+          {/* The shared fold row, as Runtime details after it is: a filled pill
+              when open was another fold style. */}
           <SettingsFold
             className="provider-details__fold"
             defaultOpen={connectionDetailsStartOpen}

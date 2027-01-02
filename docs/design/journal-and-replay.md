@@ -658,8 +658,8 @@ flowchart LR
     applying them, keep a 100,000-row cap, and refuse to start the host past
     it. The workflow store loads its released-turn records with the rest,
     before the restart continuation paths ask who owns a turn.
-  - Folder research keeps a 100,000-row cap; past it the host starts and
-    research reports unavailable.
+  - Folder research, which only old history holds, keeps a 100,000-row cap; past
+    it the host starts and research reports unavailable.
   - Automations apply rows one batch at a time under the 1,000,000-row cap.
     Past it the host still starts, but the Automation list reports that
     history could not be loaded (the Automation Center says so and that

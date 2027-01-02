@@ -3673,39 +3673,6 @@ describe("useProviderController", () => {
     expect(result.current.defaults.providerOrder).toEqual([secondId, id]);
   });
 
-  it("updates the agent-eligible default pool while preserving permission persistence", async () => {
-    const agentEligibleModels = [
-      { providerInstanceId: id, modelId: decodeProviderModelId("gpt-5.2") },
-      { providerInstanceId: id, modelId: decodeProviderModelId("gpt-5.2-mini") },
-    ];
-    const api = client(snapshot([provider()]));
-    vi.mocked(api.execute).mockResolvedValueOnce({
-      kind: "provider-defaults-updated",
-      defaults: {
-        permissionPersistence: "current-session",
-        agentEligibleModels,
-        version: 1 as never,
-      },
-    });
-    const { result } = renderHook(() => useProviderController({ client: api }));
-    await waitFor(() => expect(result.current.status).toBe("ready"));
-
-    await act(async () => {
-      await expect(result.current.updateAgentEligibleModels(agentEligibleModels)).resolves.toBe(
-        true,
-      );
-    });
-
-    expect(api.execute).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: "update-provider-defaults",
-        permissionPersistence: "current-session",
-        agentEligibleModels,
-      }),
-    );
-    expect(result.current.defaults.agentEligibleModels).toEqual(agentEligibleModels);
-  });
-
   it("updates hidden model defaults while preserving permission persistence", async () => {
     const hiddenModels = [{ providerInstanceId: id, modelId: decodeProviderModelId("gpt-5.2") }];
     const api = client(snapshot([provider()]));

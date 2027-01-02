@@ -136,8 +136,6 @@ function renderFolderlessTranscript(
     send: vi.fn(async () => undefined),
     stop: vi.fn(async () => {}),
     retry: vi.fn(async () => {}),
-    completeWorkItem: vi.fn(),
-    cancelWorkItem: vi.fn(),
     completeFollowUp: vi.fn(),
   };
   act(() =>

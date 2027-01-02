@@ -83,10 +83,7 @@ export interface FolderlessThreadActionsMenuProps {
   readonly moveToAccount?: Pick<
     MoveToAccountDialogProps,
     "accounts" | "continuesOn" | "copiesSession" | "onMove"
-  > & {
-    /** Why the move is not available now; the item shows it, disabled. */
-    readonly unavailableReason?: string;
-  };
+  >;
   /** Present only when this window has a canvas surface to disclose. */
   readonly canvas?: {
     /** Whether the thread already has a Canvas, which the item then shows. */
@@ -344,9 +341,6 @@ export function FolderlessThreadActionsMenu(props: FolderlessThreadActionsMenuPr
             icon: <UserRoundCog aria-hidden="true" size={16} />,
             label: "Move to account…",
             value: "move-to-account",
-            ...(props.moveToAccount.unavailableReason === undefined
-              ? {}
-              : { disabled: true, description: props.moveToAccount.unavailableReason }),
           },
         ]),
     ...(props.canvas === undefined

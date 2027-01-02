@@ -37,9 +37,10 @@ describe("FolderlessSettingsView", () => {
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Enable research by default" })).toBeVisible();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    // Settings keep what you change; only the instructions wait for their own
-    // Save, as every instructions field does, and it rests until they change.
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    // Settings keep what you change. What every thread is told is written once,
+    // on Instructions, so nothing here waits for a Save.
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Search used for research" })).toHaveTextContent(
       "Automatic",
     );
@@ -56,12 +57,6 @@ describe("FolderlessSettingsView", () => {
       screen.getByRole("combobox", { name: "Search used for research" }),
       "Octant web search",
     );
-    await user.clear(screen.getByLabelText("Instructions for text conversations"));
-    await user.type(
-      screen.getByLabelText("Instructions for text conversations"),
-      "Be calm and precise.",
-    );
-    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onUpdate).toHaveBeenLastCalledWith({
       kind: THREAD_COMMAND.text.updateSettings,
@@ -70,7 +65,7 @@ describe("FolderlessSettingsView", () => {
       defaultModelId: "model-b-plus" as never,
       defaultResearchEnabled: true,
       defaultResearchRouting: "searxng",
-      defaultPersonalityInstructions: "Be calm and precise.",
+      defaultPersonalityInstructions: "Be calm, direct, and useful.",
       providerFallback: {
         providerInstanceId: providerA as never,
         modelId: "model-a" as never,

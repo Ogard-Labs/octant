@@ -1000,19 +1000,6 @@ describe("chat contracts", () => {
 
     expect(
       decodeFolderlessThreadCommand({
-        kind: THREAD_COMMAND.text.addWorkItem,
-        threadId: ids.thread,
-        expectedVersion: 1,
-        itemId: ids.workItem,
-        title: "Follow up",
-        status: "pending",
-        position: 0,
-        origin: "user",
-      }).kind,
-    ).toBe(THREAD_COMMAND.text.addWorkItem);
-
-    expect(
-      decodeFolderlessThreadCommand({
         kind: THREAD_COMMAND.text.openFollowUp,
         threadId: ids.thread,
         expectedVersion: 1,
@@ -1206,7 +1193,7 @@ describe("chat contracts", () => {
     ]);
   });
 
-  describe("multi-model pool routing", () => {
+  describe("a thread saved while it could use several models", () => {
     const poolFixture = {
       candidates: [
         { hostId: "local", providerInstanceId: ids.provider, modelId: "model-a" },
@@ -1247,7 +1234,7 @@ describe("chat contracts", () => {
       reason: "The requested model is selected and eligible for this execution unit.",
     } as const;
 
-    it("decodes a thread carrying an optional multi-model pool and rejects an invalid one", () => {
+    it("still decodes the pool it was saved with, and rejects an invalid one", () => {
       const thread = decodeThreadWithoutFolder({ ...threadFixture, multiModelPool: poolFixture });
       expect(thread.multiModelPool).toEqual(poolFixture);
       expect(decodeThreadWithoutFolder(threadFixture).multiModelPool).toBeUndefined();
@@ -1255,31 +1242,6 @@ describe("chat contracts", () => {
         decodeThreadWithoutFolder({
           ...threadFixture,
           multiModelPool: { ...poolFixture, candidates: [poolFixture.candidates[0]] },
-        }),
-      ).toThrow();
-    });
-
-    it("decodes select-chat-multi-model-pool to set or clear the thread's pool", () => {
-      const select = decodeFolderlessThreadCommand({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: ids.thread,
-        expectedVersion: 4,
-        pool: poolFixture,
-      });
-      expect(select.kind).toBe(THREAD_COMMAND.text.selectMultiModelPool);
-      const clear = decodeFolderlessThreadCommand({
-        kind: THREAD_COMMAND.text.selectMultiModelPool,
-        threadId: ids.thread,
-        expectedVersion: 4,
-      });
-      expect(clear.kind).toBe(THREAD_COMMAND.text.selectMultiModelPool);
-      expect(() =>
-        decodeFolderlessThreadCommand({
-          kind: THREAD_COMMAND.text.selectMultiModelPool,
-          threadId: ids.thread,
-          expectedVersion: 4,
-          pool: poolFixture,
-          extra: true,
         }),
       ).toThrow();
     });

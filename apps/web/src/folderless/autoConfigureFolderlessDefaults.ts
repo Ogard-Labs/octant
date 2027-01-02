@@ -4,6 +4,7 @@ import type {
   FolderlessSettings,
 } from "@octant/contracts/folderless-threads";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
+import { UNSENT_TEXT_INSTRUCTIONS } from "@octant/domain/folderless-thread-policy";
 
 type UpdateFolderlessSettingsCommand = Extract<
   FolderlessThreadCommand,
@@ -24,10 +25,30 @@ export function folderlessDefaultModelCommand(
   selection: ModelPickerSelection,
 ): UpdateFolderlessSettingsCommand {
   return {
-    kind: THREAD_COMMAND.text.updateSettings,
-    expectedVersion: settings.version,
+    ...unchangedSettingsCommand(settings),
     defaultProviderInstanceId: selection.providerInstanceId,
     defaultModelId: selection.modelId,
+  };
+}
+
+/** The command that removes the instructions once saved for text threads, which none is sent. */
+export function removeTextInstructionsCommand(
+  settings: FolderlessSettings,
+): UpdateFolderlessSettingsCommand {
+  return {
+    ...unchangedSettingsCommand(settings),
+    defaultPersonalityInstructions: UNSENT_TEXT_INSTRUCTIONS,
+  };
+}
+
+function unchangedSettingsCommand(settings: FolderlessSettings): UpdateFolderlessSettingsCommand {
+  return {
+    kind: THREAD_COMMAND.text.updateSettings,
+    expectedVersion: settings.version,
+    ...(settings.defaultProviderInstanceId === undefined
+      ? {}
+      : { defaultProviderInstanceId: settings.defaultProviderInstanceId }),
+    ...(settings.defaultModelId === undefined ? {} : { defaultModelId: settings.defaultModelId }),
     defaultResearchEnabled: settings.defaultResearchEnabled,
     defaultResearchRouting: settings.defaultResearchRouting,
     defaultPersonalityInstructions: settings.defaultPersonalityInstructions,

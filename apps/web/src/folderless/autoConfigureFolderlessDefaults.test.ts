@@ -4,6 +4,7 @@ import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-th
 import {
   autoConfigureFolderlessDefaults,
   folderlessDefaultModelCommand,
+  removeTextInstructionsCommand,
 } from "./autoConfigureFolderlessDefaults";
 
 const now = "2026-08-06T00:00:00.000Z";
@@ -126,6 +127,27 @@ describe("autoConfigureFolderlessDefaults", () => {
       defaultPersonalityInstructions: "Be calm.",
       searxngBaseUrl: "https://search.example.test",
       providerFallback: fallback,
+    });
+  });
+
+  it("removes only the instructions once saved for text threads", () => {
+    const { settings } = decodeFolderlessThreadBootstrap({
+      settings: {
+        defaultResearchEnabled: true,
+        defaultResearchRouting: "searxng",
+        defaultPersonalityInstructions: "Keep answers short.",
+        version: 2,
+        updatedAt: now,
+      },
+      threads: [],
+    });
+
+    expect(removeTextInstructionsCommand(settings)).toEqual({
+      kind: THREAD_COMMAND.text.updateSettings,
+      expectedVersion: 2,
+      defaultResearchEnabled: true,
+      defaultResearchRouting: "searxng",
+      defaultPersonalityInstructions: "Be calm, direct, and useful.",
     });
   });
 });

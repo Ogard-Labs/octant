@@ -11,7 +11,6 @@ import {
 import { buildWorkOverviewModel } from "../folder/buildWorkOverviewModel";
 import { WorkOverview } from "../folder/WorkOverview";
 import { WorkProjectCoordinator } from "../folder/WorkProjectCoordinator";
-import { WorkResearchPanel } from "../folder/WorkResearchPanel";
 import { ProjectOverview } from "../projects/ProjectOverview";
 import { codeProjectClient, RELEASE_NOTES, VISUAL_NOW } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY } from "./projectPageFixtures";
@@ -87,13 +86,6 @@ export function FolderProjectScene() {
             />
           }
           model={MODEL}
-          research={
-            <WorkResearchPanel
-              briefs={[]}
-              onCreateBrief={async () => ({ kind: "accepted" })}
-              status="ready"
-            />
-          }
         />
       }
     />

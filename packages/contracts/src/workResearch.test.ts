@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_WORK_RESEARCH_EXCERPT_BYTES,
   decodeWorkCitationAnchor,
   decodeWorkResearchBrief,
   decodeWorkResearchBriefId,
-  decodeWorkResearchCommand,
-  decodeWorkResearchCommandResult,
   decodeWorkResearchFrame,
   decodeWorkResearchReportId,
   decodeWorkResearchRequestId,
@@ -39,7 +36,7 @@ const sourceVersion = { contentSha256: sha256, byteSize: 256, observedAt } as co
 const sourcePolicy = {
   allowedKinds: ["web", "file", "user-reference", "mail-export"] as const,
   maxSources: 8,
-  excerptByteBudget: MAX_WORK_RESEARCH_EXCERPT_BYTES,
+  excerptByteBudget: 64_000,
 } as const;
 
 const actor = { kind: "local-user", actorId: ids.actor } as const;
@@ -188,168 +185,8 @@ describe("WorkResearchBrief", () => {
 
 describe("WorkSourceRecord", () => {
   it("decodes a valid fresh source record via the brief round trip", () => {
-    // Source record is exercised through the command/frame round trips below.
+    // Source record is exercised through the frame round trips below.
     expect(source.availability).toEqual("fresh");
-  });
-});
-
-describe("WorkResearchCommand", () => {
-  it("round-trips a create-brief command", () => {
-    const command = {
-      kind: "create-brief",
-      requestId: ids.request,
-      projectId: ids.project,
-      briefId: ids.brief,
-      questions: brief.questions,
-      sourcePolicy,
-      deliverables: brief.deliverables,
-    };
-    expectRoundTrip(decodeWorkResearchCommand, command);
-  });
-
-  it("round-trips an add-source command", () => {
-    const command = {
-      kind: "add-source",
-      requestId: ids.request,
-      projectId: ids.project,
-      briefId: ids.brief,
-      expectedVersion: 1,
-      sourceId: ids.source,
-      sourceKind: "web",
-      sourceRef: "opaque-source-token-1",
-      displayName: "Local-first essay",
-      excerpt: source.excerpt,
-      citationAnchor: "anchor-1",
-      sourceVersion,
-    };
-    expectRoundTrip(decodeWorkResearchCommand, command);
-  });
-
-  it("round-trips a finalize-report command", () => {
-    const command = {
-      kind: "finalize-report",
-      requestId: ids.request,
-      projectId: ids.project,
-      briefId: ids.brief,
-      expectedVersion: 4,
-      reportId: ids.report,
-      producedArtifactRef: "opaque-report-artifact-1",
-    };
-    expectRoundTrip(decodeWorkResearchCommand, command);
-  });
-
-  it("rejects an add-source command carrying a path-separator sourceRef", () => {
-    expect(() =>
-      decodeWorkResearchCommand({
-        kind: "add-source",
-        requestId: ids.request,
-        projectId: ids.project,
-        briefId: ids.brief,
-        expectedVersion: 1,
-        sourceId: ids.source,
-        sourceKind: "web",
-        sourceRef: "folder/source",
-        displayName: "Local-first essay",
-        excerpt: source.excerpt,
-        citationAnchor: "anchor-1",
-        sourceVersion,
-      }),
-    ).toThrow();
-  });
-});
-
-describe("WorkResearchCommandResult", () => {
-  it("round-trips a brief-created result", () => {
-    const result = {
-      kind: "brief-created",
-      requestId: ids.request,
-      brief,
-    };
-    expectRoundTrip(decodeWorkResearchCommandResult, result);
-  });
-
-  it("round-trips a source-added result", () => {
-    const result = {
-      kind: "source-added",
-      requestId: ids.request,
-      brief,
-      source,
-    };
-    expectRoundTrip(decodeWorkResearchCommandResult, result);
-  });
-
-  it("round-trips a report-finalized result", () => {
-    const result = {
-      kind: "report-finalized",
-      requestId: ids.request,
-      brief: { ...brief, status: "finalized", version: 5 },
-      report,
-    };
-    expectRoundTrip(decodeWorkResearchCommandResult, result);
-  });
-
-  it("round-trips an unauthorized result exposing only opaque ids", () => {
-    const result = {
-      kind: "unauthorized",
-      requestId: ids.request,
-      briefId: ids.brief,
-      sourceId: ids.source,
-    };
-    expectRoundTrip(decodeWorkResearchCommandResult, result);
-  });
-
-  it("round-trips an interrupted result", () => {
-    const result = {
-      kind: "interrupted",
-      requestId: ids.request,
-      briefId: ids.brief,
-      sourceId: ids.source,
-      canRetry: true,
-    };
-    expectRoundTrip(decodeWorkResearchCommandResult, result);
-  });
-
-  it("rejects a source-added result whose source belongs to a different brief", () => {
-    expect(() =>
-      decodeWorkResearchCommandResult({
-        kind: "source-added",
-        requestId: ids.request,
-        brief,
-        source: { ...source, briefId: "99999999-9999-4999-8999-999999999999" },
-      }),
-    ).toThrow();
-  });
-
-  it("rejects a report-finalized result whose report belongs to a different project", () => {
-    expect(() =>
-      decodeWorkResearchCommandResult({
-        kind: "report-finalized",
-        requestId: ids.request,
-        brief,
-        report: { ...report, projectId: "99999999-9999-4999-8999-999999999999" },
-      }),
-    ).toThrow();
-  });
-
-  it("rejects a brief-created result whose brief is not draft", () => {
-    expect(() =>
-      decodeWorkResearchCommandResult({
-        kind: "brief-created",
-        requestId: ids.request,
-        brief: { ...brief, status: "finalized" },
-      }),
-    ).toThrow();
-  });
-
-  it("rejects a failed result whose message carries a path separator", () => {
-    expect(() =>
-      decodeWorkResearchCommandResult({
-        kind: "failed",
-        requestId: ids.request,
-        reason: "failed",
-        message: "read /Users/example/secret failed",
-      }),
-    ).toThrow();
   });
 });
 

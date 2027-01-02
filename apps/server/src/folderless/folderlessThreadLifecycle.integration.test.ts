@@ -53,7 +53,6 @@ const ids = {
   providerA: "86000000-0000-4000-8000-000000000003",
   providerB: "86000000-0000-4000-8000-000000000004",
   attachment: "86000000-0000-4000-8000-000000000005",
-  workItem: "86000000-0000-4000-8000-000000000006",
   settingsEvent: "86000000-0000-4000-8000-000000000007",
 } as const;
 
@@ -1306,16 +1305,6 @@ describe("Chat lifecycle integration", () => {
     });
 
     await fixture.service.execute({
-      kind: THREAD_COMMAND.text.addWorkItem,
-      threadId: created.thread.id,
-      expectedVersion: 0 as AggregateVersion,
-      itemId: ids.workItem,
-      title: "Review the handoff",
-      status: "pending",
-      position: 0,
-      origin: "user",
-    });
-    await fixture.service.execute({
       kind: THREAD_COMMAND.text.openFollowUp,
       threadId: created.thread.id,
       expectedVersion: 0 as AggregateVersion,
@@ -1333,9 +1322,6 @@ describe("Chat lifecycle integration", () => {
         },
       },
     });
-    expect(restarted.workItems).toEqual([
-      expect.objectContaining({ id: ids.workItem, title: "Review the handoff" }),
-    ]);
     expect(restarted.followUp).toMatchObject({ state: "open", reason: "Review the handoff" });
     const archived = await fixture.service.execute({
       kind: THREAD_COMMAND.text.changeLifecycle,

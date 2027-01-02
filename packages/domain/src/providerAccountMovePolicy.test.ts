@@ -32,7 +32,6 @@ describe("moving a thread to another provider account", () => {
       decideProviderAccountMove({
         actor: person,
         turnRunning: false,
-        modelPoolOn: false,
         from: work,
         to: personal,
       }),
@@ -46,7 +45,6 @@ describe("moving a thread to another provider account", () => {
       decideProviderAccountMove({
         actor: device,
         turnRunning: false,
-        modelPoolOn: false,
         from: work,
         to: personal,
       }).kind,
@@ -69,7 +67,6 @@ describe("moving a thread to another provider account", () => {
         decideProviderAccountMove({
           actor,
           turnRunning: false,
-          modelPoolOn: false,
           from: work,
           to: personal,
         }),
@@ -77,18 +74,16 @@ describe("moving a thread to another provider account", () => {
     }
   });
 
-  it("refuses while a turn runs or a model pool is on, and to an account of another provider, turned off, or the same", () => {
+  it("refuses while a turn runs, and to an account of another provider, turned off, or the same", () => {
     const refusal = (input: Partial<Parameters<typeof decideProviderAccountMove>[0]>) =>
       decideProviderAccountMove({
         actor: person,
         turnRunning: false,
-        modelPoolOn: false,
         from: work,
         to: personal,
         ...input,
       });
     expect(refusal({ turnRunning: true })).toMatchObject({ reason: "turn-running" });
-    expect(refusal({ modelPoolOn: true })).toMatchObject({ reason: "model-pool" });
     expect(refusal({ to: { ...personal, driverKind: "codex" } })).toMatchObject({
       reason: "other-provider",
     });
@@ -138,7 +133,6 @@ describe("handing a thread off when its account hits its usage limit", () => {
     targetProviderInstanceId: String(personal.id),
     lastStopId: undefined,
     limitStopId: "turn-1",
-    modelPoolOn: false,
     from,
     to,
   };
@@ -172,19 +166,10 @@ describe("handing a thread off when its account hits its usage limit", () => {
     ).toMatchObject({ kind: "stopped", message: expect.stringContaining("usage limit too") });
   });
 
-  it("refuses the opt-in on a pooled thread and from anyone but the person", () => {
-    expect(
-      decideUsageLimitHandoffSetting({
-        actor: person,
-        modelPoolOn: true,
-        from: work,
-        to: personal,
-      }),
-    ).toMatchObject({ kind: "refused", reason: "model-pool" });
+  it("refuses the opt-in from anyone but the person", () => {
     expect(
       decideUsageLimitHandoffSetting({
         actor: undefined,
-        modelPoolOn: false,
         from: work,
         to: personal,
       }),
@@ -192,7 +177,6 @@ describe("handing a thread off when its account hits its usage limit", () => {
     expect(
       decideUsageLimitHandoffSetting({
         actor: person,
-        modelPoolOn: false,
         from: work,
         to: personal,
       }),
@@ -202,7 +186,6 @@ describe("handing a thread off when its account hits its usage limit", () => {
     expect(
       decideUsageLimitHandoffSetting({
         actor: person,
-        modelPoolOn: false,
         from: personal,
         to: personal,
         namedByHandoff: true,
@@ -212,18 +195,16 @@ describe("handing a thread off when its account hits its usage limit", () => {
     expect(
       decideUsageLimitHandoffSetting({
         actor: person,
-        modelPoolOn: false,
         from: personal,
         to: personal,
       }),
     ).toMatchObject({ kind: "refused", reason: "same-account" });
-    expect(
-      decideUsageLimitHandoffSetting({ actor: person, modelPoolOn: true, from: work, to: "off" }),
-    ).toEqual({ kind: "moves" });
+    expect(decideUsageLimitHandoffSetting({ actor: person, from: work, to: "off" })).toEqual({
+      kind: "moves",
+    });
     expect(
       decideUsageLimitHandoffSetting({
         actor: undefined,
-        modelPoolOn: false,
         from: work,
         to: "off",
       }),
@@ -256,7 +237,7 @@ describe("continuing a thread on the account it was handed to", () => {
   });
 
   it("refuses continue-there toward an account whose sign-in refuses unattended runs", () => {
-    const input = { actor: person, modelPoolOn: false, from: work, to: personal } as const;
+    const input = { actor: person, from: work, to: personal } as const;
     expect(
       decideUsageLimitHandoffSetting({
         ...input,
@@ -316,14 +297,13 @@ describe("a usage-limit stop left to the thread's account handoff", () => {
   };
   const left = (
     thread: Parameters<typeof stopLeftToUsageLimitHandoff>[0]["thread"],
-    options: { readonly to?: typeof accountB | undefined; readonly modelPoolOn?: boolean } = {
+    options: { readonly to?: typeof accountB | undefined } = {
       to: accountB,
     },
   ) =>
     stopLeftToUsageLimitHandoff({
       thread,
       stopId: "stop-1",
-      modelPoolOn: options.modelPoolOn ?? false,
       from: accountA,
       to: "to" in options ? options.to : accountB,
     });
@@ -340,10 +320,9 @@ describe("a usage-limit stop left to the thread's account handoff", () => {
   it("is not the handoff's when the opt-in is off, refused, or already stopped on this stop", () => {
     expect(left({})).toBe(false);
     expect(left({ providerHandoff: { releasedStopId: "an-earlier-stop" } })).toBe(false);
-    // The account it would move to is disabled or gone, or a pool is on.
+    // The account it would move to is disabled or gone.
     expect(left(handingOff, { to: { ...accountB, enabled: false } })).toBe(false);
     expect(left(handingOff, { to: undefined })).toBe(false);
-    expect(left(handingOff, { modelPoolOn: true })).toBe(false);
     // The opt-in names the account the thread is already on.
     expect(left({ usageLimitHandoff: { providerInstanceId: String(accountA.id) } })).toBe(false);
     // The handoff already acted on this stop and stopped.

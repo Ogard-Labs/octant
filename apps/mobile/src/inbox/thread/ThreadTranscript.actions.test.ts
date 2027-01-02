@@ -521,8 +521,6 @@ describe("loading earlier turns", () => {
         activeAttempt: undefined,
         retryableAttempt: undefined,
         retry: async () => undefined,
-        completeWorkItem: () => undefined,
-        cancelWorkItem: () => undefined,
         completeFollowUp: () => undefined,
       } as never,
     });

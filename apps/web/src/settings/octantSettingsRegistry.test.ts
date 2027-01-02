@@ -693,7 +693,6 @@ describe("octantSettingsRegistry", () => {
       ["next-message-suggestions-folder", "app"],
       ["text-default-model", "app"],
       ["text-fallback-model", "app"],
-      ["text-personality", "app"],
       ["text-research-enabled", "app"],
       ["text-research-backend", "app"],
       ["text-restart-continuation", "mode"],
@@ -948,7 +947,6 @@ describe("octantSettingsRegistry", () => {
       "provider-usage-access",
       "provider-credential-pass-through",
       "provider-credential-pass-through-add",
-      "agent-eligible-models",
       "opencode-managed-update",
       "provider-display-name",
       "provider-binary-path",
@@ -1337,6 +1335,9 @@ describe("octantSettingsRegistry", () => {
  * a page of its own, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // Shown only while an old text waits for an answer: search lands on Your
+  // instructions, right above it.
+  "saved-text-instructions",
   // Update all computers, in a browser: search lands on the Updates row, whose
   // keywords hold it.
   "app-updates-all",
@@ -1458,7 +1459,6 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "github-profile-*": "github-connection",
   "resource-*": "resource-limits",
   "custom-image-source-*": "custom-image-sources",
-  "agent-eligible-*": "agent-eligible-models",
   "sync-bucket-*": "sync-bucket",
   "connect-accept-*": "connect-accept",
   "connect-entry-*": "computers-list",

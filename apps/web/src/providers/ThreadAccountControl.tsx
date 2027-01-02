@@ -31,8 +31,6 @@ export interface ThreadAccountControlProps {
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
   readonly usageLimitHandoff: ThreadUsageLimitHandoff | undefined;
-  /** Why neither choice is available now (a model pool is on); the menu shows it. */
-  readonly unavailableReason?: string;
   /** Present where the thread offers Move to account here rather than elsewhere. */
   readonly onMove?: (providerInstanceId: ProviderInstanceId) => Promise<string | undefined>;
   /**
@@ -131,9 +129,7 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
           ...handoffTargets.map((target) => ({
             value: String(target.id),
             label: `Hand off to ${target.name}`,
-            description:
-              props.unavailableReason ?? "When this account hits its usage limit, once per limit",
-            ...(props.unavailableReason === undefined ? {} : { disabled: true }),
+            description: "When this account hits its usage limit, once per limit",
           })),
         ]}
         {...(props.onMove === undefined || targets.length === 0
@@ -143,7 +139,6 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
                 {
                   label: "Move to account…",
                   onSelect: () => setMoveOpen(true),
-                  ...(props.unavailableReason === undefined ? {} : { disabled: true }),
                 },
               ],
             })}
@@ -173,10 +168,7 @@ export function ThreadAccountControl(props: ThreadAccountControlProps) {
           <OctantSwitch
             checked={props.usageLimitHandoff?.continuesTurn === true}
             describedBy="thread-continue-there"
-            disabled={props.disabled === true || props.unavailableReason !== undefined}
-            {...(props.unavailableReason === undefined
-              ? {}
-              : { disabledReason: props.unavailableReason })}
+            disabled={props.disabled === true}
             label="And continue there"
             onCheckedChange={(checked) => void changeContinuation(checked)}
           />

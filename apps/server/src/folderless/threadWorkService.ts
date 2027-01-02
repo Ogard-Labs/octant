@@ -7,21 +7,17 @@ import {
   EventId,
   UtcTimestamp,
   decodeFolderlessThreadFailure,
-  decodeThreadWorkRequest,
+  decodeThreadFollowUpRequest,
   type ThreadFollowUpCommand,
-  type ThreadWorkCommand,
   type FolderlessThreadFailure,
   type ThreadId,
   type ThreadFollowUp,
   type ThreadFollowUpUpdated,
-  type ThreadWorkUpdated,
 } from "@octant/contracts";
 import {
   ThreadWorkPolicyRejected,
-  applyThreadWorkCommand,
   completeFollowUp,
   evaluateFollowUpTrigger,
-  type ThreadWorkList,
 } from "@octant/domain/thread-work-policy";
 import { defaultShellSettings } from "@octant/domain";
 import { Schema } from "effect";
@@ -36,7 +32,6 @@ import {
   hasProcessedFollowUpTrigger,
   readAggregateVersion,
   readThreadFollowUp,
-  readThreadWorkList,
   readThreadWorkState,
   type ProjectedThreadWorkState,
 } from "../persistence/folderlessThreadProjection";
@@ -46,8 +41,6 @@ const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
-
-export type ThreadWorkCommandResult = ThreadWorkUpdated | ThreadFollowUpUpdated;
 
 export interface ThreadFollowUpTriggerObservation {
   readonly threadId: ThreadId;
@@ -88,17 +81,10 @@ export class ThreadWorkService {
     return readThreadWorkState(this.#persistence.connection, threadId);
   }
 
-  async execute(input: unknown): Promise<ThreadWorkCommandResult> {
+  async execute(input: unknown): Promise<ThreadFollowUpUpdated> {
     try {
       this.#assertTextThreadsEnabled();
-      const command = decodeThreadWorkRequest(input);
-      if (
-        command.kind === THREAD_COMMAND.text.openFollowUp ||
-        command.kind === THREAD_COMMAND.text.completeFollowUp
-      ) {
-        return await this.#executeFollowUp(command);
-      }
-      return await this.#executeWork(command);
+      return await this.#executeFollowUp(decodeThreadFollowUpRequest(input));
     } catch (error) {
       throw this.#mapFailure(error);
     }
@@ -150,40 +136,6 @@ export class ThreadWorkService {
       ) {
         return this.#requireFollowUpProjection(input.threadId);
       }
-      throw this.#mapFailure(error);
-    }
-  }
-
-  async #executeWork(command: ThreadWorkCommand): Promise<ThreadWorkUpdated> {
-    this.#assertReady();
-    this.#assertMutableThread(command.threadId);
-    try {
-      const current = readThreadWorkList(this.#persistence.connection, command.threadId);
-      const timestamp = decodeTimestamp(this.#clock());
-      const next = applyThreadWorkCommand(current, command, timestamp);
-      const changedItems = this.#changedWorkItems(current, next);
-      if (changedItems.length === 0) {
-        throw new ThreadWorkServiceError({
-          category: "invalid",
-          message: "No to-do or follow-up changed.",
-        });
-      }
-
-      this.#persistence.journal.append({
-        aggregate: { aggregateType: "thread-work-list", aggregateId: command.threadId },
-        expectedVersion: command.expectedVersion,
-        events: changedItems.map((workItem) =>
-          this.#pendingEvent(
-            "thread.work-updated@1",
-            { kind: "work-updated", workItem: this.#serializeWorkItem(workItem) },
-            command.threadId,
-          ),
-        ),
-      });
-
-      const authoritative = this.#requireWorkItem(command.threadId, changedItems.at(-1)!.id);
-      return { kind: "work-updated", workItem: authoritative };
-    } catch (error) {
       throw this.#mapFailure(error);
     }
   }
@@ -259,35 +211,9 @@ export class ThreadWorkService {
     });
   }
 
-  #serializeWorkItem(item: ThreadWorkList["items"][number]): ThreadWorkList["items"][number] {
-    const { detail, ...rest } = item;
-    return detail === undefined ? rest : { ...rest, detail };
-  }
-
   #serializeFollowUp(followUp: ThreadFollowUp): ThreadFollowUp {
     const { completedAt, ...rest } = followUp;
     return completedAt === undefined ? rest : { ...rest, completedAt };
-  }
-
-  #changedWorkItems(before: ThreadWorkList, after: ThreadWorkList): ThreadWorkList["items"] {
-    const beforeById = new Map(before.items.map((item) => [String(item.id), item]));
-    return after.items.filter((item) => {
-      const previous = beforeById.get(String(item.id));
-      return previous === undefined || JSON.stringify(previous) !== JSON.stringify(item);
-    });
-  }
-
-  #requireWorkItem(threadId: ThreadId, itemId: ThreadWorkList["items"][number]["id"]) {
-    const item = readThreadWorkList(this.#persistence.connection, threadId).items.find(
-      (candidate) => String(candidate.id) === String(itemId),
-    );
-    if (item === undefined) {
-      throw new ThreadWorkServiceError({
-        category: "invalid",
-        message: "Thread work item projection is inconsistent.",
-      });
-    }
-    return item;
   }
 
   #requireFollowUpProjection(threadId: ThreadId): ThreadFollowUp {
@@ -356,7 +282,7 @@ export class ThreadWorkService {
     if (thread?.toolsOff === true) {
       throw new ThreadWorkServiceError({
         category: "unauthorized",
-        message: "Work items and follow-ups are unavailable with Tools off.",
+        message: "Follow-ups are unavailable with Tools off.",
       });
     }
     if (thread?.lifecycle !== "active") {
@@ -399,7 +325,7 @@ export class ThreadWorkService {
         return new ThreadWorkServiceError(
           decodeFolderlessThreadFailure({
             category: "stale",
-            message: "Thread work changed; reload and retry.",
+            message: "Thread follow-up changed; reload and retry.",
           }),
         );
       }
@@ -411,7 +337,7 @@ export class ThreadWorkService {
       return new ThreadWorkServiceError(
         decodeFolderlessThreadFailure({
           category: "stale",
-          message: "Thread work changed; reload and retry.",
+          message: "Thread follow-up changed; reload and retry.",
         }),
       );
     }
@@ -422,7 +348,7 @@ export class ThreadWorkService {
       return new ThreadWorkServiceError(
         decodeFolderlessThreadFailure({
           category: "invalid",
-          message: "Thread work command is invalid.",
+          message: "Thread follow-up command is invalid.",
         }),
       );
     }
@@ -433,7 +359,7 @@ export class ThreadWorkService {
     return new ThreadWorkServiceError(
       decodeFolderlessThreadFailure({
         category: "unavailable",
-        message: persistenceFailureMessage(error, "Thread work storage is unavailable."),
+        message: persistenceFailureMessage(error, "Thread follow-up storage is unavailable."),
       }),
     );
   }
