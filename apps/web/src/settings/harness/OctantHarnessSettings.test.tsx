@@ -257,14 +257,14 @@ describe("Models › Octant Harness", () => {
     ).toBeVisible();
   });
 
-  it("says the model picker offers them, or will once the harness is on", () => {
+  it("says the model picker offers them once the harness is on, only while it is off", () => {
     renderPage();
     const models = screen.getByRole("region", { name: "Models" });
-    expect(models).toHaveTextContent("What the model picker offers from your endpoints.");
+    expect(models).not.toHaveTextContent("The model picker offers these");
     cleanup();
     renderPage({ control: harnessControl(false).control });
     expect(screen.getByRole("region", { name: "Models" })).toHaveTextContent(
-      "What the model picker offers once Octant Harness is on.",
+      "The model picker offers these once Octant Harness is on.",
     );
   });
 

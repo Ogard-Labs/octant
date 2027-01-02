@@ -152,7 +152,7 @@ export function HarnessTools(props: {
   const elsewhere = [...blockedNames].filter((name) => !SWITCHED.has(name));
   return (
     <SettingsSection
-      description="What Octant Harness may use. A change applies the next time it starts in a thread."
+      description="A change applies the next time Octant Harness starts in a thread."
       title="Tools"
     >
       {client === undefined ? (

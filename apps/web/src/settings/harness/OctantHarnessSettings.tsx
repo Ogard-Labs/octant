@@ -116,11 +116,16 @@ export function OctantHarnessSettings(props: OctantHarnessSettingsProps) {
       />
       <div className="settings-section-stack" hidden={endpointOpen}>
         <SettingsSection
-          description={`What the model picker offers ${
-            settings?.enabled === false ? "once Octant Harness is on" : "from your endpoints"
-          }. A model's name opens its context window${
-            onModelPriceChange === undefined ? "" : " and price"
-          }.`}
+          description={
+            <>
+              {settings?.enabled === false
+                ? "The model picker offers these once Octant Harness is on. "
+                : null}
+              {onModelPriceChange === undefined
+                ? "A model's name opens its context window."
+                : "A model's name opens its context window and price."}
+            </>
+          }
           title="Models"
         >
           <SettingAnchor
