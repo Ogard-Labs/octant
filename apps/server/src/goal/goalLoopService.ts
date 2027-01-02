@@ -221,6 +221,14 @@ function refusedRoundWait(inARow: number): number {
   return Math.min(MAX_REFUSED_ROUND_WAIT_MS, REFUSED_ROUND_WAIT_MS * 2 ** (inARow - 1));
 }
 
+/**
+ * A round's reason, as much of it as the round's record holds. A provider's own
+ * words can be longer, and a round that cannot be recorded ends the loop unsaid.
+ */
+function recordedDetail(detail: string | undefined): string | undefined {
+  return detail?.trim().slice(0, 512).trim() || undefined;
+}
+
 /** The newest rounds, as many as one answer holds. The journal keeps every one. */
 function withRound(
   rounds: ReadonlyArray<GoalLoopRound>,
@@ -439,6 +447,9 @@ export class GoalLoopService {
         }
       }
 
+      const detail = usageRecorded
+        ? recordedDetail(outcome.detail)
+        : "The round ran but its spend could not be recorded against the goal.";
       const round = decodeGoalLoopRound({
         roundId,
         loopId: record.loop.id,
@@ -446,11 +457,7 @@ export class GoalLoopService {
         ...(checkpointId === undefined ? {} : { checkpointId }),
         authority: decision.authority,
         outcome: usageRecorded ? outcome.outcome : "failed",
-        ...(usageRecorded
-          ? outcome.detail === undefined
-            ? {}
-            : { detail: outcome.detail }
-          : { detail: "The round ran but its spend could not be recorded against the goal." }),
+        ...(detail === undefined ? {} : { detail }),
         tokensSpent: outcome.tokensSpent,
         startedAt,
         endedAt: this.#dependencies.clock(),

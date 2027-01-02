@@ -440,6 +440,25 @@ describe("scheduling the next round", () => {
     expect(scheduleNextRound).toHaveBeenCalledWith(threadId);
   });
 
+  const errorPage = `The model answered with an error page: ${"<p>".repeat(2_000)}`;
+
+  it.each([
+    ["longer than its record holds", errorPage, errorPage.slice(0, 512)],
+    ["empty", "", undefined],
+  ])("records a round whose reason is %s, and goes on", async (_case, detail, recorded) => {
+    const scheduleNextRound = vi.fn();
+    const h = harness({ scheduleNextRound, round: { outcome: "failed", detail } });
+    await started(h);
+
+    await h.service.advance(threadId);
+
+    const { loop, rounds } = h.service.read(threadId);
+    expect(loop).toMatchObject({ status: "running", roundsRun: 1 });
+    expect(rounds.map((round) => round.detail)).toEqual([recorded]);
+    expect(journaled(h.journal)).toContain("goal-loop-round-recorded@1");
+    expect(scheduleNextRound).toHaveBeenCalledExactlyOnceWith(threadId);
+  });
+
   it("does not schedule another round once the loop completed its goal", async () => {
     const scheduleNextRound = vi.fn();
     const h = harness({
