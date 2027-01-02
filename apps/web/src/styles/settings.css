@@ -3347,7 +3347,7 @@ html[data-octant-increased-contrast="true"]
   padding-top: var(--oct-space-1);
 }
 
-/* The rows under Scenery and the ones for the glass, the accent and the density
+/* The rows under Background and the ones for the glass, the accent and the density
    are one group. They are two sections for a screen reader and for a link. */
 .settings-theme-editor > .settings-theme-editor__look {
   margin-top: calc(-1 * var(--oct-settings-section-gap));

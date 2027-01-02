@@ -160,6 +160,15 @@ function knownGrounds(background: AppBackground): RememberedAppBackgrounds {
 }
 
 /**
+ * The photo a person last had, in use or left for another ground. A photo shown
+ * as it is lets go of the one in two tones, so that one is the later of two.
+ */
+export function lastPhoto(background: AppBackground): SidebarBackgroundId | undefined {
+  const { photo, pixels } = knownGrounds(background);
+  return pixels?.backgroundId ?? photo?.backgroundId;
+}
+
+/**
  * The dials `kind` takes over with: the print it was left with or, the first
  * time, the print in use. A first photo is shown as a picture of ours is instead,
  * whole and as it is: the stored dials say 42% and a dither, which is how a photo

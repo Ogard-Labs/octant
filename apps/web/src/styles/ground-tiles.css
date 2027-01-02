@@ -34,8 +34,8 @@
   white-space: nowrap;
 }
 
-/* A line under the tiles. It is there from the first paint, so an answer to an
-   upload moves nothing. */
+/* A line under the tiles. What came of adding a photo or removing one takes the
+   place of what a photo may be, so nothing below it moves. */
 .ground-picker__note {
   margin: var(--oct-space-3) 0 0;
   color: var(--oct-meta);
@@ -43,8 +43,14 @@
   line-height: 1.45;
 }
 
-.ground-picker__note[data-tone="said"] {
+.ground-picker__note[role="status"] {
   color: var(--oct-fg);
+}
+
+/* It is under every kind from the first paint, for a screen reader to listen to,
+   and takes no room until there is something to say. */
+.ground-picker__note:empty {
+  margin: 0;
 }
 
 .ground-tiles {
@@ -155,8 +161,7 @@
 }
 
 /* A photo a person added can be taken away again. The mark shows on the tile
-   that is pointed at or has the focus, and asks over the same tile, so nothing
-   round it moves. */
+   that is pointed at, or that a key has moved the focus to. */
 .ground-photo {
   position: relative;
   min-width: 0;
@@ -189,22 +194,8 @@
   color: var(--octant-text-primary);
 }
 
-.ground-photo:is(:hover, :focus-within) .ground-photo__remove {
+.ground-photo:is(:hover, :has(:focus-visible)) .ground-photo__remove {
   opacity: 1;
-}
-
-.ground-photo__confirm {
-  position: absolute;
-  inset: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: center;
-  align-items: center;
-  justify-content: center;
-  gap: var(--oct-space-1);
-  aspect-ratio: 8 / 5;
-  border-radius: var(--oct-radius-md);
-  background: color-mix(in oklab, var(--oct-bg) 86%, transparent);
 }
 
 @media (hover: none) {

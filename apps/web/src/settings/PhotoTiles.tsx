@@ -1,5 +1,5 @@
 import type { SidebarBackgroundId, SidebarBackgroundMetadata } from "@octant/contracts/theme";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AddPictureTile, GroundTile, PictureTile, useTilesInPlace } from "../theme/GroundPicker";
 import {
   ADDED_PHOTO_TYPES,
@@ -7,9 +7,12 @@ import {
   photoName,
   type BuiltinPicture,
 } from "../theme/groundChoices";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantRadioGroup } from "../ui/base/OctantRadioGroup";
 import { Image as ImageIcon, X } from "../ui/icons";
+import type { Photos } from "./usePhotos";
 
 /** The host's shared background image library, read through the window's authority. */
 export interface BackgroundImageLibrary {
@@ -20,116 +23,92 @@ export interface BackgroundImageLibrary {
   readonly remove?: (backgroundId: string) => Promise<void>;
 }
 
+/** What a tile needs to know of a person's own photo. */
+type OwnPhoto = Pick<SidebarBackgroundMetadata, "id" | "displayName">;
+
 const LIMITS = "Your own: PNG, JPEG or WebP, up to 8 MB and 4096×4096.";
 
 /**
  * Photos to choose from: a tile that adds one, the person's own from this
- * computer, and the ones that come with Octant. An added photo is shown at once.
+ * computer, and the ones that come with Octant.
  */
 export function PhotoTiles(props: {
   readonly library: BackgroundImageLibrary | undefined;
+  readonly photos: Photos;
   /** The tile in use, by the picture's id or the photo's. */
   readonly chosen: string;
+  /** The photo the person last had, in use or not. */
+  readonly last: SidebarBackgroundId | undefined;
+  readonly onAdd: (file: File) => void;
   readonly onPicture: (presetId: BuiltinPicture["id"]) => void;
   readonly onPhoto: (photoId: SidebarBackgroundId) => void;
 }) {
-  const { chosen, library } = props;
-  const [photos, setPhotos] = useState<ReadonlyArray<SidebarBackgroundMetadata>>([]);
-  const [status, setStatus] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [confirmingRemoval, setConfirmingRemoval] = useState<string>();
-  const inPlace = useTilesInPlace(photos);
+  const { chosen, last, library, photos } = props;
+  const { list, look, unlisted } = photos;
+  useEffect(look, [look]);
 
-  useEffect(() => {
-    if (library === undefined) return;
-    let cancelled = false;
-    library
-      .list()
-      .then((list) => {
-        if (cancelled) return;
-        // An upload that finished while this list was in flight is not in it
-        // yet; keep what the row already knows rather than let a stale list
-        // take a fresh photo away.
-        setPhotos((current) => {
-          const listed = new Set(list.map((photo) => String(photo.id)));
-          return [...current.filter((photo) => !listed.has(String(photo.id))), ...list];
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("Octant could not list the photos on this computer.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [library]);
+  // A host that cannot list its photos must not hide the way back to one.
+  const own = useMemo<ReadonlyArray<OwnPhoto>>(
+    () =>
+      unlisted && last !== undefined && list.every(({ id }) => id !== last)
+        ? [...list, { id: last, displayName: "Your photo" }]
+        : list,
+    [last, list, unlisted],
+  );
+  const inPlace = useTilesInPlace(own);
 
-  /** One thing at a time, with what it says when it is done or why it was refused. */
-  const answer = async (work: () => Promise<string>, refused: string) => {
-    setBusy(true);
-    setStatus(undefined);
-    try {
-      setStatus(await work());
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : refused);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [asking, setAsking] = useState<OwnPhoto>();
+  const tiles = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
 
-  const add = (file: File) => {
-    if (library === undefined) return;
-    void answer(async () => {
-      const added = await library.upload(file);
-      setPhotos((current) => [added, ...current.filter((photo) => photo.id !== added.id)]);
-      props.onPhoto(added.id);
-      return "Photo added.";
-    }, "The photo could not be uploaded.");
-  };
-
-  const remove = (photo: SidebarBackgroundMetadata) => {
-    setConfirmingRemoval(undefined);
-    const take = library?.remove;
-    if (take === undefined) return;
-    void answer(async () => {
-      await take(String(photo.id));
-      setPhotos((current) => current.filter((candidate) => candidate.id !== photo.id));
-      return "Photo removed.";
-    }, "The photo could not be removed.");
+  const remove = async (photo: OwnPhoto) => {
+    // Its own cross goes with it, so the focus goes to the one beside it.
+    const crosses = [
+      ...(tiles.current?.querySelectorAll<HTMLButtonElement>(".ground-photo__remove") ?? []),
+    ];
+    const at = crosses.findIndex((cross) => cross === opener.current);
+    const beside = crosses[at + 1] ?? crosses[at - 1] ?? addButton.current;
+    if (await photos.remove(photo.id)) opener.current = beside;
+    setAsking(undefined);
   };
 
   return (
     <>
-      <div className="ground-tiles">
+      <div className="ground-tiles" ref={tiles}>
         <AddPictureTile
           accept={ADDED_PHOTO_TYPES}
-          disabled={busy || library === undefined}
+          disabled={photos.busy || library === undefined}
           inputLabel="Choose a photo to upload"
-          onPick={add}
+          onPick={props.onAdd}
+          ref={addButton}
         />
         <OctantRadioGroup
           aria-label="Photo"
           className="ground-tiles__choices"
           onValueChange={(next) => {
-            setStatus(undefined);
             const picture = PHOTOGRAPHS.find(({ id }) => id === next);
             if (picture !== undefined) props.onPicture(picture.id);
-            const photo = photos.find(({ id }) => String(id) === next);
+            const photo = own.find(({ id }) => String(id) === next);
             if (photo !== undefined) props.onPhoto(photo.id);
           }}
           value={inPlace ? chosen : ""}
         >
-          {photos.map((photo) => (
+          {own.map((photo) => (
             <OwnPhotoTile
-              busy={busy}
-              confirming={confirmingRemoval === String(photo.id)}
+              busy={photos.busy}
               key={String(photo.id)}
               library={library}
-              onAskRemove={() => setConfirmingRemoval(String(photo.id))}
-              onKeep={() => setConfirmingRemoval(undefined)}
-              onRemove={() => remove(photo)}
-              photo={photo}
               // The host refuses to delete the photo in use.
-              removable={library?.remove !== undefined && chosen !== String(photo.id)}
+              onRemove={
+                library?.remove === undefined || unlisted || chosen === String(photo.id)
+                  ? undefined
+                  : (cross) => {
+                      opener.current = cross;
+                      setAsking(photo);
+                    }
+              }
+              photo={photo}
             />
           ))}
           {PHOTOGRAPHS.map((picture) => (
@@ -137,30 +116,38 @@ export function PhotoTiles(props: {
           ))}
         </OctantRadioGroup>
       </div>
-      <p className="ground-picker__note" {...(status === undefined ? {} : { "data-tone": "said" })}>
-        <span role="status">{status ?? ""}</span>
-        {status === undefined ? LIMITS : null}
-      </p>
+      {photos.said === undefined ? <p className="ground-picker__note">{LIMITS}</p> : null}
+      <OctantDialogPresence>
+        {asking === undefined ? null : (
+          <OctantConfirmDialog
+            confirmLabel="Remove photo"
+            destructive
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => void remove(asking)}
+            pending={photos.busy}
+            restoreFocus={opener}
+            title={`Remove ${asking.displayName}?`}
+          >
+            Octant deletes its copy. The file you added stays where it is.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
     </>
   );
 }
 
 /**
- * One of the person's photos: a tile that uses it, and a small Remove that shows
- * while the tile is pointed at or has the focus. Asking to remove swaps that for
- * Remove and Keep over the same tile, so nothing around it moves.
+ * One of the person's photos: a tile that uses it, and a small cross that shows
+ * while the tile is pointed at or has the focus, and asks before it removes.
  */
 function OwnPhotoTile(props: {
   readonly busy: boolean;
-  readonly confirming: boolean;
   readonly library: BackgroundImageLibrary | undefined;
-  readonly onAskRemove: () => void;
-  readonly onKeep: () => void;
-  readonly onRemove: () => void;
-  readonly photo: SidebarBackgroundMetadata;
-  readonly removable: boolean;
+  /** Called with the cross that was pressed. Undefined when the photo has to stay. */
+  readonly onRemove: ((cross: HTMLButtonElement) => void) | undefined;
+  readonly photo: OwnPhoto;
 }) {
-  const { photo } = props;
+  const { onRemove, photo } = props;
   const url = usePhotoUrl(props.library, String(photo.id));
   return (
     <div className="ground-photo" title={photo.displayName}>
@@ -168,33 +155,20 @@ function OwnPhotoTile(props: {
         {url === null ? <ImageIcon size={16} /> : null}
         {typeof url === "string" ? <img alt="" className="ground-tile__picture" src={url} /> : null}
       </GroundTile>
-      {props.removable && !props.confirming ? (
+      {onRemove === undefined ? null : (
         <OctantIconButton
           className="ground-photo__remove"
           disabled={props.busy}
+          focusableWhenDisabled
           label={`Remove ${photo.displayName}`}
-          onClick={props.onAskRemove}
+          onClick={(event) => onRemove(event.currentTarget)}
           type="button"
         >
           <span aria-hidden="true" className="ground-photo__remove-mark">
             <X size={12} />
           </span>
         </OctantIconButton>
-      ) : null}
-      {props.confirming ? (
-        <div
-          aria-label={`Remove ${photo.displayName}?`}
-          className="ground-photo__confirm"
-          role="group"
-        >
-          <OctantButton onClick={props.onRemove} size="xs" type="button" variant="destructive">
-            Remove
-          </OctantButton>
-          <OctantButton onClick={props.onKeep} size="xs" type="button" variant="secondary">
-            Keep
-          </OctantButton>
-        </div>
-      ) : null}
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { ResolvedAppBackground } from "@octant/domain";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
@@ -167,8 +167,10 @@ export function AddPictureTile(props: {
   readonly accept: string;
   /** What the file picker is called for a screen reader. */
   readonly inputLabel: string;
+  /** It keeps the focus meanwhile, as when the photo picked from it is on its way. */
   readonly disabled: boolean;
   readonly onPick: (file: File) => void;
+  readonly ref?: Ref<HTMLButtonElement>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -176,7 +178,9 @@ export function AddPictureTile(props: {
       <OctantButton
         className="ground-tile ground-tile--add"
         disabled={props.disabled}
+        focusableWhenDisabled
         onClick={() => input.current?.click()}
+        ref={props.ref}
         type="button"
         variant="bare"
       >

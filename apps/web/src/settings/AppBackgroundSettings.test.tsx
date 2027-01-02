@@ -23,6 +23,7 @@ afterEach(() => {
 
 const PHOTO_ID = "00000000-0000-4000-8000-000000000b01";
 const UPLOADED_ID = "00000000-0000-4000-8000-000000000b02";
+const THIRD_ID = "00000000-0000-4000-8000-000000000b03";
 const dials = {
   patternEnabled: DEFAULT_APP_BACKGROUND.patternEnabled,
   patternOpacity: DEFAULT_APP_BACKGROUND.patternOpacity,
@@ -76,6 +77,13 @@ const twoPhotos = (overrides: Partial<BackgroundImageLibrary> = {}) =>
     ...overrides,
   });
 
+/** Presses a photo's cross and answers what Octant asks. */
+async function askedToRemove(user: User, name: string, answer: "Cancel" | "Remove photo") {
+  await user.click(cross(name));
+  const question = await screen.findByRole("dialog", { name: `Remove ${name}?` });
+  await user.click(within(question).getByRole("button", { name: answer }));
+}
+
 const picked = (name: string) =>
   new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, { type: "image/png" });
 
@@ -98,6 +106,8 @@ async function look(user: User, kind: Kind) {
 }
 
 const tile = (name: string) => screen.getByRole("radio", { name });
+const cross = (name: string) => screen.getByRole("button", { name: `Remove ${name}` });
+const addYourOwn = () => screen.getByRole("button", { name: "Add your own" });
 const noPicture = () => screen.getByRole("button", { name: "None" });
 const names = (kind: Kind) =>
   within(screen.getByRole("radiogroup", { name: kind }))
@@ -472,6 +482,36 @@ describe("AppBackgroundSettings", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("says why a photo was refused whatever a person looks at by then, and takes one at a time", async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    const upload = vi.fn(
+      () =>
+        new Promise<SidebarBackgroundMetadata>((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    const { user } = show(PHOTO_IN_USE, library({ upload }));
+    await user.upload(screen.getByLabelText("Choose a photo to upload"), picked("huge.png"));
+
+    await look(user, "Scenery");
+    await look(user, "Photo");
+    // Another photo waits its turn, on a button that keeps the focus it has.
+    expect(screen.getByLabelText("Choose a photo to upload")).toBeDisabled();
+    expect(addYourOwn()).toHaveAttribute("aria-disabled", "true");
+    expect(addYourOwn()).not.toBeDisabled();
+
+    await look(user, "Scenery");
+    await act(async () => refuse(new Error("Sidebar background is too large.")));
+    expect(screen.getByRole("status")).toHaveTextContent("Sidebar background is too large.");
+
+    // It is still there for a person who goes to see what became of the photo,
+    // and is over with once they have been there.
+    await look(user, "Photo");
+    expect(screen.getByRole("status")).toHaveTextContent("Sidebar background is too large.");
+    await look(user, "Scenery");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
   it("dials a photo's strength", () => {
     const { onChange } = show(PHOTO_IN_USE);
     fireEvent.change(screen.getByRole("slider", { name: "Strength" }), {
@@ -584,24 +624,33 @@ describe("AppBackgroundSettings", () => {
 
     await screen.findByRole("radio", { name: "sunrise" });
     expect(screen.queryByRole("button", { name: "Remove harbour.png" })).not.toBeInTheDocument();
-    const asked = async (answer: "Keep" | "Remove") => {
-      await user.click(screen.getByRole("button", { name: "Remove sunrise.png" }));
-      await user.click(
-        within(screen.getByRole("group", { name: "Remove sunrise.png?" })).getByRole("button", {
-          name: answer,
-        }),
-      );
-    };
-    await asked("Keep");
+    await askedToRemove(user, "sunrise.png", "Cancel");
+    await waitFor(() => expect(cross("sunrise.png")).toHaveFocus());
     expect(remove).not.toHaveBeenCalled();
-    expect(tile("sunrise")).toBeInTheDocument();
 
-    await asked("Remove");
+    await askedToRemove(user, "sunrise.png", "Remove photo");
     expect(remove).toHaveBeenCalledExactlyOnceWith(UPLOADED_ID);
     await waitFor(() =>
       expect(screen.queryByRole("radio", { name: "sunrise" })).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Photo removed.")).toBeInTheDocument();
+  });
+
+  it("leads the keyboard to the photo beside one that was removed, and to Add your own after the last", async () => {
+    const list = vi.fn(async () => [
+      photo(UPLOADED_ID, "sunrise.png"),
+      photo(PHOTO_ID, "harbour.png"),
+      photo(THIRD_ID, "garden.png"),
+    ]);
+    const remove = vi.fn(async () => undefined);
+    const { user } = show(PHOTO_IN_USE, library({ list, remove }));
+    await screen.findByRole("radio", { name: "sunrise" });
+
+    await askedToRemove(user, "sunrise.png", "Remove photo");
+    await waitFor(() => expect(cross("garden.png")).toHaveFocus());
+    await askedToRemove(user, "garden.png", "Remove photo");
+    await waitFor(() => expect(addYourOwn()).toHaveFocus());
+    expect(names("Photo").slice(0, 2)).toEqual(["harbour", PHOTOGRAPHS[0]?.title]);
   });
 
   it("keeps the remaining selected photo tabbable after deleting an earlier photo", async () => {
@@ -615,19 +664,14 @@ describe("AppBackgroundSettings", () => {
     expect(before).toBeChecked();
     expect(before).toHaveAttribute("tabindex", "0");
 
-    await user.click(screen.getByRole("button", { name: "Remove harbour.png" }));
-    await user.click(
-      within(screen.getByRole("group", { name: "Remove harbour.png?" })).getByRole("button", {
-        name: "Remove",
-      }),
-    );
+    await askedToRemove(user, "harbour.png", "Remove photo");
     await waitFor(() =>
       expect(screen.queryByRole("radio", { name: "harbour" })).not.toBeInTheDocument(),
     );
+    await waitFor(() => expect(addYourOwn()).toHaveFocus());
     const after = tile("sunrise");
     expect(after).toHaveAttribute("tabindex", "0");
 
-    screen.getByRole("button", { name: "Add your own" }).focus();
     await user.tab();
     expect(after).toHaveFocus();
   });
@@ -639,15 +683,10 @@ describe("AppBackgroundSettings", () => {
     const { user } = show(PHOTO_IN_USE, twoPhotos({ remove }));
 
     await screen.findByRole("radio", { name: "sunrise" });
-    await user.click(screen.getByRole("button", { name: "Remove sunrise.png" }));
-    await user.click(
-      within(screen.getByRole("group", { name: "Remove sunrise.png?" })).getByRole("button", {
-        name: "Remove",
-      }),
-    );
+    await askedToRemove(user, "sunrise.png", "Remove photo");
 
     expect(await screen.findByText(/cannot be deleted/)).toBeInTheDocument();
-    expect(tile("sunrise")).toBeInTheDocument();
+    await waitFor(() => expect(cross("sunrise.png")).toHaveFocus());
   });
 
   it("marks the tile of a photo that can no longer be read", async () => {
@@ -970,18 +1009,31 @@ describe("AppBackgroundSettings", () => {
       expect(view.saved).toHaveLength(0);
     });
 
-    it("says when the library cannot be read, and still remembers the photo a plain page replaced", async () => {
-      const list = vi.fn(async () => Promise.reject(new Error("offline")));
-      const view = openBackground(oldPhoto, library({ list }));
-      await view.bring("None");
-      await look(view.user, "Photo");
+    it.each([
+      ["a photo", oldPhoto],
+      ["a photo in two tones", twoTone],
+    ])(
+      "says when the library cannot be read, and still has a tile for %s that None or a scenery replaced",
+      async (_, background) => {
+        const list = vi.fn(async () => Promise.reject(new Error("offline")));
+        const remove = vi.fn(async () => undefined);
+        const view = openBackground(background, library({ list, remove }));
+        for (const other of ["None", "Dunes"]) {
+          await view.bring(other);
+          await look(view.user, "Photo");
+          expect(
+            await screen.findByText("Octant could not list the photos on this computer."),
+          ).toBeInTheDocument();
+          expect(tile("Your photo")).not.toBeChecked();
+          // Octant does not know what it would be asking about.
+          expect(screen.queryByRole("button", { name: /^Remove/ })).not.toBeInTheDocument();
 
-      expect(
-        await screen.findByText("Octant could not list the photos on this computer."),
-      ).toBeInTheDocument();
-      expect(view.saved).toHaveLength(1);
-      expect(view.saved.at(-1)).toMatchObject({ kind: "none", previous: oldPhoto });
-    });
+          await view.user.click(tile("Your photo"));
+          expect(drawn(view.saved.at(-1))).toEqual(drawn(background));
+          expect(tile("Your photo")).toBeChecked();
+        }
+      },
+    );
 
     it("keeps a setting changed while a photo is being added", async () => {
       let added: (metadata: SidebarBackgroundMetadata) => void = () => undefined;

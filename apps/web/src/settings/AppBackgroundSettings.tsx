@@ -25,6 +25,7 @@ import {
   effectDials,
   groundEffect,
   isTwoTonePhoto,
+  lastPhoto,
   photoGround,
   pictureGround,
   plainGround,
@@ -38,6 +39,7 @@ import { GroundPlaces } from "./GroundPlaces";
 import { PhotoTiles, type BackgroundImageLibrary } from "./PhotoTiles";
 import { SettingRow, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
+import { usePhotos } from "./usePhotos";
 
 export interface AppBackgroundSettingsProps {
   readonly background: AppBackground;
@@ -88,11 +90,21 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const effect = groundEffect(background);
   const print = effectDials(background);
 
+  const photos = usePhotos(library);
   // A photo takes a while to add, and a dial may have moved meanwhile.
   const newest = useRef(background);
   useEffect(() => {
     newest.current = background;
   }, [background]);
+  const addPhoto = async (file: File) => {
+    const added = await photos.add(file);
+    if (added !== undefined) onChange(photoGround(newest.current, added));
+  };
+  /** Another background. What was said about a photo is over with it. */
+  const choose = (next: AppBackground) => {
+    photos.hush();
+    onChange(next);
+  };
 
   const setStrength = (value: number) => {
     const percent = Math.round(Math.min(100, Math.max(0, value))) as AppBackgroundPercent;
@@ -141,7 +153,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                     className="ground-tiles"
                     onValueChange={(next) => {
                       const scenery = SCENERIES.find(({ id }) => id === next);
-                      if (scenery !== undefined) onChange(drawnGround(background, scenery.id));
+                      if (scenery !== undefined) choose(drawnGround(background, scenery.id));
                     }}
                     value={chosenIn("scenery")}
                   >
@@ -158,9 +170,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                     className="ground-tiles"
                     onValueChange={(next) => {
                       const picture = ABSTRACT_PICTURES.find(({ id }) => id === next);
-                      if (picture !== undefined) onChange(pictureGround(background, picture.id));
+                      if (picture !== undefined) choose(pictureGround(background, picture.id));
                       const drawn = FIELDS.find(({ id }) => id === next);
-                      if (drawn !== undefined) onChange(drawnGround(background, drawn.id));
+                      if (drawn !== undefined) choose(drawnGround(background, drawn.id));
                     }}
                     value={chosenIn("abstract")}
                   >
@@ -177,9 +189,12 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 tiles: (
                   <PhotoTiles
                     chosen={chosenIn("photo")}
+                    last={lastPhoto(background)}
                     library={library}
-                    onPhoto={(photoId) => onChange(photoGround(newest.current, photoId))}
-                    onPicture={(presetId) => onChange(pictureGround(background, presetId))}
+                    onAdd={(file) => void addPhoto(file)}
+                    onPhoto={(photoId) => choose(photoGround(background, photoId))}
+                    onPicture={(presetId) => choose(pictureGround(background, presetId))}
+                    photos={photos}
                   />
                 ),
               },
@@ -189,10 +204,13 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               <PlainGround
                 chosen={chosen === undefined}
                 label="None"
-                onChoose={() => onChange(plainGround(background))}
+                onChoose={() => choose(plainGround(background))}
               />
             }
           />
+          <p className="ground-picker__note" role="status">
+            {photos.said}
+          </p>
           {props.increasedContrast === true ? (
             <p className="settings-app-background__note">Hidden while contrast is increased.</p>
           ) : null}
