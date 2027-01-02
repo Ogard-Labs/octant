@@ -512,12 +512,14 @@
   Stable submission identities prevent an acknowledgement retry from adding
   another message.
   Code dispatch records a distinct operation identity for each attempt before
-  admission begins, and the queue a window reads names it on the message (the
-  optional `operationId`), so a voice call can tell which turn took the message.
-  A durable pre-launch refusal keeps the queued message and
+  admission begins. A durable pre-launch refusal keeps the queued message and
   attachments; explicit resume creates a fresh attempt instead of replaying a
   cached refusal. Recovery reconciles the recorded attempt before any retry,
   while genuine failures after admission remain terminal for that attempt.
+  Beside the queue a window also reads which messages turns have taken lately,
+  each with the operation of the Code turn it began (the optional `taken`, kept
+  in the host's memory and never journaled). A voice call goes by it to know
+  whether an answer is still to come or the message was removed.
   Before sending a queue command, the client saves a bounded local retry receipt
   containing the exact command and original draft identity, without window
   capabilities. An unresolved receipt survives navigation and reload and blocks

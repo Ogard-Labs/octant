@@ -7,7 +7,7 @@ import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
 import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
-import { folderVoiceTurns } from "../voice/voiceThreadTurns";
+import { folderVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -4041,9 +4041,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     setDraft: composerDraft.setDraft,
   });
 
-  const voiceTurns = useMemo(
-    () => folderVoiceTurns(turns, messageQueue.snapshot?.items),
-    [turns, messageQueue.snapshot?.items],
+  const voiceCallThread = useVoiceCallThread(
+    useMemo(
+      () => folderVoiceThread(thread, turns, messageQueue.snapshot),
+      [thread, turns, messageQueue.snapshot],
+    ),
   );
   const voiceThreadOpen =
     !readOnly &&
@@ -4074,7 +4076,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       heldReason: voiceHeldReason,
       isCoordinator: isCoordinatorConversation,
       pendingDecisions: pendingRequests.length + browserApprovals.length,
-      ...voiceTurns,
+      thread: voiceCallThread,
       submitUtterance: async (_utteranceId, text) => {
         if (
           !voiceCanSubmit ||
@@ -4093,7 +4095,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         }
         try {
           if (stoppableTurn !== undefined) {
-            let queuedMessageId: string | undefined;
+            let messageId: string | undefined;
             const enqueued = await messageQueue.enqueue(
               {
                 mode: THREAD_ROUTE.folder,
@@ -4103,12 +4105,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 fileMentionPaths: [],
                 extensionSelections: [],
               },
-              (messageId) => {
-                queuedMessageId = messageId;
+              (queued) => {
+                messageId = queued;
               },
             );
             return enqueued === "accepted"
-              ? { ok: true, queuedMessageId }
+              ? { ok: true, messageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
           const started = await props.turnClient.startFirstTurn({
@@ -4138,7 +4140,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               ? current
               : [...current, started.turn],
           );
-          return { ok: true };
+          return { ok: true, messageId: String(started.turn.requestId) };
         } catch (error) {
           return {
             ok: false,
@@ -4157,7 +4159,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     isCoordinatorConversation,
     pendingRequests.length,
     browserApprovals.length,
-    voiceTurns,
+    voiceCallThread,
     props.turnClient,
     projectId,
     stoppableTurn,

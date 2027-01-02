@@ -10,14 +10,16 @@ import type {
 } from "@octant/contracts";
 import type {
   evaluateCallUtterance as EvaluateCallUtteranceFn,
-  formatCallSpokenUpdate as FormatCallSpokenUpdateFn,
   liveVoiceBackendEligibilityOf as LiveVoiceBackendEligibilityOfFn,
+  OpenVoiceRequest,
+  VoiceCallThread,
+  voiceCallNews as VoiceCallNewsFn,
 } from "@octant/domain/voice-call-policy";
 
 type VoiceCallPolicyModule = {
   readonly evaluateCallUtterance: typeof EvaluateCallUtteranceFn;
-  readonly formatCallSpokenUpdate: typeof FormatCallSpokenUpdateFn;
   readonly liveVoiceBackendEligibilityOf: typeof LiveVoiceBackendEligibilityOfFn;
+  readonly voiceCallNews: typeof VoiceCallNewsFn;
 };
 
 let voiceCallPolicyPromise: Promise<VoiceCallPolicyModule> | undefined;
@@ -42,18 +44,10 @@ import type { VoiceCallAudioDriver } from "./voiceCallAudioDriver";
 export type VoiceCallSubmissionOutcome =
   | {
       readonly ok: true;
-      /** The queued message the words became, where another turn was running. */
-      readonly queuedMessageId?: string | undefined;
+      /** What the thread knows the message by, so the call can tell which turn took it. */
+      readonly messageId?: string | undefined;
     }
   | { readonly ok: false; readonly message: string };
-
-/** A turn of the thread that has ended, whichever way. */
-export interface VoiceCallEndedTurn {
-  readonly key: string;
-  /** What it answered. Without it the turn ended before it gave an answer. */
-  readonly reply?: string | undefined;
-  readonly failed?: boolean | undefined;
-}
 
 export interface VoiceCallPendingUtterance {
   readonly utteranceId: string;
@@ -107,9 +101,8 @@ export interface VoiceCallThreadBridge {
   readonly heldReason?: string | undefined;
   readonly isCoordinator?: boolean | undefined;
   readonly pendingDecisions: number;
-  readonly latestEndedTurn?: VoiceCallEndedTurn | undefined;
-  /** The queued messages no ended turn has taken, so their answers are still to come. */
-  readonly waitingMessageIds?: ReadonlyArray<string> | undefined;
+  /** The same object while nothing in it changed: another one makes the call look again. */
+  readonly thread?: VoiceCallThread | undefined;
   readonly submitUtterance: (
     utteranceId: string,
     text: string,
@@ -220,11 +213,6 @@ function targetKey(mode: string, threadId: string): string {
 const APPROVAL_NOTE = "Action needed on screen. Microphone paused for approval.";
 const REVIEW_NOTE = "Review before sending to the thread.";
 const CLOSED_NOTE = "This thread is no longer open for new turns.";
-// Why a turn failed stays in the thread: the reason may quote a path or a
-// program's output, which no voice service was meant to get.
-const FAILED_TURN = "That turn failed. The thread says why.";
-const UNANSWERED_TURN = "That turn ended without an answer.";
-const SHARED_TURN = "This request was part of the same turn.";
 
 /** The call once no turn runs and nothing is read aloud. */
 function atRest(call: ActiveVoiceCall): ActiveVoiceCall {
@@ -284,12 +272,6 @@ function withWordsKept(
 function withReview(call: ActiveVoiceCall, utterance: VoiceCallPendingUtterance): ActiveVoiceCall {
   const keep = call.heldReason !== undefined || call.pendingUtterance?.kept === true;
   return keep ? withWordsKept(call, utterance) : withWaiting(call, [utterance]);
-}
-
-/** What a live voice model asked of the thread and has no answer to yet. */
-interface OpenLiveRequest {
-  readonly utteranceId: string;
-  readonly queuedMessageId?: string | undefined;
 }
 
 const NON_WORKER_TARGET_WORDS = new Set([
@@ -364,8 +346,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   const lastSpokenRef = useRef<string>("");
   const lastUtteranceIdRef = useRef<string | undefined>(undefined);
   /** In the order they were sent. */
-  const openLiveRequestsRef = useRef<ReadonlyArray<OpenLiveRequest>>([]);
-  const lastSeenTurnKeyRef = useRef<string | undefined>(undefined);
+  const openRequestsRef = useRef<ReadonlyArray<OpenVoiceRequest>>([]);
+  /** The ends of turns that are no news to the call. */
+  const heardTurnsRef = useRef<ReadonlySet<string>>(new Set());
   const speakingSourceIdRef = useRef<string | undefined>(undefined);
   const activeCallRef = useRef<ActiveVoiceCall | undefined>(undefined);
   activeCallRef.current = activeCall;
@@ -389,7 +372,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
     connectGenRef.current += 1;
     startupAbortRef.current?.abort();
     startupAbortRef.current = undefined;
-    openLiveRequestsRef.current = [];
+    openRequestsRef.current = [];
     const driver = driverRef.current;
     driverRef.current = undefined;
     if (driver !== undefined) {
@@ -408,7 +391,6 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       announcedBriefingKeysRef.current.clear();
       lastSpokenRef.current = "";
       lastUtteranceIdRef.current = undefined;
-      lastSeenTurnKeyRef.current = undefined;
       speakingSourceIdRef.current = undefined;
       setActiveCall(undefined);
     },
@@ -492,7 +474,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       prev.heldReason !== bridge.heldReason ||
       prev.pendingDecisions !== bridge.pendingDecisions ||
       prev.isCoordinator !== bridge.isCoordinator ||
-      prev.latestEndedTurn?.key !== bridge.latestEndedTurn?.key ||
+      prev.thread !== bridge.thread ||
       prev.target.title !== bridge.target.title ||
       prev.target.agentLabel !== bridge.target.agentLabel;
     if (changed) {
@@ -578,7 +560,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
 
       const bridge = bridgesRef.current.get(targetKey(input.target.mode, input.target.threadId));
       callUsedBridgeRef.current = bridge !== undefined;
-      lastSeenTurnKeyRef.current = bridge?.latestEndedTurn?.key;
+      heardTurnsRef.current = new Set(
+        bridge?.thread?.turns.flatMap(({ ended }) => (ended === undefined ? [] : [ended.key])),
+      );
       submitRef.current = input.onSubmitUtterance ?? bridge?.submitUtterance;
       returnRef.current = input.onReturn ?? bridge?.onReturn;
       briefingHandlerRef.current = input.onRequestBriefing;
@@ -840,12 +824,11 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
                   statusNote: outcome.message,
                 },
           );
-        } else if (currentCall !== undefined && currentCall.backend !== "turn-by-turn") {
-          const queuedMessageId = outcome === undefined ? undefined : outcome.queuedMessageId;
-          openLiveRequestsRef.current = [
-            ...openLiveRequestsRef.current,
-            { utteranceId, queuedMessageId },
-          ];
+        } else {
+          const messageId = outcome === undefined ? undefined : outcome.messageId;
+          openRequestsRef.current = [...openRequestsRef.current, { utteranceId, messageId }];
+          // The turn that took the message may have ended already.
+          setBridgeRevision((rev) => rev + 1);
         }
       } catch (error) {
         submittedIdsRef.current.delete(utteranceId);
@@ -1457,7 +1440,8 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   useEffect(() => {
     const current = activeCallRef.current;
     if (current === undefined || current.consentPending) return;
-    const bridge = bridgesRef.current.get(targetKey(current.target.mode, current.target.threadId));
+    const key = targetKey(current.target.mode, current.target.threadId);
+    const bridge = bridgesRef.current.get(key);
     if (bridge === undefined) {
       // If the pinned thread unmounted because the person navigated away, pause capture
       // until they return so turns and approval checks stay strictly synchronized.
@@ -1526,43 +1510,33 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
     driverRef.current?.setPaused(shouldPause);
 
     // A turn that was running when the hold began is still answered aloud.
-    const endedTurn = bridge.latestEndedTurn;
-    if (endedTurn !== undefined && endedTurn.key !== lastSeenTurnKeyRef.current) {
-      lastSeenTurnKeyRef.current = endedTurn.key;
-      const callId = current.callId;
-      const backend = current.backend;
-      const { key, reply = "", failed } = endedTurn;
-      // The turn answers every request that waits no longer: the one it began with
-      // and those that joined it. With none of them it was not the call's.
-      const waiting = new Set(bridge.waitingMessageIds);
-      const waits = ({ queuedMessageId }: OpenLiveRequest) =>
-        queuedMessageId !== undefined && waiting.has(queuedMessageId);
-      const answered = openLiveRequestsRef.current.filter((request) => !waits(request));
-      openLiveRequestsRef.current = openLiveRequestsRef.current.filter(waits);
-      void loadVoiceCallPolicy().then(async ({ formatCallSpokenUpdate }) => {
-        const live = activeCallRef.current;
-        if (live === undefined || live.callId !== callId || live.consentPending) return;
-        const noAnswer = failed === true ? FAILED_TURN : UNANSWERED_TURN;
-        const summary = reply.trim().length > 0 ? formatCallSpokenUpdate(reply) : noAnswer;
-        if (backend === "turn-by-turn") {
-          pushAgentUpdate(summary, key);
-          return;
-        }
-        if (answered.length > 0 && openLiveRequestsRef.current.length === 0) {
-          setActiveCall((prev) =>
-            prev === undefined || prev.callId !== callId || prev.state !== "working"
-              ? prev
-              : atRest(prev),
-          );
-        }
-        for (const [index, { utteranceId }] of answered.entries()) {
-          await driverRef.current?.reportToolResult(
-            utteranceId,
-            index === 0 ? summary : SHARED_TURN,
-          );
-        }
-      });
-    }
+    const { callId, backend } = current;
+    void loadVoiceCallPolicy().then(async ({ voiceCallNews }) => {
+      const live = activeCallRef.current;
+      const thread = bridgesRef.current.get(key)?.thread;
+      if (live === undefined || live.callId !== callId || live.consentPending) return;
+      if (thread === undefined) return;
+      const { answers, open, update, heard } = voiceCallNews(
+        { requests: openRequestsRef.current, heard: heardTurnsRef.current },
+        thread,
+      );
+      openRequestsRef.current = open;
+      heardTurnsRef.current = heard;
+      if (answers.length > 0 && open.length === 0) {
+        setActiveCall((prev) =>
+          prev === undefined || prev.callId !== callId || prev.state !== "working"
+            ? prev
+            : atRest(prev),
+        );
+      }
+      if (backend === "turn-by-turn") {
+        if (update !== undefined) pushAgentUpdate(update);
+        return;
+      }
+      for (const { utteranceId, text } of answers) {
+        await driverRef.current?.reportToolResult(utteranceId, text);
+      }
+    });
   }, [bridgeRevision, activeCall?.consentPending, pushAgentUpdate, setNeedsYou]);
 
   const value = useMemo<VoiceCallContextValue>(
@@ -1643,7 +1617,7 @@ export function useRegisterVoiceCallTarget(bridge: VoiceCallThreadBridge | undef
   const heldReason = bridge?.heldReason;
   const pendingDecisions = bridge?.pendingDecisions;
   const isCoordinator = bridge?.isCoordinator;
-  const endedTurnKey = bridge?.latestEndedTurn?.key;
+  const thread = bridge?.thread;
   const title = bridge?.target.title;
   const agentLabel = bridge?.target.agentLabel;
 
@@ -1670,11 +1644,8 @@ export function useRegisterVoiceCallTarget(bridge: VoiceCallThreadBridge | undef
       get pendingDecisions() {
         return latestRef.current?.pendingDecisions ?? 0;
       },
-      get latestEndedTurn() {
-        return latestRef.current?.latestEndedTurn;
-      },
-      get waitingMessageIds() {
-        return latestRef.current?.waitingMessageIds;
+      get thread() {
+        return latestRef.current?.thread;
       },
       submitUtterance: (utteranceId, text) => {
         const cur = latestRef.current;
@@ -1714,7 +1685,7 @@ export function useRegisterVoiceCallTarget(bridge: VoiceCallThreadBridge | undef
     heldReason,
     pendingDecisions,
     isCoordinator,
-    endedTurnKey,
+    thread,
     title,
     agentLabel,
   ]);

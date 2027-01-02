@@ -205,7 +205,7 @@ describe("Work host queue", () => {
     expect(clients.turnClient.discardAttachment).not.toHaveBeenCalled();
   });
 
-  it("tells a call how its newest turn ended, and which queued message a spoken one became", async () => {
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
     const scope = { mode: "work", threadId: decodeMentionableThreadId(threadId) } as const;
     const earlier = crypto.randomUUID();
     const host = queueTestHost();
@@ -255,17 +255,20 @@ describe("Work host queue", () => {
       { wrapper: call.Window },
     );
     await screen.findByRole("button", { name: "Stop turn" });
-    await waitFor(() => expect(call.target().waitingMessageIds).toEqual([earlier]));
-    expect(call.target().latestEndedTurn).toEqual({
-      key: ended.turnId,
-      reply: "Here is the confined summary.",
-    });
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      {
+        messageIds: [ended.requestId],
+        ended: { key: ended.turnId, reply: "Here is the confined summary." },
+      },
+      { messageIds: [running.requestId] },
+    ]);
 
     const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
     const spoken = host.snapshot(scope).items.at(-1);
     expect(spoken?.payload?.prompt).toBe("Check it twice.");
-    expect(sent).toEqual({ ok: true, queuedMessageId: spoken?.messageId });
-    expect(call.target().waitingMessageIds).toEqual([earlier, spoken?.messageId]);
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
   });
 
   it("⌘↩ steers when the default is Queue, and the send button says it queues", async () => {
@@ -870,10 +873,10 @@ describe("FolderWorkspace", () => {
       );
       await screen.findByLabelText("Message");
       await waitFor(() => expect(call.target().canSubmit).toBe(true));
-      await act(async () => {
-        await call.target().submitUtterance("spoken-2", "Quick turn");
-      });
+      const sent = await act(() => call.target().submitUtterance("spoken-2", "Quick turn"));
       expect(moved.startFirstTurn).toHaveBeenCalledOnce();
+      // Under the id its turn names, so the call knows which answer is its own.
+      expect(sent).toEqual({ ok: true, messageId: folderTurn().requestId });
     });
 
     it("still takes a request to move the thread, which goes to no model", async () => {

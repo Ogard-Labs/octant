@@ -399,8 +399,10 @@ synchronous one-session reservation, SSE keepalive for muted calls, and
 terminal ended/idle teardown), submits each accepted final utterance once through the thread's
 normal send/queue path, speaks committed assistant replies and says so when a
 turn fails or ends without one (in fixed words: the reason stays in the thread,
-since it may quote a path or a program's output), answers each request of a live
-voice model from the turn that took it, forces review if a
+since it may quote a path or a program's output), on return to the thread also
+for each of its own requests whose turn ended meanwhile, answers each request of
+a live voice model from the turn that took it, or says that none comes once the
+message was removed, forces review if a
 live voice model reformulates instructions, changes scope, or lacks a correlated
 user speech transcript, pauses capture and stops microphone tracks on pending
 approvals/questions/sensitive entry/Done, leaves the words of a refused message

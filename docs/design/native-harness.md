@@ -108,7 +108,7 @@ and remove the endpoints.
   "Octant Harness is off". An old thread keeps its endpoint's own mark and name
   on the model button, also where no other provider is set up. The window and a
   paired browser say the sentence over its message box and hold Send, also while
-  a turn runs, until the harness is on or the thread has another model. In a
+  a turn runs, until the harness is on or another model can answer. In a
   paired computer's thread the sentence names that computer, whose switch it is.
   A thread that holds Send takes no spoken message either: it offers no voice
   call, and one already under way pauses its microphone with the sentence and

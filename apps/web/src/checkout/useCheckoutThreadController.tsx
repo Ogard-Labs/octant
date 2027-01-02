@@ -4508,11 +4508,12 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
        * notes: the composer's own draft is neither read, cleared nor
        * overwritten, so its unsent text survives this send either way.
        * `onAccepted` fires once the host has accepted the message and started
-       * its turn; the returned boolean also reports how that turn ended, and a
-       * turn that later waits, stops or fails must not read as a refused send.
+       * its turn, with the turn's operation; the returned boolean also reports
+       * how that turn ended, and a turn that later waits, stops or fails must
+       * not read as a refused send.
        */
       fromOutsideComposer?: {
-        readonly onAccepted: () => void;
+        readonly onAccepted: (operationId: string) => void;
         readonly onRefused?: (message: string) => void;
         readonly pullRequestLineNotesSource?: CodePullRequestLineNotesSource;
       },
@@ -4644,7 +4645,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             restoreFailedPrompt();
           } else {
             // The person left the thread, but the host runs the turn all the same.
-            fromOutsideComposer?.onAccepted();
+            fromOutsideComposer?.onAccepted(String(operationId));
           }
           return false;
         }
@@ -4691,7 +4692,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           status: "running",
         });
         setTurnStatus("running");
-        fromOutsideComposer?.onAccepted();
+        fromOutsideComposer?.onAccepted(String(operationId));
         onQuoteSend?.(String(operationId), trimmed);
         setConversation((current) => [
           // A read that landed before the host answered may already show the

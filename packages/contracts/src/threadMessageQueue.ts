@@ -162,11 +162,6 @@ export const ThreadMessageQueueItem = Schema.Struct({
    * that is running and waits for the next one, until they choose Send now.
    */
   waitsForNextTurn: Schema.optional(Schema.Literal(true)),
-  /**
-   * In Code, the operation of the turn this message was sent to start. A Chat
-   * or Work turn names the message itself.
-   */
-  operationId: Schema.optional(CodeOperationId),
 });
 export type ThreadMessageQueueItem = typeof ThreadMessageQueueItem.Type;
 const QuestionId = Schema.String.check(Schema.isGUID());
@@ -179,6 +174,20 @@ export const ThreadMessageQueueSnapshot = Schema.Struct({
   holdReason: Schema.optional(ThreadMessageQueueHoldReason),
   items: Schema.Array(ThreadMessageQueueItem).check(
     Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_ITEMS),
+  ),
+  /**
+   * The newest messages that turns have taken since the host started, oldest
+   * first, each with the operation of the Code turn it began. Every other turn
+   * names its messages itself. A message neither here nor among `items` gets
+   * no answer: it was removed. Host memory only; never journaled.
+   */
+  taken: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        messageId: ThreadQueueMessageId,
+        operationId: Schema.optional(CodeOperationId),
+      }),
+    ).check(Schema.isMaxLength(MAX_THREAD_MESSAGE_QUEUE_ITEMS)),
   ),
 });
 export type ThreadMessageQueueSnapshot = typeof ThreadMessageQueueSnapshot.Type;

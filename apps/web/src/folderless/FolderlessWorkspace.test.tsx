@@ -993,7 +993,7 @@ describe("Chat host queue", () => {
     );
   });
 
-  it("tells a call how its newest turn ended, and which queued message a spoken one became", async () => {
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
     const scope = { mode: "chat", threadId: decodeMentionableThreadId(threadId) } as const;
     const earlier = crypto.randomUUID();
     const host = queueTestHost();
@@ -1016,14 +1016,16 @@ describe("Chat host queue", () => {
       />,
       { wrapper: call.Window },
     );
-    await waitFor(() => expect(call.target().waitingMessageIds).toEqual([earlier]));
-    expect(call.target().latestEndedTurn).toEqual({ key: attemptId, failed: true });
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      { messageIds: [turnId], ended: { key: attemptId, failed: true } },
+    ]);
 
     const sent = await act(() => call.target().submitUtterance("spoken-1", "Check it twice."));
     const spoken = host.snapshot(scope).items.at(-1);
     expect(spoken?.payload?.prompt).toBe("Check it twice.");
-    expect(sent).toEqual({ ok: true, queuedMessageId: spoken?.messageId });
-    expect(call.target().waitingMessageIds).toEqual([earlier, spoken?.messageId]);
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
   });
 
   it("reads the thread again when a queued message leaves the queue while a reply runs", async () => {
@@ -3871,9 +3873,13 @@ describe("FolderlessWorkspace", () => {
 
     rerender(workspace(false));
     await waitFor(() => expect(call.target().canSubmit).toBe(true));
-    await act(async () => {
-      await call.target().submitUtterance("spoken-2", "Quick turn");
+    vi.mocked(controller.sendTurn).mockImplementationOnce(async (...input) => {
+      input[7]?.onQuoteSend?.("message-1", input[0]);
+      return true;
     });
+    // Under the id its turn will name, so the call knows which answer is its own.
+    const sent = await act(() => call.target().submitUtterance("spoken-2", "Quick turn"));
+    expect(sent).toEqual({ ok: true, messageId: "message-1" });
     expect(controller.sendTurn).toHaveBeenCalledOnce();
   });
 

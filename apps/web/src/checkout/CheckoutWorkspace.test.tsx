@@ -1653,7 +1653,7 @@ describe("CheckoutWorkspace", () => {
     const sendFollowUp = vi
       .fn<CheckoutThreadController["sendFollowUp"]>()
       .mockImplementationOnce(async (...sent) => {
-        sent[13]?.onAccepted();
+        sent[13]?.onAccepted("turn");
         return false;
       })
       .mockImplementationOnce(async (...sent) => {
@@ -1667,6 +1667,7 @@ describe("CheckoutWorkspace", () => {
     // Offered again, a message that ran would run twice.
     expect(await call.target().submitUtterance("spoken-1", "Check tests too.")).toEqual({
       ok: true,
+      messageId: "turn",
     });
     expect(await call.target().submitUtterance("spoken-2", "Tidy up.")).toEqual({
       ok: false,
@@ -1674,7 +1675,7 @@ describe("CheckoutWorkspace", () => {
     });
   });
 
-  it("tells a call how its newest turn ended, and which queued message a spoken one became", async () => {
+  it("tells a call how its turns ended, and which queued message a spoken one became", async () => {
     const scope = { mode: "code", threadId } as const;
     const earlier = crypto.randomUUID();
     const host = queueTestHost();
@@ -1713,14 +1714,16 @@ describe("CheckoutWorkspace", () => {
       />,
       { wrapper: call.Window },
     );
-    await waitFor(() => expect(call.target().waitingMessageIds).toEqual([earlier]));
-    expect(call.target().latestEndedTurn).toEqual({ key: "turn", failed: true });
+    await waitFor(() => expect(call.target().thread?.awaitedMessageIds).toEqual([earlier]));
+    expect(call.target().thread?.turns).toEqual([
+      { messageIds: ["turn"], ended: { key: "turn", failed: true } },
+    ]);
 
     const sent = await act(() => call.target().submitUtterance("spoken-1", "Check tests too."));
     const spoken = host.snapshot(scope).items.at(-1);
     expect(spoken?.payload?.prompt).toBe("Check tests too.");
-    expect(sent).toEqual({ ok: true, queuedMessageId: spoken?.messageId });
-    expect(call.target().waitingMessageIds).toEqual([earlier, spoken?.messageId]);
+    expect(sent).toEqual({ ok: true, messageId: spoken?.messageId });
+    expect(call.target().thread?.awaitedMessageIds).toEqual([earlier, spoken?.messageId]);
   });
 
   describe("a thread whose endpoint waits for Octant Harness", () => {

@@ -18,7 +18,7 @@ import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { useRegisterVoiceCallTarget, type VoiceCallThreadBridge } from "../voice/VoiceCallContext";
-import { folderlessVoiceTurns } from "../voice/voiceThreadTurns";
+import { folderlessVoiceThread, useVoiceCallThread } from "../voice/voiceThreadTurns";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
@@ -1971,9 +1971,11 @@ function OrdinaryFolderlessWorkspace(
     onClear: () => props.controller.setPendingDraft(""),
   });
 
-  const voiceTurns = useMemo(
-    () => folderlessVoiceTurns(view, messageQueue.snapshot?.items),
-    [view, messageQueue.snapshot?.items],
+  const voiceCallThread = useVoiceCallThread(
+    useMemo(
+      () => folderlessVoiceThread(view, messageQueue.snapshot),
+      [view, messageQueue.snapshot],
+    ),
   );
   const voicePendingQuestions = useMemo(
     () =>
@@ -2002,7 +2004,7 @@ function OrdinaryFolderlessWorkspace(
       canSubmit: voiceCanSubmit,
       heldReason: voiceHeldReason,
       pendingDecisions: browserApprovals.length + voicePendingQuestions,
-      ...voiceTurns,
+      thread: voiceCallThread,
       submitUtterance: async (_utteranceId, text) => {
         if (!voiceCanSubmit) {
           return {
@@ -2014,12 +2016,12 @@ function OrdinaryFolderlessWorkspace(
         if (trimmedText.length === 0) {
           return { ok: false, message: "Nothing was heard in that turn." };
         }
+        let messageId: string | undefined;
         try {
           if (queueFollowUp) {
             if (!messageQueue.available || messageQueue.busy || messageQueue.uncertain) {
               return { ok: false, message: "Wait for the queue before sending another turn." };
             }
-            let queuedMessageId: string | undefined;
             const enqueued = await messageQueue.enqueue(
               {
                 mode: THREAD_ROUTE.text,
@@ -2030,20 +2032,23 @@ function OrdinaryFolderlessWorkspace(
                 extensionSelections: [],
                 threadMentionIds: [],
               },
-              (messageId) => {
-                queuedMessageId = messageId;
+              (queued) => {
+                messageId = queued;
               },
             );
             return enqueued === "accepted"
-              ? { ok: true, queuedMessageId }
+              ? { ok: true, messageId }
               : { ok: false, message: "Could not queue that spoken turn." };
           }
           // Preserve any unsent typed composer draft while sending the spoken turn.
           const ok = await props.controller.sendTurn(trimmedText, [], [], [], [], [], undefined, {
             composerDraft: "keep",
+            onQuoteSend: (sent) => {
+              messageId = sent ?? undefined;
+            },
           });
           return ok
-            ? { ok: true }
+            ? { ok: true, messageId }
             : { ok: false, message: "This thread did not accept that spoken turn." };
         } catch (error) {
           return {
@@ -2062,7 +2067,7 @@ function OrdinaryFolderlessWorkspace(
       voiceHeldReason,
       browserApprovals.length,
       voicePendingQuestions,
-      voiceTurns,
+      voiceCallThread,
       queueFollowUp,
       messageQueue,
       props.controller,

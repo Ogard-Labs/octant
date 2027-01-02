@@ -1,7 +1,11 @@
 import type { CheckoutThreadController } from "./useCheckoutThreadController";
 
 export type OutsideFollowUpResult =
-  | { readonly status: "sent" }
+  | {
+      readonly status: "sent";
+      /** The operation of the turn the message began. */
+      readonly operationId?: string | undefined;
+    }
   | { readonly status: "refused"; readonly message?: string };
 
 /**
@@ -32,7 +36,7 @@ export function sendFollowUpFromOutside(
         false,
         undefined,
         {
-          onAccepted: () => resolve({ status: "sent" }),
+          onAccepted: (operationId) => resolve({ status: "sent", operationId }),
           onRefused: (reason) => resolve({ status: "refused", message: reason }),
         },
       )

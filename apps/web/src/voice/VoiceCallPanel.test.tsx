@@ -1,4 +1,5 @@
 import type { SpeechClient } from "@octant/client-runtime/speech-client";
+import type { VoiceCallThread, VoiceCallTurn } from "@octant/domain/voice-call-policy";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -11,7 +12,6 @@ import {
   useRegisterVoiceCallTarget,
   useVoiceCall,
   type VoiceCallContextValue,
-  type VoiceCallEndedTurn,
   type VoiceCallThreadBridge,
 } from "./VoiceCallContext";
 import { VoiceCallPanel } from "./VoiceCallPanel";
@@ -243,7 +243,7 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     function LiveThreadBridgeHarness() {
       const call = useVoiceCall()!;
       const [pendingDecisions, setPendingDecisions] = useState(0);
-      const [reply, setReply] = useState<VoiceCallEndedTurn>();
+      const [thread, setThread] = useState<VoiceCallThread>();
       const [dialogOpen, setDialogOpen] = useState(false);
 
       useRegisterVoiceCallTarget({
@@ -256,7 +256,7 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
         },
         canSubmit: true,
         pendingDecisions,
-        ...(reply === undefined ? {} : { latestEndedTurn: reply }),
+        thread,
         submitUtterance,
       });
 
@@ -283,7 +283,16 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
             Start real call
           </button>
           <button
-            onClick={() => setReply({ key: "turn-99", reply: "All 42 tests passed cleanly." })}
+            onClick={() =>
+              setThread({
+                turns: [
+                  {
+                    messageIds: ["message-99"],
+                    ended: { key: "turn-99", reply: "All 42 tests passed cleanly." },
+                  },
+                ],
+              })
+            }
             type="button"
           >
             Commit reply
@@ -1160,13 +1169,16 @@ describe("a call to a thread that holds its messages", () => {
   const status = () => screen.getByRole("status");
   const press = (user: ReturnType<typeof userEvent.setup>, name: string) =>
     user.click(screen.getByRole("button", { name }));
+  const answered: VoiceCallThread = {
+    turns: [{ messageIds: [], ended: { key: "turn", reply: "All 42 tests passed cleanly." } }],
+  };
 
   /** An open thread whose hold, answer and approval card the test decides. */
   function HeldThread(props: { readonly submit: VoiceCallThreadBridge["submitUtterance"] }) {
     const call = useVoiceCall()!;
     const [held, setHeld] = useState<string>();
     const [cards, setCards] = useState(0);
-    const [answer, setAnswer] = useState<string>();
+    const [finished, setFinished] = useState(false);
     useRegisterVoiceCallTarget({
       target: {
         mode: "code",
@@ -1178,7 +1190,7 @@ describe("a call to a thread that holds its messages", () => {
       canSubmit: held === undefined,
       heldReason: held,
       pendingDecisions: cards,
-      ...(answer === undefined ? {} : { latestEndedTurn: { key: answer, reply: answer } }),
+      thread: finished ? answered : undefined,
       submitUtterance: props.submit,
     });
     const thread = call.getTargetBridge("code", "thread-held");
@@ -1199,7 +1211,7 @@ describe("a call to a thread that holds its messages", () => {
       "Take messages": () => setHeld(undefined),
       "Raise card": () => setCards(1),
       "Answer card": () => setCards(0),
-      "Finish turn": () => setAnswer("All 42 tests passed cleanly."),
+      "Finish turn": () => setFinished(true),
       "Speak turn": () =>
         void call.receiveFinalUtterance({
           utteranceId: "u-held",
@@ -1415,28 +1427,32 @@ describe("a call told how the turns of its thread end", () => {
   } as const;
   const status = () => screen.getByRole("status");
 
-  /** A call to a thread whose turns and queue the test decides, and what is said in it. */
+  /** A turn that has answered, or failed without an answer. */
+  const turn = (messageIds: ReadonlyArray<string>, reply?: string): VoiceCallTurn => ({
+    messageIds,
+    ended: { key: `turn of ${messageIds.join()}`, reply, failed: reply === undefined },
+  });
+
+  /** A call to a thread whose turns the test decides. What is said in it keeps its id there. */
   async function startCall(
     input: {
-      readonly submit?: VoiceCallThreadBridge["submitUtterance"];
       readonly client?: Partial<SpeechClient>;
       readonly live?: boolean;
       readonly isCoordinator?: boolean;
     } = {},
   ) {
     let call!: VoiceCallContextValue;
-    let show!: (next: Partial<VoiceCallThreadBridge>) => void;
-    const submit = input.submit ?? (async () => ({ ok: true as const }));
+    let show!: (thread: VoiceCallThread) => void;
     function Thread() {
-      const [shown, setShown] = useState<Partial<VoiceCallThreadBridge>>({});
+      const [thread, setThread] = useState<VoiceCallThread>();
       call = useVoiceCall()!;
-      show = (next) => setShown((current) => ({ ...current, ...next }));
+      show = setThread;
       useRegisterVoiceCallTarget({
         target,
         canSubmit: true,
         pendingDecisions: 0,
-        submitUtterance: submit,
-        ...shown,
+        thread,
+        submitUtterance: async (utteranceId) => ({ ok: true, messageId: utteranceId }),
       });
       return <VoiceCallPanel />;
     }
@@ -1481,24 +1497,13 @@ describe("a call told how the turns of its thread end", () => {
         act(async () => {
           await call.receiveFinalUtterance({ utteranceId, spokenText });
         }),
-      show: (next: Partial<VoiceCallThreadBridge>) => act(async () => show(next)),
+      show: (thread: VoiceCallThread) => act(async () => show(thread)),
     };
   }
 
-  it.each([
-    { how: "failed", failed: true, words: "That turn failed. The thread says why." },
-    { how: "was stopped", failed: false, words: "That turn ended without an answer." },
-  ])("says so when a turn $how, and no longer that it works", async ({ failed, words }) => {
-    const { say, show } = await startCall();
-    await say("u-1", "Check the failing tests.");
-    expect(status()).toHaveTextContent("Working");
-    await show({ latestEndedTurn: { key: "turn-1", failed } });
-    expect(await screen.findByText(words)).toBeVisible();
-    expect(status()).not.toHaveTextContent("Working");
-  });
-
-  it("answers each request of a live voice from the turn that took it", async () => {
-    const reportToolResult = vi.fn<(id: string, summary: string) => Promise<void>>(
+  /** The same with a live voice, and what the call tells it. */
+  async function startLiveCall() {
+    const told = vi.fn<(utteranceId: string, answer: string) => Promise<void>>(
       async () => undefined,
     );
     const startLiveVoiceSession = vi.fn(async () => ({
@@ -1509,48 +1514,86 @@ describe("a call told how the turns of its thread end", () => {
       billingDisclosure: "Metered live session.",
       sendAudio: vi.fn(async () => undefined),
       interrupt: vi.fn(async () => undefined),
-      reportToolResult,
+      reportToolResult: told,
       close: vi.fn(async () => undefined),
     }));
-    const submit = vi
-      .fn<VoiceCallThreadBridge["submitUtterance"]>()
-      .mockResolvedValueOnce({ ok: true })
-      .mockResolvedValueOnce({ ok: true, queuedMessageId: "m-2" })
-      .mockResolvedValueOnce({ ok: true, queuedMessageId: "m-3" });
-    const { say, show } = await startCall({
-      live: true,
-      submit,
-      client: { startLiveVoiceSession },
-    });
+    const call = await startCall({ live: true, client: { startLiveVoiceSession } });
     await waitFor(() => expect(startLiveVoiceSession).toHaveBeenCalledOnce());
+    return { ...call, told };
+  }
 
+  it.each([
+    { how: "failed", failed: true, words: "That turn failed. The thread says why." },
+    { how: "was stopped", failed: false, words: "That turn ended without an answer." },
+  ])("says so when a turn $how, and no longer that it works", async ({ failed, words }) => {
+    const { say, show } = await startCall();
     await say("u-1", "Check the failing tests.");
     expect(status()).toHaveTextContent("Working");
-    await show({ latestEndedTurn: { key: "turn-1", failed: true } });
-    await waitFor(() => expect(status()).toHaveTextContent("Listening"));
-    expect(reportToolResult).toHaveBeenCalledOnce();
+    await show({ turns: [{ messageIds: ["u-1"], ended: { key: "turn-1", failed } }] });
+    expect(await screen.findByText(words)).toBeVisible();
+    expect(status()).not.toHaveTextContent("Working");
+  });
 
-    // Both wait behind a turn the person typed, whose answer is for neither.
+  it("reads out every answer that came while the thread was out of sight, in order", async () => {
+    const { say, show } = await startCall();
+    await say("u-1", "Check the failing tests.");
+    await say("u-2", "And the logs.");
+    await show({ turns: [turn(["u-1"], "All 42 tests passed."), turn(["u-2"])] });
+    expect(
+      await screen.findByText("All 42 tests passed. That turn failed. The thread says why."),
+    ).toBeVisible();
+  });
+
+  it("answers each request of a live voice from the turn that took it", async () => {
+    const { say, show, told } = await startLiveCall();
+    const first = turn(["u-1"]);
+    await say("u-1", "Check the failing tests.");
+    expect(status()).toHaveTextContent("Working");
+    await show({ turns: [first] });
+    await waitFor(() => expect(status()).toHaveTextContent("Listening"));
+    expect(told.mock.calls).toEqual([["u-1", "That turn failed. The thread says why."]]);
+
+    // All three wait behind a turn the person typed, whose answer is for none of them.
     await say("u-2", "Leave the database alone.");
     await say("u-3", "And the logs.");
-    await show({
-      waitingMessageIds: ["m-2", "m-3"],
-      latestEndedTurn: { key: "turn-typed", reply: "The typed answer." },
-    });
+    await say("u-4", "Then sum it up.");
+    const awaitedMessageIds = ["u-2", "u-3", "u-4"];
+    const typed = turn(["typed"], "The typed answer.");
+    await show({ turns: [first, typed], awaitedMessageIds });
+    expect(told).toHaveBeenCalledOnce();
     expect(status()).toHaveTextContent("Working");
 
-    // The first starts a turn of its own, and the second joins it.
-    await show({
-      waitingMessageIds: [],
-      latestEndedTurn: { key: "turn-2", reply: "Both are left alone." },
-    });
-    await waitFor(() => expect(reportToolResult).toHaveBeenCalledTimes(3));
-    expect(reportToolResult.mock.calls).toEqual([
-      ["u-1", "That turn failed. The thread says why."],
+    // One turn took two of them, the next turn the third, and the call sees both end at once.
+    const both = turn(["u-2", "u-3"], "Both are left alone.");
+    const sum = turn(["u-4"], "Nothing else failed.");
+    await show({ turns: [first, typed, both, sum], awaitedMessageIds });
+    await waitFor(() => expect(told).toHaveBeenCalledTimes(4));
+    expect(told.mock.calls.slice(1)).toEqual([
       ["u-2", "Both are left alone."],
       ["u-3", "This request was part of the same turn."],
+      ["u-4", "Nothing else failed."],
     ]);
     await waitFor(() => expect(status()).toHaveTextContent("Listening"));
+  });
+
+  it("leaves no live voice waiting for the answer to a message that was removed", async () => {
+    const { say, show, told } = await startLiveCall();
+    await say("u-1", "Check the failing tests.");
+    await show({ turns: [], awaitedMessageIds: ["u-1"] });
+    expect(status()).toHaveTextContent("Working");
+    await show({ turns: [], awaitedMessageIds: [] });
+    await waitFor(() => expect(status()).toHaveTextContent("Listening"));
+    expect(told.mock.calls).toEqual([
+      ["u-1", "No answer to that request reached this call. The thread has the latest."],
+    ]);
+  });
+
+  it("answers a request at once when the turn that took it has ended already", async () => {
+    const { say, show, told } = await startLiveCall();
+    await show({ turns: [turn(["u-1"], "All 42 tests passed.")] });
+    expect(told).not.toHaveBeenCalled();
+    await say("u-1", "Check the failing tests.");
+    await waitFor(() => expect(told.mock.calls).toEqual([["u-1", "All 42 tests passed."]]));
   });
 
   it("keeps words that a worker takes none of for now, and none that name no worker", async () => {
