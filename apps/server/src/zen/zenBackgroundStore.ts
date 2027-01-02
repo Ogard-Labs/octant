@@ -20,12 +20,11 @@ import {
   validateZenBackgroundDimensions,
   ZenBackgroundMediaError,
   MAX_ZEN_BACKGROUND_HEIGHT,
-  MAX_ZEN_BACKGROUND_PIXELS,
   MAX_ZEN_BACKGROUND_WIDTH,
 } from "./zenBackgroundMedia";
 
 export { MAX_ZEN_BACKGROUND_BYTES, ZEN_BACKGROUND_MEDIA_TYPES };
-export { MAX_ZEN_BACKGROUND_HEIGHT, MAX_ZEN_BACKGROUND_PIXELS, MAX_ZEN_BACKGROUND_WIDTH };
+export { MAX_ZEN_BACKGROUND_HEIGHT, MAX_ZEN_BACKGROUND_WIDTH };
 
 export const ZEN_BACKGROUND_TOO_LARGE = `That picture is too large. It can be up to ${MAX_ZEN_BACKGROUND_BYTES / 1_048_576} MB.`;
 

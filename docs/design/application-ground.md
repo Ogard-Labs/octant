@@ -166,7 +166,7 @@ A Zen space has a ground of its own choosing, drawn whole from edge to edge, sin
 
 - A landscape a space chose stands still, with its light down, since a desk is a place to work. Its **Dots** come in the same three sizes.
 - Flowing, Burst and Drift move there, unless the space or reduced motion holds them still.
-- A space keeps one picture of its own, which may be a GIF, and it is no part of the photo library. How dark the ground is, how a picture fills the desk and its effect are the space's too.
+- A space keeps one picture of its own, as large as a photo in Settings may be. It may be a GIF, and it is no part of the photo library. How dark the ground is, how a picture fills the desk and its effect are the space's too.
 - That picture keeps its tile, **Your picture**, when another background is chosen, and choosing it brings it back as it was. The way back lasts until the space is given another picture or the window is loaded again: the space itself saves only the ground in use.
 - A choice shows at once, and the next one is a change to what is seen. When the computer refuses it, the saved ground comes back with a line that says why.
 

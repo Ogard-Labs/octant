@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeWindowId, decodeZenSpaceId } from "@octant/contracts";
@@ -228,7 +228,7 @@ describe("ZenBackgroundStore", () => {
     [
       "a picture that is too big",
       png(8064, 6048),
-      "That picture is 8064×6048. It can be up to 4096×4096",
+      "That picture is 8064×6048. It can be up to 4096×4096.",
     ],
   ])("tells the person who added it what is wrong with %s", async (_, bytes, said) => {
     await expect(
@@ -242,15 +242,34 @@ describe("ZenBackgroundStore", () => {
     ).rejects.toThrow(said);
   });
 
-  it("rejects decompression-sized dimensions before writing an asset", async () => {
+  it.each([
+    ["an ordinary phone's photo", 4032, 3024],
+    ["the largest there may be", 4096, 4096],
+  ])("takes and gives back %s", async (_, width, height) => {
+    const metadata = await store.stage({
+      bytes: png(width, height),
+      mediaType: "image/png",
+      displayName: "photo.png",
+      ownerWindowId: owner,
+      spaceId,
+    });
+    expect((await store.read(metadata.assetId, owner)).metadata).toMatchObject({ width, height });
+  });
+
+  it.each([
+    [4097, 1],
+    [1, 4097],
+    [65_535, 65_535],
+  ])("rejects decompression-sized dimensions, %i by %i, before writing an asset", async (w, h) => {
     await expect(
       store.stage({
-        bytes: png(4096, 4096),
+        bytes: png(w, h),
         mediaType: "image/png",
         displayName: "huge.png",
         ownerWindowId: owner,
         spaceId,
       }),
     ).rejects.toMatchObject({ reason: "invalid" });
+    await expect(readdir(join(dataDirectory, "zen-backgrounds"))).resolves.toEqual([]);
   });
 });

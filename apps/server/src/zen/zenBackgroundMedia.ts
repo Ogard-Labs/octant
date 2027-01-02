@@ -1,8 +1,8 @@
 import type { ZenBackgroundMediaType } from "@octant/contracts/zen";
 
+/** As large as a photo in Settings, which the same window draws. */
 export const MAX_ZEN_BACKGROUND_WIDTH = 4096;
 export const MAX_ZEN_BACKGROUND_HEIGHT = 4096;
-export const MAX_ZEN_BACKGROUND_PIXELS = 12_000_000;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 
@@ -69,13 +69,9 @@ export function inspectZenBackgroundMedia(bytes: Uint8Array): ZenBackgroundMedia
 
 export function validateZenBackgroundDimensions(width: number, height: number): void {
   if (width < 1 || height < 1) throw damaged();
-  if (
-    width > MAX_ZEN_BACKGROUND_WIDTH ||
-    height > MAX_ZEN_BACKGROUND_HEIGHT ||
-    width * height > MAX_ZEN_BACKGROUND_PIXELS
-  ) {
+  if (width > MAX_ZEN_BACKGROUND_WIDTH || height > MAX_ZEN_BACKGROUND_HEIGHT) {
     throw new ZenBackgroundMediaError(
-      `That picture is ${width}×${height}. It can be up to ${MAX_ZEN_BACKGROUND_WIDTH}×${MAX_ZEN_BACKGROUND_HEIGHT} and ${MAX_ZEN_BACKGROUND_PIXELS / 1_000_000} million pixels.`,
+      `That picture is ${width}×${height}. It can be up to ${MAX_ZEN_BACKGROUND_WIDTH}×${MAX_ZEN_BACKGROUND_HEIGHT}.`,
     );
   }
 }
