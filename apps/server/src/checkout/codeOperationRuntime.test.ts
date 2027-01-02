@@ -28754,6 +28754,47 @@ describe("continuing a checkout turn a restart cut off", () => {
     }
   });
 
+  it("starts no turn anew when Octant Harness goes off while a repeated request is prepared", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let whilePrepared = () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // Read after the request is let through and before the runtime takes its turn on.
+      carryAgentMessages: async () => {
+        whilePrepared();
+        return [];
+      },
+    });
+    try {
+      await expect(host.runtime.execute(windowId, start(82))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(endpoint.queue, providerEvent({ kind: "failed", message: "Provider failed." })),
+      );
+      await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(82))).toBe(false));
+
+      whilePrepared = () => {
+        octantHarness.current = false;
+      };
+      await expect(host.runtime.execute(windowId, start(82))).rejects.toMatchObject({
+        failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      });
+      // It was let through first, and refused while it was prepared.
+      expect(octantHarness.current).toBe(false);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+      expect(statuses(host)).toEqual([[String(operationId(82)), "failed"]]);
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
   it("records nothing when Octant Harness goes off while a turn is prepared, so what the turn carries still waits", async () => {
     const endpoint = provider();
     const octantHarness = { current: true };

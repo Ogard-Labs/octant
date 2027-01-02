@@ -1870,7 +1870,8 @@ export interface CodeOperationServiceOptions {
    * its preparation waited for: refused there, nothing is recorded, so what
    * the turn carries stays owed and the same operation can start later. A
    * turn whose start is recorded runs to its end. A repeated request names
-   * the operation and is asked only where it would launch that start anew.
+   * the operation and is asked only where it would launch that start anew,
+   * until the runtime has taken the turn on.
    */
   readonly requireAccountRunsThreads?: (
     thread: ThreadWithCheckout,
@@ -3461,6 +3462,17 @@ export class CodeOperationService {
         gate === "waiting" ? "Operation requires approval." : "Operation is unauthorized.",
       );
     }
+    // Nothing of the turn runs until the runtime has taken it on, and its
+    // account can stop running threads while it is prepared.
+    const accountRunsThreads = () => {
+      try {
+        this.#options.requireAccountRunsThreads?.(thread, command.operationId);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let answer: CodeOperationResult;
     // A recovered start prepares in the runtime like a new one, so it holds
     // its checkout against an in-place restore the same way.
     let startingTurn: StartingTurn | undefined;
@@ -3491,7 +3503,7 @@ export class CodeOperationService {
         turnThread,
         root.checkoutRoot,
         recordedTurnAttachments(frames),
-        () => !held.cancelled && admissionCurrent?.() !== false,
+        () => !held.cancelled && admissionCurrent?.() !== false && accountRunsThreads(),
         root.rootIdentity,
         routineRun,
         thread.workingFolderId === undefined ? undefined : root.workingDirectory,
@@ -3513,19 +3525,24 @@ export class CodeOperationService {
         this.#journalStoppedStart(held);
         return stopped;
       }
-      return recovered.kind === "provider-turn-state" ||
+      if (takenOn) return recovered;
+      answer =
+        recovered.kind === "provider-turn-state" ||
         (recovered.kind === "operation-failed" && recovered.failure.category === "unauthorized")
-        ? recovered
-        : cached;
+          ? recovered
+          : cached;
     } catch {
       if (startingTurn?.cancelled === true) {
         this.#journalStoppedStart(startingTurn);
         return stopped;
       }
-      return this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
+      answer = this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
     } finally {
       if (startingTurn !== undefined) this.#startingTurns.delete(startingTurn);
     }
+    // Nothing was launched. Where that is because of the account, it says so.
+    this.#options.requireAccountRunsThreads?.(thread, command.operationId);
+    return answer;
   }
 
   /** Fresh sends and replayed starts hold the same lease until the runtime
