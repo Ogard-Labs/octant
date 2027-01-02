@@ -965,6 +965,8 @@ describe("useCheckoutThreadController", () => {
     await act(async () => gate.resolve());
 
     await waitFor(() => expect(result.current.activeView?.lastSequence).toBe(3));
+    // The list still has the thread as it was before the burst.
+    expect(result.current.activeView?.thread.version).toBe(3);
     expect(client.subscribe).toHaveBeenCalledOnce();
     expect(client.thread).toHaveBeenCalledTimes(2);
     unmount();

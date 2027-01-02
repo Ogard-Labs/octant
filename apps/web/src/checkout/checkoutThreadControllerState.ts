@@ -297,9 +297,10 @@ function observedLater(first: CodeCheckoutIdentity, second: CodeCheckoutIdentity
 }
 
 /**
- * The open view over a newer read of the list. A restart leaves a checkout
- * Waiting until the host sees it again, and either read can be the one that
- * did: the later observation of the checkout stands.
+ * The open view and a read of the list, where either can be the newer one. The
+ * view is read again as its thread changes and the list is not, so the later
+ * version of the thread stands. A restart leaves a checkout Waiting until the
+ * host sees it again, so the later observation of the checkout does too.
  */
 export function refreshActiveThreadView(
   current: CheckoutThreadView | undefined,
@@ -312,7 +313,9 @@ export function refreshActiveThreadView(
   const checkout =
     listed === undefined || observedLater(current.checkout, listed) ? undefined : listed;
   const refreshedThread = next.threads.find(
-    (candidate) => String(candidate.id) === String(current.thread.id),
+    (candidate) =>
+      String(candidate.id) === String(current.thread.id) &&
+      Number(candidate.version) >= Number(current.thread.version),
   );
   if (checkout === undefined && refreshedThread === undefined) return current;
   if (
