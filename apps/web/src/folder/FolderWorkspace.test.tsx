@@ -42,6 +42,7 @@ import { OctantHarnessOffContext } from "../providers/octantHarnessOff";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ReplyDetailContext } from "../transcript/replyDetail";
+import { StreamRepliesContext } from "../transcript/streamReplies";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
@@ -5104,6 +5105,74 @@ describe("FolderWorkspace", () => {
     expect(within(messages).getByRole("button", { name: "Snooze until reset" })).toBeVisible();
     expect(screen.getAllByTestId("usage-limit-record")).toHaveLength(1);
   });
+
+  it.each(["earlier", "latest"])(
+    "shows what the %s turn wrote before a usage limit stopped it, and offers Fork and Rewind",
+    async (stopped) => {
+      const user = userEvent.setup();
+      const stop = {
+        status: "waiting",
+        failure: {
+          category: "rate-limited",
+          message: "Usage limit reached.",
+          usageLimit: { kind: "exhausted" },
+        },
+      };
+      const first = folderTurn({
+        transcript: [
+          { role: "user", text: "Summarize the brief" },
+          { role: "assistant", text: "Here is the summary." },
+        ],
+        ...(stopped === "earlier" ? stop : {}),
+      });
+      const second = folderTurn({
+        requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        prompt: "Shorten it",
+        transcript: [
+          { role: "user", text: "Shorten it" },
+          { role: "assistant", text: "Here is the short one." },
+        ],
+        ...(stopped === "latest" ? stop : {}),
+      });
+      render(
+        // A reply still arriving is hidden while replies are not streamed.
+        <StreamRepliesContext.Provider value={false}>
+          <FolderWorkspace
+            hostId={"local" as never}
+            onOpenFolderThread={vi.fn()}
+            threadClient={
+              {
+                bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
+                execute: vi.fn(),
+              } as never
+            }
+            threadId={threadId}
+            title="Draft brief"
+            turnClient={
+              {
+                transcript: vi.fn(async () => ({
+                  threadId,
+                  turns: [first, second],
+                  liveCursor: 0,
+                })),
+                rewindThread: vi.fn(),
+              } as never
+            }
+          />
+        </StreamRepliesContext.Provider>,
+      );
+
+      expect(await screen.findByText("Here is the summary.")).toBeVisible();
+      expect(screen.getByText("Here is the short one.")).toBeVisible();
+      const message = screen.getByText("Shorten it").closest("article");
+      await user.click(
+        within(message as HTMLElement).getByRole("button", { name: "More actions" }),
+      );
+      expect(await screen.findByRole("menuitem", { name: "Fork from here" })).toBeVisible();
+      expect(screen.getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
+    },
+  );
 
   it("sends the stopped turn's own prompt again from the strip's Resume now", async () => {
     const user = userEvent.setup();

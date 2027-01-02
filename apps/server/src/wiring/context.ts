@@ -451,7 +451,7 @@ export function wireContext(deps: ContextDependencies) {
           return thread === undefined ? undefined : folderTurnService.turnStandingRefusal(thread);
         },
         turnRunning: (threadId) =>
-          folderTurnService.isTurnActive(decodeThreadId(threadId)) ||
+          folderTurnService.isTurnUnfinished(decodeThreadId(threadId)) ||
           folderTurnService.isTurnStarting(decodeThreadId(threadId)),
         conversation: (threadId) =>
           folderTurnService.sessionCompactionConversation(decodeThreadId(threadId)),
@@ -872,7 +872,7 @@ export function wireContext(deps: ContextDependencies) {
       task.mode === THREAD_ROUTE.checkout
         ? codeOperationRuntime?.turnInProgress?.(String(task.threadId)) !== false
         : folderTurnService.isTurnStarting(decodeThreadId(String(task.threadId))) ||
-          folderTurnService.isTurnActive(decodeThreadId(String(task.threadId)))
+          folderTurnService.isTurnUnfinished(decodeThreadId(String(task.threadId)))
     )
       return undefined;
     // A flow runs between turns (a running turn refused above), so the level

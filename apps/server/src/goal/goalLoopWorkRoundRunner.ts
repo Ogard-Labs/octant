@@ -192,7 +192,7 @@ export function createGoalLoopWorkRoundRunner(
         usageReported,
       };
     }
-    if (turn.status === "waiting") {
+    if (turn.status === "waiting" && turn.failure?.usageLimit === undefined) {
       return {
         outcome: "failed",
         tokensSpent,

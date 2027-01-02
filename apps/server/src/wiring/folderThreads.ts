@@ -250,6 +250,7 @@ import {
   folderProjectNewThreadAccess,
   folderAccessOf,
   folderAccessOfMode,
+  folderTurnsToStop,
 } from "@octant/domain";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
@@ -1134,13 +1135,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
         cancelRunningTurn: async (windowId, threadId) => {
           let cancelled = false;
-          for (const turn of turnsOf(threadId)) {
-            if (
-              turn.status === "completed" ||
-              turn.status === "cancelled" ||
-              turn.status === "failed"
-            )
-              continue;
+          for (const turn of folderTurnsToStop(turnsOf(threadId))) {
             await folderTurnService.cancelFirstTurn(windowId, {
               kind: THREAD_COMMAND.folder.cancelTurn,
               requestId: turn.requestId,

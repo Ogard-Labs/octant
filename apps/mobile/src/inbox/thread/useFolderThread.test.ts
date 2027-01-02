@@ -130,6 +130,43 @@ it("skips metadata reads during steady-state live polls but refreshes on turn tr
   act(() => root.unmount());
 });
 
+it("is live at a usage limit only while the newest turn is the one it stopped", async () => {
+  const guard = createSelectedThreadGuard();
+  guard.select("host:work-1");
+  let latest: ReturnType<typeof useFolderThread> | undefined;
+
+  function Harness() {
+    latest = useFolderThread({
+      transport,
+      target: { identity: "host:work-1", hostId: "host", threadId: "work-1", mode: "work" },
+      guard,
+      ui: { setBusy: () => undefined, setError: () => undefined },
+      gate: { allowProductMutations: true, message: "" },
+      prompt: "",
+      typedScope: "thread:host:work-1",
+      setPrompt: () => undefined,
+    });
+    return null;
+  }
+
+  const stopped = { ...fakeTurn("waiting", { message: "limit reached" }), requestId: "req-1" };
+  let turns: ReadonlyArray<object> = [stopped];
+  runtimeMocks.loadMobileFolderThread.mockImplementation(async () => fakeThread(1, "provider-a"));
+  runtimeMocks.loadMobileFolderTurns.mockImplementation(async () => ({ hasEarlier: false, turns }));
+
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness)));
+  await act(async () => latest?.refresh());
+  expect(latest?.live).toBe(true);
+
+  // The message went through when it was sent again. The stop keeps its status.
+  turns = [stopped, { ...fakeTurn("completed"), turnId: "turn-2", requestId: "req-2" }];
+  await act(async () => latest?.refresh());
+  expect(latest?.live).toBe(false);
+
+  act(() => root.unmount());
+});
+
 it("draws earlier folder turns on reopening before the computer answers and keeps them on refresh", async () => {
   const recent = recentThreadTestSession();
   const guard = createSelectedThreadGuard();

@@ -9,6 +9,7 @@ import {
   decodeProviderInstanceId,
   decodeStartFolderThreadTurnCommand,
   decodeProviderRuntimeEvent,
+  type ProviderFailure,
   type ProviderRuntimeEvent,
   type ThreadTaskProgressList,
   CorrelationId,
@@ -394,77 +395,85 @@ describe("FolderTurnRuntime", () => {
     expect(truncatedReplies).toEqual(new Set([outcome.response]));
   });
 
-  it("parks a provider-declared usage limit as a rate-limited outcome with its reset", async () => {
-    const events: ProviderRuntimeEvent[] = [
-      {
-        instanceId: ids.provider,
-        sequence: 1,
-        correlationId: decodeCorrelationId(String(ids.project)),
-        occurredAt: decodeTimestamp("2026-08-11T12:00:00.000Z"),
-        kind: "failed",
-        sessionId: ids.session as never,
-        failure: {
+  describe("a stop at the provider's limit", () => {
+    /** One turn its provider fails: in the reply, or by refusing the start or the message. */
+    const failedWith = (failure: ProviderFailure, at: "reply" | "start" | "message" = "reply") => {
+      const accept = () => Effect.void;
+      const refuse = () => Effect.fail(failure);
+      const events: ReadonlyArray<ProviderRuntimeEvent> = [
+        {
+          instanceId: ids.provider,
+          sequence: 1,
+          correlationId: decodeCorrelationId(String(ids.project)),
+          occurredAt: decodeTimestamp("2026-08-11T12:00:00.000Z"),
+          kind: "failed",
+          sessionId: ids.session as never,
+          failure,
+        },
+      ];
+      const driver: ProviderDriver = {
+        kind: "openai-compatible",
+        probe: () => Effect.die("unused"),
+        acquire: () =>
+          Effect.succeed({
+            subscribe: Effect.succeed(at === "reply" ? Stream.fromIterable(events) : Stream.never),
+            start: at === "start" ? refuse : accept,
+            send: at === "message" ? refuse : accept,
+            resume: accept,
+            interrupt: accept,
+            stop: accept,
+            answerApproval: accept,
+            answerUserInput: accept,
+            answerTool: accept,
+          } as never),
+      };
+      return new FolderTurnRuntime({ timeoutMs: 2_000 }).run({
+        command: decodeStartFolderThreadTurnCommand({
+          kind: THREAD_COMMAND.folder.startTurn,
+          requestId: ids.request,
+          threadId: ids.thread,
+          turnId: ids.turn,
+          prompt: "Summarize the brief",
+          authority: {
+            hostId: "local",
+            projectId: ids.project,
+            bindingRevisionId: ids.binding,
+            workingDirectory: ".",
+            confinementPosture: "project-root-confined",
+            providerInstanceId: ids.provider,
+            modelId: "gpt-5",
+          },
+        }),
+        providerSessionId: ids.session as never,
+        projectRoot: "/tmp/work-project",
+        driver,
+        signal: new AbortController().signal,
+      });
+    };
+
+    it.each(["reply", "start", "message"] as const)(
+      "waits for the limit's reset when the %s meets it",
+      async (at) => {
+        const failure = {
           category: "rate-limited",
           message: "The provider's usage allowance is exhausted.",
           usageLimit: {
             kind: "exhausted",
             resetsAt: decodeTimestamp("2026-08-11T17:00:00.000Z"),
           },
-        },
+        } as const;
+        expect(await failedWith(failure, at)).toEqual({ kind: "waiting", failure });
       },
-    ];
-    const driver: ProviderDriver = {
-      kind: "openai-compatible",
-      probe: () => Effect.die("unused"),
-      acquire: () =>
-        Effect.succeed({
-          subscribe: Effect.succeed(Stream.fromIterable(events)),
-          start: () => Effect.void,
-          send: () => Effect.void,
-          resume: () => Effect.void,
-          interrupt: () => Effect.void,
-          stop: () => Effect.void,
-          answerApproval: () => Effect.void,
-          answerUserInput: () => Effect.void,
-          answerTool: () => Effect.void,
-        } as never),
-    };
-    const command = decodeStartFolderThreadTurnCommand({
-      kind: THREAD_COMMAND.folder.startTurn,
-      requestId: ids.request,
-      threadId: ids.thread,
-      turnId: ids.turn,
-      prompt: "Summarize the brief",
-      authority: decodeFolderTurnAuthority({
-        hostId: "local",
-        projectId: ids.project,
-        bindingRevisionId: ids.binding,
-        workingDirectory: ".",
-        confinementPosture: "project-root-confined",
-        providerInstanceId: ids.provider,
-        modelId: "gpt-5",
-      }),
-    });
+    );
 
-    const outcome = await new FolderTurnRuntime().run({
-      command,
-      providerSessionId: ids.session as never,
-      projectRoot: "/tmp/work-project",
-      driver,
-      signal: new AbortController().signal,
-      modelOptionValues: {},
-    });
-
-    expect(outcome).toEqual({
-      kind: "failed",
-      failure: {
-        category: "rate-limited",
-        message: "The provider's usage allowance is exhausted.",
-        usageLimit: {
-          kind: "exhausted",
-          resetsAt: decodeTimestamp("2026-08-11T17:00:00.000Z"),
-        },
-      },
+    it("ends as failed on a billing problem, and where the provider names no limit", async () => {
+      const billing = { message: "Out of credit.", usageLimit: { kind: "billing" } } as const;
+      expect(await failedWith({ category: "provider-failed", ...billing })).toEqual({
+        kind: "failed",
+        failure: { category: "failed", ...billing },
+      });
+      const busy = { category: "rate-limited", message: "Slow down." } as const;
+      expect(await failedWith(busy)).toEqual({ kind: "failed", failure: busy });
     });
   });
 

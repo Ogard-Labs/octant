@@ -95,6 +95,7 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import {
   defaultShellSettings,
   enabledModes,
+  folderTurnsToStop,
   isAgentRunActiveStatus,
   privateListenerAddresses,
   remoteListenerOrigin,
@@ -1970,13 +1971,7 @@ export function wireRemote(deps: RemoteDependencies) {
       } else {
         const threadId = decodeThreadId(thread.threadId);
         const turns = await folderTurnService.turns(ROUTINE_HOST_SCOPE_ID, threadId);
-        for (const turn of turns) {
-          if (
-            turn.status === "completed" ||
-            turn.status === "cancelled" ||
-            turn.status === "failed"
-          )
-            continue;
+        for (const turn of folderTurnsToStop(turns)) {
           await folderTurnService.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
             kind: THREAD_COMMAND.folder.cancelTurn,
             requestId: turn.requestId,

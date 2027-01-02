@@ -9,7 +9,9 @@ import {
   type SideTaskChildState,
   type ThreadMessageQueueRefusalReason,
   type ThreadWithFolderGrant,
+  type FolderTurnState,
 } from "@octant/contracts";
+import { folderTurnEnded } from "@octant/domain";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { OfferingTurnStanding, SideTaskHereOutcome, SideTaskTurnInput } from "./sideTaskStart";
 
@@ -23,7 +25,8 @@ export interface SideTaskTurnReaders {
     | undefined;
   readonly folderTurns: (threadId: string) => ReadonlyArray<{
     readonly turnId: string;
-    readonly status: string;
+    readonly status: FolderTurnState["status"];
+    readonly failure?: FolderTurnState["failure"];
   }>;
   /** Undefined when the history is longer than this read covers. */
   readonly checkoutTurns: (
@@ -32,7 +35,6 @@ export interface SideTaskTurnReaders {
 }
 
 const FOLDERLESS_IN_FLIGHT = new Set(["queued", "streaming"]);
-const WORK_ACTIVE = new Set(["accepted", "running", "waiting"]);
 /** A checkout turn without a result reads as incomplete; one parked on an approval as waiting. */
 const CODE_ACTIVE = new Set(["incomplete", "waiting"]);
 
@@ -61,7 +63,7 @@ export function offeringTurnStanding(
       .folderTurns(input.threadId)
       .find((turn) => String(turn.turnId) === input.turnId);
     if (offering === undefined) return "not-found";
-    return WORK_ACTIVE.has(offering.status) ? "running" : "settled";
+    return folderTurnEnded(offering) ? "settled" : "running";
   }
   const turns = readers.checkoutTurns(input.threadId);
   if (turns === undefined) return "settled";

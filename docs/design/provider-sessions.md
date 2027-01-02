@@ -37,10 +37,12 @@ did not say when the limit clears rather than fabricating a countdown, and a
 billing stop gets no reset line at all. The fact is bound to the single
 affected turn: each later attempt transition, successful recovery, provider or
 account switch, and replacement error clears it. In Chat the fact rides the
-parked `waiting` attempt (which records no failure); in Work it rides the
-turn's `rate-limited` failure category; in Code it rides the journaled turn
-failure and parks the turn as `waiting`. Drafts, queued input, and completed
-tool results are untouched.
+parked `waiting` attempt (which records no failure); in Work and Code it rides
+the journaled turn failure and parks the turn as `waiting`. A Work turn parked
+this way has ended: rewind, fork and compaction take it as a finished one. Turns
+the host starts by itself wait until the reset or the person continues it, or a
+change of account or model releases the stop. Drafts, queued input, and
+completed tool results are untouched.
 
 A refused resume is the other fact that parks a Code turn as `waiting`: the
 provider's `stale-resume` failure journals as Code's own `stale` failure

@@ -1,6 +1,11 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
-import type { WindowId, FolderTurnLookupResult, FolderTurnStreamFrame } from "@octant/contracts";
+import type {
+  WindowId,
+  FolderTurnFailure,
+  FolderTurnLookupResult,
+  FolderTurnStreamFrame,
+} from "@octant/contracts";
 import { decodeFolderTurnRequestId, decodeFolderTurnId } from "@octant/contracts";
 import type { GoalLoopFolderTurnPort } from "./goalLoopWorkRoundRunner";
 import { createGoalLoopWorkRoundRunner } from "./goalLoopWorkRoundRunner";
@@ -217,6 +222,32 @@ describe("createGoalLoopWorkRoundRunner", () => {
     const outcome = await h.run({ threadId, objective: "Get the migration passing" });
 
     expect(outcome).toMatchObject({ outcome: "failed", detail: "Provider exploded." });
+  });
+
+  it("gives the provider's own words for a round a usage limit stopped, not a wait on a person", async () => {
+    const stoppedBy = async (failure?: FolderTurnFailure) => {
+      const h = harness({
+        frames: (async function* () {
+          yield settledFrame({
+            ...acceptedTurn("77777777-0000-4000-8000-000000000001", "waiting").turn,
+            ...(failure === undefined ? {} : { failure }),
+          });
+        })(),
+      });
+      return h.run({ threadId, objective: "Get the migration passing" });
+    };
+
+    await expect(
+      stoppedBy({
+        category: "rate-limited",
+        message: "Usage limit reached.",
+        usageLimit: { kind: "exhausted" },
+      }),
+    ).resolves.toMatchObject({ outcome: "failed", detail: "Usage limit reached." });
+    await expect(stoppedBy()).resolves.toMatchObject({
+      outcome: "failed",
+      detail: "Turn is waiting for a person to continue it.",
+    });
   });
 
   it("reports a failed round when the turn never settles", async () => {

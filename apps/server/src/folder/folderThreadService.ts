@@ -132,6 +132,7 @@ import {
   STRICT_REFUSES_FULL_ACCESS_RUN_FLAG,
   workProjectKeepsStatusFile,
   currentUsageLimitStop,
+  folderTurnEnded,
   limitedThreadFact,
 } from "@octant/domain";
 import {
@@ -1252,8 +1253,9 @@ export class FolderThreadService {
 
   /**
    * Reads any non-deleted folder thread on this host, including archived threads
-   * and threads in archived Projects. Used only by local-owner host export;
-   * ordinary window routes still call `read` and `bootstrap`.
+   * and threads in archived Projects. Used only by local-owner host export and
+   * the turn service's own checks; ordinary window routes still call `read` and
+   * `bootstrap`.
    */
   readForHostExport(threadId: ThreadId): ThreadWithFolderGrant | undefined {
     this.#assertReady();
@@ -3731,12 +3733,7 @@ export class FolderThreadService {
       );
     }
     const carried = turns.slice(0, through + 1);
-    if (
-      carried.some(
-        (turn) =>
-          turn.status === "accepted" || turn.status === "running" || turn.status === "waiting",
-      )
-    ) {
+    if (carried.some((turn) => !folderTurnEnded(turn))) {
       throw this.#failure(
         "stale",
         "A turn up to this point is still running. Wait for it to finish, then fork.",
@@ -3815,9 +3812,18 @@ export class FolderThreadService {
         requestId,
         threadId: fork.id,
         turnId,
-        status: turn.status === "cancelled" || turn.status === "failed" ? turn.status : "completed",
+        // A stop at a usage limit holds the source, whose reset resumes it. The
+        // copy has no session to resume, so there it is a turn that failed.
+        status:
+          turn.status === "waiting"
+            ? "failed"
+            : turn.status === "cancelled" || turn.status === "failed"
+              ? turn.status
+              : "completed",
         ...(turn.response === undefined ? {} : { response: turn.response }),
-        transcript: turn.transcript,
+        transcript: turn.transcript.map((entry) =>
+          entry.status === "waiting" ? { ...entry, status: "failed" as const } : entry,
+        ),
         ...(turn.failure === undefined ? {} : { failure: turn.failure }),
         updatedAt: turn.updatedAt,
       };

@@ -181,6 +181,16 @@ afterEach(async () => {
 });
 
 const now = "2026-08-11T12:00:00.000Z" as UtcTimestamp;
+
+const STOPPED_AT_USAGE_LIMIT = {
+  kind: "waiting",
+  failure: {
+    category: "rate-limited",
+    message: "Usage limit reached.",
+    usageLimit: { kind: "exhausted" },
+  },
+} as const;
+
 const ids = {
   window: decodeWindowId("72000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("72000000-0000-4000-8000-000000000002"),
@@ -870,6 +880,7 @@ describe("FolderTurnService", () => {
     await fixture.service.startFirstTurn(ids.window, startCommand());
     await fixture.waitForIdle();
     expect(fixture.service.isTurnActive(ids.thread)).toBe(true);
+    expect(fixture.service.isTurnUnfinished(ids.thread)).toBe(true);
     const next = decodeFolderTurnRequestId(randomUUID());
     await fixture.service.startFirstTurn(ids.window, {
       ...startCommand(),
@@ -879,6 +890,24 @@ describe("FolderTurnService", () => {
     await fixture.waitForIdle(next);
     expect(fixture.projection.lookup(ids.request)?.status).toBe("waiting");
     expect(fixture.projection.lookup(next)?.status).toBe("completed");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+  });
+
+  it("holds the host's own turns behind a usage limit until the thread leaves the account, with no turn under way", async () => {
+    let releasedStopId: string | undefined;
+    const fixture = serviceFixture({
+      turnRuntime: { run: async () => STOPPED_AT_USAGE_LIMIT },
+      stopKeptSession: async () => true,
+      releasedStopId: () => releasedStopId,
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(true);
+    expect(fixture.service.isTurnUnfinished(ids.thread)).toBe(false);
+    expect(await fixture.service.releaseSessionForCompaction(ids.thread)).toBe(true);
+
+    releasedStopId = String(startCommand().turnId);
     expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
   });
 
@@ -7254,6 +7283,16 @@ describe("FolderTurnService", () => {
       expect(fixture.persistence.journal.append.mock.calls).toHaveLength(appends);
     });
 
+    it("rewinds past a turn that stopped at a usage limit", async () => {
+      const fixture = serviceFixture({ turnRuntime: { run: async () => STOPPED_AT_USAGE_LIMIT } });
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+
+      await expect(
+        fixture.service.rewindThread(ids.window, rewindFrom(ids.request)),
+      ).resolves.toMatchObject({ removedTurns: 1, prompt: startCommand().prompt });
+    });
+
     it("refuses to rewind while a turn of the thread runs, and keeps every turn", async () => {
       let release: () => void = () => undefined;
       const run = vi.fn(
@@ -9204,6 +9243,8 @@ function serviceFixture(
     readonly admitPrompt?: FolderTurnServiceDependencies["admitPrompt"];
     /** Read on every thread read, so a test can adopt a session between reads. */
     readonly adoptedSession?: () => FolderThreadAdoptedSession | undefined;
+    /** The stop a move to another account released, as the thread's hand-off records it. */
+    readonly releasedStopId?: () => string | undefined;
   } = {},
 ) {
   const projection = new FolderTurnProjection();
@@ -9339,6 +9380,13 @@ function serviceFixture(
         updatedAt: now,
       }),
     ),
+    ...(options.releasedStopId === undefined
+      ? {}
+      : {
+          readForHostExport: () => ({
+            providerHandoff: { releasedStopId: options.releasedStopId?.() },
+          }),
+        }),
   };
   const projects = {
     bootstrap: vi.fn(async () => ({

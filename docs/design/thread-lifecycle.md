@@ -639,7 +639,8 @@ Forgetting retires the marker and leaves it readable.
   a folder thread has no file checkpoints, so each rewinds the conversation only and
   says why.
 - **Refusals.** A rewind is refused while a turn of the thread is starting,
-  running, or waiting. Its files part is refused while another thread has a
+  running, or waiting. In a folder thread, a turn a usage limit stopped has
+  ended and refuses none. Its files part is refused while another thread has a
   live writing turn on the same checkout root, by the in-place restore check
   above. A conversation-only rewind touches no file, so another thread's
   writing turn cannot conflict with it and does not refuse it.
@@ -980,8 +981,10 @@ the source thread and a finished folder turn, and copies the source's turns
 through that point as carried turns in one journal unit with its creation,
 each with the messages the person sent into it while it ran.
 The host checks, as for a checkout fork, that the source's Project is readable by
-the confirming window and that every carried turn exists and has settled. It
-refuses a fork on an account that may start no new thread, as an endpoint while
+the confirming window and that every carried turn exists and has settled. A turn
+a usage limit stopped counts as settled, and its copy reads as failed, since the
+fork has no session for the reset to resume. It refuses a fork on an account
+that may start no new thread, as an endpoint while
 [Octant Harness is off](native-harness.md#the-switch). The
 fork's first own turn on a provider that keeps its own session starts a new
 one with the carried conversation as a text handoff (the turn's `handoff`,
