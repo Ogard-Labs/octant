@@ -1409,7 +1409,7 @@ function outcomeFromEvents(
 }
 
 /**
- * Whether a turn waits for its limit's reset, as it does in Chat and Code. A
+ * Whether a turn waits for its limit's reset, as it does in every thread. A
  * billing stop comes as an ordinary failure, since no clock lifts it, and a
  * refusal that names no limit would hold the thread with nothing to resume.
  */

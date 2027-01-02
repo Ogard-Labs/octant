@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   currentUsageLimitStop,
   limitedThreadFact,
+  turnStoppedAtUsageLimit,
   usageLimitStillHolds,
   type UsageLimitStopCandidate,
 } from "./usageLimitStopPolicy";
@@ -49,6 +50,14 @@ describe("the current usage-limit stop", () => {
     } as never;
     expect(currentUsageLimitStop({ usageResume: earlier }, attempt)?.resume).toBeUndefined();
     expect(currentUsageLimitStop({ releasedStopId: "attempt-2" }, attempt)).toBeUndefined();
+  });
+
+  it("tells a turn a limit stopped from one that waits for the person, and from a failed one", () => {
+    const failure = { usageLimit: limit };
+    expect(turnStoppedAtUsageLimit({ status: "waiting", failure })).toBe(true);
+    expect(turnStoppedAtUsageLimit({ status: "waiting", failure: {} })).toBe(false);
+    expect(turnStoppedAtUsageLimit({ status: "waiting" })).toBe(false);
+    expect(turnStoppedAtUsageLimit({ status: "failed", failure })).toBe(false);
   });
 
   it("holds the host's own turns until the named reset, or for as long as a resume is scheduled", () => {

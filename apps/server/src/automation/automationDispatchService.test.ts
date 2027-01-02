@@ -18,6 +18,7 @@ import {
   type AutomationRun,
   type AutomationThreadRun,
   type AutomationRunResultOutcome,
+  type UsageResumeThreadState,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
@@ -473,6 +474,98 @@ async function persistedWorkRoutine(
   }
 }
 
+/** A routine whose run has started its turn in a checkout thread, with that turn's record. */
+async function startedCheckoutRoutine(overrides: Partial<AutomationThreadDefinition> = {}) {
+  const session = openSession();
+  const definition = codeDefinition(overrides);
+  const run = claimQueuedRun(session, definition);
+  const operationId = automationCodeOperationId(run);
+  const code = createCodePort({
+    startOrRecoverFirstTurn: async () => ({
+      kind: "accepted",
+      runtimeReceipt: `code-operation:${operationId}`,
+      acceptedAt: definition.createdAt,
+    }),
+  });
+  const dispatcher = new AutomationDispatchService({
+    store: session.store,
+    projection: session.projection,
+    code: code.port,
+    work: unavailableAutomationFolderDispatchPort(),
+    capacity: alwaysAdmit(),
+    resolveFacts: () => matchingFacts(definition),
+    now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+  });
+  await dispatcher.dispatchNow(definition.id, run.id);
+  const thread = decodeThreadWithCheckout({
+    id: automationThreadIdForOccurrence(String(run.occurrenceKey)),
+    projectId: definition.projectId,
+    bindingRevisionId: AUTOMATION_TEST_IDS.bindingRevision,
+    repositoryId: `repo_${"a".repeat(64)}`,
+    checkoutId: "aa000000-0000-4000-8000-0000000000e3",
+    title: "Routine",
+    lifecycle: "active",
+    providerInstanceId: definition.executionProfile.providerInstanceId,
+    modelId: definition.executionProfile.modelId,
+    executionPolicy: "approval-gated",
+    permissionPersistence: "current-session",
+    deliveryTarget: {
+      branchIntent: "automation/example",
+      remoteName: "origin",
+      proposedBaseRepository: "example/project",
+      proposedBaseBranch: "main",
+      outcomeKind: "local-implementation",
+      confirmedAt: definition.createdAt,
+    },
+    version: 1,
+    createdAt: definition.createdAt,
+    updatedAt: definition.createdAt,
+  });
+  const turn = Schema.decodeUnknownSync(CheckoutConversationTurn)({
+    operationId,
+    providerInstanceId: thread.providerInstanceId,
+    modelId: thread.modelId,
+    sessionId: run.firstTurnRequestId,
+    checkoutId: thread.checkoutId,
+    prompt: automationCodeEvidenceFromText().put(definition.taskPrompt),
+    assistant: [],
+    status: "waiting",
+    startedAt: definition.createdAt,
+    updatedAt: definition.createdAt,
+  });
+  return { session, definition, run, operationId, code, thread, turn };
+}
+
+/** A routine whose run has started its turn in a text thread. */
+async function startedTextRoutine() {
+  const session = openSession();
+  const definition = chatDefinition();
+  const run = claimQueuedRun(session, definition);
+  await new AutomationDispatchService({
+    store: session.store,
+    projection: session.projection,
+    code: createCodePort().port,
+    work: unavailableAutomationFolderDispatchPort(),
+    chat: {
+      createThread: async (input) => ({
+        kind: "created",
+        threadId: input.threadId as never,
+        createdAt: "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+      }),
+      startOrRecoverFirstTurn: async () => ({
+        kind: "accepted",
+        runtimeReceipt: `chat-turn:${String(run.firstTurnRequestId)}`,
+        acceptedAt: "2026-08-10T13:00:30.000Z" as UtcTimestamp,
+      }),
+    },
+    capacity: alwaysAdmit(),
+    resolveFacts: () => matchingFacts(definition),
+    now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
+  }).dispatchNow(definition.id, run.id);
+  const threadId = decodeThreadId(automationThreadIdForOccurrence(String(run.occurrenceKey)));
+  return { session, definition, run, thread: { id: threadId, projectId: definition.projectId } };
+}
+
 function reportResult(
   session: Session,
   run: AutomationThreadRun,
@@ -751,7 +844,7 @@ describe("AutomationDispatchService", () => {
     },
   );
 
-  it("ends a Work run that stopped at a usage limit, so the routine runs again", async () => {
+  it("ends a folder thread's run that stopped at a usage limit, so the routine runs again", async () => {
     const { session, run, folderTurns, startCount } = await persistedWorkRoutine({
       status: "waiting",
       failure: {
@@ -776,6 +869,87 @@ describe("AutomationDispatchService", () => {
       });
       expect(result.claimedRunIds).toHaveLength(1);
       expect(startCount()).toBe(1);
+    } finally {
+      session.connection.close();
+    }
+  });
+
+  it("ends a checkout thread's run that stopped at a usage limit, so the routine runs again", async () => {
+    const { session, definition, run, thread, turn } = await startedCheckoutRoutine();
+    try {
+      const scheduler = new AutomationSchedulerService({
+        store: session.store,
+        projection: session.projection,
+        dispatch: { offer: () => undefined },
+        readCheckoutTurn: () => ({
+          thread,
+          turn: {
+            ...turn,
+            failure: {
+              category: "waiting",
+              message: "Usage limit reached.",
+              usageLimit: { kind: "exhausted" },
+            },
+          },
+          prompt: definition.taskPrompt,
+          runtimeActive: false,
+        }),
+        now: () => "2026-08-10T14:00:10.000Z" as UtcTimestamp,
+      });
+      const result = scheduler.runPass();
+      expect(result.errors).toEqual([]);
+      expect(session.projection.getRun(run.id)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason: "runtime-failed" },
+      });
+      expect(result.claimedRunIds).toHaveLength(1);
+    } finally {
+      session.connection.close();
+    }
+  });
+
+  it("ends a text thread's run that stopped at a usage limit once nothing will resume it", async () => {
+    const { session, run, thread } = await startedTextRoutine();
+    try {
+      const resetsAt = "2026-08-10T13:10:00.000Z" as UtcTimestamp;
+      const usageLimit = { kind: "exhausted", resetsAt } as const;
+      let now = "2026-08-10T13:00:40.000Z" as UtcTimestamp;
+      let usageResume: UsageResumeThreadState | undefined;
+      const scheduler = new AutomationSchedulerService({
+        store: session.store,
+        projection: session.projection,
+        dispatch: { offer: () => undefined },
+        now: () => now,
+        readThreadWithoutFolder: () => ({
+          thread: { ...thread, usageResume },
+          turns: [
+            {
+              id: "routine-turn",
+              threadId: thread.id,
+              submissionId: automationFolderlessSubmissionId(run),
+              attempts: [{ id: "attempt-0", outcome: "waiting", usageLimit }],
+            },
+          ],
+        }),
+      });
+      scheduler.runPass();
+      expect(session.projection.getRun(run.id)?.lifecycle).toBe("waiting");
+
+      now = "2026-08-10T13:20:00.000Z" as UtcTimestamp;
+      const record = { turnId: "routine-turn", attemptId: "attempt-0" };
+      usageResume = { status: "scheduled", record } as never;
+      scheduler.runPass();
+      expect(session.projection.getRun(run.id)?.lifecycle).toBe("waiting");
+
+      now = "2026-08-10T14:00:10.000Z" as UtcTimestamp;
+      usageResume = undefined;
+      const result = scheduler.runPass();
+      expect(result.errors).toEqual([]);
+      expect(session.projection.getRun(run.id)).toMatchObject({
+        lifecycle: "failed",
+        failure: { reason: "runtime-failed" },
+      });
+      expect(result.claimedRunIds).toHaveLength(1);
     } finally {
       session.connection.close();
     }
@@ -1026,63 +1200,9 @@ describe("AutomationDispatchService", () => {
 
   const observations = ["clean", "missing", "changed", "missing runtime", "orphaned runtime"];
   it.each(observations)("checks Code evidence (%s)", async (evidence) => {
-    const session = openSession();
-    const definition = codeDefinition({ quietWhenNothingToDo: true });
-    const run = claimQueuedRun(session, definition);
-    const operationId = automationCodeOperationId(run);
-    const code = createCodePort({
-      startOrRecoverFirstTurn: async () => ({
-        kind: "accepted",
-        runtimeReceipt: `code-operation:${operationId}`,
-        acceptedAt: definition.createdAt,
-      }),
-    });
-    const dispatcher = new AutomationDispatchService({
-      store: session.store,
-      projection: session.projection,
-      code: code.port,
-      work: unavailableAutomationFolderDispatchPort(),
-      capacity: alwaysAdmit(),
-      resolveFacts: () => matchingFacts(definition),
-      now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
-    });
-    await dispatcher.dispatchNow(definition.id, run.id);
-    const thread = decodeThreadWithCheckout({
-      id: automationThreadIdForOccurrence(String(run.occurrenceKey)),
-      projectId: definition.projectId,
-      bindingRevisionId: AUTOMATION_TEST_IDS.bindingRevision,
-      repositoryId: `repo_${"a".repeat(64)}`,
-      checkoutId: "aa000000-0000-4000-8000-0000000000e3",
-      title: "Routine",
-      lifecycle: "active",
-      providerInstanceId: definition.executionProfile.providerInstanceId,
-      modelId: definition.executionProfile.modelId,
-      executionPolicy: "approval-gated",
-      permissionPersistence: "current-session",
-      deliveryTarget: {
-        branchIntent: "automation/example",
-        remoteName: "origin",
-        proposedBaseRepository: "example/project",
-        proposedBaseBranch: "main",
-        outcomeKind: "local-implementation",
-        confirmedAt: definition.createdAt,
-      },
-      version: 1,
-      createdAt: definition.createdAt,
-      updatedAt: definition.createdAt,
-    });
-    let turn = Schema.decodeUnknownSync(CheckoutConversationTurn)({
-      operationId,
-      providerInstanceId: thread.providerInstanceId,
-      modelId: thread.modelId,
-      sessionId: run.firstTurnRequestId,
-      checkoutId: thread.checkoutId,
-      prompt: automationCodeEvidenceFromText().put(definition.taskPrompt),
-      assistant: [],
-      status: "waiting",
-      startedAt: definition.createdAt,
-      updatedAt: definition.createdAt,
-    });
+    const started = await startedCheckoutRoutine({ quietWhenNothingToDo: true });
+    const { session, definition, run, operationId, code, thread } = started;
+    let turn = started.turn;
     reportResult(session, run, "nothing-to-do");
     const settle = vi.fn(() => true);
     const notify = vi.fn();
@@ -1794,43 +1914,21 @@ describe("AutomationDispatchService", () => {
   ] as const)(
     "finishes a Chat run once the routine's own Chat turn settles as %s, recording %s",
     async (outcome, lifecycle) => {
-      const session = openSession();
-      const definition = chatDefinition();
-      const run = claimQueuedRun(session, definition);
-      await new AutomationDispatchService({
-        store: session.store,
-        projection: session.projection,
-        code: createCodePort().port,
-        work: unavailableAutomationFolderDispatchPort(),
-        chat: {
-          createThread: async (input) => ({
-            kind: "created",
-            threadId: input.threadId as never,
-            createdAt: "2026-08-10T13:00:20.000Z" as UtcTimestamp,
-          }),
-          startOrRecoverFirstTurn: async () => ({
-            kind: "accepted",
-            runtimeReceipt: `chat-turn:${String(run.firstTurnRequestId)}`,
-            acceptedAt: "2026-08-10T13:00:30.000Z" as UtcTimestamp,
-          }),
-        },
-        capacity: alwaysAdmit(),
-        resolveFacts: () => matchingFacts(definition),
-        now: () => "2026-08-10T13:00:20.000Z" as UtcTimestamp,
-      }).dispatchNow(definition.id, run.id);
-      const threadId = decodeThreadId(automationThreadIdForOccurrence(String(run.occurrenceKey)));
-      const thread = { id: threadId, projectId: definition.projectId };
-      type Attempts = ReadonlyArray<{ readonly outcome: FolderlessAttemptOutcome }>;
+      const { session, definition, run, thread } = await startedTextRoutine();
+      const attemptsOf = (outcomes: ReadonlyArray<FolderlessAttemptOutcome>) =>
+        outcomes.map((entry, index) => ({ id: `attempt-${String(index)}`, outcome: entry }));
       // A turn the person sent into the thread is not the routine's turn.
       const personTurn = {
-        threadId,
+        id: "person-turn",
+        threadId: thread.id,
         submissionId: decodeFolderlessSubmissionId("ab000000-0000-4000-8000-0000000000f1"),
-        attempts: [{ outcome: "completed" }] as Attempts,
+        attempts: attemptsOf(["completed"]),
       };
-      const routineTurn = (attempts: Attempts) => ({
-        threadId,
+      const routineTurn = (...outcomes: ReadonlyArray<FolderlessAttemptOutcome>) => ({
+        id: "routine-turn",
+        threadId: thread.id,
         submissionId: automationFolderlessSubmissionId(run),
-        attempts,
+        attempts: attemptsOf(outcomes),
       });
       let turns = [personTurn];
       const scheduler = new AutomationSchedulerService({
@@ -1839,17 +1937,17 @@ describe("AutomationDispatchService", () => {
         dispatch: { offer: () => undefined },
         now: () => "2026-08-10T13:00:40.000Z" as UtcTimestamp,
         readThreadWithoutFolder: (id) =>
-          String(id) === String(threadId) ? { thread, turns } : undefined,
+          String(id) === String(thread.id) ? { thread, turns } : undefined,
       });
       scheduler.runPass();
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
-      turns = [routineTurn([{ outcome: "streaming" }]), personTurn];
+      turns = [routineTurn("streaming"), personTurn];
       scheduler.runPass();
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("running");
-      turns = [routineTurn([{ outcome: "waiting" }]), personTurn];
+      turns = [routineTurn("waiting"), personTurn];
       scheduler.runPass();
       expect(session.projection.getRun(run.id)?.lifecycle).toBe("waiting");
-      turns = [routineTurn([{ outcome: "failed" }, { outcome }]), personTurn];
+      turns = [routineTurn("failed", outcome), personTurn];
       scheduler.runPass();
       expect(session.projection.getRun(run.id)?.lifecycle).toBe(lifecycle);
       expect(session.projection.activeRun(definition.id)).toBeUndefined();

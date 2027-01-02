@@ -1317,7 +1317,9 @@ host that could miss the handoff evidence.
   `skip` records them as skipped; `run-once` records all but the newest as
   skipped and runs the newest once. No catch-up burst. More than the missed-run
   cap blocks the routine as `missed-run-cap-exceeded`. A routine with an active
-  run never overlaps itself.
+  run never overlaps itself. A run that meets a
+  [usage limit](provider-sessions.md#interrupted-and-usage-limited-turns) does not
+  stay active for good, so the next one still comes.
 - **Runs as the host.** A routine is host-owned, so its run creates the thread
   and starts the first turn as the host, never through a window: it runs with
   no window open, and an open window lends it neither identity nor Project

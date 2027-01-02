@@ -813,7 +813,7 @@ describe("WorkCoordinatorService", () => {
     });
   });
 
-  it("wakes a Work coordinator that stopped at a usage limit once the limit has cleared", async () => {
+  it("wakes a coordinator that stopped at a usage limit once the limit has cleared", async () => {
     const cleared = new Set<string>();
     const onWorkerNotice = vi.fn(async () => true);
     const h = harness({ onWorkerNotice, usageLimitCleared: (threadId) => cleared.has(threadId) });
@@ -836,7 +836,7 @@ describe("WorkCoordinatorService", () => {
     });
   });
 
-  it("tells a Work coordinator when a worker stops at a usage limit, and not again once the limit clears", async () => {
+  it("tells a coordinator when a worker stops at a usage limit, and not again once the limit clears", async () => {
     const cleared = new Set<string>();
     const onWorkerNotice = vi.fn(async () => true);
     const h = harness({ onWorkerNotice, usageLimitCleared: (threadId) => cleared.has(threadId) });

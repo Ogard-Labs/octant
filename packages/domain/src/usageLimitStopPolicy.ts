@@ -12,6 +12,17 @@ export interface UsageLimitStopCandidate {
   readonly attemptId?: string | undefined;
 }
 
+/**
+ * Whether a folder or checkout turn stopped at a usage limit. Such a turn has
+ * ended, though it stays `waiting` so that Resume at reset still finds it.
+ */
+export function turnStoppedAtUsageLimit(turn: {
+  readonly status: string;
+  readonly failure?: { readonly usageLimit?: unknown } | undefined;
+}): boolean {
+  return turn.status === "waiting" && turn.failure?.usageLimit !== undefined;
+}
+
 export interface CurrentUsageLimitStop {
   readonly limit: ProviderUsageLimit;
   /** The thread's resume record, only when it names this stop. */

@@ -235,6 +235,7 @@ import {
   isThreadFinishConditionMetNow,
   automationThreadIsDone,
   quietRoutineTargetIsClear,
+  turnStoppedAtUsageLimit,
   type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
@@ -1328,7 +1329,11 @@ export function wireAutomation(deps: AutomationDependencies) {
         const observed = readCodeRoutineTurn(run);
         if (observed === undefined) return "unknown";
         if (String(observed.turn.sessionId) !== String(run.firstTurnRequestId)) return "unknown";
-        if (!["completed", "failed", "interrupted"].includes(observed.turn.status)) return "busy";
+        if (
+          !["completed", "failed", "interrupted"].includes(observed.turn.status) &&
+          !turnStoppedAtUsageLimit(observed.turn)
+        )
+          return "busy";
       }
     }
     return "quiet";

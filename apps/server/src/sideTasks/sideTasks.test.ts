@@ -818,7 +818,7 @@ describe("side tasks", () => {
       ).toBe("settled");
     });
 
-    it("counts a Work reply a usage limit stopped as finished, and one that waits on the person as not", () => {
+    it("counts a folder thread's reply a usage limit stopped as finished, and one that waits on the person as not", () => {
       const waiting = { turnId: offeringTurnId, status: "waiting" } as const;
       const standing = (turn: ReturnType<SideTaskTurnReaders["folderTurns"]>[number]) =>
         offeringTurnStanding(

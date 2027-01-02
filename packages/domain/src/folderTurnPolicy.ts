@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { FolderTurnAuthority, FolderTurnState } from "@octant/contracts/folder-turns";
 
 /**
- * Whether a Work turn has ended. One stopped at a usage limit has: it stays
+ * Whether a folder turn has ended. One stopped at a usage limit has: it stays
  * `waiting`, so that Resume at reset still finds it, but nothing of it runs and
  * it asks the person nothing. Such a stop keeps that status for good, also once
  * later turns have followed it.
