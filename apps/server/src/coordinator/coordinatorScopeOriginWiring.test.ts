@@ -324,8 +324,11 @@ describe("the origin of a coordinator's turns, as the host wires it", () => {
       "messageQueue/threadMessageQueuePorts.ts",
       // Takes the origin off a start before a client sees it.
       "messageSender/streamFrameRecords.ts",
-      // These ask the reader.
+      // Asks the reader.
       "usage/usageResumePorts.ts",
+      // Reads a start to tell whose turn asks for a file. Its origins are those of live turns.
+      "wiring/checkoutRuntime.ts",
+      // Asks the reader.
       "wiring/continuation.ts",
       // Reads starts for attachments, and wires what tells a window's origin.
       "wiring/folderThreads.ts",
