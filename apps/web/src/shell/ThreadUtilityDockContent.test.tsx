@@ -156,7 +156,7 @@ describe("thread utility dock content", () => {
     );
     expect(await screen.findByRole("status")).toHaveTextContent(/Loading Agents/i);
     expect(
-      await screen.findByText(/They appear here when the thread hands off/, undefined, {
+      await screen.findByText("No agents yet", undefined, {
         timeout: 10_000,
       }),
     ).toBeVisible();

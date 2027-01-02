@@ -3772,17 +3772,25 @@ describe("provider runtime contracts", () => {
     expect(
       decodeThreadProviderMentionsResult({
         mentions: [
-          { kind: "skill", name: "local", scope: "project", description: "Deploy" },
+          {
+            kind: "skill",
+            name: "local",
+            scope: "project",
+            description: "Deploy",
+            invocation: "/",
+          },
           { kind: "skill", name: "tidy" },
           { kind: "plugin", name: "docs", scope: "account" },
         ],
+        commands: [{ name: "compact", description: "Compact the conversation" }],
       }),
     ).toEqual({
       mentions: [
-        { kind: "skill", name: "local", scope: "project", description: "Deploy" },
+        { kind: "skill", name: "local", scope: "project", description: "Deploy", invocation: "/" },
         { kind: "skill", name: "tidy" },
         { kind: "plugin", name: "docs", scope: "account" },
       ],
+      commands: [{ name: "compact", description: "Compact the conversation" }],
     });
     expect(() =>
       decodeThreadProviderMentionsResult({

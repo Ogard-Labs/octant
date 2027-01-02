@@ -65,7 +65,6 @@ describe("NewThreadProjectList", () => {
     expect(current).not.toHaveTextContent("· octant");
     expect(current).toHaveAttribute("title", "/Users/ada/Code/octant");
     expect(current).not.toHaveTextContent("Enter");
-    expect(screen.getByText("Select")).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole("combobox", { name: "Search Projects" })).toHaveFocus(),
     );
@@ -153,7 +152,7 @@ describe("NewThreadProjectList", () => {
     expect(shortcut).toHaveAttribute("data-form", "cap");
   });
 
-  it("says no Project matched where the rows were, offers to clear the search and drops Select", async () => {
+  it("says no Project matched where the rows were and offers to clear the search", async () => {
     const user = userEvent.setup();
     renderList();
     const box = screen.getByRole("combobox", { name: "Search Projects" });
@@ -161,13 +160,11 @@ describe("NewThreadProjectList", () => {
 
     expect(screen.queryByRole("listbox", { name: "Projects" })).not.toBeInTheDocument();
     expect(screen.getByText(/^No Projects match\./)).toBeVisible();
-    expect(screen.queryByText("Select")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(box).toHaveValue("");
     expect(box).toHaveFocus();
     expect(optionNames()).toEqual(["octant", "No Project", "site", "notes"]);
-    expect(screen.getByText("Select")).toBeVisible();
   });
 
   it("offers Add project at the bottom when a handler is supplied", async () => {

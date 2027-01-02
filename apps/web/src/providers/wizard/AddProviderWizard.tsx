@@ -569,22 +569,15 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
             })}
         <section hidden={!onCard} ref={firstSection}>
           {firstView === "accounts" ? (
-            <>
-              <p className="add-provider-wizard__lead">
-                {props.endpoints === undefined
-                  ? "Choose what to add an account for."
-                  : "Choose what runs the agent."}
-              </p>
-              <AccountChoiceGroups
-                cards={cards}
-                label={props.endpoints === undefined ? "Provider" : "Accounts"}
-                onChoose={chooseAccount}
-                value={picked ? type : ""}
-                {...(props.endpoints === undefined
-                  ? {}
-                  : { harness: { chosen: harnessPicked, onChoose: chooseHarness } })}
-              />
-            </>
+            <AccountChoiceGroups
+              cards={cards}
+              label={props.endpoints === undefined ? "Provider" : "Accounts"}
+              onChoose={chooseAccount}
+              value={picked ? type : ""}
+              {...(props.endpoints === undefined
+                ? {}
+                : { harness: { chosen: harnessPicked, onChoose: chooseHarness } })}
+            />
           ) : (
             <>
               <p className="add-provider-wizard__lead">
@@ -751,7 +744,6 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
           ) : null}
         </section>
         <section hidden={step !== "details"}>
-          <p className="add-provider-wizard__lead">Name the {providerName} account.</p>
           {steps.includes("sign-in") ? null : (
             <p className="add-provider-wizard__hint">{choice?.detail}</p>
           )}

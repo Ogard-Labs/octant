@@ -181,9 +181,6 @@ describe("ProviderCatalogView", () => {
   it("says plainly that a bundled driver needs no install or trust step and offers none", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Gemini CLI, /);
-    expect(
-      screen.getByText(/already installed and trusted. There is nothing to download/),
-    ).toBeDefined();
     expect(screen.getByText("Yes, reviewed by Octant")).toBeDefined();
     expect(screen.queryByRole("button", { name: /install|trust/i })).toBeNull();
   });

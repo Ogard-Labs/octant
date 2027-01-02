@@ -6173,5 +6173,20 @@
   "↓ {0} out": "↓ {0} raus",
   "Open this worker to answer this protected request safely.": "Öffne diesen Worker, um diese geschützte Anfrage sicher zu beantworten.",
   "Read-only access on this device. Open the worker or use an authorized device to answer.": "Schreibgeschützter Zugriff auf diesem Gerät. Öffne den Worker oder verwende ein autorisiertes Gerät zum Antworten.",
-  "Reconnect to answer this worker's request.": "Verbinde dich erneut, um die Anfrage dieses Workers zu beantworten."
+  "Reconnect to answer this worker's request.": "Verbinde dich erneut, um die Anfrage dieses Workers zu beantworten.",
+  "Device authentication protects the vault and device revocation.": "Die Geräteauthentifizierung schützt Tresor und Gerätewiderruf.",
+  "Keeps running when you close this sheet.": "Läuft weiter, wenn du das Blatt schließt.",
+  "Building and booting stay on the Mac.": "Bauen und Booten bleiben am Mac.",
+  "Nothing is scheduled.": "Nichts geplant.",
+  "No to-dos yet.": "Noch keine To-dos.",
+  "No snippets yet.": "Noch keine Snippets.",
+  "Thread failed or interrupted": "Thread fehlgeschlagen oder unterbrochen",
+  "Background turn completed": "Hintergrundlauf abgeschlossen",
+  "No recent models yet.": "Noch keine kürzlich genutzten Modelle.",
+  "Nothing needs you.": "Nichts braucht dich.",
+  "Select an automation.": "Wähle eine Automation.",
+  "Choose a repository.": "Wähle ein Repository.",
+  "This Goal is complete.": "Dieses Ziel ist erreicht.",
+  "Your next message in the thread continues from the latest run.": "Deine nächste Nachricht im Thread setzt den letzten Lauf fort.",
+  "Merging asks you first. Conflict resolution stays on the desktop host.": "Vor dem Mergen wirst du gefragt. Konflikte löst du am Desktop-Host."
 }

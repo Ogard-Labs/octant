@@ -54,7 +54,6 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
     >
       <div className="setgroup">
         <SettingRow
-          description="Lets an agent save files from web pages."
           focused={props.focusedSetting === "browser-agent-downloads"}
           label="Let agents download files"
           more="When this is off, only threads with Full access can download. With Strict on, Octant asks you before each download, unless the thread has Full access."
@@ -71,7 +70,6 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="The largest file an agent may upload or download."
           focused={props.focusedSetting === "browser-transfer-file-limit"}
           label="Largest file"
           scope="host"

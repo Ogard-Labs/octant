@@ -17,7 +17,7 @@ export function appVersion(): string {
 
 export function AboutSettings() {
   return (
-    <ListSection footer={t("Say this version when you report a problem.")}>
+    <ListSection>
       <ListRow label={t("Version")} testID="mobile-about-version" value={appVersion()} />
       <ListRow
         accessibilityLabel={t("Phone guide, opens in your browser")}

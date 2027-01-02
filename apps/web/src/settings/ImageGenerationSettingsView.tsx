@@ -195,8 +195,8 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
           <SettingsSection title="Used without asking">
             <div className="setgroup">
               <SettingRow
-                description="Agents make images with this provider when nothing asks you first."
-                more={`That is a general or folder thread at Full access or with Strict off, in a Project without a choice of its own. First ready provider is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. Reference images always ask.`}
+                description="Applies to general and folder threads at Full access or with Strict off."
+                more={`A Project can override this. First ready provider is ${firstReady ?? "the first one listed"} now, and with Strict off the agent may name another ready one instead. Reference images always ask.`}
                 label="Image provider used without asking"
                 scope="host"
                 settingId="image-profile-full-access"
@@ -398,7 +398,6 @@ function CustomImageSourceForm(props: {
 
   return (
     <SettingsFormDialog
-      description="Choose the service you added, such as Recraft, and the model that makes the images."
       onClose={() => {
         setProblem(undefined);
         props.onClose();

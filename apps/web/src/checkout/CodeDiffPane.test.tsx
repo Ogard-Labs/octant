@@ -984,7 +984,6 @@ describe("CodeDiffPane", () => {
     const code = client();
     render(<CodeDiffPane client={code} diff={clean()} />);
     expect(screen.getByRole("heading", { name: "Checkout is clean" })).toBeVisible();
-    expect(screen.getByText("This checkout has no local changes to review.")).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "Changed files" })).not.toBeInTheDocument();
     expect(code.operationContent).not.toHaveBeenCalled();
   });

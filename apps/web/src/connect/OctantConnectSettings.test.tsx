@@ -347,7 +347,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       "octant.example.com{Enter}",
     );
     // No passkey can sign in at this address, so none is offered.
-    expect(await screen.findByText("Opens in your browser.")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Use a passkey" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
     const row = await screen.findByRole("group", { name: "Finish in your browser setting" });

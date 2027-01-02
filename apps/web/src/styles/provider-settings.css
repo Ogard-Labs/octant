@@ -376,13 +376,6 @@
   background: var(--oct-fill-4);
 }
 
-.voice-tip__lead {
-  margin: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
 .voice-tip__row {
   display: flex;
   align-items: center;
@@ -831,7 +824,7 @@
 .settings-view
   :is(.endpoint-connection, .provider-details__section--configuration)
   .setrow:has(> .setrow-control textarea)
-  > .setrow-label {
+  > :is(.setrow-label, .setrow-head) {
   align-self: start;
   margin-top: var(--oct-space-2);
 }

@@ -4299,7 +4299,7 @@ describe("FolderWorkspace", () => {
         }),
       );
     });
-    expect(await screen.findByText(/Describe what to make/)).toBeVisible();
+    expect(await screen.findByText("Files stay in this thread’s folder.")).toBeVisible();
   });
 
   it("starts transcript and pending-request reads together from the navigation thread", async () => {

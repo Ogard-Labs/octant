@@ -2,6 +2,7 @@ import {
   ProviderRegistrySnapshot,
   decodeHostAnswer,
   type ProviderInputModality,
+  type ProviderMention,
   type ProviderModelOption,
   type ProviderModelOptionValues,
   type ProviderSlashCommand,
@@ -29,6 +30,8 @@ export interface MobileModelOption {
    * when it lists none.
    */
   readonly commands?: ReadonlyArray<ProviderSlashCommand>;
+  /** The provider's own account-level skills and plugins its observation listed. */
+  readonly mentions?: ReadonlyArray<ProviderMention>;
 }
 
 /**
@@ -96,6 +99,26 @@ export function normalizeMobileModelOptions(
         (candidate.readiness === "ready" || candidate.readiness === "degraded"),
     );
     if (observation === undefined || !reportedProviderRunsThreads(instance, observation)) continue;
+    const accountDisablesClaudeSkills =
+      instance.driverKind === "claude" &&
+      "nativeSetup" in instance &&
+      instance.nativeSetup === false;
+    const disabledClaudeSkillNames = accountDisablesClaudeSkills
+      ? new Set(
+          (observation.mentions ?? [])
+            .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+            .map((mention) => mention.name.toLowerCase()),
+        )
+      : undefined;
+    const mentions = accountDisablesClaudeSkills
+      ? observation.mentions?.filter((mention) => mention.kind !== "skill")
+      : observation.mentions;
+    const commands =
+      disabledClaudeSkillNames !== undefined && disabledClaudeSkillNames.size > 0
+        ? observation.commands?.filter(
+            (command) => !disabledClaudeSkillNames.has(command.name.toLowerCase()),
+          )
+        : observation.commands;
     for (const model of observation.models) {
       options.push({
         id: encodeMobileModelOptionId(String(instance.id), String(model.id)),
@@ -107,9 +130,8 @@ export function normalizeMobileModelOptions(
         attachmentModalities:
           observation.capabilities.nativeAttachments === "supported" ? model.inputModalities : [],
         ...(model.options.length === 0 ? {} : { settings: model.options }),
-        ...(observation.commands === undefined || observation.commands.length === 0
-          ? {}
-          : { commands: observation.commands }),
+        ...(commands === undefined || commands.length === 0 ? {} : { commands }),
+        ...(mentions === undefined || mentions.length === 0 ? {} : { mentions }),
       });
     }
   }

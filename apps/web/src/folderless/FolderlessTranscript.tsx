@@ -102,14 +102,13 @@ import type {
 /** What a conversation with no message in it says in its place. */
 export interface EmptyConversation {
   readonly title: string;
-  readonly detail: string;
+  readonly detail?: string;
   /** Questions to start from. Pressing one writes it in the message box and never sends it. */
   readonly examples?: ReadonlyArray<string>;
 }
 
 const NEW_CONVERSATION: EmptyConversation = {
   title: "Start the conversation",
-  detail: "Ask a question, draft something, or explore an idea.",
 };
 
 export interface FolderlessTranscriptProps {
@@ -542,7 +541,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
           {/* The mark every panel empty state carries, in the muted ink. */}
           <MessageCircle aria-hidden="true" className="text-muted-foreground" size={16} />
           <h2>{props.readOnly === true ? "No messages yet" : empty.title}</h2>
-          {props.readOnly === true ? null : <p>{empty.detail}</p>}
+          {props.readOnly === true || empty.detail === undefined ? null : <p>{empty.detail}</p>}
           {props.readOnly === true || props.onUseExample === undefined
             ? null
             : empty.examples?.map((question) => (
@@ -625,6 +624,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
         const attachmentList =
           attachments.length > 0 ? (
             <FolderlessSentAttachments
+              threadId={props.view.thread.id}
               attachmentById={attachmentById}
               ids={turn.attachmentIds}
               read={props.readAttachment}
@@ -1873,6 +1873,7 @@ function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
  * their names as text before, and nothing opened.
  */
 function FolderlessSentAttachments(props: {
+  readonly threadId: string;
   readonly ids: ReadonlyArray<FolderlessAttachmentId>;
   readonly attachmentById: ReadonlyMap<string, FolderlessAttachment>;
   readonly read: ((attachment: FolderlessAttachment) => Promise<Blob>) | undefined;
@@ -1899,5 +1900,5 @@ function FolderlessSentAttachments(props: {
       }),
     [attachmentById, ids, read, readThumbnail, turnId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={props.threadId} />;
 }

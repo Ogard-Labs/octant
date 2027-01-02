@@ -306,7 +306,6 @@ function ProviderAccountSettingsFields(props: {
       )}
       {statusCommand === undefined ? null : (
         <SettingRow
-          description="A command that says whether this account is signed in."
           label="Sign-in check"
           scope="host"
           settingId={`${props.settingPrefix}-auth-status`}

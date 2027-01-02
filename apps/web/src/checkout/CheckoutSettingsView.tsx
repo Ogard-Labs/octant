@@ -626,7 +626,6 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Whether a coordinator asks you before it starts a worker thread."
               more="A Project can make its own choice."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
@@ -679,7 +678,6 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               </div>
             </SettingRow>
             <SettingRow
-              description="Where else worker threads are listed."
               more="You always find them in their coordinator's thread, and in Needs you when they need you."
               focused={props.focusedSetting === "code-coordinator-show-workers"}
               label="Show workers"
@@ -696,8 +694,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="How many workers one coordinator may have open at a time."
-              more="Settled and archived workers don't count."
+              description="Settled and archived workers don't count."
               focused={props.focusedSetting === "code-coordinator-open-workers"}
               label="Open workers per coordinator"
               scope="mode"
@@ -814,8 +811,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             : {
                 shell: (
                   <SettingRow
-                    description="The shell new terminals open with."
-                    more="On Windows, terminals run only at Full access."
+                    description="On Windows, terminals run only at Full access."
                     focused={props.focusedSetting === "code-terminal-shell"}
                     label="Terminal shell"
                     scope="mode"
@@ -843,7 +839,6 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         <SettingsSection title="External editor">
           <div className="setgroup">
             <SettingRow
-              description="The full path of the editor that opens your files."
               label="External editor executable"
               scope="app"
               settingId="code-editor-executable"
@@ -1014,7 +1009,6 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Lets threads start only in a folder that uses Git."
             more="A folder that holds Git repositories counts too. Off, a thread can start without Git, and then has no branches, diffs or pull requests."
             label="Require a Git repository"
             focused={props.focusedSetting === "checkout-require-git"}

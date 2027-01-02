@@ -114,21 +114,13 @@ export function RoutineComposer(props: RoutineComposerProps) {
           </div>
         ) : unread && draft !== undefined ? (
           <OctantFieldError id="routine-composer-unread">{draft.scheduleSummary}</OctantFieldError>
-        ) : (
-          // Until there is a reading, its room says what will stand in it,
-          // rather than leaving a blank band over the answers.
-          <p className="routine-composer__waiting">When and what it runs shows here.</p>
-        )}
+        ) : null}
       </div>
-      <OctantDialogFooter
-        reason={draft === undefined ? "Say what to automate first." : undefined}
-        reasonId="routine-composer-reason"
-      >
+      <OctantDialogFooter>
         <OctantButton onClick={close} type="button" variant="secondary">
           Cancel
         </OctantButton>
         <OctantButton
-          {...(draft === undefined ? { "aria-describedby": "routine-composer-reason" } : {})}
           disabled={draft === undefined}
           onClick={() => {
             if (draft !== undefined) props.onConfirm(draft);

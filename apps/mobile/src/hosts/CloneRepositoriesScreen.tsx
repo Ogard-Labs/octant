@@ -1494,9 +1494,6 @@ function ComputerClones(
               <View style={styles.switchRow}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.cardTitle}>{t("Add as Projects")}</Text>
-                  <Text style={styles.cardDetail}>
-                    {t("Turn off to clone to disk without adding Projects.")}
-                  </Text>
                 </View>
                 <ThemeSwitch
                   onValueChange={setAddAsCodeProjects}
@@ -1866,7 +1863,6 @@ function ComputerClones(
 
       {transport === undefined ? null : (
         <HostFolderBrowserSheet
-          hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
           mode={THREAD_ROUTE.checkout}
           onClose={() => setFolderPickerTarget(undefined)}

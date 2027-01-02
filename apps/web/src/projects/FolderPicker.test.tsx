@@ -47,12 +47,7 @@ describe("FolderPicker", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("dialog", { name: "Choose folder" }),
-    ).toHaveAccessibleDescription("Navigate into a folder, then Select the directory to bind.");
-    expect(
-      screen.getByText("Navigate into a folder, then Select the directory to bind."),
-    ).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Choose folder" })).toBeVisible();
     expect(screen.getByText("Dev")).toBeVisible();
     expect(screen.getByText("Not a git repo")).toBeVisible();
     expect(screen.getByRole("option")).toHaveAttribute("aria-disabled", "false");

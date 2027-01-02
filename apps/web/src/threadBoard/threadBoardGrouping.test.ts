@@ -139,7 +139,7 @@ describe("grouping the board by state", () => {
 
   it("says why once in the heading, and on a card only what the heading leaves out", () => {
     expect(threadBoardGroupNote("finished")).toBe("Not settled yet");
-    expect(threadBoardGroupNote("paused")).toBe("Ready for another message");
+    expect(threadBoardGroupNote("paused")).toBeUndefined();
     expect(threadBoardReasonBesideGroup("delivery-waiting")).toBeUndefined();
     expect(threadBoardReasonBesideGroup("idle-unmet-delivery")).toBeUndefined();
     expect(threadBoardReasonBesideGroup("delivery-waiting", true)).toBe("Waiting for its agents");

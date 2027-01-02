@@ -210,8 +210,6 @@ describe("ImageGenerationSettingsView", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add image source" }));
     const form = screen.getByRole("form", { name: "Add image source" });
-    // The note on what a saved profile chooses is in the dialog's sentence.
-    expect(within(form).getByText(/Choose the service you added/)).toBeVisible();
 
     await user.click(within(form).getByRole("button", { name: "Add image source" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a label.");

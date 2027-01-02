@@ -92,6 +92,8 @@ import { createTrackerMentionSearch } from "../trackerMentions/trackerMentionSea
 import { ThreadNoteStore, ThreadNotesService } from "../threadNotes/threadNotes";
 import { createThreadNotesRouteHandler } from "../threadNotes/threadNotesRoutes";
 import { threadToolCallRecorders } from "../threadToolCallRecorder";
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
+import { storageToolsForTurn, type StorageToolPort } from "../storage/storageTools";
 import {
   createFolderlessExtensionResolver,
   createStoredExtensionMaterialLoader,
@@ -147,6 +149,7 @@ import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 const SIDE_CHAT_WORK_READ_MAX_BYTES = 2 * 1024 * 1024;
 
 export type FolderlessThreadDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly storage?: StorageToolPort;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** Sees images; absent on a host started without one. */
@@ -154,6 +157,7 @@ export type FolderlessThreadDependencies = Pick<ServerStart, "options" | "persis
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
+    | "isPairedDeviceScope"
     | "browserCaptures"
     | "imageGenerationOffers"
     | "videoOffers"
@@ -508,6 +512,52 @@ export function wireFolderlessThreads(deps: FolderlessThreadDependencies) {
       for (const threadId of navigatorAssistantBindings.hiddenThreadIds()) hidden.add(threadId);
       return hidden;
     };
+    // This contributor runs its own Watcher and withholds unmarked snapshots.
+    // Receipts carry no outside content. Host runs never use these contributors.
+    if (deps.storage)
+      contributeFolderlessTools(
+        (windowId, thread, turnId) => {
+          if (!turnId || folderlessThreadHiddenThreadIds().has(thread.id)) return;
+          return storageToolsForTurn(deps, {
+            windowId,
+            thread,
+            turnId,
+            running: () => {
+              if (
+                folderlessThreadHiddenThreadIds().has(thread.id) ||
+                threadMoveHeld(persistence.journal, thread.id)
+              )
+                return;
+              const connection = liveTurns.connection(thread.id);
+              if (connection?.providerInstanceId !== thread.providerInstanceId) return;
+              const latest = persistence.readFolderlessThreadWindow(thread.id, {
+                limit: 1,
+                anchor: { kind: "newest" },
+              });
+              if (latest.kind === "missing" || latest.kind === "stale") return;
+              const turn = latest.window.view.turns.at(-1);
+              const attempt = turn?.attempts.at(-1);
+              // A tool can be the first event, before the first text delta
+              // changes queued to streaming. Require its live session too.
+              if (
+                turn?.id !== turnId ||
+                turn.sender ||
+                turn.delivery ||
+                turn.rewound ||
+                attempt?.turnId !== turn.id ||
+                attempt.threadId !== thread.id ||
+                attempt.providerSessionId !== connection.sessionId ||
+                attempt.providerInstanceId !== thread.providerInstanceId ||
+                attempt.modelId !== thread.modelId ||
+                !["queued", "streaming", "waiting"].includes(attempt.outcome)
+              )
+                return;
+              return "text";
+            },
+          });
+        },
+        { results: "host-answers" },
+      );
     // A thread's latest message images, for a turn's image references; a
     // routine's host-run turn reads them without a window too.
     const folderlessImageSourcesFor = (thread: { readonly id: ThreadId }) => ({

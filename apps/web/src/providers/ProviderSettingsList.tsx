@@ -1504,7 +1504,6 @@ function ProviderRow(props: ProviderRowProps) {
           >
             <div>
               <h4 className="oct-section-label">Connection</h4>
-              <p className="oct-row-detail">How Octant reaches it and runs it.</p>
             </div>
             <div className="provider-card__actions">
               {updateAvailable === undefined ? null : (
@@ -1905,7 +1904,6 @@ function ProviderRow(props: ProviderRowProps) {
                     <h4 className="oct-section-label" id={`models-${props.instance.id}`}>
                       Models
                     </h4>
-                    <p className="oct-row-detail">Choose which models appear in new selections.</p>
                   </div>
                   <span className="provider-model-visibility__count" aria-live="polite">
                     {props.observed.models.length === 0
@@ -2344,7 +2342,6 @@ function ProviderRow(props: ProviderRowProps) {
                 <h4 className="oct-section-label" id={`capabilities-${props.instance.id}`}>
                   Capabilities
                 </h4>
-                <p className="oct-row-detail">Reported by the last connection check.</p>
                 <dl>
                   {capabilityLabels.map(([key, label]) => (
                     <div key={key}>
@@ -2448,7 +2445,6 @@ function ProviderRemoval(props: {
       : `the choices for its ${props.modelCount} ${props.modelCount === 1 ? "model" : "models"}`;
   return (
     <div className="provider-details__danger">
-      <span className="oct-row-detail">Removes this provider from Octant.</span>
       <OctantButton
         aria-haspopup="dialog"
         aria-label={`Remove ${name}…`}

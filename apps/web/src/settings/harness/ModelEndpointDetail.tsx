@@ -434,11 +434,12 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
   const { instance } = props;
   return (
     <SettingsSection
-      description={
-        props.observed?.threadsOff === undefined
-          ? "Shown models appear in the model picker and in Model roles."
-          : "Shown models appear in Model roles, and in the model picker once Octant Harness is on."
-      }
+      {...(props.observed?.threadsOff === undefined
+        ? {}
+        : {
+            description:
+              "Shown models appear in Model roles, and in the model picker once Octant Harness is on.",
+          })}
       title="Models"
     >
       {/* One group: Use this endpoint is its first row and the models follow
@@ -511,7 +512,7 @@ function VoiceSection(props: ModelEndpointDetailProps & { readonly disabled: boo
   });
   if (voiceModels.transcription === undefined && voiceModels.speech === undefined) return null;
   return (
-    <SettingsSection description="Models here that Voice can use." title="Voice">
+    <SettingsSection title="Voice">
       <div className="settings-panel__body">
         <VoiceTip
           disabled={props.disabled}
@@ -693,7 +694,6 @@ function ConnectionSection(
           }}
         >
           <SettingRow
-            description="Shown in the model picker."
             htmlFor={`endpoint-${String(instance.id)}-name`}
             label="Name"
             scope="host"

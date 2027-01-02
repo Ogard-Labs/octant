@@ -302,10 +302,7 @@ function SampleComputer(props: {
   readonly kind: Parameters<typeof mobileHostHealthLabel>[0];
 }) {
   return (
-    <ListSection
-      footer={MOBILE_COPY.settingsComputerSample}
-      testID={`mobile-settings-computer-${props.host.hostId}`}
-    >
+    <ListSection testID={`mobile-settings-computer-${props.host.hostId}`}>
       <ListRow
         detail={mobileHostHealthLabel(props.kind)}
         icon="desktop-outline"

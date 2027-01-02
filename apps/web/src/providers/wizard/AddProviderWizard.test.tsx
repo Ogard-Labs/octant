@@ -180,7 +180,6 @@ describe("AddProviderWizard", () => {
         status: "completed",
       },
     } as unknown as Partial<AddProviderWizardProps>);
-    expect(screen.getByText("Choose what runs the agent.")).toBeVisible();
     const builtIn = screen.getByRole("radiogroup", { name: "Built into Octant" });
     const harness = within(builtIn).getByRole("radio", { name: /^Octant Harness/ });
     expect(harness).toHaveAccessibleName(/Experimental/);
@@ -205,7 +204,7 @@ describe("AddProviderWizard", () => {
   it("does not offer it where nothing could take an endpoint", () => {
     wizard();
     expect(screen.queryByRole("radiogroup", { name: "Built into Octant" })).toBeNull();
-    expect(screen.getByText("Choose what to add an account for.")).toBeVisible();
+    expect(screen.getByRole("radiogroup", { name: "Provider" })).toBeVisible();
   });
 
   it("targets the selected OpenCode installation when signing in", () => {

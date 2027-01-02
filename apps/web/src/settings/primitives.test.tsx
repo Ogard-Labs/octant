@@ -386,6 +386,37 @@ describe("a SettingRow that keeps the rest behind its details mark", () => {
     expect(note).toContainElement(screen.getByText("Keeps agents out of these files."));
   });
 
+  it("places the details mark beside the label when a row needs no description", async () => {
+    const user = userEvent.setup();
+    render(
+      <SettingsPageScope.Provider value="app">
+        <SettingRow
+          label="Stream replies"
+          more="Off, the answer appears once it is complete."
+          scope="app"
+          settingId="stream-replies"
+        >
+          <button type="button">Toggle</button>
+        </SettingRow>
+      </SettingsPageScope.Provider>,
+    );
+    const more = screen.getByLabelText("More about Stream replies");
+    const control = screen.getByRole("button", { name: "Toggle" });
+    const head = more.closest("details")?.parentElement;
+    expect(head).toHaveClass("setrow-head");
+    expect(head).toContainElement(screen.getByText("Stream replies"));
+    expect(document.getElementById("stream-replies-description")).toHaveAttribute(
+      "data-holds",
+      "nothing",
+    );
+    expect(more.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const detail = screen.getByText("Off, the answer appears once it is complete.");
+    expect(detail).not.toBeVisible();
+    await user.click(more);
+    expect(detail).toBeVisible();
+  });
+
   it("draws no mark on a row that has nothing further to say", () => {
     render(
       <SettingRow description="One sentence." label="Plain" scope="app" settingId="plain">

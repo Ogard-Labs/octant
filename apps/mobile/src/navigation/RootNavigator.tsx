@@ -326,7 +326,6 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
     const empty = (
       <View style={styles.fill}>
         <StageEmptyState
-          body={issuesListed ? ISSUES_COPY.selectBody : MOBILE_COPY.selectPullRequestBody}
           icon={issuesListed ? "radio-button-on" : "git-pull-request-outline"}
           testID="mobile-place-columns-empty"
           title={issuesListed ? ISSUES_COPY.selectTitle : MOBILE_COPY.selectPullRequestTitle}
@@ -420,11 +419,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
   // floating alone repeated the brand beside it.
   return (
     <View style={styles.fill} testID="mobile-stage-overview">
-      <StageHeaderBar
-        controls={stage.stageBar}
-        subtitle={MOBILE_COPY.homeOverviewSubtitle}
-        title={MOBILE_COPY.overviewTitle}
-      />
+      <StageHeaderBar controls={stage.stageBar} title={MOBILE_COPY.overviewTitle} />
       <HomeScreen
         embeddedInStage
         movesBeside={stage.stageBar.sidebarOpen && stage.activePlace === "threads"}

@@ -3,6 +3,8 @@ import {
   agentMentionChoices,
   agentMentionFromChoice,
   agentMentionProjects,
+  formatAgentMentionAccountMeta,
+  formatAgentMentionProviderRowMeta,
   type AgentMention,
 } from "@octant/domain/agent-mentions";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -30,6 +32,7 @@ interface Row {
   readonly meta?: string;
   readonly icon?: "project" | "computer";
   readonly driverKind?: string;
+  readonly providerName?: string;
   readonly current?: boolean;
   readonly choose: () => void;
 }
@@ -172,8 +175,11 @@ export function SubagentModelPicker(props: {
       rows.push({
         key: `${choice.kind}:${choice.providerInstanceId}/${isModel ? choice.modelId : ""}`,
         driverKind: choice.driverKind,
+        providerName: choice.providerName,
         title: isModel ? choice.modelName : choice.providerName,
-        meta: isModel ? choice.providerName : "Provider",
+        meta: isModel
+          ? formatAgentMentionAccountMeta(choice)
+          : formatAgentMentionProviderRowMeta(choice),
         current:
           initial?.kind === choice.kind &&
           initial.providerInstanceId === choice.providerInstanceId &&
@@ -300,7 +306,7 @@ export function SubagentModelPicker(props: {
             >
               {row.driverKind ? (
                 <ProviderGlyph
-                  displayName={row.meta === "Provider" ? row.title : (row.meta ?? row.title)}
+                  displayName={row.providerName ?? row.title}
                   driverKind={row.driverKind}
                   size={16}
                 />

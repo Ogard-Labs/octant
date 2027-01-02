@@ -1460,7 +1460,7 @@ describe("ComposerModelPicker", () => {
     const view = render(<ComposerModelPicker {...props} />);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     await user.click(screen.getByRole("option", { name: "Recent" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Models you choose appear here.");
+    expect(screen.getByRole("status")).toHaveTextContent("No recent models yet.");
     await user.click(screen.getByRole("option", { name: "Local OpenCode" }));
     await user.click(screen.getByRole("option", { name: "Model Two" }));
     view.unmount();

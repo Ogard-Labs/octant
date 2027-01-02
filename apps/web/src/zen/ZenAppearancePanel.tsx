@@ -119,7 +119,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
       ? "The app background has its own dither in Settings › Appearance."
       : picture
         ? null
-        : "Effects print pictures. Choose one below.";
+        : "Effects require a picture.";
 
   return (
     <div className="zen-appearance">

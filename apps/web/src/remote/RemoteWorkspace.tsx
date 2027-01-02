@@ -1843,11 +1843,7 @@ function RemoteThreadPane(props: RemoteThreadPaneProps) {
         ) : props.status === "loading" ? (
           <OctantEmpty layout="line" title="Reading threads…" />
         ) : props.threads.length === 0 ? (
-          <OctantEmpty
-            layout="line"
-            detail="Threads on that computer show here."
-            title="No threads yet"
-          />
+          <OctantEmpty layout="line" title="No threads yet" />
         ) : (
           <ul className="remote-workspace__thread-list">
             {props.threads.map((thread) => (
@@ -1883,15 +1879,7 @@ function RemoteThreadPane(props: RemoteThreadPaneProps) {
       <div className="remote-workspace__thread-view">
         {props.children}
         {props.children === null || props.children === undefined ? (
-          <OctantEmpty
-            message={
-              props.readOnly
-                ? "Choose a thread to watch it here."
-                : "Choose a thread to read it here and send a turn to that computer."
-            }
-            state="neutral"
-            title="Threads on the paired computer"
-          />
+          <OctantEmpty state="neutral" title="Select a thread" />
         ) : null}
       </div>
     </section>

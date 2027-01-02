@@ -903,9 +903,7 @@ function DesignPlayer({
             <span aria-live="polite" className="canvas-design-player__position">
               {`${String(index + 1)} / ${String(last + 1)}`}
             </span>
-          ) : (
-            <span className="canvas-design-player__hint">Click links to move between screens</span>
-          )}
+          ) : null}
           <div className="canvas-design-player__actions">
             {slides ? (
               <>

@@ -247,8 +247,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="How full a thread may get before Octant sums up the older part."
-            more="These are threads on a model from one of its endpoints: one you use with a key, a plan or a cloud sign-in, or a model on your own computer."
+            description="For threads on models from its endpoints, where Octant itself runs the agent."
             focused={focusedSetting === settingId("auto-compact-octant")}
             label="Compact threads on Octant Harness"
             scope="host"

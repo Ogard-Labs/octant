@@ -273,6 +273,62 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     automatic linking, unlocking, fallback or retry. Item references resolve at
     use, including rotated values, under the existing linked-store rules.
 
+## Storage account credentials
+
+The person chooses a [storage location](connectors.md#storage-locations).
+Keep credentials and pending login attempts in the local host. The model
+receives no sign-in, folder capability or provider request interface.
+Setup secrets, browser codes, provider identifiers, file contents and raw
+paths stay out of journal events, logs, telemetry and exports. A profile
+does not inherit credentials from an MCP process, a replica store or an
+existing cloud document connection.
+
+- Google Drive and OneDrive use new session grants through the
+  [document broker](#cloud-document-grants) with the registered public
+  desktop client, system browser, PKCE and the existing loopback routes.
+  Google returns to `http://127.0.0.1:<port>/octant/documents/google`.
+  Microsoft returns to `http://localhost:<port>/octant/documents/microsoft`
+  with both loopback addresses reserved. The host chooses the port.
+  Microsoft requires `openid` and delegated `Files.Read` or, by explicit
+  choice, `Files.ReadWrite`.
+- Dropbox uses the app key and PKCE S256. Register
+  `http://127.0.0.1:53683/octant/storage/dropbox`. The host accepts a
+  single matching response within five minutes and binds completion to
+  the initiating window. Request `account_info.read`, `files.metadata.read`
+  and `files.content.read`. Add `files.content.write` for writes and
+  `sharing.read` for explicitly requested audience checks. Use an App
+  Folder registration by default. Full Dropbox requires its own explicit
+  choice and compatible registration. Request an offline token only when
+  the person chooses to remember Dropbox. Verify the same account and
+  home namespace on refresh. Google Drive and OneDrive sign-ins in
+  Storage last for the session.
+- Jottacloud uses its one-time token in a private field. Ignore embedded
+  discovery addresses. Use only `id.jottacloud.com` for token exchange,
+  `api.jottacloud.com/account/v1/customer` for account verification and
+  `jfs.jottacloud.com/jfs/` for reads. Never substitute a login hint for
+  a verified username. Serialize refresh and recheck the same account.
+- For WebDAV and S3 use only the explicitly configured HTTPS origin and
+  root or bucket. Require publicly routable resolved addresses and pin
+  the connection to one of the checked addresses. Reject redirects,
+  ambient credentials and arbitrary request URLs.
+
+By default keep Jottacloud and Dropbox sessions, WebDAV app passwords or S3 key
+pairs in memory. **Remember this account** stores the refresh grant or
+configured credential in the installation's native
+`storage-account-credential` namespace. The separate `storage-vault-key`
+namespace holds the installation key used to protect local mappings and
+history. No account reference can retrieve or replace that key.
+Never persist a Jottacloud login token. Require the platform's size and
+availability checks. Protect file mappings separately using the
+[storage vault](../../apps/server/src/storage/storageVault.ts). Store
+only linked selections. Browsing and preview create no durable file
+grants. Restore on demand, with no background sign-in or startup scan.
+Recheck permission to keep a local copy before retaining earlier contents.
+Honor `Cache-Control: no-store` on WebDAV and Dropbox reads and require
+copy permission for a selected native Google region.
+On disconnect, invalidate outstanding work and forget the local credentials
+and file mappings. Revoking provider access remains a separate action.
+
 ## Cloud document grants
 
 The [document broker](../../packages/host-runtime/src/cloudDocumentOAuth.ts)

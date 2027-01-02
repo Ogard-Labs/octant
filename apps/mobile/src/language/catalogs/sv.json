@@ -6170,5 +6170,20 @@
   "↓ {0} out": "↓ {0} ut",
   "Open this worker to answer this protected request safely.": "Öppna den här arbetaren för att svara säkert på denna skyddade begäran.",
   "Read-only access on this device. Open the worker or use an authorized device to answer.": "Skrivskyddad åtkomst på den här enheten. Öppna arbetaren eller använd en behörig enhet för att svara.",
-  "Reconnect to answer this worker's request.": "Återanslut för att svara på den här arbetarens begäran."
+  "Reconnect to answer this worker's request.": "Återanslut för att svara på den här arbetarens begäran.",
+  "Device authentication protects the vault and device revocation.": "Enhetsautentisering skyddar valvet och återkallelse av enheter.",
+  "Keeps running when you close this sheet.": "Fortsätter köra när du stänger det här bladet.",
+  "Building and booting stay on the Mac.": "Byggen och starter görs på Mac-datorn.",
+  "Nothing is scheduled.": "Inget är schemalagt.",
+  "No to-dos yet.": "Inget att göra ännu.",
+  "No snippets yet.": "Inga textavsnitt ännu.",
+  "Thread failed or interrupted": "Tråd misslyckades eller avbröts",
+  "Background turn completed": "Bakgrundskörning slutförd",
+  "No recent models yet.": "Inga senaste modeller ännu.",
+  "Nothing needs you.": "Inget väntar på dig.",
+  "Select an automation.": "Välj en automatisering.",
+  "Choose a repository.": "Välj ett arkiv.",
+  "This Goal is complete.": "Målet är uppnått.",
+  "Your next message in the thread continues from the latest run.": "Ditt nästa meddelande i tråden fortsätter från senaste körningen.",
+  "Merging asks you first. Conflict resolution stays on the desktop host.": "Vid merge tillfrågas du först. Konfliktlösning görs på värddatorn."
 }

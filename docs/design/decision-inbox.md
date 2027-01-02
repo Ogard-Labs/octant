@@ -104,7 +104,7 @@ recommendation, the agent's reason when supplied, and what follows from the
 proposed choice. Ask agents for a concrete next step and its effect or tradeoff
 when known. Selecting another option updates **If chosen** and preserves the
 recommendation for comparison. Show other option details with their choices.
-**Next step** explains how to send the current draft. Never attribute an
+Never attribute an
 option's outcome to a custom reply, invent a consequence or call a model to fill
 a gap. Toggling the summary preserves drafts and sends nothing. An action on the
 card shows its name at any width. Keep urgency, earlier turns, second opinions

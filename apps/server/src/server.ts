@@ -245,6 +245,8 @@ import { wireContinuation } from "./wiring/continuation";
 import { wireZen } from "./wiring/zen";
 import { wireContext } from "./wiring/context";
 import { wireWorkFiles } from "./wiring/workFiles";
+import { StorageService } from "./storage/storageService";
+import { wireStorageRoutes, watchStorageAuthority } from "./wiring/storage";
 import { wireCloudDocuments } from "./wiring/cloudDocuments";
 import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
@@ -1323,6 +1325,23 @@ export function startOctantServer(
         (await threadReadAuthority(scopeId, thread)).kind === "readable",
       findApp: findConnectorApp,
     };
+    const storage = new StorageService({
+      directory: join(persistence.dataDirectory, "storage"),
+      journal: persistence.journal,
+      credentialBrokerUrl: options.credentialBrokerUrl,
+      credentialBrokerToken: options.credentialBrokerToken,
+    });
+    const stopWatchingStorage = watchStorageAuthority({
+      persistence,
+      storage,
+      resolveThreadStrict,
+    });
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopWatchingStorage();
+        storage.profiles.online.close();
+      }),
+    );
     let issueVideoClipTicketSlot:
       | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
       | undefined;
@@ -1353,6 +1372,7 @@ export function startOctantServer(
       snapshotCanvas,
       threadProjectAssetRoot,
     } = wireCanvas({
+      storage: storage.profiles,
       claudePublishes: makeClaudeLibraryPublishes({
         folderThreads: () =>
           folderThreadProjection.list().map((thread) => ({
@@ -1565,6 +1585,7 @@ export function startOctantServer(
       terminalProcessPort,
       checkoutThreadsToolsFor,
     } = yield* wireCheckoutRuntime({
+      storage,
       threadRuntimeScratch,
       planService,
       playbookService,
@@ -1872,6 +1893,8 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireFolderlessThreads({
+      storage,
+      isPairedDeviceScope,
       nativeHarnessRoutingStore,
       agentMentionSearch,
       hostDrain,
@@ -2175,6 +2198,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireFolderThreads({
+      storage,
       agentRunOrchestration,
       nativeHarnessRoutingStore,
       newThreadOfferIds,
@@ -4056,6 +4080,24 @@ export function startOctantServer(
         settings: () => persistence.readShellSettings()?.settings.nextMessageSuggestions,
       }),
       providerCloudSessionRoutes: cloudSessions.routes,
+      storageRoutes: wireStorageRoutes({
+        storage,
+        codeBoardEventStore,
+        folderTurnProjection,
+        options,
+        persistence,
+        roots,
+        codeWorkingDirectoryProbePath,
+        windowAuthorityStore,
+        isPairedDeviceScope,
+        canOpenWorkspaceThread,
+        folderThreadProjection,
+        folderTurnService,
+        codeSessionAuthority,
+        codeOperationRuntime,
+        folderBrowseService,
+        resolveThreadStrict,
+      }),
       cloudDocumentRoutes: wireCloudDocuments({
         options,
         persistence,
@@ -4229,6 +4271,7 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
       codeEvidence,
+      purgeStorage: (threadId) => storage.purge(threadId),
       connectLibrary,
       connectShared,
       readWindowReach,

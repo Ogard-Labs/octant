@@ -88,7 +88,6 @@ export const MOBILE_COPY = {
   promptLinkNotCopied: t("Could not copy the link. Your message is still here."),
   threadEmpty: t("Select a thread from Inbox."),
   threadStart: t("Start the conversation."),
-  threadStartHelp: t("Your messages run on your computer. Pick a model, then send."),
   toolsOffReadOnly: t("Tools off · Read only. Send messages from Octant on your computer."),
   // One name for a turn's thinking in every mode, as the desktop names it.
   thinking: t("Thinking"),
@@ -364,7 +363,6 @@ export const MOBILE_COPY = {
   /** Where Octant comes with an address, so there is a service for everyone. */
   startConnectHereBody: t("Choose Octant Cloud or an Octant Connect of your own."),
   startPair: t("Pair with a code"),
-  startPairBody: t("Connect one computer with its QR code or link."),
   placementMakeHere: t("Make new threads go here"),
   allHosts: t("All computers"),
   usageLoading: t("Reading plan usage…"),
@@ -386,9 +384,7 @@ export const MOBILE_COPY = {
   todosOpen: tSense("Open", "to-dos"),
   todosDone: t("Done"),
   todosLoading: t("Reading your to-dos…"),
-  todosEmpty: t(
-    "Nothing here yet. Add what you mean to do, and start it from a computer when you are ready.",
-  ),
+  todosEmpty: t("No to-dos yet."),
   todosNoComputer: t("Connect to a computer to see your to-dos."),
   todosUnreachable: t("The computer that keeps your to-dos can't be reached."),
   todosUnsaved: t("That change could not be saved. Try again when the computer is reachable."),
@@ -403,7 +399,6 @@ export const MOBILE_COPY = {
     "This computer's Projects could not be read, so this draft has no working folder. Go back to To-dos and press Start again to try once more.",
   ),
   homeNoComputerTitle: t("Bring your computers here"),
-  homeNoComputerBody: t("Your threads show up as soon as this phone has a computer."),
   homeRecent: t("Recent"),
   homeSeeAll: t("See all"),
   placementSection: t("New threads go to"),
@@ -424,9 +419,6 @@ export const MOBILE_COPY = {
   connectionStoppedAt: t("Stopped at"),
   copyConnectionReport: t("Copy connection report"),
   connectionReportCopied: t("Report copied."),
-  settingsComputerSample: t(
-    "A paired computer’s sign-ins, notifications, access and removal stand on this page.",
-  ),
   settingsComputerGone: t("This computer is no longer paired with this device."),
   settingsComputerRelayed: t("Through a relay"),
   workspaces: t("Computers"),
@@ -618,8 +610,6 @@ export const MOBILE_COPY = {
   followUpHere: t("Do it here"),
   followUpNewThread: t("New thread"),
   followUpCancel: t("Cancel"),
-  followUpRunsHere: t("Continues in this thread."),
-  followUpStartsThread: t("Starts a new thread."),
   followUpStartsWorktree: t("Starts a new thread on its own worktree."),
   followUpNoPreview: t("Your computer could not open this suggestion. Try again."),
   followUpStartUnconfirmed: t(
@@ -700,9 +690,7 @@ export const MOBILE_COPY = {
   workQuestionSending: t("Sending answers…"),
   workQuestionDismiss: t("Dismiss"),
   projectTools: t("Project tools"),
-  projectToolsLifetime: t(
-    "A shell in this Project's folder. It keeps running when you close this sheet. Stop terminal ends it.",
-  ),
+  projectToolsLifetime: t("Keeps running when you close this sheet."),
   projectTerminalNew: t("New terminal"),
   projectTerminalRunningHere: t("Terminal opened on this phone"),
   projectTerminalRunningAtComputer: t("Terminal opened at the computer"),
@@ -778,7 +766,6 @@ export const MOBILE_COPY = {
   themeDark: t("Dark"),
   appearanceModeSectionTitle: t("Light and dark"),
   appearanceSaveFailed: t("Couldn’t save that on this phone. Try again."),
-  themeSystemHelp: t("System follows this device’s light and dark setting."),
   themePresetSectionTitle: t("Theme"),
   themePresetDefaultName: t("Default"),
   themePresetDefaultHelp: t("Octant’s own graphite and paper."),
@@ -790,7 +777,6 @@ export const MOBILE_COPY = {
   themeSeeAll: t("See all"),
   themeShowFewer: t("Show fewer"),
   themeOwnLabel: (name: string) => t`${name}, a theme you made`,
-  themeOwnHelp: (name: string) => t`${name}, a theme you made.`,
   themeChangedHelp: (name: string) =>
     t`${name}, with your changes. Tap it again to go back to how it was.`,
   themePresetIncreasedContrastHelp: t(
@@ -830,7 +816,6 @@ export const MOBILE_COPY = {
   surfaceSectionTitle: t("Surfaces"),
   surfaceGlass: t("Glass"),
   surfaceFlat: t("Flat"),
-  surfaceHelp: t("Glass lets the background show through panels. Flat keeps panels solid."),
   surfaceReduceTransparencyHelp: t(
     "Glass is off while Reduce Transparency is enabled on this device.",
   ),
@@ -840,14 +825,10 @@ export const MOBILE_COPY = {
   accentSectionTitle: t("Accent"),
   accentColour: t("Color"),
   accentMono: t("Mono"),
-  accentHelp: t("Color highlights links and active tabs. Mono uses neutral tones."),
   accentIncreasedContrastHelp: t(
     "Mono stays active while Increase Contrast is enabled on this device.",
   ),
   backgroundSectionTitle: t("Background"),
-  backgroundHelp: t(
-    "A landscape shows where a page has nothing written. Every background stays quiet enough to read over.",
-  ),
   backgroundMoreTitle: t("More backgrounds"),
   backgroundMoreHelp: t("Patterns take your theme’s colors."),
   backgroundIncreasedContrastHelp: t(
@@ -889,10 +870,6 @@ export const MOBILE_COPY = {
   backgroundColours: t("Colors"),
   backgroundDialLess: t("Decrease"),
   backgroundDialMore: t("Increase"),
-  backgroundEffectHelp: t("Changes how the background is drawn. It never moves."),
-  backgroundEffectPlainHelp: t(
-    "Effects change how a background is drawn. Plain has none to change.",
-  ),
   backgroundPickImage: t("Choose another photo"),
   backgroundClearImage: t("Remove photo"),
   backgroundImageSet: t("Background photo applied."),
@@ -901,10 +878,7 @@ export const MOBILE_COPY = {
   backgroundImageTooLarge: t("That photo is too large. Try a smaller image."),
   backgroundPermissionDenied: t("Photo library access is required to set a background."),
   privacySecurityTitle: t("Privacy & security"),
-  privacySecurityHelp: t(
-    "Device authentication protects the vault and device revocation. Available protections are shown below.",
-  ),
-  screenshotPrivacyHint: t("Choose how supported capture protection handles app previews."),
+  privacySecurityHelp: t("Device authentication protects the vault and device revocation."),
   searchPullRequests: t("Search pull requests"),
   pullRequestsNeedYou: t("Needs you"),
   pullRequestsInProgress: t("In progress"),
@@ -1036,9 +1010,6 @@ export const MOBILE_COPY = {
   pullRequestCloseAction: t("Close pull request"),
   pullRequestReopenAction: t("Reopen pull request"),
   pullRequestStartCheckoutThread: t("Start a thread"),
-  pullRequestStartCheckoutThreadHelp: t(
-    "Starts a new thread on this computer for this pull request.",
-  ),
   pullRequestSourceLabel: (number: number): string => t`Pull request #${number}`,
   pullRequestSectionStack: (size: number): string => t`Stack of ${size}`,
   pullRequestMergeStackAction: t("Merge stack…"),
@@ -1143,14 +1114,9 @@ export const MOBILE_COPY = {
   filePreviewImageClose: t("Close preview"),
   threadInspectorClose: t("Close inspector"),
   selectThreadTitle: t("Select a thread"),
-  selectThreadBody: t("Choose a thread from the sidebar or start a new one."),
   selectPullRequestTitle: t("Select a pull request"),
-  selectPullRequestBody: t(
-    "Choose a pull request from the sidebar to review changes, checks, and comments.",
-  ),
   toggleSidebarShow: t("Show sidebar"),
   toggleSidebarHide: t("Hide sidebar"),
-  homeOverviewSubtitle: t("Your workspace across paired computers."),
   more: t("More"),
   closeBeside: t("Close this thread"),
   unread: t("Unread"),

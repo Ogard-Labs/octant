@@ -541,7 +541,7 @@ export function LibraryView(props: LibraryViewProps) {
                     </OctantButton>
                   </>
                 ) : (
-                  "Nothing here yet. Connectors you can add, and anything installed, will show here."
+                  "No connectors yet."
                 )}
               </SettingsEmptyRow>
             </div>
@@ -1535,7 +1535,7 @@ function LibraryDetail(props: LibraryDetailProps) {
                 ? "Connect adds this server to this computer, trusts it and turns it on after this confirmation."
                 : "Connect from the Octant window on that computer; Settings in a browser cannot keep a key or run a sign-in."
               : ref === undefined
-                ? "Review the server details before adding it."
+                ? undefined
                 : "Approvals you chose to remember count here too."
         }
       >

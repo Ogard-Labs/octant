@@ -621,8 +621,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               />
             </SettingRow>
             <SettingRow
-              description="Lets you choose the agents' model when you start a thread."
-              more="It adds an Agents row to the model picker."
+              description="Adds an Agents row to the model picker."
               focused={props.focusedAgentModels === true}
               label={AGENT_MODELS_LABEL}
               scope="host"

@@ -57,7 +57,7 @@ export function RoleSuggestionPreview(props: RoleSuggestionPreviewProps) {
       onConfirm={props.onUse}
       title="Use these suggested models?"
     >
-      Nothing is saved until you answer. You can change any role afterwards.
+      Nothing changes until you confirm.
     </OctantConfirmDialog>
   );
 }

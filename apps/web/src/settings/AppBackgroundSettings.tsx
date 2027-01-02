@@ -578,7 +578,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         <SettingsFold
           className="settings-app-background__catalog"
           settingId="app-background-scene"
-          state={more ?? "Rays, streaks, flowing color and pictures"}
+          {...(more === undefined ? {} : { state: more })}
           title="More backgrounds"
         >
           <div className="settings-app-background__group">
@@ -718,9 +718,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                     />
                   ))}
                   {photos.length === 0 ? (
-                    <p className="settings-app-background__gallery-empty">
-                      Photos you add appear here.
-                    </p>
+                    <p className="settings-app-background__gallery-empty">No photos yet.</p>
                   ) : null}
                 </OctantRadioGroup>
               </div>
@@ -771,11 +769,12 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         )}
         {moves ? (
           <SettingRow
-            description={
-              alive
-                ? "Small things in the picture move on your start screens while you use the window."
-                : "Wave drifts slowly while you use the window."
-            }
+            {...(alive
+              ? {
+                  description:
+                    "Small things in the picture move on your start screens while you use the window.",
+                }
+              : {})}
             label="Motion"
             scope="app"
             settingId="app-background-motion"

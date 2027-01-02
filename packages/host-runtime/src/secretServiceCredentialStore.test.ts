@@ -5,6 +5,7 @@ import {
   makeSecretServiceCredentialStore,
   SECRET_SERVICE_NAMESPACES,
   SECRET_SERVICE_TEST_DATA_PREFIX,
+  secretServiceAttribute,
   probeSecretService,
   SECRET_SERVICE_ATTRIBUTE,
   SECRET_SERVICE_BUSCTL_PATH,
@@ -25,6 +26,15 @@ function result(overrides: Partial<SecretToolCommandResult> = {}): SecretToolCom
 }
 
 describe("Secret Service credential store", () => {
+  it("keeps the storage vault key and account credentials in distinct production services", () => {
+    const services = SECRET_SERVICE_NAMESPACES.map((namespace) =>
+      secretServiceAttribute("octant", namespace),
+    );
+    expect(services).toContain("octant.storage-vault-keys.v1");
+    expect(services).toContain("octant.storage-account-credentials.v1");
+    expect(new Set(services).size).toBe(services.length);
+  });
+
   it("names only test-data service values for every namespace of Nightly's test host", async () => {
     const commands: Array<{ readonly args: readonly string[] }> = [];
     const execute: SecretToolCommandExecutor = async (spec) => {

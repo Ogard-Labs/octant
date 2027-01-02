@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./storage": "./src/storagePolicy.ts",
+    "./artifact-route-policy": "./src/artifactRoutePolicy.ts",
     "./agent-grant-tools": "./src/agentGrantTools.ts",
     "./agent-mentions": "./src/agentMentions.ts",
     "./thread-move-prompt": "./src/threadMovePrompt.ts",

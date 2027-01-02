@@ -1125,7 +1125,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                       </OctantButton>
                     ),
                   })}
-              detail="Add a Project with a repository to see pull requests here."
               title="No Projects with repositories yet"
             />
           </div>
@@ -2583,13 +2582,13 @@ function noRemoteCopy(
   if (names.length <= 1) {
     return {
       title: `${first ?? "This Project"} has no ${remote}`,
-      detail: `Its pull requests show here once its repository has one. ${ADD_REMOTE}`,
+      detail: ADD_REMOTE,
     };
   }
   if (names.length === 2) {
     return {
       title: `${first} and ${second} have no ${remote}`,
-      detail: `Their pull requests show here once their repositories have one. ${ADD_REMOTE}`,
+      detail: ADD_REMOTE,
     };
   }
   const more = names.length - NAMED_PROJECTS;
@@ -2597,14 +2596,14 @@ function noRemoteCopy(
   const last = more > 0 ? `${String(more)} more` : names.at(-1);
   return {
     title: `None of your ${String(names.length)} Projects has a ${remote}`,
-    detail: `${named.join(", ")} and ${last}. Their pull requests show here once their repositories have one. ${ADD_REMOTE}`,
+    detail: `${named.join(", ")} and ${last}. ${ADD_REMOTE}`,
   };
 }
 
 /** The one sentence a list with nothing in it says about what will fill it. */
 function listEmptyCopy(freshness: CodeProjectPullRequestFreshness): string {
   if (freshness.status === "empty" && freshness.lastSuccessfulRefreshAt === undefined) {
-    return "Open and draft pull requests will list here once a Project is refreshed.";
+    return "Refresh a Project to load its pull requests.";
   }
   return "No open or draft pull requests.";
 }

@@ -7319,7 +7319,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Home" }));
     }
     const page = await screen.findByRole("region", { name: "Home" });
-    expect(await within(page).findByText(/^Threads that need you, work or finish/)).toBeVisible();
+    expect(await within(page).findByText("Nothing active right now")).toBeVisible();
     expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
   });
 

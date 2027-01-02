@@ -956,13 +956,22 @@ the one that runs the helper. The thread stays where it is. In a direct
 such as `Please continue on @"Office Mac"`, the picker offers move destinations
 and Send opens a review.
 
-- An empty query mixes kinds (agents, files, skills and tools). A provider's
-  default model has no row of its own where the model it names is listed. A model name finds a row per provider profile,
-  with the model and profile name together. Searching a provider offers
-  the profile itself and its models. `@name:profile` narrows a model search.
-  A short identifier distinguishes repeated names. A matching file shows its
-  filename and containing path. Keep exact paths and existing shortcuts easy
-  to select even when many models match.
+- An empty query mixes kinds (agents, files and tools; skills live under `/`
+  and `$`). A provider's default model has no row of its own where the model it
+  names is listed. Every provider and model row shows the provider's logo and
+  provider name, adding the profile name when customized or when multiple
+  accounts exist (`Provider · Profile`, or the provider name alone when it
+  matches the default). A model name finds a row per provider profile, with the
+  model, provider name and profile name together. Searching a provider by
+  profile name or provider name (such as `@github` for `GitHub Copilot`) offers
+  the profile itself and its models. `@name:profile` narrows a model search. A
+  short identifier distinguishes repeated names. On a typed query, matching
+  computers, providers and models stay grouped cleanly above files and tools
+  (with exact filename or tool matches still promoted first) and up to 48
+  matching agent rows are listed so multi-account profiles are not cut off
+  (bare `@` stays compact at 12). A matching file shows its filename and
+  containing path. Keep exact paths and existing shortcuts easy to select even
+  when many models match.
 - `@model`, `@provider` and `@computer` narrow the agent results. On desktop
   and web the **@model** shortcut still opens the searchable model picker on
   selection. A prefix alone never takes the keyboard away from a path such
@@ -991,9 +1000,11 @@ or tracker reference.
 
 On desktop and web the prompt remains an editable element. It keeps text-field
 behavior for Enter, Shift+Enter and a labelled, plain-text value. The
-chip names the model or profile, explicit reasoning and
-chosen destination. Name the profile and reasoning default in the accessible
-label and tooltip when omitted from the chip.
+chip shows the provider's logo, the model or profile name, the profile name
+when customized or when multiple accounts exist for that provider, explicit
+reasoning and chosen destination; sent messages show the same logo and
+provider/profile label for local mentions. Name the profile and reasoning
+default in the accessible label and tooltip when omitted from the chip.
 Activating it reopens the picker.
 Copy, cut, paste, undo, queues and sent messages preserve the exact reference.
 The caret and deletion treat a chip as one unit. A known unavailable
@@ -1544,12 +1555,17 @@ runs with nothing written, Stop stands in Send's place.
 
 `/` opens one list, the same in every composer. It groups what
 acts on the thread in front (Pin, Settle and the like), the artifacts (`/doc`, `/sheet`, `/deck`,
-`/design`) and the provider's own commands, labelled as its own.
+`/design`), **Skills** (Octant's effective skills and the active provider's own
+account and trusted Project skills, deduplicated), and the provider's own
+commands, labelled as its own (omitting artifact commands and slash-invoked
+skills already listed under **Skills**).
 A bare `/` shows those alone. Pages, other threads, Projects, Settings and
 tools join when the words after `/` match them, and so do the thread's finer
-choices (a snooze time, a reply level). A composer with none of the first three
+choices (a snooze time, a reply level). A composer with none of the first four
 lists what there is. A command whose name starts with what was typed stands
-before one that only holds it.
+before one that only holds it. `$` at any word boundary opens **Skills** alone
+when at least one skill matches, so skills can also be inserted mid-sentence
+while prose such as `$50` stays ordinary text.
 
 The person's [saved prompts](todos.md) stand last in that list: at a bare `/` the six
 changed most recently, then any whose name or tag matches. Choosing one writes its whole

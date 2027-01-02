@@ -16,6 +16,8 @@ import type {
   ProviderExecutionPolicy,
   ProviderInstanceId,
   ProviderMention,
+  ProviderSlashCommand,
+  ThreadNativeSetupChoice,
   ThreadNativeSetupRequest,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
@@ -66,31 +68,142 @@ export interface AtMenuRow {
   readonly choose: () => void;
 }
 
-/** The provider's own skills and plugins a composer offers beside Octant's. */
+/** The provider's own skills, plugins, and Project-scoped commands for a composer. */
 export interface ComposerProviderMentions {
-  /** The provider's name, so each row says whose skill or plugin it is. */
+  /** The provider's name, so each row says whose skill, plugin, or command it is. */
   readonly label: string;
   readonly mentions: ReadonlyArray<ProviderMention>;
+  /** Account-level slash commands from the picker group, before any Project-scoped refresh. */
+  readonly commands?: ReadonlyArray<ProviderSlashCommand> | undefined;
+  /**
+   * Lowercase slash-command names belonging to provider skills hidden by the
+   * current native-setup choice, kept so they do not reappear under Provider
+   * commands while skills are disabled.
+   */
+  readonly excludedCommandNames?: ReadonlySet<string>;
   /**
    * Identifies the thread/Project/setup scope of `load`. Changing it drops
-   * earlier folder-scoped mentions immediately so stale Project skills never
-   * appear after switching threads or turning Project skills off.
+   * earlier folder-scoped mentions and commands immediately so stale Project
+   * entries never appear after switching threads or turning Project skills off.
    */
   readonly scopeKey?: string;
-  /** Loads thread- or Project-scoped mentions when the `@` menu opens. */
+  /** Loads thread- or Project-scoped mentions when `/`, `$`, or `@` opens. */
   readonly load?: () => Promise<ReadonlyArray<ProviderMention>>;
+  /** Loads thread- or Project-scoped mentions and slash commands together. */
+  readonly loadScoped?: () => Promise<{
+    readonly mentions: ReadonlyArray<ProviderMention>;
+    readonly commands?: ReadonlyArray<ProviderSlashCommand>;
+  }>;
+}
+
+function filterInitialProviderMentions(
+  group: PickerGroup,
+  threadChoice?: ThreadNativeSetupChoice,
+): {
+  readonly mentions: ReadonlyArray<ProviderMention>;
+  readonly excludedCommandNames: ReadonlySet<string>;
+} {
+  const mentions = group.providerMentions ?? [];
+  if (group.instance.driverKind !== "claude") {
+    return { mentions, excludedCommandNames: new Set() };
+  }
+  const accountNativeSetup =
+    "nativeSetup" in group.instance ? group.instance.nativeSetup : undefined;
+  const allowsSkills =
+    threadChoice === "off" ? false : threadChoice === "on" ? true : accountNativeSetup !== false;
+  if (allowsSkills) return { mentions, excludedCommandNames: new Set() };
+  const excludedCommandNames = new Set(
+    mentions
+      .filter((mention) => mention.kind === "skill" && mention.invocation === "/")
+      .map((mention) => mention.name.toLowerCase()),
+  );
+  return {
+    mentions: mentions.filter((mention) => mention.kind !== "skill"),
+    excludedCommandNames,
+  };
+}
+
+function takeWithExactMatchFirst<T>(
+  items: ReadonlyArray<T>,
+  limit: number,
+  isExact: (item: T) => boolean,
+): ReadonlyArray<T> {
+  if (items.length <= limit) return items;
+  const exact: Array<T> = [];
+  const rest: Array<T> = [];
+  for (const item of items) {
+    if (isExact(item)) exact.push(item);
+    else rest.push(item);
+  }
+  if (exact.length === 0) return items.slice(0, limit);
+  return [...exact, ...rest].slice(0, limit);
 }
 
 /** The selected provider's own skills and plugins, as its picker group carries them. */
 export function composerProviderMentions(
   groups: ReadonlyArray<PickerGroup> | undefined,
   instanceId: ProviderInstanceId | undefined,
+  threadChoice?: ThreadNativeSetupChoice,
 ): ComposerProviderMentions | undefined {
   if (instanceId === undefined) return undefined;
   const group = groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
-  const mentions = group?.providerMentions;
-  if (group === undefined || mentions === undefined || mentions.length === 0) return undefined;
-  return { label: group.driverLabel, mentions };
+  if (group === undefined) return undefined;
+  const { mentions, excludedCommandNames } = filterInitialProviderMentions(group, threadChoice);
+  if (mentions.length === 0 && excludedCommandNames.size === 0) return undefined;
+  return {
+    label: group.driverLabel,
+    mentions,
+    ...(excludedCommandNames.size === 0 ? {} : { excludedCommandNames }),
+    ...(group.providerCommands === undefined ? {} : { commands: group.providerCommands }),
+  };
+}
+
+/**
+ * The selected provider's skills and plugins for an existing Chat thread,
+ * honoring the thread's own `nativeSetup` override (`on` / `off` / `inherit`)
+ * on top of the account switch.
+ */
+export function useFolderlessProviderMentions(
+  groups: ReadonlyArray<PickerGroup> | undefined,
+  instanceId: ProviderInstanceId | undefined,
+  threadId: string | null | undefined,
+): ComposerProviderMentions | undefined {
+  const services = useThreadNativeSetupServices();
+  const readChoice = services?.read;
+  const revision = services?.revision ?? 0;
+  const group =
+    instanceId === undefined
+      ? undefined
+      : groups?.find((candidate) => String(candidate.instance.id) === String(instanceId));
+  const needsChoice =
+    threadId !== undefined &&
+    threadId !== null &&
+    readChoice !== undefined &&
+    group?.instance.driverKind === "claude";
+  const [loaded, setLoaded] = useState<
+    { readonly threadId: string; readonly choice: ThreadNativeSetupChoice } | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (!needsChoice || threadId === undefined || threadId === null || readChoice === undefined) {
+      return;
+    }
+    let cancelled = false;
+    void readChoice(threadId)
+      .then((choice) => {
+        if (!cancelled) setLoaded({ threadId, choice });
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsChoice, readChoice, revision, threadId]);
+
+  const threadChoice =
+    loaded !== undefined && loaded.threadId === threadId ? loaded.choice : undefined;
+  return composerProviderMentions(groups, instanceId, threadChoice);
 }
 
 export type ThreadProviderMentionsTarget =
@@ -122,6 +235,7 @@ export function useThreadProviderMentions(
 ): ComposerProviderMentions | undefined {
   const services = useThreadNativeSetupServices();
   const readMentions = services?.readMentions;
+  const readScoped = services?.readProviderMentionsAndCommands;
   const revision = services?.revision ?? 0;
   const instanceId = target.providerInstanceId;
   const group =
@@ -141,7 +255,11 @@ export function useThreadProviderMentions(
   const request = useMemo<
     Extract<ThreadNativeSetupRequest, { kind: "mentions" | "draft-mentions" }> | undefined
   >(() => {
-    if (readMentions === undefined || group === undefined || instanceId === undefined) {
+    if (
+      (readMentions === undefined && readScoped === undefined) ||
+      group === undefined ||
+      instanceId === undefined
+    ) {
       return undefined;
     }
     if (target.kind === "thread") {
@@ -157,6 +275,7 @@ export function useThreadProviderMentions(
     };
   }, [
     readMentions,
+    readScoped,
     group,
     instanceId,
     target.kind,
@@ -180,22 +299,44 @@ export function useThreadProviderMentions(
         ].join(":");
   return useMemo<ComposerProviderMentions | undefined>(() => {
     if (group === undefined) return undefined;
-    const mentions = group.providerMentions ?? [];
-    if (request === undefined || readMentions === undefined || scopeKey === undefined) {
-      return mentions.length === 0 ? undefined : { label: group.driverLabel, mentions };
+    const { mentions, excludedCommandNames } = filterInitialProviderMentions(group);
+    const commands = group.providerCommands;
+    const loadScoped =
+      request === undefined
+        ? undefined
+        : readScoped !== undefined
+          ? () => readScoped(request)
+          : readMentions !== undefined
+            ? () => readMentions(request).then((loaded) => ({ mentions: loaded }))
+            : undefined;
+    if (loadScoped === undefined || scopeKey === undefined) {
+      return mentions.length === 0 &&
+        excludedCommandNames.size === 0 &&
+        (commands === undefined || commands.length === 0)
+        ? undefined
+        : {
+            label: group.driverLabel,
+            mentions,
+            ...(excludedCommandNames.size === 0 ? {} : { excludedCommandNames }),
+            ...(commands === undefined ? {} : { commands }),
+          };
     }
     return {
       label: group.driverLabel,
       mentions,
+      ...(excludedCommandNames.size === 0 ? {} : { excludedCommandNames }),
+      ...(commands === undefined ? {} : { commands }),
       scopeKey,
-      load: () => readMentions(request),
+      load: () => loadScoped().then((result) => result.mentions),
+      loadScoped,
     };
-  }, [group, request, readMentions, scopeKey]);
+  }, [group, request, readMentions, readScoped, scopeKey]);
 }
 
 /** The runtime's own reference for a skill or plugin, as its own composer writes it. */
-function providerMentionReference(mention: ProviderMention): string {
-  return mention.kind === "skill" ? `$${mention.name}` : `@${mention.name}`;
+export function providerMentionReference(mention: ProviderMention): string {
+  const sigil = mention.invocation ?? (mention.kind === "skill" ? "$" : "@");
+  return `${sigil}${mention.name}`;
 }
 
 function headed(heading: string, rows: ReadonlyArray<AtMenuRow>): ReadonlyArray<AtMenuRow> {
@@ -347,40 +488,35 @@ export function useComposerAtMenu(input: {
         choose: app.controller.choose,
       });
     }
-    const nativeProviderSkillNames = new Set(
-      providerMentions
-        .filter((mention) => mention.kind === "skill")
-        .map((mention) => mention.name.toLowerCase()),
-    );
-    const activeProviderFolderLabel =
-      input.provider?.label === undefined
-        ? undefined
-        : `${input.provider.label} folder · Octant skill`.toLowerCase();
+    const query = token.query.toLowerCase();
     const resolve = input.onResolveExtensionReference;
     if (resolve !== undefined) {
-      const addressable = commands.filter((command) => command.action.kind === "address");
-      for (const command of filterOctantCommands(addressable, token.query).slice(
+      // Skills live under `/` and `$`; `@` keeps tools, connectors, and servers.
+      const addressable = commands.filter(
+        (command) => command.action.kind === "address" && command.group !== "Skills",
+      );
+      // Scan the full list for exact title matches before `filterOctantCommands`
+      // applies its 60-result cap so an exact connector or server is never cut.
+      const exactAddressable =
+        query.length > 0
+          ? addressable.filter(
+              (candidate) => candidate.title.toLowerCase().replace(/^[@$]/, "") === query,
+            )
+          : [];
+      const exactIds = new Set(exactAddressable.map((candidate) => candidate.id));
+      const rankedAddressable = filterOctantCommands(
+        exactIds.size === 0
+          ? addressable
+          : addressable.filter((candidate) => !exactIds.has(candidate.id)),
+        token.query,
+      );
+      for (const command of [...exactAddressable, ...rankedAddressable].slice(
         0,
         MAX_EXTENSION_ROWS,
       )) {
         if (command.action.kind !== "address") continue;
         const reference = command.action.reference;
-        const icon = command.group === "Skills" ? "skill" : "server";
-        if (command.group === "Skills" && nativeProviderSkillNames.size > 0) {
-          const normalizedTitle = command.title.trim().toLowerCase();
-          const skillNameCandidate =
-            command.keywords?.find((keyword) =>
-              nativeProviderSkillNames.has(keyword.toLowerCase()),
-            ) ?? (nativeProviderSkillNames.has(normalizedTitle) ? normalizedTitle : undefined);
-          if (
-            skillNameCandidate !== undefined &&
-            activeProviderFolderLabel !== undefined &&
-            command.detail?.toLowerCase() === activeProviderFolderLabel
-          ) {
-            // The provider already offers this exact skill natively from its own folder.
-            continue;
-          }
-        }
+        const icon = "server" as const;
         if (input.serverReach !== undefined && !input.serverReach.hostedReferences.has(reference)) {
           extensions.push({
             id: command.id,
@@ -392,22 +528,10 @@ export function useComposerAtMenu(input: {
           });
           continue;
         }
-        const rawMeta = command.detail ?? command.group;
-        const overlapsNativeSkill =
-          command.group === "Skills" &&
-          nativeProviderSkillNames.size > 0 &&
-          (nativeProviderSkillNames.has(command.title.trim().toLowerCase()) ||
-            (command.keywords ?? []).some((keyword) =>
-              nativeProviderSkillNames.has(keyword.toLowerCase()),
-            ));
-        const meta =
-          overlapsNativeSkill && !rawMeta.toLowerCase().includes("octant")
-            ? `Octant · ${rawMeta}`
-            : rawMeta;
         extensions.push({
           id: command.id,
           title: command.title,
-          meta,
+          meta: command.detail ?? command.group,
           icon,
           choose: () => {
             const start = token.start;
@@ -427,11 +551,14 @@ export function useComposerAtMenu(input: {
         });
       }
     }
-    const query = token.query.toLowerCase();
     const provider = input.provider;
-    for (const mention of providerMentions
-      .filter((candidate) => candidate.name.toLowerCase().includes(query))
-      .slice(0, MAX_EXTENSION_ROWS)) {
+    for (const mention of takeWithExactMatchFirst(
+      providerMentions.filter(
+        (candidate) => candidate.kind === "plugin" && candidate.name.toLowerCase().includes(query),
+      ),
+      MAX_EXTENSION_ROWS,
+      (candidate) => query.length > 0 && candidate.name.toLowerCase() === query,
+    )) {
       const reference = providerMentionReference(mention);
       const providerLabel = provider?.label ?? "Provider";
       const origin =
@@ -444,7 +571,7 @@ export function useComposerAtMenu(input: {
         meta: [origin, mention.description]
           .filter((part) => part !== undefined && part.length > 0)
           .join(" · "),
-        icon: mention.kind === "skill" ? "skill" : "server",
+        icon: "server",
         choose: () => {
           const start = token.start;
           const written = `${reference} `;
@@ -476,34 +603,43 @@ export function useComposerAtMenu(input: {
       }
     }
   }
-  // Keep more than one kind visible before the menu scrolls. Full filenames
-  // and exact skill names still win over partial matches for an agent.
+  // Keep matching models, providers and computers grouped cleanly above files
+  // and tools; exact filename, connector, or plugin matches always win at
+  // index 0 whether or not any agent matched.
   const query = token?.query.toLowerCase();
-  const exactPath =
-    query &&
-    (paths[0]?.title.toLowerCase() === query || paths[0]?.id.toLowerCase() === `file:${query}`);
-  const exactExtension = query && extensions[0]?.title.toLowerCase().replace(/^[@$]/, "") === query;
-  // A bare `@` shows a few of each kind under its name, and then the rest; what
-  // is typed after it ranks one list.
+  const isExactPath = (row: AtMenuRow) =>
+    query !== undefined &&
+    query.length > 0 &&
+    (row.title.toLowerCase() === query || row.id.toLowerCase() === `file:${query}`);
+  const isExactExtension = (row: AtMenuRow) =>
+    query !== undefined &&
+    query.length > 0 &&
+    row.title.toLowerCase().replace(/^[@$]/, "") === query;
+  const promotedPaths = paths.filter(isExactPath);
+  const remainingPaths =
+    promotedPaths.length === 0 ? paths : paths.filter((row) => !isExactPath(row));
+  const promotedExtensions = extensions.filter(isExactExtension);
+  const remainingExtensions =
+    promotedExtensions.length === 0
+      ? extensions
+      : extensions.filter((row) => !isExactExtension(row));
+  // A bare `@` shows each kind under its heading; typing after `@` keeps
+  // matching models, providers and computers grouped together above files and tools.
   const rows: ReadonlyArray<AtMenuRow> =
     agents.rows.length === 0
-      ? [...extensions, ...paths]
+      ? [...promotedPaths, ...promotedExtensions, ...remainingPaths, ...remainingExtensions]
       : query === ""
         ? [
-            ...headed("Agents", agents.rows.slice(0, 3)),
-            ...headed("Files", paths.slice(0, 2)),
-            ...headed("Skills and tools", extensions.slice(0, 2)),
-            ...headed("More", [...agents.rows.slice(3), ...extensions.slice(2), ...paths.slice(2)]),
+            ...headed("Agents", agents.rows),
+            ...headed("Files", paths),
+            ...headed("Tools", extensions),
           ]
         : [
-            ...(exactPath ? paths.splice(0, 1) : []),
-            ...(exactExtension ? extensions.splice(0, 1) : []),
-            ...agents.rows.slice(0, 3),
-            ...paths.slice(0, 2),
-            ...extensions.slice(0, 2),
-            ...agents.rows.slice(3),
-            ...extensions.slice(2),
-            ...paths.slice(2),
+            ...promotedPaths,
+            ...promotedExtensions,
+            ...agents.rows,
+            ...remainingPaths,
+            ...remainingExtensions,
           ];
   const waiting = agents.pending && rows.length === 0 && modelPicker === undefined;
   const open = rows.length > 0 || modelPicker !== undefined || waiting;
@@ -625,7 +761,7 @@ export function ComposerAtTypeahead(props: {
           controller.active === undefined
             ? undefined
             : `${controller.listId}-${controller.active.id}`,
-        "aria-label": "Models, providers, computers, skills, tools and files you can mention",
+        "aria-label": "Models, providers, computers, tools and files you can mention",
         as: "ul",
         className: "folderless-composer__command-list scroll-fade",
         id: controller.listId,

@@ -1,3 +1,8 @@
+import {
+  bindStorageFiles,
+  StorageSelectionError,
+  type CancelStorageLinks,
+} from "../storage/storageDraft";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
@@ -717,7 +722,7 @@ function WorkSentAttachments(props: {
       }),
     [attachments, client, threadId],
   );
-  return <SentAttachmentStrip attachments={entries} />;
+  return <SentAttachmentStrip attachments={entries} threadId={threadId} />;
 }
 
 /**
@@ -1392,11 +1397,23 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     threadId: thread?.id ?? props.threadId,
     ...(providerFamily === undefined ? {} : { providerFamily }),
   });
+  const providerMentions = useThreadProviderMentions(props.providerGroups, {
+    kind: "thread",
+    mode: THREAD_ROUTE.folder,
+    threadId: String(props.threadId),
+    projectId: thread?.projectId,
+    providerInstanceId: thread?.providerInstanceId,
+    executionPolicy:
+      thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
+  });
   const slash = useComposerSlashCommands({
     textarea: () => textareaRef.current,
     draft: composerDraft.text,
     onDraftChange: (next, caret) => composerDraft.setDraft(next, caret),
+    onResolveExtensionReference: extensionDraft.resolveReference,
     provider: composerProviderCommands(props.providerGroups, thread?.providerInstanceId),
+    providerMentions,
+    serverReach,
   });
   const [loaded, setLoaded] = useState<WorkLoadedTurns>(
     () =>
@@ -2265,15 +2282,6 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       },
     }),
   };
-  const providerMentions = useThreadProviderMentions(props.providerGroups, {
-    kind: "thread",
-    mode: THREAD_ROUTE.folder,
-    threadId: String(props.threadId),
-    projectId: thread?.projectId,
-    providerInstanceId: thread?.providerInstanceId,
-    executionPolicy:
-      thread?.access === "auto-accept-edits" ? "auto-accept-edits" : "approval-gated",
-  });
   const atMenu = useComposerAtMenu({
     agentScope:
       serverFolderProject !== undefined
@@ -2307,6 +2315,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     trimmed.length > 0 &&
     !creating &&
     !atMenu.resolving &&
+    !slash.resolving &&
     !completionLocked &&
     canSubmitFollowUpState(followUpRoute) &&
     projectId !== undefined &&
@@ -3125,6 +3134,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           ),
         );
       };
+      let cancelLinks: CancelStorageLinks;
       const pendingTurnId = decodeFolderTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
@@ -3175,6 +3185,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           await discardUploadedAttachments();
           return false;
         }
+        if (staged.length)
+          cancelLinks = await bindStorageFiles(
+            staged,
+            targetThreadId,
+            orderedAttachmentIds,
+            thread,
+          );
+        if (cancelLinks && (!mountedRef.current || currentOriginRef.current !== sendingOrigin)) {
+          await discardUploadedAttachments();
+          return false;
+        }
         if (enqueue) {
           const result = await messageQueue.enqueue(
             {
@@ -3218,6 +3239,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             { text: promptText, revision: draftRevision },
             timing,
           );
+          if (result === "accepted") cancelLinks = undefined;
           return result === "accepted";
         }
         const started = await turnClient.startFirstTurn({
@@ -3259,6 +3281,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           }
           return false;
         }
+        cancelLinks = undefined;
         rememberSentResultQuotes(typedScope, `${started.turn.turnId}:0`, draft, resultQuotes);
         retireStashRecovery?.();
         continuation.reset();
@@ -3295,7 +3318,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             error instanceof FolderTurnClientFailure && error.category === "tools-changed",
           );
           setErrorMessage(
-            error instanceof FolderTurnClientFailure
+            error instanceof FolderTurnClientFailure || error instanceof StorageSelectionError
               ? error.message
               : "The turn could not be started.",
             answeredTurn(error, pendingTurnId),
@@ -3303,6 +3326,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         }
         return false;
       } finally {
+        if (cancelLinks) await cancelLinks();
         setPendingUserTurn((current) =>
           current?.turnId === String(pendingTurnId) ? undefined : current,
         );
@@ -4236,7 +4260,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                         <p className="folder-workspace__opening">
                           {props.projectConversation === true
                             ? PROJECT_COORDINATOR_INTRO
-                            : "Describe what to make. Files stay in this thread’s folder."}
+                            : "Files stay in this thread’s folder."}
                         </p>
                       );
                     }
@@ -5286,6 +5310,17 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                 props.turnClient === undefined &&
                 (thread?.lifecycle !== "active" || completionLocked) ? undefined : (
                   <ComposerAttachButton
+                    storage={
+                      !thread || anotherComputer || serverFolderProject || readOnly
+                        ? undefined
+                        : {
+                            threadId: thread.id,
+                            groups: props.providerGroups,
+                            projectId: thread.projectId,
+                            model: thread.modelId,
+                            provider: thread.providerInstanceId,
+                          }
+                    }
                     busy={creating || completionLocked}
                     refusedReason={
                       props.turnClient === undefined

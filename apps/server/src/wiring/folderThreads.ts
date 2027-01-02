@@ -1,3 +1,4 @@
+import { turnAttachmentOwnership } from "../attachments/turnAttachmentOwnership";
 import {
   THREAD_WORKSPACE,
   THREAD_PROTOCOL,
@@ -16,6 +17,8 @@ import {
   type ResolveDocumentAgentBinding,
 } from "../documents/cloudDocumentAgentTools";
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import { storageToolsForTurn, type StorageToolPort } from "../storage/storageTools";
+import type { StorageService } from "../storage/storageService";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCheckoutThreadFollowUp } from "../persistence/checkoutThreadProjection";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
@@ -313,6 +316,7 @@ import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 import { harnessOffRefusal, runsOnOctantHarness } from "../harness/octantHarnessSwitch";
 
 export type FolderThreadDependencies = Pick<ServerStart, "persistence"> & {
+  readonly storage?: StorageToolPort & Pick<StorageService, "releaseQueuedLinks">;
   readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
@@ -2487,6 +2491,44 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         // names it anyway is refused by name; a restricted device sees neither.
         const workflowsHostRun =
           input.routineRun !== undefined || isRoutineHostScope(input.windowId);
+        const storageTools =
+          !browserSupported || workflowsHostRun
+            ? undefined
+            : storageToolsForTurn(deps, {
+                windowId: input.windowId,
+                thread: input.thread,
+                turnId: input.turnId,
+                running: () => {
+                  const { thread, windowId } = input;
+                  const active = runningFolderTurns.get(thread.id);
+                  const latest = folderTurnProjection.latestForThread(thread.id);
+                  const connection = liveTurns.connection(thread.id);
+                  if (
+                    !active ||
+                    latest?.turnId !== input.turnId ||
+                    latest.requestId !== active.requestId ||
+                    latest.sender ||
+                    latest.delivery ||
+                    latest.carriedFrom ||
+                    (latest.status !== "running" && latest.status !== "waiting") ||
+                    latest.authority.hostId !== LOCAL_HOST_ID ||
+                    latest.authority.projectId !== thread.projectId ||
+                    latest.authority.bindingRevisionId !== thread.bindingRevisionId ||
+                    latest.authority.workingDirectory !== (thread.workingDirectory ?? ".") ||
+                    latest.authority.workingFolderId !== thread.workingFolderId ||
+                    latest.authority.providerInstanceId !== thread.providerInstanceId ||
+                    latest.authority.modelId !== thread.modelId ||
+                    connection?.providerInstanceId !== thread.providerInstanceId ||
+                    connection.sessionId !== latest.providerSessionId ||
+                    !pinnedRoot?.() ||
+                    isRestrictedDeviceScope(windowId) ||
+                    !authorizeFolderThreadForWindow({ windowId, threadId: thread.id }) ||
+                    threadMoveHeld(persistence.journal, thread.id)
+                  )
+                    return;
+                  return runningLevel().posture;
+                },
+              });
         const connectorsTools = createConnectorsAgentTools({
           windowId: input.windowId,
           mode: THREAD_ROUTE.folder,
@@ -2678,6 +2720,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
             : undefined;
         if (
           documentTools === undefined &&
+          storageTools === undefined &&
           workflowOutputTools === undefined &&
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
@@ -2731,6 +2774,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               connectorsTools,
               workflowOutputTools,
               documentTools,
+              storageTools,
               workflowTools,
             ),
             workflowsHostRun,
@@ -3907,34 +3951,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         ),
       discardFolderlessAttachment: (threadId, attachmentId) =>
         folderlessThreadService.discardAttachment(threadId, attachmentId).then(() => undefined),
-      isTurnOwned: (mode, threadId, attachmentId) => {
-        if (mode === THREAD_ROUTE.text)
-          return (
-            readToolEnabledTextView(persistence, decodeThreadId(threadId))?.turns.some((turn) =>
-              turn.attachmentIds.some((id) => String(id) === String(attachmentId)),
-            ) ?? false
-          );
-        if (mode === THREAD_ROUTE.folder)
-          return folderTurnProjection
-            .listForThread(decodeThreadId(threadId))
-            .some((turn) =>
-              turn.attachments?.some(
-                (attachment) => String(attachment.attachmentId) === String(attachmentId),
-              ),
-            );
-        return (
-          persistence.connection
-            .prepare(`
-          SELECT 1 FROM event_journal AS event,
-            json_each(event.payload_json, '$.event.attachments') AS attachment
-          WHERE event.event_name = 'thread.checkout.operation-event-recorded@1'
-            AND json_extract(event.payload_json, '$.threadId') = ?
-            AND json_extract(event.payload_json, '$.event.kind') = 'conversation-turn-started'
-            AND json_extract(attachment.value, '$.attachmentId') = ? LIMIT 1
-        `)
-            .get(String(threadId), String(attachmentId)) !== undefined
-        );
-      },
+      isTurnOwned: turnAttachmentOwnership(persistence, folderTurnProjection, "retained"),
+      ...(deps.storage && {
+        releaseQueuedLinks: deps.storage.releaseQueuedLinks.bind(deps.storage),
+      }),
     });
     /**
      * Journals a message on the thread's running turn, as the transcript shows

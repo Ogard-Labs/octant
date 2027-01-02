@@ -129,7 +129,6 @@ export function ProviderCloudSessions(props: {
       summary={
         <span className="thread-info__words">
           <span>Provider cloud sessions</span>
-          <span className="oct-menu-detail">Separate tasks in the provider’s cloud.</span>
         </span>
       }
     >

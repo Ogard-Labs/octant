@@ -13,6 +13,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useId,
@@ -252,6 +253,8 @@ import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSea
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
 import { settingsPageScope } from "../settings/pageScope";
 import { useSettingsRoute } from "../settings/useSettingsRoute";
+import { StorageHostContext } from "../storage/storageHost";
+import { StorageSettings } from "../settings/StorageSettings";
 import { CloudDocumentSettings } from "../settings/CloudDocumentSettings";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { McpServersSettings } from "../extensions/McpServersSettings";
@@ -555,6 +558,7 @@ function settingLabel(
 
 export function SettingsView(props: SettingsViewProps) {
   const capabilities: SettingsNativeCapabilities = {
+    storageAvailable: useContext(StorageHostContext) !== undefined,
     nativeBoundsAvailable: props.nativeBoundsAvailable,
     sidebarVibrancySupported: props.sidebarVibrancySupported,
     envFileCloningOffered:
@@ -1060,11 +1064,9 @@ export function SettingsView(props: SettingsViewProps) {
   const otherComputer =
     selectedRemoteProviderHost === undefined
       ? undefined
-      : route.activeSection === "providers"
-        ? `The AI services on ${selectedRemoteProviderHost.displayName}, and the models each offers.`
-        : route.activeSection === "threads"
-          ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
-          : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`;
+      : route.activeSection === "threads"
+        ? `Thread rules on ${selectedRemoteProviderHost.displayName}.`
+        : `${SECTION_LABELS[route.activeSection]} on ${selectedRemoteProviderHost.displayName}.`;
   const subPage = hasQuery
     ? undefined
     : route.activeSection === "harness"
@@ -2358,6 +2360,8 @@ function ActiveSectionContent({
           view={props}
         />
       );
+    case "storage":
+      return <StorageSettings />;
     case "memory":
       return (
         <div className="settings-section-stack" id="settings-memory">
@@ -2910,7 +2914,6 @@ function ProviderCatalogSection(props: {
           // A provider's setup replaces the catalog's lists, so it stands
           // without the fold's own row above it.
           {...(setupOpen ? { className: "provider-catalog--setup-open" } : {})}
-          state="Every provider Octant can set up"
           title="Provider catalog"
         >
           <ProviderCatalogView
@@ -2960,7 +2963,6 @@ function ProviderCatalogSection(props: {
                 discoverySnapshot={discoveryController?.snapshot}
                 heading="Its provider"
                 instances={[instance]}
-                note="The same card as on Providers & Models: sign-in, Locate binary, and what its last check found."
                 showAgentEligibleModels={false}
                 showReorder={false}
               />
@@ -2995,7 +2997,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
   const quitRow =
     props.hostBridge?.setQuitShortcutSecondPress === undefined || !isApplePlatform() ? null : (
       <SettingRow
-        description="Keeps a slip on ⌘Q from closing Octant."
         more="Quit in a menu still needs one press, and Octant always asks before it ends running work."
         focused={focusedSetting === settingId("quit-shortcut-second-press")}
         label="Press ⌘Q twice to quit"
@@ -3484,7 +3485,7 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
           <SettingRow
             description={
               <span className="settings-font-sample settings-font-sample--transcript">
-                A reply in a thread, at this size.
+                Sample text
               </span>
             }
             focused={focusedSetting === settingId("transcript-text-size")}
@@ -3652,7 +3653,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-collapsed") ? (
             <SettingRow
-              description="A narrow column of the sidebar's destinations."
               focused={focusedSetting === settingId("sidebar-collapsed")}
               label="Icon rail"
               scope="app"
@@ -3728,7 +3728,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
             settings={props.settings}
           />
           <SettingRow
-            description="How you switch between the Project views you saved: one menu, or a button for each."
             focused={focusedSetting === settingId("project-view-switcher")}
             label="Project view switcher"
             scope="app"
@@ -4051,7 +4050,6 @@ function MaintenanceSection({ focusedSetting, props, capabilities }: Maintenance
         </SettingRow>
         {resetBoundsAvailable ? (
           <SettingRow
-            description="Puts the window back at its default size and place."
             more="Your data is kept."
             focused={focusedSetting === settingId("reset-window-bounds")}
             label="Window size and position"
@@ -4188,11 +4186,12 @@ function SidebarBackgroundSettings({
   return (
     <>
       <SettingRow
-        description={
-          suspended
-            ? "The scenery lies behind the whole window, the sidebar too. To use this one, change Show behind on the Appearance page."
-            : "A preset gradient behind the sidebar, or none."
-        }
+        {...(suspended
+          ? {
+              description:
+                "The scenery lies behind the whole window, the sidebar too. To use this one, change Show behind on the Appearance page.",
+            }
+          : {})}
         focused={focused}
         label="Sidebar background"
         scope="app"
@@ -4277,7 +4276,6 @@ function SidebarBackgroundSettings({
       {background.kind === "none" ? null : (
         <>
           <SettingRow
-            description="Keeps the sidebar's text readable over the background."
             label="Overlay color"
             scope="app"
             settingId="sidebar-background-overlay-color"

@@ -538,7 +538,6 @@ export default function ArtifactsModule(props: Props) {
               {creatingDesign ? "Creating design…" : "New design"}
             </OctantButton>
           }
-          detail="Artifacts created in this thread show here."
           layout="line"
           title="No artifacts yet"
         />
@@ -602,9 +601,6 @@ export default function ArtifactsModule(props: Props) {
               ? artifactCount(total, "in this Project")
               : artifactCount(own, "from this thread")
         }
-        {...(total === 0
-          ? { note: "Designs, documents and pages made in this Project's threads show here." }
-          : {})}
       />
       {createError === undefined ? null : (
         <OctantAlert layout="row" tone="warning">

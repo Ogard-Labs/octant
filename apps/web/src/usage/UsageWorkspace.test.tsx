@@ -289,7 +289,8 @@ describe("UsageWorkspace", () => {
     render(<UsageWorkspace client={client} />);
 
     expect(await screen.findByText(/this is not a report that the range is empty/)).toBeVisible();
-    expect(screen.queryByText(/No usage has been recorded for this range/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "No usage" })).toBeNull();
+    expect(screen.queryByText("No usage in this range")).toBeNull();
   });
 
   it("renders host totals without recomputing them", async () => {
@@ -527,16 +528,14 @@ describe("UsageWorkspace", () => {
     expect(request.filter?.subjectAggregateId).toBe("thread-1");
   });
 
-  it("explains the empty state instead of showing zeroes as a measurement", async () => {
+  it("shows the empty state when no usage was recorded in the range", async () => {
     const { client } = clientReturning(emptyDashboard());
     render(<UsageWorkspace client={client} />);
 
     await waitFor(() =>
       expect(screen.getByRole("region", { name: "No usage" })).toBeInTheDocument(),
     );
-    expect(
-      screen.getByText(/appears here as request activity with usage marked unavailable/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No usage in this range")).toBeInTheDocument();
   });
 
   it("surfaces an unauthorized host without rendering stale numbers", async () => {

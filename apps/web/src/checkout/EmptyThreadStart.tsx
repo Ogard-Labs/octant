@@ -19,7 +19,6 @@ export function EmptyThreadStart(props: EmptyThreadStartProps) {
       <h2 className="empty-start__title">
         {title === undefined || title.length === 0 ? "Start this thread" : title}
       </h2>
-      <p className="empty-start__hint">Send a prompt to begin, or set up the workspace first.</p>
       {/* Empty when the host offers nothing; the stylesheet hides it then. */}
       <div className="empty-start__surface">{props.children}</div>
     </div>
