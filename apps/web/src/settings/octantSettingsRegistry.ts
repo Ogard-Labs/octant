@@ -1,5 +1,17 @@
 import { octantSettingsNavigation } from "./octantSettingsNavigation";
-import { createSettingsRegistry, settingId, type SettingsRegistry } from "./registry";
+import {
+  createSettingsRegistry,
+  settingId,
+  type SettingsRegistry,
+  type SettingsSectionEntry,
+} from "./registry";
+
+/** Octant Harness's switch under Experimental. */
+const HARNESS_SWITCH = settingId("octant-harness");
+
+/** What people look for on Octant Harness's page, in the words they type. */
+const HARNESS_PAGE_WORDS =
+  "model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter api key base url sign in with chatgpt plan subscription verify check tools price advisor";
 
 /**
  * Durable Octant Settings registry.
@@ -3249,11 +3261,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "workflows experimental scripted workflow switch",
         },
         {
-          id: settingId("octant-harness"),
+          id: HARNESS_SWITCH,
           label: "Octant Harness",
           scope: "host",
-          keywords:
-            "octant harness experimental agent loop own provider model endpoints add endpoint api openai-compatible anthropic-compatible ollama lm studio local model azure ai foundry amazon bedrock openrouter api key base url advisor switch",
+          keywords: "octant harness experimental agent loop own provider switch",
         },
         {
           id: settingId("browser-page-tools"),
@@ -3318,3 +3329,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     },
   ],
 });
+
+/**
+ * The pages without Octant Harness's, for as long as the list leaves it out.
+ * Its switch then answers a search for what that page holds, as it answers a
+ * link there. Once the page is in the list the page answers for itself, so the
+ * switch never stands above the row that was looked for.
+ */
+export function withoutHarnessPage(
+  sections: ReadonlyArray<SettingsSectionEntry>,
+): ReadonlyArray<SettingsSectionEntry> {
+  return sections.flatMap((section) => {
+    if (section.id === "harness") return [];
+    if (section.id !== "experimental") return [section];
+    const settings = section.settings.map((row) =>
+      row.id === HARNESS_SWITCH
+        ? { ...row, keywords: `${row.keywords} ${HARNESS_PAGE_WORDS}` }
+        : row,
+    );
+    return [{ ...section, settings }];
+  });
+}

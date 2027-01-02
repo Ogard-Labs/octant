@@ -279,8 +279,9 @@ focus itself.
   does](model-endpoints.md#the-octant-harness-page)). The list shows the page
   while Octant Harness is on, while the computer keeps an endpoint and while the
   page is open, so a person who uses neither never passes it. A link to the page
-  where it has nothing to show lands on the switch in Experimental, which search
-  finds too.
+  where it has nothing to show lands on the switch in Experimental, and a search
+  for what the page holds ("sign in with ChatGPT", "verify tools") finds that
+  switch until the page is in the list.
 - **Navigator & background tasks** starts with one line saying what Navigator
   is, since this is where a person first meets the name, then its [avatar and
   color](bots.md#navigator-avatar) and default model, then Automatic model calls
@@ -713,7 +714,9 @@ Coordinator playbooks and Automations are this computer's own and are hidden
 while another computer is selected. **Navigator & background tasks** edits that
 computer's Navigator avatar, models and automatic model calls. **Compaction** uses its
 defaults and provider accounts. A link to any other row opens this computer's
-page. No credential, model or local desktop bridge follows a change of computer.
+page, and so does a link from a page without a **Computer** row, such as Voice or
+Experimental, whose own rows are this computer's. No credential, model or local
+desktop bridge follows a change of computer.
 A settings replacement uses the version the person edited. If it has changed,
 offer **Reload settings** before another attempt.
 

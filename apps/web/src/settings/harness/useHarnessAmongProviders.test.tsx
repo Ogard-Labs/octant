@@ -200,6 +200,12 @@ describe("adding Octant Harness as a provider", () => {
     const { onChange, createOllama, probe } = renderProviders();
     const dialog = await chooseHarness(user);
     expect(within(dialog).getByText("Adding one turns Octant Harness on.")).toBeVisible();
+    // The focus starts in the groups, past that line, so they say it too.
+    for (const name of ["API providers", "Custom endpoint"]) {
+      expect(within(dialog).getByRole("radiogroup", { name })).toHaveAccessibleDescription(
+        "Adding one turns Octant Harness on.",
+      );
+    }
     expect(onChange).not.toHaveBeenCalled();
 
     await addOllama(user, dialog);

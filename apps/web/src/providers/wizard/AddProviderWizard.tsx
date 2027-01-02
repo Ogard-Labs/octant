@@ -591,10 +591,15 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                 Where do Octant Harness's models come from?
               </p>
               {props.endpoints?.turnsHarnessOn === true ? (
-                <p className="add-provider-wizard__hint">Adding one turns Octant Harness on.</p>
+                <p className="add-provider-wizard__hint" id={TURNS_HARNESS_ON}>
+                  Adding one turns Octant Harness on.
+                </p>
               ) : null}
               <EndpointChoiceGroups
                 choices={endpointChoices}
+                describedBy={
+                  props.endpoints?.turnsHarnessOn === true ? TURNS_HARNESS_ON : undefined
+                }
                 onChoose={chooseEndpoint}
                 value={endpointChoice?.id ?? ""}
               />
@@ -1045,6 +1050,9 @@ function AccountChoiceGroups(props: {
   );
 }
 
+/** The line that says what adding an endpoint does to Octant Harness's switch. */
+const TURNS_HARNESS_ON = "add-provider-wizard-turns-harness-on";
+
 /**
  * Where Octant Harness's models come from: API providers (a one-click sign-in
  * or a named service added with its key) and custom endpoints (any service by
@@ -1054,6 +1062,8 @@ function EndpointChoiceGroups(props: {
   readonly choices: ReadonlyArray<EndpointChoice>;
   readonly value: string;
   readonly onChoose: (id: string) => void;
+  /** What holds for every choice, read out with each group: the focus starts past its line. */
+  readonly describedBy: string | undefined;
 }) {
   const services = props.choices.filter(
     (choice) => choice.kind === "sign-in" || "preset" in choice.start,
@@ -1088,6 +1098,7 @@ function EndpointChoiceGroups(props: {
     <>
       <h3 className="add-provider-wizard__group">API providers</h3>
       <OctantRadioGroup
+        aria-describedby={props.describedBy}
         aria-label="API providers"
         className="octant-options"
         onValueChange={props.onChoose}
@@ -1097,6 +1108,7 @@ function EndpointChoiceGroups(props: {
       </OctantRadioGroup>
       <h3 className="add-provider-wizard__group">Custom endpoint</h3>
       <OctantRadioGroup
+        aria-describedby={props.describedBy}
         aria-label="Custom endpoint"
         className="octant-options"
         onValueChange={props.onChoose}

@@ -189,7 +189,7 @@ import {
   searchSettings,
   settingId,
 } from "../settings/registry";
-import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
+import { octantSettingsRegistry, withoutHarnessPage } from "../settings/octantSettingsRegistry";
 import { settingsPath } from "../settings/settingsPages";
 import { currentSettingsLink } from "../settings/movedSettings";
 import {
@@ -616,7 +616,7 @@ export function SettingsView(props: SettingsViewProps) {
   const listedSections =
     harnessListed || route.activeSection === "harness"
       ? availableSections
-      : availableSections.filter((section) => section.id !== "harness");
+      : withoutHarnessPage(availableSections);
   const contentRef = useRef<HTMLElement>(null);
   const previousSection = useRef(route.activeSection);
   const pendingDeepLink = props.pendingDeepLink;
@@ -1009,10 +1009,18 @@ export function SettingsView(props: SettingsViewProps) {
       props.onSearchChange("");
     });
   };
+  // A page without a Computer row is about this computer, and so is the page it
+  // leads to, whichever computer the last one with a Computer row was set to.
+  const followLink = (link: SettingsDeepLink) => {
+    if (COMPUTER_SECTIONS.has(link.section) && !COMPUTER_SECTIONS.has(route.activeSection)) {
+      selectProviderHost(String(LOCAL_HOST_ID));
+    }
+    route.applyDeepLink(link);
+  };
   const openHarness = (opening?: EndpointOpening) =>
     showPage(() => {
       setEndpointOpening(opening);
-      route.applyDeepLink({ section: "harness" });
+      followLink({ section: "harness" });
     });
   // Enter usually follows the last keystroke by less than the debounce, so
   // the listed results can still be the previous query's: read the query as
@@ -1307,7 +1315,7 @@ export function SettingsView(props: SettingsViewProps) {
                                   focusedSetting={route.focusedSetting}
                                   localProviderComputerLabel={localProviderComputerLabel}
                                   endpointOpening={endpointOpening}
-                                  onApplyDeepLink={route.applyDeepLink}
+                                  onApplyDeepLink={followLink}
                                   onOpenHarness={openHarness}
                                   onHarnessEndpointChange={setHarnessEndpoint}
                                   onCatalogEntryChange={setCatalogEntry}

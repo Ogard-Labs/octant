@@ -4,6 +4,7 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { GATEWAY, GATEWAY_SEEN, harnessProviders } from "../settings/harness/harness.test-support";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
+import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import {
@@ -36,6 +37,7 @@ import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-
 import { setSettingsListPlace } from "./settingsListPlace";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
+import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
@@ -1485,6 +1487,25 @@ describe("SettingsView", () => {
       },
     );
 
+    it.each(["sign in with chatgpt", "verify tools", "price", "ollama"])(
+      "answers a search for %s with its switch, until the page is in the list and answers alone",
+      (search) => {
+        const found = () =>
+          within(screen.getByRole("listbox", { name: "Settings search results" }))
+            .getAllByRole("option")
+            .map((option) => option.textContent);
+        const { props, rerender } = renderSettings({
+          providerController: providerControllerFixture(),
+          search,
+        });
+        expect(found()).toContainEqual(expect.stringMatching(/^Octant Harness\s*in Experimental/));
+
+        rerender(<SettingsView {...props} settings={shellSettings(true)} />);
+        expect(found()).toContainEqual(expect.stringMatching(/in Octant Harness/));
+        expect(found()).not.toContainEqual(expect.stringMatching(/in Experimental/));
+      },
+    );
+
     it("opens its endpoints from Voice while it is off and not in the list, and stays there", async () => {
       const user = userEvent.setup();
       renderSettings({
@@ -1502,6 +1523,49 @@ describe("SettingsView", () => {
       navigateTo("Voice, images & video");
       expect(listed()).toBeNull();
     });
+
+    it.each([
+      ["Voice, images & video", "Open Octant Harness"],
+      ["Experimental", "Open its settings"],
+    ])(
+      "opens this computer's from %s, whichever computer Providers was last set to",
+      async (page, action) => {
+        const user = userEvent.setup();
+        renderSettings({
+          hostFederationTransports: {
+            list: () => [
+              {
+                kind: "local",
+                hostId: LOCAL_HOST_ID,
+                displayName: "Linden",
+                state: { kind: "local-ready" },
+              },
+              {
+                kind: "remote",
+                hostId: decodeHostId("70000000-0000-4000-8000-000000000001"),
+                displayName: "Birch",
+                state: { kind: "unavailable", reason: "offline" },
+              },
+            ],
+            get: () => undefined,
+            subscribe: () => () => undefined,
+          } as unknown as HostFederationTransports,
+          providerController: providerControllerFixture(),
+          discoveryController: discoveryControllerFixture(),
+          settings: shellSettings(true),
+          initialDeepLink: { section: "providers" },
+        });
+        await user.click(screen.getByRole("combobox", { name: "Computer" }));
+        await user.click(await screen.findByRole("option", { name: "Birch (offline)" }));
+        expect(await screen.findByText("Birch is offline")).toBeVisible();
+
+        navigateTo(page);
+        await user.click((await screen.findAllByRole("button", { name: action }))[0]!);
+        expectOpen("Octant Harness");
+        expect(screen.getByRole("combobox", { name: "Computer" })).toHaveTextContent("Linden");
+        expect(screen.queryByText("Birch is offline")).toBeNull();
+      },
+    );
   });
 
   it("focuses a Chat row from a link written for the old Chat page", () => {

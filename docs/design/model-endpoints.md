@@ -507,9 +507,9 @@ Every Claude and Codex provider card offers Add account in its **…** menu, and
 the Providers page offers **Add provider**. Both open one wizard, a dialog over
 the page. While Next waits for a choice, the dialog says so ("Choose a
 provider."). Its steps are Provider, Connect, Set up, Verify and Finish. Opened
-from **Add provider** its first step also lists the API providers and **Custom
-endpoint**, and choosing one of those runs [Add endpoint](#add-endpoint)'s steps
-in the same dialog. A host's refusal is said in the dialog.
+from **Add provider** its first step also offers **Octant Harness**, and
+choosing it runs [Add endpoint](#add-endpoint)'s steps in the same dialog. A
+host's refusal is said in the dialog.
 
 1. **Provider.** Every agent runtime the page offers, each with a one-line
    description. The ones the host found come first, and each says whether the
