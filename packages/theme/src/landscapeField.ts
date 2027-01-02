@@ -21,7 +21,6 @@ export interface Grid {
   readonly waits: boolean;
 }
 
-/** Cells from `left` and `top` up to, and not with, `right` and `bottom`. */
 /** How far out a card in the middle reaches, and how near the edge a thing beside it may stand. */
 export interface Beside {
   readonly card: number;
@@ -38,6 +37,7 @@ export function asideOf(grid: Grid, share: number, beside?: Beside): number {
   return Math.sign(share) * (covered ? Math.max(at, grid.aside - beside.edge) : at);
 }
 
+/** Cells from `left` and `top` up to, and not with, `right` and `bottom`. */
 export interface Cells {
   readonly left: number;
   readonly top: number;

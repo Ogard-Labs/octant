@@ -8,11 +8,32 @@ import {
 } from "./landscape";
 import { filling, landOf } from "./landscapeFrame";
 
-const KINDS = ["ridges", "dunes", "aurora", "fjord", "lighthouse", "undersea", "signal"] as const;
+const KINDS = [
+  "ridges",
+  "dunes",
+  "aurora",
+  "fjord",
+  "lighthouse",
+  "undersea",
+  "pines",
+  "snowfall",
+  "skyline",
+  "clouds",
+  "orbit",
+  "signal",
+] as const;
 /** The ones whose light is a sun, a moon or the sky's own. */
 const SKIES = ["ridges", "dunes", "aurora", "fjord"] as const;
 /** The ones with a lamp in them, in the colour of what waits. */
-const LAMPS = ["lighthouse", "undersea"] as const;
+const LAMPS = [
+  "lighthouse",
+  "undersea",
+  "pines",
+  "snowfall",
+  "skyline",
+  "clouds",
+  "orbit",
+] as const;
 const SHADES = 8;
 
 const RISEN: LandscapePrint = {
@@ -224,6 +245,11 @@ const ONE_INK = {
   fjord: "7010c3d89f24c654",
   lighthouse: "799b2acd1f28beaf",
   undersea: "463dc3b2b8f729cd",
+  pines: "4c450f3340a22cdb",
+  snowfall: "fbdde46bda93614f",
+  skyline: "f29f96070bef2df3",
+  clouds: "324c6c5b97e3e5d0",
+  orbit: "867d81fbf3417932",
 };
 
 describe("Signal", () => {
