@@ -17,7 +17,7 @@ import { useEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { EnvironmentPart } from "../environment/EnvironmentGroup";
 import { FloatingEnvironment } from "./FloatingEnvironment";
 import { PaneDockToolsContext } from "./PaneDockTools";
-import { usePanelToggleSlot } from "./panelToggleSlot";
+import { followPanelToggleSlot } from "./panelToggleSlot";
 
 /** The rectangle a native page would take, given the card the shell last registered. */
 function pageAround(page: { left: number; top: number; right: number; bottom: number }) {
@@ -746,9 +746,11 @@ describe("the floating Environment card", () => {
     let corner: HTMLElement | null = null;
     function Offered() {
       offered = useEnvironmentPictureSlot();
-      corner = usePanelToggleSlot();
       return null;
     }
+    const stopFollowing = followPanelToggleSlot((place) => {
+      corner = place;
+    });
     try {
       // The thread pane that draws the cards is no part of the card.
       render(<Offered />);
@@ -789,6 +791,7 @@ describe("the floating Environment card", () => {
       expect(offered).toBeNull();
       expect(corner).toBeNull();
     } finally {
+      stopFollowing();
       vi.unstubAllGlobals();
       pane.remove();
     }

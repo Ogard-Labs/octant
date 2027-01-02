@@ -9,6 +9,12 @@ export interface ElementSlot {
   readonly hold: (element: HTMLElement | null) => (() => void) | undefined;
   /** The place on offer, else null. */
   readonly useSlot: () => HTMLElement | null;
+  /**
+   * Tells `listener` the place now and at every change, and answers with what
+   * stops it. React lets go of a ref before it takes the element out of the page,
+   * so what stands in a place that goes can still be moved with the keyboard on it.
+   */
+  readonly follow: (listener: (place: HTMLElement | null) => void) => () => void;
 }
 
 /**
@@ -42,5 +48,9 @@ export function elementSlot(): ElementSlot {
         () => slot,
         () => null,
       ),
+    follow: (listener) => {
+      listener(slot);
+      return subscribe(() => listener(slot));
+    },
   };
 }

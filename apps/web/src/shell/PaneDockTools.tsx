@@ -15,7 +15,7 @@ import { Maximize2, Minimize2, PanelBottom, PanelRight } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import type { DockToolButtonsModel } from "./dockToolButtonsModel";
 import { IconButton } from "./IconButton";
-import { usePanelToggleSlot } from "./panelToggleSlot";
+import { followPanelToggleSlot } from "./panelToggleSlot";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
 /** The two panels a thread's header shows and hides. */
@@ -124,12 +124,11 @@ function PanelToggleButtons(props: {
 }
 
 /**
- * Draws its children in the place another part offers, or else where it stands
- * itself. They keep their elements when the place comes or goes, so a button
- * that has the keyboard still has it after the move.
+ * Draws its children at the end of a pinned Environment's head while that is on
+ * offer, or else where it stands itself. They keep their elements through the
+ * move, so a button that has the keyboard still has it after.
  */
-function DrawnInPlace(props: { readonly place: HTMLElement | null; readonly children: ReactNode }) {
-  const { place } = props;
+function InWindowCorner(props: { readonly children: ReactNode }) {
   const home = useRef<HTMLSpanElement>(null);
   const [box] = useState(() => {
     const element = document.createElement("span");
@@ -137,13 +136,18 @@ function DrawnInPlace(props: { readonly place: HTMLElement | null; readonly chil
     return element;
   });
   useLayoutEffect(() => {
-    const focused = document.activeElement;
-    (place ?? home.current)?.append(box);
-    if (focused instanceof HTMLElement && box.contains(focused)) {
-      focused.focus({ preventScroll: true });
-    }
-  }, [box, place]);
-  useLayoutEffect(() => () => box.remove(), [box]);
+    const stop = followPanelToggleSlot((corner) => {
+      const focused = document.activeElement;
+      (corner ?? home.current)?.append(box);
+      if (focused instanceof HTMLElement && box.contains(focused)) {
+        focused.focus({ preventScroll: true });
+      }
+    });
+    return () => {
+      stop();
+      box.remove();
+    };
+  }, [box]);
   return (
     <span ref={home} style={{ display: "contents" }}>
       {createPortal(props.children, box)}
@@ -164,7 +168,6 @@ function DrawnInPlace(props: { readonly place: HTMLElement | null; readonly chil
 export function PaneDockToolGroup() {
   const tools = useContext(PaneDockToolsContext);
   const sideShortcut = useActionShortcut("toggle-side-panel");
-  const corner = usePanelToggleSlot();
   if (tools === undefined) return null;
   const { buttons, environment, more } = tools.model;
   if (buttons.length + more.length === 0 && environment === undefined) return null;
@@ -182,7 +185,7 @@ export function PaneDockToolGroup() {
         />
       )}
       {togglesInSidePanel ? null : (
-        <DrawnInPlace place={corner}>
+        <InWindowCorner>
           <PanelToggleButtons
             bottomShown={tools.bottomPanelShown === true}
             bottomToggled={tools.bottomPanelShown !== undefined}
@@ -190,7 +193,7 @@ export function PaneDockToolGroup() {
             sideShortcut={sideShortcut}
             sideShown={tools.sidePanelShown}
           />
-        </DrawnInPlace>
+        </InWindowCorner>
       )}
     </span>
   );

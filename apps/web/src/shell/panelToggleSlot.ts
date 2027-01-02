@@ -9,4 +9,4 @@ import { elementSlot } from "./elementSlot";
 const corner = elementSlot();
 
 export const holdPanelToggleSlot = corner.hold;
-export const usePanelToggleSlot = corner.useSlot;
+export const followPanelToggleSlot = corner.follow;

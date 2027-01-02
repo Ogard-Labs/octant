@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -128,33 +128,30 @@ describe("the thread's own controls at the end of its header", () => {
     if (headerTools === null) throw new Error("The header drew no controls.");
     const side = screen.getByRole("button", { name: "Show side panel" });
     side.focus();
-    const corner = document.createElement("span");
-    document.body.append(corner);
-    let letGo: (() => void) | undefined;
-    act(() => {
-      letGo = holdPanelToggleSlot(corner);
-    });
+    // Environment's head, which takes its corner out of the page with it.
+    const environment = render(
+      <header data-testid="head">
+        <span ref={holdPanelToggleSlot} />
+      </header>,
+    );
+    const head = screen.getByTestId("head");
     expect(names(headerTools)).toEqual(["Environment"]);
-    expect(names(corner)).toEqual(["Show bottom panel", "Show side panel"]);
+    expect(names(head)).toEqual(["Show bottom panel", "Show side panel"]);
     // The same button, not a new one in its place.
-    expect(corner).toContainElement(side);
+    expect(head).toContainElement(side);
     expect(side).toHaveFocus();
 
-    act(() => letGo?.());
+    environment.unmount();
+    expect(head).not.toBeInTheDocument();
     expect(names(headerTools)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
     expect(side).toHaveFocus();
-    corner.remove();
   });
 
   it("leaves the end of a pinned Environment's head empty while the side panel's bar has the toggles", () => {
-    const corner = document.createElement("span");
-    document.body.append(corner);
-    const letGo = holdPanelToggleSlot(corner);
+    render(<span data-testid="corner" ref={holdPanelToggleSlot} />);
     header({ sidePanelShown: true });
-    expect(corner).toBeEmptyDOMElement();
+    expect(screen.getByTestId("corner")).toBeEmptyDOMElement();
     expect(screen.getAllByRole("button", { name: /side panel$/ })).toHaveLength(1);
-    act(() => letGo?.());
-    corner.remove();
   });
 
   it("follows the focused header toggle when the side panel finishes loading", () => {
