@@ -177,13 +177,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
     event.preventDefault();
     const trimmedName = bindingName.trim();
     const trimmedField = selectedFieldId.trim();
-    if (
-      disabled ||
-      !trimmedName ||
-      !selectedItemId ||
-      !trimmedField ||
-      selectedOps.length === 0
-    ) {
+    if (disabled || !trimmedName || !selectedItemId || !trimmedField || selectedOps.length === 0) {
       return;
     }
     setBusy(true);
@@ -546,11 +540,7 @@ export function ManagedOnePasswordSettings(props: ManagedOnePasswordSettingsProp
                   dedicated custom vault and no Environments.
                 </span>
               </label>
-              <a
-                href={ONE_PASSWORD_SERVICE_ACCOUNT_DOCS}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
+              <a href={ONE_PASSWORD_SERVICE_ACCOUNT_DOCS} rel="noopener noreferrer" target="_blank">
                 Open 1Password service account settings guide
               </a>
             </div>

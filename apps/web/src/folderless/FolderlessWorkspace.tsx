@@ -166,10 +166,7 @@ import type {
 } from "@octant/client-runtime/image-generation-client";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { GeneratedImageJobs, useGeneratedImageJobs } from "../image/GeneratedImageList";
-import {
-  CredentialRequestResults,
-  CredentialRequests,
-} from "../credentials/CredentialRequests";
+import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { OnePasswordThreadAction } from "../credentials/OnePasswordThreadAction";
 import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";

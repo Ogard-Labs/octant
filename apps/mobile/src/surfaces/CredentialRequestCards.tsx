@@ -458,7 +458,9 @@ function PendingOneUseCredentialCard(
       ) : (
         <View style={[styles.inputRow, { backgroundColor: colors.field }]}>
           <TextInput
-            accessibilityLabel={effectiveMode === "linked" ? t("1Password field reference") : card.label}
+            accessibilityLabel={
+              effectiveMode === "linked" ? t("1Password field reference") : card.label
+            }
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect={false}

@@ -327,10 +327,7 @@ import {
   ThreadSecretResults,
   ThreadSecrets,
 } from "../credentials/threadSecretSurfaces";
-import {
-  CredentialRequestResults,
-  CredentialRequests,
-} from "../credentials/CredentialRequests";
+import { CredentialRequestResults, CredentialRequests } from "../credentials/CredentialRequests";
 import { OnePasswordThreadAction } from "../credentials/OnePasswordThreadAction";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";

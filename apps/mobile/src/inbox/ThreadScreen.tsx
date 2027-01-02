@@ -4223,9 +4223,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         transport={transport}
                       />
                     )}
-                    {offlineDemo ||
-                    transport === undefined ||
-                    !standing.actsAsHostPerson ? null : (
+                    {offlineDemo || transport === undefined || !standing.actsAsHostPerson ? null : (
                       <CredentialRequestCards
                         allowStartActions={!watchingOnly}
                         key={`credentials:${selected.hostId}:${selected.threadId}`}

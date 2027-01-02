@@ -367,6 +367,8 @@ describe("managed 1Password cards, Broadcast masking, and person-initiated threa
         }),
       );
     });
-    expect(screen.queryByRole("region", { name: "1Password actions menu" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "1Password actions menu" }),
+    ).not.toBeInTheDocument();
   });
 });

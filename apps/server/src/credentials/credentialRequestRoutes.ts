@@ -231,7 +231,9 @@ export function createCredentialRequestRoutes(
             403,
           );
         }
-        const operation = resolved.operations.find((candidate) => candidate.id === input.operationId);
+        const operation = resolved.operations.find(
+          (candidate) => candidate.id === input.operationId,
+        );
         if (operation === undefined) {
           return reply(
             {

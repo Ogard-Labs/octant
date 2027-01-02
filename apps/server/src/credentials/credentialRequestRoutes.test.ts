@@ -353,14 +353,23 @@ describe("paired-device one-use credential routes", () => {
       sessionCurrent: () => true,
       resolveThreadActions: (threadRoute, threadId) => {
         if (threadId === "plan-thread") {
-          return { available: false, unavailableReason: "Plan mode does not allow 1Password actions." };
+          return {
+            available: false,
+            unavailableReason: "Plan mode does not allow 1Password actions.",
+          };
         }
         if (!threadActive) {
-          return { available: false, unavailableReason: "Archived threads cannot run 1Password actions." };
+          return {
+            available: false,
+            unavailableReason: "Archived threads cannot run 1Password actions.",
+          };
         }
         return {
           available: true,
-          operations: threadRoute === THREAD_ROUTE.text ? [linearCredentialOperation] : [linearCredentialOperation],
+          operations:
+            threadRoute === THREAD_ROUTE.text
+              ? [linearCredentialOperation]
+              : [linearCredentialOperation],
           current: () => threadActive,
         };
       },
@@ -456,7 +465,12 @@ describe("paired-device one-use credential routes", () => {
           id: linearCredentialOperation.id,
           readOnly: true,
           managedBindings: [
-            { bindingId, displayName: "Work Linear", bindingRevision: "rev-1", hostLabel: "Studio Mac" },
+            {
+              bindingId,
+              displayName: "Work Linear",
+              bindingRevision: "rev-1",
+              hostLabel: "Studio Mac",
+            },
           ],
         },
       ],

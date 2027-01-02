@@ -269,7 +269,11 @@ describe("One-use credential card on the phone", () => {
   });
 
   it("loads and starts person-initiated 1Password actions on tap without polling actions in the background", async () => {
-    const requests: Array<{ readonly method: string; readonly path: string; readonly body?: unknown }> = [];
+    const requests: Array<{
+      readonly method: string;
+      readonly path: string;
+      readonly body?: unknown;
+    }> = [];
     let started = false;
     const card = {
       id: requestId,

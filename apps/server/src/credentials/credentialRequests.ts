@@ -489,8 +489,7 @@ export class CredentialRequests {
     const url = new URL(input.operation.request.url);
     if (url.protocol !== "https:" || url.username || url.password || url.hash) return undefined;
     const existing = [...this.#requests.values()].filter(
-      (entry) =>
-        entry.card.threadId === input.threadId && entry.threadRoute === input.threadRoute,
+      (entry) => entry.card.threadId === input.threadId && entry.threadRoute === input.threadRoute,
     );
     if (
       existing.some((entry) => entry.state === "pending" || entry.state === "using") ||

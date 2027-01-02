@@ -311,7 +311,8 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
                   setError(undefined);
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+                  if (event.key === "Enter" && event.nativeEvent.isComposing)
+                    event.preventDefault();
                 }}
                 aria-describedby={`${id}-privacy${error === undefined ? "" : ` ${id}-error`}`}
                 aria-invalid={error !== undefined}
