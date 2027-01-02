@@ -1,6 +1,7 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { defaultShellSettings, diagnosticBrief, diagnosticFacts } from "@octant/domain";
 import {
+  OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE,
   OCTANT_HARNESS_OFF_MESSAGE,
   defaultOctantHarnessSettings,
 } from "@octant/domain/octant-harness-policy";
@@ -1235,8 +1236,9 @@ describe("Tools off Chat", () => {
 
     setHarness(persistence, false);
     expect(() => service.create(creation)).toThrow(OCTANT_HARNESS_OFF_MESSAGE);
+    // This conversation keeps its model, so it is not told to choose another.
     await expect(service.send(message(thread), signal)).rejects.toMatchObject({
-      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE },
     });
     expect(fetch).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
@@ -1263,7 +1265,7 @@ describe("Tools off Chat", () => {
     // The same message sent again finds its answer; a new one waits for the switch.
     expect(await service.send(input, signal)).toEqual(turn);
     await expect(service.send(message(view.thread, "Next"), signal)).rejects.toMatchObject({
-      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE },
     });
     expect(fetch).toHaveBeenCalledOnce();
   });

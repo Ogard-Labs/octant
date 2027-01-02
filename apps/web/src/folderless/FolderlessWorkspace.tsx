@@ -114,7 +114,6 @@ import {
   undeliveredHandoff,
 } from "../providers/conversationHandoff";
 import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
-import { useOctantHarnessOff } from "../providers/octantHarnessOff";
 import {
   FolderlessComposer,
   type FolderlessComposerAttachmentCapability,
@@ -156,6 +155,7 @@ import type { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
 import { browserApprovalDetail, browserApprovalSummary } from "../browser/browserProfileCopy";
 import { useExtensionDraftSelections } from "./useExtensionDraftSelections";
+import { useFolderlessHarnessHold } from "./useFolderlessHarnessHold";
 import { LinkedThreadParallelReviewFlow } from "../linkedThread/LinkedThreadParallelReviewFlow";
 import { useLinkedThreadParallelReview } from "../linkedThread/useLinkedThreadParallelReview";
 import { isReviewInParallelReference } from "../linkedThread/parseReviewInParallelDraft";
@@ -981,9 +981,7 @@ function OrdinaryFolderlessWorkspace(
     if (
       isImageAttachment(file) &&
       !describedImage &&
-      !supportsAttachmentFile(providerState.observation, view.thread.modelId, {
-        type: mediaType,
-      })
+      !supportsAttachmentFile(answering.observation, answering.modelId, { type: mediaType })
     ) {
       const message = `${displayName} is unavailable to the selected provider and model.`;
       setAttachmentStatus({ kind: "failed", message });
@@ -1037,8 +1035,8 @@ function OrdinaryFolderlessWorkspace(
           (isImageAttachment(file)
             ? undefined
             : folderlessFileRefusal(
-                providerState.observation,
-                view.thread.modelId,
+                answering.observation,
+                answering.modelId,
                 { type: mediaType },
                 new Uint8Array(buffer),
                 displayName,
@@ -1214,8 +1212,18 @@ function OrdinaryFolderlessWorkspace(
   }
 
   const providerState = providerPresentation(props.providerSnapshot, view);
-  // The thread's own account is set up and waits only for Octant Harness.
-  const harnessOff = useOctantHarnessOff(view.thread.providerInstanceId);
+  const harnessOff = useFolderlessHarnessHold({
+    thread: view.thread,
+    open: !readOnly && view.thread.lifecycle === "active",
+    snapshot: props.providerSnapshot,
+    providerFallback: props.controller.bootstrap?.settings.providerFallback,
+  });
+  // The next message goes to this model, so what it reads and searches with counts.
+  const answering = harnessOff.standIn ?? {
+    instance: providerState.instance,
+    observation: providerState.observation,
+    modelId: view.thread.modelId,
+  };
   const outsideContent = useOutsideContentMarked();
   const activeAttempt = latestActiveAttempt(view);
   const isSending = activeAttempt !== undefined;
@@ -1262,7 +1270,7 @@ function OrdinaryFolderlessWorkspace(
   // a provider can accept documents while the selected model rejects images.
   const imageAttachmentCapability: FolderlessComposerAttachmentCapability = describesImages
     ? { kind: "supported" }
-    : buildImageAttachmentCapability(providerState.observation, view.thread.modelId);
+    : buildImageAttachmentCapability(answering.observation, answering.modelId);
   const firstUpload = uploadingAttachments[0];
   const uploadingMessage =
     firstUpload === undefined
@@ -1355,8 +1363,8 @@ function OrdinaryFolderlessWorkspace(
           const bytes = new Uint8Array(await file.arrayBuffer());
           if (!isImageAttachment(file)) {
             const refusal = folderlessFileRefusal(
-              providerState.observation,
-              thread.modelId,
+              answering.observation,
+              answering.modelId,
               { type: mediaType },
               bytes,
               displayName,
@@ -1997,7 +2005,7 @@ function OrdinaryFolderlessWorkspace(
   const voiceThreadOpen =
     !readOnly && !archived && !anotherComputer && view.thread.lifecycle === "active";
   // What holds Send over the message box holds a spoken message too.
-  const voiceHeldReason = voiceThreadOpen && !providerState.selectionReady ? harnessOff : undefined;
+  const voiceHeldReason = voiceThreadOpen ? harnessOff.reason : undefined;
   const voiceCanSubmit = voiceThreadOpen && voiceHeldReason === undefined;
   const voiceCallBridge = useMemo<VoiceCallThreadBridge>(
     () => ({
@@ -2759,6 +2767,7 @@ function OrdinaryFolderlessWorkspace(
             readOnly={readOnly}
             notices={[
               ...paneNotices,
+              ...harnessOff.notices,
               archivedThreadNotice({
                 archived,
                 awaitingAnswer: view.turns.some((turn) =>
@@ -3299,7 +3308,7 @@ function OrdinaryFolderlessWorkspace(
               value: String(view.thread.providerInstanceId),
             }}
             research={{
-              backend: researchBackend(props.controller, providerState, view, {
+              backend: researchBackend(props.controller, answering, view, {
                 outsideContent,
                 sideChat: props.sideChat === true,
                 strict: props.strict === true,
@@ -3312,19 +3321,20 @@ function OrdinaryFolderlessWorkspace(
               : attachmentStatus.kind === "removing"
                 ? { sendDisabledReason: `Removing ${attachmentStatus.fileName}.` }
                 : {})}
-            {...(providerState.selectionReady
-              ? {}
-              : {
-                  providerDisabledReason: providerBeingChecked
-                    ? "Checking the selected provider…"
-                    : (harnessOff ??
-                      (providerState.available.length === 0
+            {...(harnessOff.reason !== undefined
+              ? { providerDisabledReason: harnessOff.reason, sendDisabledStands: true }
+              : providerState.selectionReady || harnessOff.standIn !== undefined
+                ? {}
+                : {
+                    providerDisabledReason: providerBeingChecked
+                      ? "Checking the selected provider…"
+                      : providerState.available.length === 0
                         ? "Set up a provider before sending."
-                        : "Choose an available provider and model before sending.")),
-                  // A check settles by itself, and the pill would come and go as
-                  // a thread opens.
-                  sendDisabledStands: !providerBeingChecked,
-                })}
+                        : "Choose an available provider and model before sending.",
+                    // A check settles by itself, and the pill would come and go as
+                    // a thread opens.
+                    sendDisabledStands: !providerBeingChecked,
+                  })}
             {...(archived
               ? {
                   archived: true,
@@ -3511,7 +3521,9 @@ const NO_SEARCH_WITH_MODEL = "Web search is not available with this provider and
  */
 function researchBackend(
   controller: FolderlessThreadController,
-  provider: Pick<ReturnType<typeof providerPresentation>, "instance" | "observation">,
+  provider: Pick<ReturnType<typeof providerPresentation>, "instance" | "observation"> & {
+    readonly modelId: string;
+  },
   view: FolderlessThreadView,
   thread: {
     readonly outsideContent: boolean;
@@ -3519,7 +3531,7 @@ function researchBackend(
     readonly strict: boolean;
   },
 ): FolderlessComposerResearchBackend {
-  const { instance, observation } = provider;
+  const { instance, observation, modelId } = provider;
   if (!view.thread.researchEnabled) return { kind: "disabled" };
   // For Foundry, the provider-level appManagedTools stays "unsupported" and
   // tools are gated per-model via verifiedToolModelIds. Use the same
@@ -3527,8 +3539,7 @@ function researchBackend(
   // OR the selected model is in verifiedToolModelIds.
   const effectiveAppManagedTools =
     observation?.capabilities.appManagedTools === "supported" ||
-    (observation?.verifiedToolModelIds?.some((id) => String(id) === String(view.thread.modelId)) ??
-      false);
+    (observation?.verifiedToolModelIds?.some((id) => String(id) === modelId) ?? false);
   // The host says whether its data policy leaves a web search backend
   // eligible; a host that predates the backend list has only Chat's address.
   const webSearchReady =

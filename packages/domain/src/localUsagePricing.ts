@@ -6,6 +6,8 @@
  * as an estimate and keep provider-recorded costs separate.
  */
 
+import type { ProviderDriverKind } from "@octant/contracts/providers";
+
 export type PricingProvider = "openai" | "anthropic";
 export type CacheWriteDuration = "5-minute" | "1-hour";
 
@@ -566,4 +568,18 @@ export function estimateModelCostRank(
     (3 * pricing.short.inputPerMillion + pricing.short.outputPerMillion) * 100,
   );
   return Number.isSafeInteger(blendedCents) && blendedCents >= 0 ? blendedCents : undefined;
+}
+
+/**
+ * Comparable standard-API cost rank for one pooled candidate, derived from the
+ * checked-in pricing table. Local Ollama models and unpriced/custom models stay
+ * `undefined` so fallback fails closed as `cost-not-comparable` unless the pool
+ * explicitly allows higher-cost fallback.
+ */
+export function poolCandidateCostRank(
+  driverKind: ProviderDriverKind,
+  modelId: string,
+): number | undefined {
+  if (driverKind === "ollama") return undefined;
+  return estimateModelCostRank(modelId);
 }

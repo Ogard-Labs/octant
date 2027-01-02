@@ -97,7 +97,7 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
     }),
   );
   const runtimeFacts = candidates.map((candidate) =>
-    candidateFacts(candidate, snapshot, input.mode),
+    composerPoolCandidateFacts(candidate, snapshot, input.mode),
   );
   const currentCandidate =
     input.current === undefined
@@ -210,7 +210,8 @@ export function poolRejectionLabel(reason: MultiModelCandidateRejectionReason): 
   }
 }
 
-function candidateFacts(
+/** What the accounts, as last reported, say of one candidate. Cost is a fact of the route alone. */
+export function composerPoolCandidateFacts(
   candidate: MultiModelPoolCandidate,
   snapshot: ProviderRegistrySnapshot,
   mode: ThreadRoute,

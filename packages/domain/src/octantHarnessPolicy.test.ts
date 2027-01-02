@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE,
   OCTANT_HARNESS_OFF_MESSAGE,
   defaultOctantHarnessSettings,
   octantHarnessOffMessage,
   octantHarnessSettings,
+  octantHarnessStandInMessage,
   octantHarnessWithholds,
   providerRunsThreads,
   reportedProviderRunsThreads,
@@ -45,6 +47,22 @@ describe("Octant Harness policy", () => {
     );
     expect(octantHarnessOffMessage("Studio")).toBe(
       "Octant Harness is off on Studio. Turn it on there in Settings › Octant Harness, or choose another model.",
+    );
+  });
+
+  it("offers no other model to a conversation whose model is fixed", () => {
+    expect(OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE).toBe(
+      "Octant Harness is off. Turn it on in Settings › Octant Harness to continue here.",
+    );
+  });
+
+  it("names the model that answers meanwhile, and the account the message goes to", () => {
+    const standIn = { model: "GPT-5.5", account: "Codex" };
+    expect(octantHarnessStandInMessage(standIn)).toBe(
+      "Octant Harness is off. GPT-5.5 from Codex answers here.",
+    );
+    expect(octantHarnessStandInMessage(standIn, "Studio")).toBe(
+      "Octant Harness is off on Studio. GPT-5.5 from Codex answers here.",
     );
   });
 

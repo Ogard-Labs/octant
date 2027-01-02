@@ -45,6 +45,7 @@
     "./scripted-workflow-source-policy": "./src/scriptedWorkflowSourcePolicy.ts",
     "./folderless-thread-policy": "./src/folderlessThreadPolicy.ts",
     "./folderless-provider-fallback-policy": "./src/folderlessProviderFallbackPolicy.ts",
+    "./folderless-stand-in-policy": "./src/folderlessStandInPolicy.ts",
     "./folderless-message-parts": "./src/folderlessMessageParts.ts",
     "./checkout-thread-policy": "./src/checkoutThreadPolicy.ts",
     "./sandbox-policy": "./src/sandboxPolicy.ts",

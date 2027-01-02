@@ -154,7 +154,6 @@ import {
   type ProviderAttachmentInput,
   type ProviderCapabilitySupport,
   type ProviderContextBlock,
-  type ProviderDriverKind,
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -211,7 +210,7 @@ import {
   type MultiModelPool,
   type MultiModelPoolCandidate,
 } from "@octant/contracts/multi-model-pool";
-import { estimateModelCostRank } from "@octant/domain/local-usage-pricing";
+import { poolCandidateCostRank } from "@octant/domain/local-usage-pricing";
 import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
   FolderlessThreadPolicyRejected,
@@ -261,9 +260,9 @@ import type {
   CompletedThreadArchiveOutcome,
 } from "../completedThreadArchiveSweep";
 import {
+  FOLDERLESS_TURN_REQUIRED_CAPABILITIES,
   folderlessProviderServesTurn,
   selectFolderlessProviderFallback,
-  type FolderlessProviderCapabilityName,
   type FolderlessProviderTurnFacts,
 } from "@octant/domain/folderless-provider-fallback-policy";
 import {
@@ -608,33 +607,8 @@ function providerTurnFacts(
   };
 }
 
-/**
- * Streaming is what a folderless turn is: an instance that does not report it cannot
- * serve the conversation. Research capability is not listed here because the
- * research router already decides which backend a thread's routing resolves to
- * — including `automatic`, which may land on either — so the route decision is
- * the single check a candidate has to pass.
- */
-const FOLDERLESS_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<FolderlessProviderCapabilityName> = [
-  "streaming",
-];
-
 function poolCandidateKey(candidate: MultiModelPoolCandidate): string {
   return `${candidate.hostId}:${candidate.providerInstanceId}:${candidate.modelId}`;
-}
-
-/**
- * Comparable standard-API cost rank for one pooled candidate, derived from the
- * checked-in pricing table. Local Ollama models and unpriced/custom models stay
- * `undefined` so fallback fails closed as `cost-not-comparable` unless the pool
- * explicitly allows higher-cost fallback.
- */
-function poolCandidateCostRank(
-  driverKind: ProviderDriverKind,
-  modelId: string,
-): number | undefined {
-  if (driverKind === "ollama") return undefined;
-  return estimateModelCostRank(modelId);
 }
 
 /**

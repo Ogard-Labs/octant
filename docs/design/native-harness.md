@@ -51,9 +51,11 @@ and remove the endpoints.
   Settings › Octant Harness, or choose another model." A thread with a
   folder or a checkout is refused when it would be made, a fork included, and so
   is a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
-  conversation, whose model is fixed. Any other thread without a folder can be
-  made and read, since its model can still be changed. Its send is refused, or
-  runs on Chat's fallback where the person chose one on another account.
+  conversation, whose model is fixed. In one that was made before, the sentence
+  ends "to continue here", for there is no other model to choose. Any other
+  thread without a folder can be made and read, since its model can still be
+  changed. Its send is refused, or runs on another account's model: one of the
+  thread's own pool, or Chat's fallback in a thread without a pool.
   A refused message leaves a snoozed or settled thread as it was, and one from
   the thread's queue stays there, held as refused, until the person resumes it.
   Compact on a Code thread would open its session, so it is refused as
@@ -96,9 +98,23 @@ and remove the endpoints.
   a turn runs, until the harness is on or the thread has another model. In a
   paired computer's thread the sentence names that computer, whose switch it is.
   A thread that holds Send takes no spoken message either: it offers no voice
-  call, and one already under way pauses with the sentence and listens again
-  once Send is free.
-  A default model in Settings that waits says so under its row.
+  call, and one already under way pauses its microphone with the sentence and
+  listens again once Send is free. Meanwhile it still reads out the answer of a
+  turn that was running, and what was said as it paused stays on screen until
+  the person can send it.
+  A default model in Settings that waits says so under its row. Where the
+  computer has no other provider, a start screen asks for one as it does with
+  none. Its button opens Providers & Models, where the harness has its switch.
+- **Where another model answers, nothing is held.** Chat works out who answers
+  by the host's own rules for the pool and the fallback. Send stays open, and the
+  message box names that model and its account before anything goes there. What
+  the message may carry, a picture or a web search, is that model's as well.
+- **A held thread learns of the switch by itself.** The list of accounts names
+  each one that waits in `threadsOffInstanceIds`, also before its first check and
+  during one, so the sentence does not come and go. The harness can be turned on
+  in another window, on a phone or at the paired computer, and nothing tells this
+  window. A thread that holds Send therefore asks its computer every five seconds
+  while it is on screen. A thread that takes no message anyway does not ask.
 - **An older host** reports neither the group nor the mark and always runs its
   harness, so a client reads a missing group as on.
 

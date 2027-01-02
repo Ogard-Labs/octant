@@ -1,4 +1,5 @@
 import type { FolderlessThreadView, FolderlessTurnId } from "@octant/contracts/folderless-threads";
+import { OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE } from "@octant/domain/octant-harness-policy";
 import {
   useEffect,
   useId,
@@ -15,6 +16,8 @@ import { draftKeepNotices } from "../composer/draftKeepNotices";
 import { isQuietLine } from "../composer/noticeOrder";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { applyComposerCaret } from "../composer/composerThreadDraftStore";
+import { octantHarnessOffNotices } from "../providers/octantHarnessOff";
+import { useThreadHarnessOff } from "../providers/useThreadHarnessOff";
 import { useThreadNotices } from "../shell/threadNotices";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
 import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
@@ -263,7 +266,9 @@ function ToolsOffComposer(props: {
   const keys = useComposerSendKeys();
   const latest = view.turns.at(-1)?.attempts.at(-1);
   const waiting = latest?.outcome === "queued" || latest?.outcome === "streaming";
-  const disabled = sending || waiting || controller.status !== "ready" || !pendingDraft.trim();
+  const harnessOff = useThreadHarnessOff(view.thread.providerInstanceId, true) !== undefined;
+  const disabled =
+    harnessOff || sending || waiting || controller.status !== "ready" || !pendingDraft.trim();
 
   async function send() {
     if (disabled || sendToolsOffTurn === undefined) return;
@@ -280,7 +285,10 @@ function ToolsOffComposer(props: {
   }
 
   const passing = sending && !waiting ? "Sending…" : props.news.find(isQuietLine)?.text;
-  const notices = props.news.filter((notice) => !isQuietLine(notice));
+  const notices = [
+    ...octantHarnessOffNotices(harnessOff ? OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE : undefined),
+    ...props.news.filter((notice) => !isQuietLine(notice)),
+  ];
   const failure = error ?? controller.errorMessage;
   if (failure && controller.status !== "disconnected") {
     notices.push({

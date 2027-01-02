@@ -27,6 +27,7 @@ import {
   type FolderlessThreadView,
   type FolderlessTurn,
 } from "@octant/contracts";
+import { OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { createThread } from "@octant/domain/thread-lifecycle";
 import {
   beginToolsOffThreadTurn,
@@ -192,7 +193,7 @@ export class ToolsOffThreadService {
     }
     // Asked for a new message only, and once. An answer that is on its way when
     // the harness is turned off is finished and kept, as any running turn is.
-    this.#refuseWhileHarnessOff(thread.providerInstanceId);
+    this.#refuseWhileHarnessOff(thread.providerInstanceId, OCTANT_HARNESS_OFF_FIXED_MODEL_MESSAGE);
     if (expectedVersion !== version) return refuse("stale", "Reload this conversation.");
     if (signal.aborted) return refuse("interrupted", "The message was cancelled.");
     const request = endpoint.prepare([...history(view), { role: "user", text: prompt }]);
@@ -385,13 +386,14 @@ export class ToolsOffThreadService {
     }
   }
 
-  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId): void {
+  /** `words` stand in for the usual ones where the model can no longer be changed. */
+  #refuseWhileHarnessOff(providerInstanceId: ProviderInstanceId, words?: string): void {
     const { persistence } = this.#options;
     const refusal = harnessOffRefusal(
       persistence,
       persistence.readProviderInstance(providerInstanceId),
     );
-    if (refusal !== undefined) refuse("unavailable", refusal);
+    if (refusal !== undefined) refuse("unavailable", words ?? refusal);
   }
 
   #endpoint(selection: ThreadWithoutFolder | ReturnType<typeof decodeToolsOffThreadCreation>) {
