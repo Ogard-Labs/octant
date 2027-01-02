@@ -87,7 +87,8 @@ function host() {
         ],
       });
     },
-    pairDevice(deviceId: string, reasonCode: "user-approved" | "hub-introduced") {
+    /** A device that was paired here once; without the person's approval there is no record of one. */
+    pairDevice(deviceId: string, approvedByPerson: boolean) {
       connection
         .prepare(
           `INSERT INTO remote_device_projection (
@@ -96,14 +97,15 @@ function host() {
            ) VALUES (?, ?, ?, 'key', 'Phone', 'https://host.example.test', 1, 1, ?, ?, ?, 'revoked')`,
         )
         .run(deviceId, OCTANT_LOCAL_ACTOR_ID, "b".repeat(64), now, now, now);
+      if (!approvedByPerson) return;
       connection
         .prepare(
           `INSERT INTO remote_security_audit_projection (
              event_kind, host_id, device_id, protocol_version, credential_generation,
              source_class, result_category, reason_code, correlation_id, occurred_at
-           ) VALUES ('device-approved', ?, ?, 1, 1, 'loopback', 'ok', ?, ?, ?)`,
+           ) VALUES ('device-approved', ?, ?, 1, 1, 'loopback', 'ok', 'user-approved', ?, ?)`,
         )
-        .run(OCTANT_LOCAL_ACTOR_ID, deviceId, reasonCode, randomUUID(), now);
+        .run(OCTANT_LOCAL_ACTOR_ID, deviceId, randomUUID(), now);
     },
     saveTextInstructions(text: string, actor: EventActor = person, researchEnabled = true) {
       const version = persistence.readFolderlessSettings()?.aggregateVersion ?? 0;
@@ -124,6 +126,7 @@ function host() {
             payload: {
               kind: "settings-updated",
               settings: {
+                defaultProviderInstanceId: "55000000-0000-4000-8000-000000000003",
                 defaultModelId: "model-a",
                 defaultResearchEnabled: researchEnabled,
                 defaultResearchRouting: "searxng",
@@ -304,10 +307,10 @@ describe("whether an unapproved device may have saved settings here", () => {
     const octant = host();
     expect(mayHoldUnapprovedSaves(octant.connection)).toBe(false);
 
-    octant.pairDevice(ownPhone, "user-approved");
+    octant.pairDevice(ownPhone, true);
     expect(mayHoldUnapprovedSaves(octant.connection)).toBe(false);
 
-    octant.pairDevice(otherDevice, "hub-introduced");
+    octant.pairDevice(otherDevice, false);
     expect(mayHoldUnapprovedSaves(octant.connection)).toBe(true);
   });
 

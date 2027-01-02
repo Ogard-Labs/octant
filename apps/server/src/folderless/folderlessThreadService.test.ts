@@ -10537,7 +10537,7 @@ describe("FolderlessThreadService", () => {
       driver: {
         // A summary the provider reports as nearly as large as the material it
         // replaced: it is journaled, and the replan then has to drop it to fit.
-        ...compactionDriver(sent, { maintenanceOutputTokens: 320 }),
+        ...compactionDriver(sent, { maintenanceOutputTokens: 368 }),
         contextFacts: compactionContextFacts(probe),
       } as unknown as ProviderDriver,
     });
