@@ -10,7 +10,7 @@ import {
 } from "@octant/domain/octant-connect-policy";
 import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
-import { type AccountAt, monthsFrom } from "./departures.ts";
+import type { AccountAt } from "./departures.ts";
 import { hmacBase64Url, keyFingerprint } from "./keys.ts";
 import type { Library } from "./library.ts";
 import { type Clock, WindowCounter } from "./limits.ts";
@@ -170,6 +170,9 @@ export class Leaving {
     const isListed = store.isListed(email);
     try {
       store.forget(email, () => {
+        if (why === "unused" && !store.departures.stillUnused(accountId, email)) {
+          throw new NotTaken("not-found");
+        }
         if (closes === undefined) return;
         const refused = closes();
         if (refused !== undefined) throw new NotTaken(refused);
@@ -183,7 +186,6 @@ export class Leaving {
       throw error;
     }
     relay.sweep();
-    // Whoever was taken off the list was told nothing before either.
     if (isListed) {
       const mail = accountGoneMail({ to: email, address: address(), at: clock(), why });
       void signIn.mail("a notice", mail);
@@ -203,14 +205,9 @@ export class Leaving {
   }
 
   #forgetDue(): void {
-    const { clock, store } = this.#on;
-    const { departures } = store;
+    const { departures } = this.#on.store;
     for (const account of departures.dueOrders()) this.#forget(account, "asked");
-    const months = departures.unusedMonths();
-    if (months === undefined) return;
-    const since = monthsFrom(clock(), -months);
-    if (departures.unusedSetAt() > since) return;
-    for (const account of departures.unusedToGo(since)) this.#forget(account, "unused");
+    for (const account of departures.unusedToGo()) this.#forget(account, "unused");
   }
 
   /** What fails here is done by the next sweep. */
