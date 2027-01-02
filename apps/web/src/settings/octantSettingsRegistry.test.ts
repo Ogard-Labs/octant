@@ -1411,6 +1411,17 @@ const UNLISTED_SETTING_ROWS = new Set([
   "allowed-browser",
   // The button over the paired devices, found through the list they are in.
   "paired-devices-revoke-all",
+  // The sub-rows inside the dedicated read-only 1Password vault setup and
+  // binding forms; search lands on the managed-onepassword row at their head.
+  "managed-onepassword-bindings",
+  "managed-onepassword-binding-name",
+  "managed-onepassword-binding-item",
+  "managed-onepassword-binding-field",
+  "managed-onepassword-binding-operations",
+  "managed-onepassword-binding-save",
+  "managed-onepassword-token",
+  "managed-onepassword-scope",
+  "managed-onepassword-connect",
 ]);
 
 /**
@@ -1507,6 +1518,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "host-updates-*-channel": "paired-host-updates-select",
   "host-updates-*-pin": "paired-host-updates-select",
   "host-updates-*-rollback": "paired-host-updates-select",
+  "managed-onepassword-binding-*": "managed-onepassword",
 };
 
 /** The typography rows `ThemeAppearanceEditor` builds from a surface and a field. */
