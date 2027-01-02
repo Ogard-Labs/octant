@@ -3,7 +3,6 @@ import type {
   OctantHarnessSettings,
   ProviderInstance,
   ProviderInstanceId,
-  ProviderObservedState,
   ShellSettings,
   ThreadWithoutFolder,
 } from "@octant/contracts";
@@ -100,42 +99,30 @@ export function harnessOffRouteRefusal(
 /**
  * Why a conversation takes no turn of a routine or a follow-up now, where that
  * is Octant Harness being off: its pool waits for it, or without a pool its
- * account does. It checks no account. It goes by the reports it is given, and
- * counts on each account without one that the harness does not keep back.
+ * account does. It checks no account. It counts on each one that the harness
+ * does not keep back, unless a launch has just asked them (`accountsAsked`) and
+ * found that the pool waits.
  */
 export function harnessOffConversationRefusal(
   store: OctantHarnessAccountStore,
   thread: Pick<ThreadWithoutFolder, "providerInstanceId" | "modelId" | "multiModelPool">,
-  observedStates: ReadonlyArray<ProviderObservedState>,
+  accountsAsked: boolean,
 ): string | undefined {
   if (thread.multiModelPool === undefined)
     return harnessOffRefusal(store, store.readProviderInstance(thread.providerInstanceId));
   const ids = [
     ...new Set(thread.multiModelPool.candidates.map((entry) => entry.providerInstanceId)),
   ];
+  const keptBack = ids.filter((id) => keptBackByHarness(store, id));
   const accounts = {
     instances: ids.flatMap((id) => store.readProviderInstance(id) ?? []),
-    observedStates,
-    threadsOffInstanceIds: ids.filter((id) => keptBackByHarness(store, id)),
+    observedStates: [],
+    threadsOffInstanceIds: keptBack,
   };
-  return folderlessPoolWaitsForOctantHarness(accounts, thread)
-    ? OCTANT_HARNESS_OFF_POOL_MESSAGE
-    : undefined;
-}
-
-/** How long a turn that waits goes by what an account last reported. */
-const RECENT_REPORT_MS = 15 * 60_000;
-
-/**
- * The reports that still say how an account is. Nothing renews one until the
- * account is used or checked, so an old one could keep a turn waiting for an
- * account that has been signed in to again since.
- */
-export function recentAccountReports(
-  reports: ReadonlyArray<ProviderObservedState>,
-  now: number,
-): ReadonlyArray<ProviderObservedState> {
-  return reports.filter(({ observedAt }) => now - Date.parse(observedAt) < RECENT_REPORT_MS);
+  const waits = accountsAsked
+    ? keptBack.length > 0
+    : folderlessPoolWaitsForOctantHarness(accounts, thread);
+  return waits ? OCTANT_HARNESS_OFF_POOL_MESSAGE : undefined;
 }
 
 /** Whether an account that is on would run threads again with Octant Harness on. */

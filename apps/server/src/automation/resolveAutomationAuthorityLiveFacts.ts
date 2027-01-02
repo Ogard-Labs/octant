@@ -1,13 +1,12 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import {
-  automationIsFollowUp,
-  type AutomationAuthorPrincipal,
-  type AutomationDefinition,
-  type AutomationThreadDefinition,
-  type AutomationThreadRun,
-  type Project,
-  type ProviderInstance,
-  type ProviderModelId,
+import type {
+  AutomationAuthorPrincipal,
+  AutomationDefinition,
+  AutomationThreadDefinition,
+  AutomationThreadRun,
+  Project,
+  ProviderInstance,
+  ProviderModelId,
 } from "@octant/contracts";
 import {
   buildAutomationAuthorityFactsFromHost,
@@ -50,10 +49,10 @@ export interface ResolveAutomationAuthorityLiveFactsDeps {
   readonly providerRefusal?: (instance: ProviderInstance) => string | undefined;
   /**
    * The same for a run that goes into a conversation. One that uses several
-   * models goes by those and not by the account it shows. A follow-up is told
-   * apart because it waits, and is offered again every few seconds meanwhile.
+   * models goes by those and not by the account it shows, and by a launch that
+   * has just asked their accounts.
    */
-  readonly conversationRefusal?: (threadId: string, followUp: boolean) => string | undefined;
+  readonly conversationRefusal?: (threadId: string, accountsAsked: boolean) => string | undefined;
   readonly providerSupportsModel: (providerInstanceId: string, modelId: ProviderModelId) => boolean;
   readonly readExecutionProfileVersion: (
     profileId: string,
@@ -85,6 +84,8 @@ export function resolveAutomationAuthorityLiveFacts(
       Partial<Pick<AutomationThreadDefinition, "originThreadId">>;
     readonly run: Pick<AutomationThreadRun, "definitionSnapshot"> &
       Partial<Pick<AutomationThreadRun, "occurrence" | "dispatchIntent">>;
+    /** A launch of the run has just asked its conversation's accounts, and none can answer. */
+    readonly accountsAsked?: boolean;
   },
 ): AutomationAuthorityLiveFacts {
   const snapshot = input.run.definitionSnapshot;
@@ -98,7 +99,7 @@ export function resolveAutomationAuthorityLiveFacts(
       : undefined;
   const providerRefusal =
     conversation !== undefined && deps.conversationRefusal !== undefined
-      ? deps.conversationRefusal(String(conversation), automationIsFollowUp(snapshot))
+      ? deps.conversationRefusal(String(conversation), input.accountsAsked === true)
       : providerInstance === undefined
         ? undefined
         : deps.providerRefusal?.(providerInstance);

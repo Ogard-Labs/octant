@@ -4,7 +4,6 @@ import {
   type MultiModelRouteDecisionReceipt,
   type ProviderDriverKind,
   type ProviderInstance,
-  type ProviderObservedState,
   type ThreadWithoutFolder,
 } from "@octant/contracts";
 import {
@@ -20,7 +19,6 @@ import {
   harnessOffConversationRefusal,
   harnessOffRefusal,
   harnessOffRouteRefusal,
-  recentAccountReports,
   runsOnOctantHarness,
   withOctantHarnessSwitch,
   type OctantHarnessSwitchStore,
@@ -142,33 +140,23 @@ describe("Octant Harness's switch on the host", () => {
     it("waits for the harness where that would give its pool a model, whichever account it shows", () => {
       for (const own of ["endpoint", "codex"]) {
         const pooled = thread(own, ["endpoint", "endpoint-off"]);
-        expect(harnessOffConversationRefusal(host(false), pooled, [])).toBe(
+        expect(harnessOffConversationRefusal(host(false), pooled, false)).toBe(
           OCTANT_HARNESS_OFF_POOL_MESSAGE,
         );
-        expect(harnessOffConversationRefusal(host(true), pooled, [])).toBeUndefined();
+        expect(harnessOffConversationRefusal(host(true), pooled, false)).toBeUndefined();
       }
     });
 
-    it("counts an account by what it last reported, and on one that has reported nothing", () => {
+    it("counts on its pool's other accounts until a launch has asked them, while the harness is off", () => {
       const pooled = thread("endpoint", ["endpoint", "codex"]);
-      const codexIs = (readiness: string) =>
-        [{ instanceId: "codex", readiness, models: [{ id: "model-1" }] }] as never;
-
-      for (const reports of [[], codexIs("ready")])
-        expect(harnessOffConversationRefusal(host(false), pooled, reports)).toBeUndefined();
-      const signedOut = codexIs("unauthenticated");
-      expect(harnessOffConversationRefusal(host(false), pooled, signedOut)).toBe(
+      expect(harnessOffConversationRefusal(host(false), pooled, false)).toBeUndefined();
+      expect(harnessOffConversationRefusal(host(false), pooled, true)).toBe(
         OCTANT_HARNESS_OFF_POOL_MESSAGE,
       );
-      expect(harnessOffConversationRefusal(host(true), pooled, signedOut)).toBeUndefined();
-    });
-
-    it("lets an account's report count for a quarter of an hour", () => {
-      const reportedAt = (observedAt: string) => ({ observedAt }) as ProviderObservedState;
-      const recent = reportedAt("2027-01-02T10:00:01.000Z");
-      const old = reportedAt("2027-01-02T10:00:00.000Z");
-      const now = Date.parse("2027-01-02T10:15:00.000Z");
-      expect(recentAccountReports([old, recent], now)).toEqual([recent]);
+      expect(harnessOffConversationRefusal(host(true), pooled, true)).toBeUndefined();
+      // The endpoint has left the pool since the launch asked.
+      const without = thread("endpoint", ["codex"]);
+      expect(harnessOffConversationRefusal(host(false), without, true)).toBeUndefined();
     });
 
     it("waits for nothing where its pool has a model, or where the harness would give it none", () => {
@@ -178,15 +166,15 @@ describe("Octant Harness's switch on the host", () => {
         ["codex-off", "gone"],
       ])
         expect(
-          harnessOffConversationRefusal(host(false), thread("endpoint", pool), []),
+          harnessOffConversationRefusal(host(false), thread("endpoint", pool), false),
         ).toBeUndefined();
     });
 
     it("goes by its own account where it has no pool", () => {
-      expect(harnessOffConversationRefusal(host(false), thread("endpoint"), [])).toBe(
+      expect(harnessOffConversationRefusal(host(false), thread("endpoint"), false)).toBe(
         OCTANT_HARNESS_OFF_MESSAGE,
       );
-      expect(harnessOffConversationRefusal(host(false), thread("codex"), [])).toBeUndefined();
+      expect(harnessOffConversationRefusal(host(false), thread("codex"), false)).toBeUndefined();
     });
 
     it("reads the same out of a route that found no model", () => {

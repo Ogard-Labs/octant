@@ -261,11 +261,7 @@ import {
   turnMaySetUpEventSource,
   type EventSourceTurn,
 } from "../automation/eventSourceTurn";
-import {
-  harnessOffConversationRefusal,
-  harnessOffRefusal,
-  recentAccountReports,
-} from "../harness/octantHarnessSwitch";
+import { harnessOffConversationRefusal, harnessOffRefusal } from "../harness/octantHarnessSwitch";
 
 const decodeRemoteSessionId = Schema.decodeUnknownSync(RemoteSessionId);
 
@@ -340,7 +336,6 @@ export type AutomationDependencies = {
     | "codeEvidence"
     | "codeBoardEventStore"
     | "personDevices"
-    | "providerRuntimeRegistry"
     | "resolveThreadStrict"
   >;
 
@@ -440,7 +435,6 @@ export function wireAutomation(deps: AutomationDependencies) {
     liveTurns,
     persistence,
     projectService,
-    providerRuntimeRegistry,
     resolveThreadStrict,
     routeCheckoutThreadService,
     routineProposalService,
@@ -1200,15 +1194,11 @@ export function wireAutomation(deps: AutomationDependencies) {
     readProviderInstance: (providerInstanceId) =>
       persistence.readProviderInstance(providerInstanceId as never),
     providerRefusal: (instance) => harnessOffRefusal(persistence, instance),
-    conversationRefusal: (threadId, followUp) => {
+    conversationRefusal: (threadId, accountsAsked) => {
       const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
-      if (thread === undefined) return undefined;
-      // A routine's launch checks each account itself and is believed. A
-      // follow-up is not launched only to hear that it waits on.
-      const reports = followUp
-        ? recentAccountReports(providerRuntimeRegistry.observedStates(), Date.now())
-        : [];
-      return harnessOffConversationRefusal(persistence, thread, reports);
+      return thread === undefined
+        ? undefined
+        : harnessOffConversationRefusal(persistence, thread, accountsAsked);
     },
     providerSupportsModel: (providerInstanceId, modelId) => {
       const instance = persistence.readProviderInstance(providerInstanceId as never);
