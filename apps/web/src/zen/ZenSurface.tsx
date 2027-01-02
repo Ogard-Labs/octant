@@ -97,6 +97,7 @@ import { ZenChecklist } from "./widgets/ZenChecklist";
 import { ZenNotes } from "./widgets/ZenNotes";
 import { ZenReference } from "./widgets/ZenReference";
 import { useZenArrivals } from "./useZenArrivals";
+import type { ZenOwnPicture } from "./useZenOwnPicture";
 import { readReferenceAddress } from "./zenReferenceAddress";
 import { scrollFadeRef } from "../ui/scrollFade";
 import {
@@ -182,6 +183,8 @@ export interface ZenSurfaceProps {
   readonly appBackgroundFetcher?: BackgroundImageFetcher;
   /** In Mono a landscape a space chose is drawn in greys, as the application's is. */
   readonly mono?: boolean;
+  /** The picture this space was given, in use or put aside, and its file once that has been read. */
+  readonly ownPicture?: ZenOwnPicture;
   readonly backgroundImageUrl?: string;
   readonly backgroundStatus?: "ready" | "loading" | "unavailable";
   readonly onSaveNotes?: (
@@ -1602,7 +1605,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
               <ZenAppearancePanel
                 appearance={storedAppearance}
                 mono={props.mono === true}
-                ownPictureUrl={props.backgroundImageUrl}
+                ownPicture={props.ownPicture}
+                ownPictureUrl={
+                  props.backgroundStatus === "loading" ? undefined : props.backgroundImageUrl
+                }
                 {...(props.onUpdateAppearance === undefined
                   ? {}
                   : { onUpdateAppearance: props.onUpdateAppearance })}

@@ -164,7 +164,9 @@ A Zen space has a ground of its own choosing, drawn whole from edge to edge, sin
 
 - A landscape a space chose stands still, with its light down, since a desk is a place to work. Its **Dots** come in the same three sizes.
 - Flowing, Burst and Drift move there, unless the space or reduced motion holds them still.
-- A space keeps a picture of its own, which may be a GIF, and it is no part of the photo library. How dark the ground is, how a picture fills the desk and its effect are the space's too.
+- A space keeps one picture of its own, which may be a GIF, and it is no part of the photo library. How dark the ground is, how a picture fills the desk and its effect are the space's too.
+- That picture keeps its tile, **Your picture**, when another background is chosen, and choosing it brings it back as it was. The way back lasts until the space is given another picture or the window is loaded again: the space itself saves only the ground in use.
+- A choice shows at once, and the next one is a change to what is seen. When the computer refuses it, the saved ground comes back with a line that says why.
 
 A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a two-tone photo is dropped (the ground then draws Drift), and a sidebar photo gives way to the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is.
 

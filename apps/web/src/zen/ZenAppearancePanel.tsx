@@ -34,12 +34,15 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup } from "../ui/base/OctantRadioGroup";
 import { OctantSlider } from "../ui/base/OctantSlider";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import type { ZenOwnPicture } from "./useZenOwnPicture";
 
 export interface ZenAppearancePanelProps {
   readonly appearance: ZenAppearance;
   /** In Mono a landscape is drawn in greys, on its tile as well. */
   readonly mono?: boolean;
-  /** The picture this space was given, once it has been read. */
+  /** The picture this space was given last. It keeps its tile while another background is in use. */
+  readonly ownPicture?: ZenOwnPicture | undefined;
+  /** Its file, once that has been read. */
   readonly ownPictureUrl?: string | undefined;
   readonly onUpdateAppearance?: (
     patch: Partial<ZenAppearance> & Pick<ZenAppearance, "dimming" | "elementOpacity">,
@@ -154,7 +157,8 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
     commit({ kind: "builtin", presetId, overlay: dim, fill });
 
   const chosenIn = (kind: GroundKind) => (chosen?.kind === kind ? chosen.tile : "");
-  const photosInPlace = useTilesInPlace(background.kind === "image");
+  const own = background.kind === "image" ? background : props.ownPicture;
+  const photosInPlace = useTilesInPlace(own !== undefined);
   const drawnTile = ({ id, label }: { readonly id: ZenScene; readonly label: string }) => (
     <DrawnTile
       ground={resolveZenScene(asScene(id), { mono, reducedMotion: true })}
@@ -235,16 +239,19 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
                     onValueChange={(next) => {
                       const shown = PHOTOGRAPHS.find(({ id }) => id === next);
                       if (shown !== undefined) choosePicture(shown.id);
+                      // It comes back in the fill it had, unless a picture in use says another.
+                      if (next === OWN_PICTURE && own !== undefined)
+                        commit({ ...own, overlay: dim, fill: picture?.fill ?? own.fill });
                     }}
                     value={photosInPlace ? chosenIn("photo") : ""}
                   >
-                    {background.kind === "image" ? (
+                    {own === undefined ? null : (
                       <GroundTile label="Your picture" value={OWN_PICTURE}>
                         {props.ownPictureUrl === undefined ? null : (
                           <img alt="" className="ground-tile__picture" src={props.ownPictureUrl} />
                         )}
                       </GroundTile>
-                    ) : null}
+                    )}
                     {PHOTOGRAPHS.map(pictureTile)}
                   </OctantRadioGroup>
                 </div>

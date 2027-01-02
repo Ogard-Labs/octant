@@ -336,6 +336,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 onRemoveSpace={(spaceId) => void zen.removeSpace(spaceId)}
                 onRenameSpace={(spaceId, name) => void zen.renameSpace(spaceId, name)}
                 onShowSpace={(spaceId) => void zen.showSpace(spaceId)}
+                {...(zen.ownPicture === undefined ? {} : { ownPicture: zen.ownPicture })}
                 {...(zen.backgroundObjectUrl === undefined
                   ? {}
                   : { backgroundImageUrl: zen.backgroundObjectUrl })}

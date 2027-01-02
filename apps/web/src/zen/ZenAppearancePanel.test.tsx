@@ -175,13 +175,38 @@ describe("the Zen appearance panel", () => {
     await view.user.upload(input, file);
     expect(onUploadBackground).toHaveBeenCalledExactlyOnceWith(file);
 
-    // The space holds one of its own, so nothing is left to go back to.
+    // Nothing here remembers it, so there is none to go back to.
     view.as(LOFOTEN);
     expect(screen.queryByRole("radio", { name: "Your picture" })).toBeNull();
 
     // Once it has one again, Tab lands on that.
     view.as(OWN_PICTURE);
     expect(tile("Your picture")).toHaveAttribute("tabindex", "0");
+  });
+
+  it("keeps the way back to the picture a space was given while another background is in use", async () => {
+    const own = { ...OWN_PICTURE, fill: "contain" } as const;
+    const view = show(own, { ownPicture: own, ownPictureUrl: "blob:octant/own" });
+    view.as(drawn("pines"));
+    await view.user.click(kind("Photo"));
+    expect(tile("Your picture")).not.toBeChecked();
+    expect(tile("Your picture").querySelector("img")).toHaveAttribute("src", "blob:octant/own");
+
+    // As it was left, and as dark as the dial says now.
+    await view.user.click(tile("Your picture"));
+    expect(view.onUpdateAppearance).toHaveBeenLastCalledWith({
+      ...DIALS,
+      background: { ...own, overlay: 10 },
+    });
+
+    // In place of another picture it takes that one's fill, as every picture does.
+    view.as(LOFOTEN);
+    await view.user.click(tile("Your picture"));
+    expect(view.onUpdateAppearance).toHaveBeenLastCalledWith({
+      ...DIALS,
+      dimming: 20,
+      background: { ...own, overlay: 20, fill: "cover" },
+    });
   });
 
   it("offers no upload where the space cannot take one", () => {

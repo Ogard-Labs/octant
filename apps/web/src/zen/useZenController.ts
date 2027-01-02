@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { LATER_BACKGROUND } from "../theme/laterBackground";
+import { useZenOwnPicture } from "./useZenOwnPicture";
 
 export const ZEN_PRESENTATION_STORAGE_PREFIX = "octant:zen-presentation:";
 
@@ -217,11 +218,18 @@ export function useZenController(options: UseZenControllerOptions) {
         : `${String(navigatorState.snapshot.defaultProvider.providerInstanceId)}/${String(navigatorState.snapshot.defaultProvider.modelId)}`
       : undefined;
   const activeSpaceId = space === null ? undefined : String(space.spaceId);
-  const [backgroundObjectUrl, setBackgroundObjectUrl] = useState<string | undefined>(undefined);
-  const [backgroundStatus, setBackgroundStatus] = useState<"ready" | "loading" | "unavailable">(
-    "ready",
+  // The look as the person has it, from a press until the host has answered for
+  // it: the next press is a change to what is seen, not to what was saved last.
+  const [choosing, setChoosing] = useState<Pick<ZenSpace, "spaceId" | "appearance">>();
+  const choosingRef = useRef(choosing);
+  const seenSpace = useMemo(
+    () =>
+      space === null || space.spaceId !== choosing?.spaceId
+        ? space
+        : { ...space, appearance: choosing.appearance },
+    [choosing, space],
   );
-  const backgroundObjectUrlRef = useRef<string | undefined>(undefined);
+  const ownPicture = useZenOwnPicture(client, seenSpace);
   const spaceMutationQueue = useRef<Promise<void>>(Promise.resolve());
   const restoring = useRef(false);
   const closingLeftOpen = useRef<Promise<void>>(Promise.resolve());
@@ -1109,7 +1117,16 @@ export function useZenController(options: UseZenControllerOptions) {
 
   const updateAppearance = useCallback(
     async (patch: Partial<ZenAppearance> & Pick<ZenAppearance, "dimming" | "elementOpacity">) => {
-      if (client === undefined || presentationSpace.current === null) return;
+      const pressed = presentationSpace.current;
+      if (client === undefined || pressed === null) return;
+      const { spaceId } = pressed;
+      const seen = choosingRef.current?.spaceId === spaceId ? choosingRef.current : pressed;
+      const chosen = { spaceId, appearance: { ...seen.appearance, ...patch } };
+      const show = (look: typeof chosen | undefined) => {
+        choosingRef.current = look;
+        if (mounted.current) setChoosing(look);
+      };
+      show(chosen);
       await enqueueSpaceMutation(async () => {
         const current = presentationSpace.current;
         if (current === null) return;
@@ -1123,12 +1140,13 @@ export function useZenController(options: UseZenControllerOptions) {
           if ("result" in result && result.result === "mutation" && mounted.current) {
             setSpace(result.space);
             presentationSpace.current = result.space;
+            setMessage(undefined);
           }
         } catch (error) {
           if (!mounted.current) return;
-          const chosen = patch.background?.kind;
+          const kind = patch.background?.kind;
           const later =
-            (chosen === "scene" || chosen === "builtin") &&
+            (kind === "scene" || kind === "builtin") &&
             error instanceof ZenClientFailure &&
             error.status === 400;
           setMessage(
@@ -1140,6 +1158,8 @@ export function useZenController(options: UseZenControllerOptions) {
           );
         }
       });
+      // Saved or refused, what the host holds is what is seen from here on.
+      if (choosingRef.current === chosen) show(undefined);
     },
     [client, enqueueSpaceMutation],
   );
@@ -1623,66 +1643,6 @@ export function useZenController(options: UseZenControllerOptions) {
     [client, enqueueSpaceMutation],
   );
 
-  useEffect(() => {
-    const background = space?.appearance.background;
-    if (client === undefined || background?.kind !== "image") {
-      setBackgroundObjectUrl((current) => {
-        if (current !== undefined) URL.revokeObjectURL(current);
-        backgroundObjectUrlRef.current = undefined;
-        return undefined;
-      });
-      setBackgroundStatus("ready");
-      return;
-    }
-    let disposed = false;
-    setBackgroundStatus("loading");
-    void client
-      .readBackground(
-        background.stillAssetId !== undefined &&
-          typeof window !== "undefined" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? background.stillAssetId
-          : background.assetId,
-      )
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        if (disposed) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        setBackgroundObjectUrl((current) => {
-          if (current !== undefined) URL.revokeObjectURL(current);
-          backgroundObjectUrlRef.current = url;
-          return url;
-        });
-        setBackgroundStatus("ready");
-      })
-      .catch(() => {
-        if (!disposed) {
-          setBackgroundObjectUrl((current) => {
-            if (current !== undefined) URL.revokeObjectURL(current);
-            backgroundObjectUrlRef.current = undefined;
-            return undefined;
-          });
-          setBackgroundStatus("unavailable");
-        }
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [client, space?.appearance.background]);
-
-  useEffect(
-    () => () => {
-      if (backgroundObjectUrlRef.current !== undefined) {
-        URL.revokeObjectURL(backgroundObjectUrlRef.current);
-        backgroundObjectUrlRef.current = undefined;
-      }
-    },
-    [],
-  );
-
   const saveNotes = useCallback(
     async (
       elementId: ZenElementPayload["elementId"],
@@ -1894,7 +1854,7 @@ export function useZenController(options: UseZenControllerOptions) {
   return useRetainedRecord({
     enabled,
     active: active && enabled,
-    space,
+    space: seenSpace,
     takenByHost,
     pinTerminal,
     pinProjectTerminal,
@@ -1941,8 +1901,9 @@ export function useZenController(options: UseZenControllerOptions) {
     createWidget,
     createReference,
     uploadBackground,
-    backgroundObjectUrl,
-    backgroundStatus,
+    ownPicture: ownPicture.picture,
+    backgroundObjectUrl: ownPicture.url,
+    backgroundStatus: ownPicture.status,
     saveNotes,
     addChecklistItem,
     setChecklistItemCompleted,
