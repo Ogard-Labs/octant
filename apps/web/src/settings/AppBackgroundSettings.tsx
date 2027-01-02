@@ -13,7 +13,7 @@ import {
   type CurrentAppBackground,
   type LandscapeDots,
 } from "@octant/domain/theme-policy";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { DrawnTile, GroundPicker, PictureTile, PlainGround } from "../theme/GroundPicker";
 import { ABSTRACT_PICTURES, FIELDS, SCENERIES } from "../theme/groundChoices";
 import { NO_PHOTO } from "../theme/noPhoto";
@@ -44,6 +44,8 @@ import { usePhotos } from "./usePhotos";
 
 export interface AppBackgroundSettingsProps {
   readonly background: AppBackground;
+  /** The background in use by now. A photo can be on its way for longer than this page is open. */
+  readonly latest: () => AppBackground;
   /** Increased contrast hides the ground; the row says so instead of pretending. */
   readonly increasedContrast?: boolean;
   /** In Mono a landscape is drawn in greys, on its tile as well. */
@@ -80,7 +82,7 @@ const FAINTEST = 30;
  * shows.
  */
 export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
-  const { library, onChange } = props;
+  const { latest, library, onChange } = props;
   const background = currentAppBackground(props.background);
   const mono = props.mono === true;
   const chosen = chosenTile(background);
@@ -92,19 +94,21 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const print = effectDials(background);
 
   const photos = usePhotos(library);
-  // A photo takes a while to add, and a dial may have moved meanwhile.
-  const newest = useRef(background);
-  useEffect(() => {
-    newest.current = background;
-  }, [background]);
+  // Counted, since a person can go back to the background they came from.
+  const choices = useRef(0);
   const addPhoto = async (file: File) => {
+    const choice = choices.current;
     const added = await photos.add(file);
-    // Another background chosen meanwhile is the later choice, and the photo is a tile.
-    if (added !== undefined && isSameTile(background, newest.current))
-      onChange(photoGround(newest.current, added));
+    if (added === undefined) return;
+    // A dial may have been turned meanwhile. Another background that was chosen, here or
+    // elsewhere, is the later choice, and the photo only gets its tile.
+    const now = currentAppBackground(latest());
+    if (choice === choices.current && isSameTile(background, now))
+      onChange(photoGround(now, added));
   };
   /** Another background. What was said about a photo is over with it. */
   const choose = (next: AppBackground) => {
+    choices.current += 1;
     photos.hush();
     onChange(next);
   };

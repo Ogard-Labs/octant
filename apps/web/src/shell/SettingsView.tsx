@@ -3473,6 +3473,7 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
         background={theme.draft.appBackground ?? DEFAULT_APP_BACKGROUND}
         focused={focusedSetting === settingId("app-background")}
         increasedContrast={increasedContrast || theme.draft.increasedContrast === true}
+        latest={() => theme.latest()?.appBackground ?? DEFAULT_APP_BACKGROUND}
         library={props.backgroundImageLibrary}
         mono={theme.draft.style === "mono"}
         onChange={(appBackground) => {

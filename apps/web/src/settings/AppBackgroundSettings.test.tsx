@@ -136,7 +136,12 @@ function rows(): ReadonlyArray<string> {
 function show(background: AppBackground, photos = library()) {
   const onChange = vi.fn<(next: AppBackground) => void>();
   const section = (next: AppBackground) => (
-    <AppBackgroundSettings background={next} library={photos} onChange={onChange} />
+    <AppBackgroundSettings
+      background={next}
+      latest={() => next}
+      library={photos}
+      onChange={onChange}
+    />
   );
   const { rerender } = render(section(background));
   return {
@@ -250,6 +255,11 @@ describe("AppBackgroundSettings", () => {
     view.as(DEFAULT_APP_BACKGROUND);
     expect(tile("Tide")).not.toBeChecked();
     expect(tile("Tide")).toHaveFocus();
+
+    // Once they have left the tiles, one chosen elsewhere opens its own kind again.
+    await view.user.tab();
+    view.as({ ...DEFAULT_APP_BACKGROUND, kind: "builtin", presetId: "warm-walnut-planks" });
+    expect(screen.getByRole("tab", { name: "Photo" })).toHaveAttribute("aria-selected", "true");
   });
 
   it.each([
@@ -750,11 +760,14 @@ describe("AppBackgroundSettings", () => {
       photos = library(),
     ) {
       const saved: Array<AppBackground> = [];
+      const first = decodeAppBackground(background);
+      const latest = () => saved.at(-1) ?? first;
       function Rows() {
-        const [current, setCurrent] = useState(decodeAppBackground(background));
+        const [current, setCurrent] = useState(latest);
         return (
           <AppBackgroundSettings
             background={current}
+            latest={latest}
             library={photos}
             onChange={(next) => {
               // The host and its journal hand back what the contract reads, so a
@@ -769,9 +782,13 @@ describe("AppBackgroundSettings", () => {
         );
       }
       const user = userEvent.setup();
-      const { unmount } = render(<Rows />);
+      let { unmount } = render(<Rows />);
       return {
-        leave: unmount,
+        leave: () => unmount(),
+        /** Opens the page again, over what is in use by now. */
+        comeBack: () => {
+          ({ unmount } = render(<Rows />));
+        },
         saved,
         user,
         /** Chooses a background and waits until it is in use. */
@@ -1106,6 +1123,34 @@ describe("AppBackgroundSettings", () => {
 
       await view.bring("sunrise");
       expect(view.saved.at(-1)).toMatchObject({ kind: "photo", backgroundId: UPLOADED_ID });
+    });
+
+    it("keeps the background a person went back to while a photo is being added", async () => {
+      const { view, arrive } = await addSlowly();
+      await view.bring("Dunes");
+      await view.bring("harbour");
+      await arrive();
+
+      expect(await screen.findByText("Photo added.")).toBeInTheDocument();
+      expect(tile("harbour")).toBeChecked();
+      expect(view.saved).toHaveLength(2);
+    });
+
+    it("shows a photo added after the page was left, unless another background was chosen since", async () => {
+      const first = await addSlowly();
+      first.view.leave();
+      await first.arrive();
+      await waitFor(() =>
+        expect(first.view.saved.at(-1)).toMatchObject({ kind: "photo", backgroundId: UPLOADED_ID }),
+      );
+
+      const second = await addSlowly();
+      second.view.leave();
+      second.view.comeBack();
+      await second.view.bring("Dunes");
+      await second.arrive();
+      expect(second.view.saved).toHaveLength(1);
+      expect(tile("Dunes")).toBeChecked();
     });
 
     it("lands on a photo with Tab as soon as it has been added", async () => {

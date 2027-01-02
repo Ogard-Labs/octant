@@ -48,6 +48,8 @@ export interface ThemeController {
   readonly status: ThemeControllerStatus;
   readonly settings: ThemeSettings | undefined;
   readonly draft: ThemeSettings | undefined;
+  /** The draft as it is by now, for work that can outlast the page it began on. */
+  readonly latest: () => ThemeSettings | undefined;
   readonly version: number;
   readonly error: string | undefined;
   readonly hasDraftChanges: boolean;
@@ -156,6 +158,8 @@ export function useThemeController(options: {
       mounted.current = false;
     };
   }, [load]);
+
+  const latest = useCallback(() => draftRef.current, []);
 
   const updateDraft = useCallback((patch: Partial<ThemeSettings>) => {
     const current = draftRef.current;
@@ -383,6 +387,7 @@ export function useThemeController(options: {
     status,
     settings,
     draft,
+    latest,
     version,
     error,
     hasDraftChanges,

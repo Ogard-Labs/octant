@@ -264,6 +264,7 @@ function themeController(settings: ThemeSettings = DEFAULT_THEME_SETTINGS): Them
     status: "ready",
     settings,
     draft: settings,
+    latest: () => settings,
     version: 1,
     error: undefined,
     hasDraftChanges: false,
