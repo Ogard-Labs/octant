@@ -802,7 +802,6 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
 
   it("transfers 1,000 220-character item titles across the helper IPC boundary and normalizes padded titles", async () => {
     const dir = mkdtempSync(join(tmpdir(), "octant-1p-large-list-"));
-    tempDirs.push(dir);
     const vaultId = "v".repeat(26);
     const scriptPath = join(dir, "fake-large-list-helper.mjs");
     writeFileSync(
@@ -834,31 +833,45 @@ describe("warm reusable killable helper process lifecycle", { timeout: 20_000 },
     );
 
     const tokens = new Map<string, string>();
-    const store = createManagedOnePasswordStore({
-      dataDir: dir,
-      tokenStore: {
-        set: async (id, secret) => {
-          tokens.set(id, secret);
-        },
-        resolve: async (id) => {
-          const secret = tokens.get(id);
-          if (secret === undefined) throw new Error("missing");
-          return secret;
-        },
-        delete: async (id) => {
-          tokens.delete(id);
-        },
+    const tokenStore: CredentialStore = {
+      available: async () => true,
+      has: async (id) => tokens.has(id),
+      set: async (id, secret) => {
+        tokens.set(id, secret);
       },
-      backend: createWarmOnePasswordHelperBackend({
-        helperScriptPath: scriptPath,
-        nodeExecutable: process.execPath,
-        requestTimeoutMs: 5_000,
-      }),
+      resolve: async (id) => {
+        const secret = tokens.get(id);
+        if (secret === undefined) throw new CredentialStoreFailure("missing");
+        return secret;
+      },
+      delete: async (id) => {
+        tokens.delete(id);
+      },
+    };
+    const backend = createWarmOnePasswordHelperBackend({
+      entryPoint: scriptPath,
+      runtimeExecutable: process.execPath,
+      runtimeArgs: [scriptPath],
+      requestTimeoutMs: 5_000,
+      idleTimeoutMs: 60_000,
     });
+    const store = makeManagedOnePasswordStore({
+      statePath: managedOnePasswordStatePath(dir),
+      tokenStore,
+      backend,
+    });
+    const saToken = `ops_${Buffer.from(
+      JSON.stringify({
+        signInAddress: "my.1password.com",
+        email: "svc@example.com",
+        deviceUuid: "device-large-list",
+      }),
+      "utf8",
+    ).toString("base64url")}`;
     try {
       const configured = await store.configure({
         displayName: "Large Vault",
-        token: makeToken(),
+        token: saToken,
         ownerConfirmedReadOnlyScope: true,
       });
       expect(configured.status).toBe("configured");

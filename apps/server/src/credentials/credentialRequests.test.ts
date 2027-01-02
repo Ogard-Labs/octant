@@ -4,6 +4,7 @@ import { CredentialRequests } from "./credentialRequests";
 import {
   CredentialRequestView,
   type CredentialRequestReference,
+  type ManagedCredentialBindingChoice,
 } from "@octant/contracts/credential-request";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
