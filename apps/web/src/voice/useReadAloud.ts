@@ -1,12 +1,18 @@
 import type { SettingsDeepLink } from "@octant/contracts";
 import {
+  VOICE_EXPRESSIVE_PLAYBACK_TARGET,
   VOICE_SYNTHESIS_TARGET,
   type ReadAloudMode,
   type ReadAloudTurnOutcome,
   type SavedSystemVoice,
 } from "@octant/domain";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import type { ReadAloudPhase, ReadAloudSnapshot, ReadAloudVoice } from "./readAloudController";
+import type {
+  ReadAloudExpressiveVoice,
+  ReadAloudPhase,
+  ReadAloudSnapshot,
+  ReadAloudVoice,
+} from "./readAloudController";
 import {
   createReadAloudHandle,
   useReadAloudController,
@@ -44,6 +50,10 @@ export interface ReadAloud {
   readonly unavailableReason: string | undefined;
   readonly settingsTarget: SettingsDeepLink | undefined;
   readonly openVoiceSettings: (() => void) | undefined;
+  /** Opt-in, host-only expressive Realtime playback (`gpt-realtime-2.1-mini`), distinct from verbatim read-aloud. */
+  readonly expressiveVoice: ReadAloudExpressiveVoice;
+  readonly expressiveUnavailableReason: string | undefined;
+  readonly openExpressiveSettings: (() => void) | undefined;
   /** True while this consumer owns an active reading (loading, speaking, or paused). */
   readonly active: boolean;
   /** True while this consumer's reading is loading or actively playing audio. */
@@ -58,6 +68,7 @@ export interface ReadAloud {
   readonly notice: string | undefined;
   readonly error: string | undefined;
   readonly speak: (text: string, options?: ReadAloudSpeakOptions) => Promise<void>;
+  readonly speakExpressive: (text: string, options?: ReadAloudSpeakOptions) => Promise<void>;
   readonly pause: () => void;
   readonly resume: () => void;
   readonly stop: () => void;
@@ -115,6 +126,18 @@ export function useReadAloud(options: UseReadAloudOptions = {}): ReadAloud {
         ? "system"
         : "none";
 
+  const expressive = speech.expressivePlayback;
+  const expressiveVoice: ReadAloudExpressiveVoice =
+    expressive.status === "ready" && speech.client?.synthesizeExpressive !== undefined
+      ? "ready"
+      : expressive.status === "unavailable"
+        ? "unavailable"
+        : "unconfigured";
+  const expressiveUnavailableReason =
+    expressive.status === "unavailable" ? expressive.reason : undefined;
+  const expressiveSettingsTarget =
+    expressive.status === "ready" ? VOICE_EXPRESSIVE_PLAYBACK_TARGET : expressive.settingsTarget;
+
   const isOwned = snapshot.sourceId === sourceId && snapshot.phase !== "idle";
   const phase: ReadAloudPhase = isOwned ? snapshot.phase : "idle";
   const speaking = phase === "speaking" || phase === "loading";
@@ -132,18 +155,58 @@ export function useReadAloud(options: UseReadAloudOptions = {}): ReadAloud {
         text,
         outcome: speakOptions?.outcome,
         mode: speakOptions?.mode,
+        transport: "synthesis",
         canSwitchMode: speakOptions?.canSwitchMode,
         voiceOverride: speakOptions?.voiceOverride,
         ...(hasOnReturn ? { onReturn } : {}),
         capability: {
           voice,
           unavailableReason,
+          expressiveVoice,
+          expressiveUnavailableReason,
           client: speech.client,
           preferredLocale: speech.preferredLanguage,
         },
       }),
     [
       controller,
+      expressiveUnavailableReason,
+      expressiveVoice,
+      hasOnReturn,
+      onReturn,
+      originLabel,
+      sourceId,
+      speech.client,
+      speech.preferredLanguage,
+      unavailableReason,
+      voice,
+    ],
+  );
+
+  const speakExpressive = useCallback(
+    (text: string, speakOptions?: ReadAloudSpeakOptions) =>
+      controller.speak({
+        sourceId,
+        originLabel: speakOptions?.originLabel ?? originLabel,
+        text,
+        outcome: speakOptions?.outcome,
+        mode: speakOptions?.mode,
+        transport: "expressive",
+        canSwitchMode: speakOptions?.canSwitchMode,
+        ...(hasOnReturn ? { onReturn } : {}),
+        capability: {
+          voice,
+          unavailableReason,
+          expressiveVoice,
+          expressiveUnavailableReason,
+          client: speech.client,
+          preferredLocale: speech.preferredLanguage,
+        },
+      }),
+    [
+      controller,
+      expressiveUnavailableReason,
+      expressiveVoice,
       hasOnReturn,
       onReturn,
       originLabel,
@@ -176,12 +239,19 @@ export function useReadAloud(options: UseReadAloudOptions = {}): ReadAloud {
     () => openSettings?.(settingsTarget ?? VOICE_SYNTHESIS_TARGET),
     [openSettings, settingsTarget],
   );
+  const openExpressiveSettings = useCallback(
+    () => openSettings?.(expressiveSettingsTarget ?? VOICE_EXPRESSIVE_PLAYBACK_TARGET),
+    [expressiveSettingsTarget, openSettings],
+  );
 
   return {
     voice,
     unavailableReason,
     settingsTarget,
     openVoiceSettings: openSettings === undefined ? undefined : openVoiceSettings,
+    expressiveVoice,
+    expressiveUnavailableReason,
+    openExpressiveSettings: openSettings === undefined ? undefined : openExpressiveSettings,
     active: isOwned,
     speaking,
     paused,
@@ -192,6 +262,7 @@ export function useReadAloud(options: UseReadAloudOptions = {}): ReadAloud {
     notice,
     error,
     speak,
+    speakExpressive,
     pause,
     resume,
     stop,

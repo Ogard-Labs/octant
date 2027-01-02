@@ -9,6 +9,7 @@ import {
   type VoiceSettings,
 } from "@octant/contracts";
 import {
+  EXPRESSIVE_PLAYBACK_PAIRED_REASON,
   LOCAL_SPEECH_PAIRED_REASON,
   PAIRED_READ_ALOUD_REASON,
   REMOTE_SYNTHESIS_BUDGET,
@@ -19,7 +20,7 @@ import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { AGENT_ACCESS_ORIGIN } from "../clientPrincipal";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { AppleSpeechEngine } from "./appleSpeechEngine";
-import type { SpeechAdapter } from "./speechAdapter";
+import type { ExpressiveRealtimeOptions, SpeechAdapter, SpeechSynthesisResult } from "./speechAdapter";
 import { createSpeechRouteHandler } from "./speechRoutes";
 
 const nowMs = Date.parse("2026-09-05T10:00:00.000Z");
@@ -77,6 +78,9 @@ function setup(
     readonly settings?: VoiceSettings;
     readonly instances?: ReadonlyArray<ProviderInstance>;
     readonly adapter?: Partial<SpeechAdapter>;
+    readonly synthesizeExpressive?: (
+      input: ExpressiveRealtimeOptions,
+    ) => Promise<SpeechSynthesisResult>;
     readonly now?: () => number;
     readonly engine?: Partial<AppleSpeechEngine>;
     readonly strict?: boolean;
@@ -99,6 +103,14 @@ function setup(
         mediaType: "audio/mpeg",
       })),
   );
+  const synthesizeExpressive = vi.fn(
+    options.synthesizeExpressive ??
+      (async () => ({
+        status: "completed" as const,
+        bytes: wav,
+        mediaType: "audio/wav",
+      })),
+  );
   const gates = createSpeechGates();
   const handler = createSpeechRouteHandler({
     gates,
@@ -106,11 +118,12 @@ function setup(
     listInstances: () => options.instances ?? [compatible()],
     windowAuthorityStore,
     makeAdapter: () => ({ transcribe, synthesize }),
+    synthesizeExpressive,
     readStrict: () => options.strict ?? false,
     ...(options.engine === undefined ? {} : { localEngine: fakeEngine(options.engine) }),
     now: options.now ?? (() => nowMs),
   });
-  return { handler, transcribe, synthesize, gates };
+  return { handler, transcribe, synthesize, synthesizeExpressive, gates };
 }
 
 it("reserves a dictation slot even while an agent is transcribing", async () => {
@@ -2132,5 +2145,118 @@ describe("streaming dictation routes", () => {
       request(`/api/speech/live-sessions/${sessionId}`, { method: "DELETE" }),
     );
     expect(del?.status).toBe(204);
+  });
+});
+
+describe("opt-in host-only expressive Realtime playback route", () => {
+  const expressiveSettings: VoiceSettings = {
+    ...configured,
+    expressivePlayback: {
+      providerInstanceId: compatibleId as never,
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+    },
+  };
+
+  it("serves audio/wav with no-store to host-local windows and never touches verbatim synthesis", async () => {
+    const { handler, synthesize, synthesizeExpressive } = setup({ settings: expressiveSettings });
+
+    const statusRes = await handler(request("/api/speech/status"));
+    expect(statusRes?.status).toBe(200);
+    expect(decodeSpeechStatusResponse(await statusRes!.json()).expressivePlayback).toEqual({
+      status: "ready",
+      providerInstanceId: compatibleId,
+      modelId: "gpt-realtime-2.1-mini",
+      voice: "marin",
+    });
+
+    const response = await handler(
+      request("/api/speech/expressive", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Speak this expressively." }),
+      }),
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("audio/wav");
+    expect(response?.headers.get("cache-control")).toContain("no-store");
+    expect(synthesizeExpressive).toHaveBeenCalledTimes(1);
+    expect(synthesizeExpressive.mock.calls[0]![0]).toMatchObject({
+      text: "Speak this expressively.",
+      modelId: "gpt-realtime-2.1-mini",
+      voice: "marin",
+    });
+    expect(synthesize).not.toHaveBeenCalled();
+
+    // Verbatim /api/speech/synthesis stays completely separate.
+    const verbatim = await handler(
+      request("/api/speech/synthesis", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Read verbatim." }),
+      }),
+    );
+    expect(verbatim?.status).toBe(200);
+    expect(synthesize).toHaveBeenCalledTimes(1);
+    expect(synthesizeExpressive).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses paired devices (even Full owner) and agent-grant sessions with 403 and reports expressivePlayback unavailable", async () => {
+    const { handler, synthesizeExpressive } = setup({ settings: expressiveSettings });
+
+    const pairedStatus = await handler(
+      pairedRequest("/api/speech/status", { admittedBy: "host-person", accessLevel: "full" }),
+    );
+    expect(pairedStatus?.status).toBe(200);
+    expect(decodeSpeechStatusResponse(await pairedStatus!.json()).expressivePlayback).toEqual({
+      status: "unavailable",
+      reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+      settingsTarget: { section: "voice", setting: "expressive-playback" },
+    });
+
+    for (const req of [
+      pairedRequest("/api/speech/expressive", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "No remote expressive" }),
+        admittedBy: "host-person",
+        accessLevel: "full",
+      }),
+      pairedRequest("/api/speech/expressive", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "No agent grant expressive" }),
+        admittedBy: "host-person",
+        accessLevel: "full",
+        agentGrant: true,
+      }),
+    ]) {
+      const response = await handler(req);
+      expect(response?.status).toBe(403);
+      expect(decodeSpeechFailureResponse(await response!.json())).toMatchObject({
+        category: "unsupported",
+        error: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+      });
+    }
+    expect(synthesizeExpressive).not.toHaveBeenCalled();
+  });
+
+  it("refuses unconfigured or invalid expressive settings with 412 and never falls back to verbatim synthesis", async () => {
+    const { handler, synthesize, synthesizeExpressive } = setup({ settings: configured });
+    const response = await handler(
+      request("/api/speech/expressive", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "Not enabled" }),
+      }),
+    );
+    expect(response?.status).toBe(412);
+    expect(decodeSpeechFailureResponse(await response!.json())).toEqual({
+      error: "Expressive playback is not configured.",
+      category: "unconfigured",
+      settingsTarget: { section: "voice", setting: "expressive-playback" },
+    });
+    expect(synthesize).not.toHaveBeenCalled();
+    expect(synthesizeExpressive).not.toHaveBeenCalled();
   });
 });

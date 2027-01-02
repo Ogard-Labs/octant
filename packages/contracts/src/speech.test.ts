@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   decodeSpeechCapabilityStatus,
+  decodeSpeechExpressiveRequest,
   decodeSpeechFailureResponse,
+  decodeSpeechStatusResponse,
   decodeSpeechSynthesisRequest,
   decodeSpeechTranscript,
   decodeSpeechTranscriptionLanguage,
   decodeVoiceSettings,
+  OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
   SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS,
 } from "./speech";
 
@@ -19,6 +22,51 @@ describe("VoiceSettings", () => {
     const settings = decodeVoiceSettings({});
     expect(settings.transcription).toBeUndefined();
     expect(settings.synthesis).toBeUndefined();
+    expect(settings.expressivePlayback).toBeUndefined();
+  });
+
+  it("keeps opt-in expressivePlayback distinct from synthesis and requires a voice", () => {
+    const withExpressive = decodeVoiceSettings({
+      expressivePlayback: {
+        providerInstanceId: endpoint.providerInstanceId,
+        modelId: OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
+        voice: "coral",
+      },
+    });
+    expect(withExpressive.synthesis).toBeUndefined();
+    expect(withExpressive.expressivePlayback).toEqual({
+      providerInstanceId: endpoint.providerInstanceId,
+      modelId: OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
+      voice: "coral",
+    });
+    expect(() => decodeVoiceSettings({ expressivePlayback: endpoint })).toThrow();
+    expect(decodeSpeechExpressiveRequest({ text: "Read this expressively." }).text).toBe(
+      "Read this expressively.",
+    );
+    expect(() => decodeSpeechExpressiveRequest({ text: "   " })).toThrow();
+    expect(() =>
+      decodeSpeechExpressiveRequest({
+        text: "a".repeat(SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS + 1),
+      }),
+    ).toThrow();
+    expect(
+      decodeSpeechStatusResponse({
+        transcription: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "transcription" },
+        },
+        synthesis: {
+          status: "unconfigured",
+          settingsTarget: { section: "voice", setting: "synthesis" },
+        },
+        expressivePlayback: {
+          status: "ready",
+          providerInstanceId: endpoint.providerInstanceId,
+          modelId: OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
+          voice: "coral",
+        },
+      }).expressivePlayback?.status,
+    ).toBe("ready");
   });
 
   it("requires a voice for synthesis but not for transcription", () => {

@@ -22,14 +22,23 @@ export function ReadAloudBar() {
   }
 
   const origin = snapshot.originLabel ?? "Reply";
+  const expressive = snapshot.engine === "expressive";
   const statusText =
     snapshot.phase === "loading"
-      ? "Loading voice…"
+      ? expressive
+        ? "Loading expressive voice…"
+        : "Loading voice…"
       : snapshot.phase === "paused"
-        ? "Paused"
+        ? expressive
+          ? "Paused · Expressive playback (may paraphrase)"
+          : "Paused"
         : snapshot.segmentCount > 1
-          ? `Reading ${String(snapshot.segmentIndex + 1)} of ${String(snapshot.segmentCount)}`
-          : "Reading aloud";
+          ? expressive
+            ? `Expressive playback ${String(snapshot.segmentIndex + 1)} of ${String(snapshot.segmentCount)} (may paraphrase)`
+            : `Reading ${String(snapshot.segmentIndex + 1)} of ${String(snapshot.segmentCount)}`
+          : expressive
+            ? "Expressive playback (may paraphrase)"
+            : "Reading aloud";
 
   return (
     <section

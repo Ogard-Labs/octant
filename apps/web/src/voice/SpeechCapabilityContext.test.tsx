@@ -316,4 +316,53 @@ describe("speech capability", () => {
       vi.useRealTimers();
     }
   });
+
+  it("adopts authoritative host unavailable status for expressivePlayback on paired browsers", async () => {
+    const fake = fakeSpeechClient();
+    const baseInstance = speechTestInstances()[0];
+    if (baseInstance === undefined || baseInstance.driverKind !== "openai-compatible") {
+      throw new Error("expected an openai-compatible test instance");
+    }
+    const openAiInstance: ProviderInstance = {
+      ...baseInstance,
+      displayName: "OpenAI",
+      configuration: {
+        ...baseInstance.configuration,
+        baseUrl: "https://api.openai.com/v1",
+      },
+    };
+    const status = vi.fn(async (): Promise<SpeechStatusResponse> => ({
+      transcription: {
+        status: "unconfigured",
+        settingsTarget: { section: "voice", setting: "transcription" as never },
+      },
+      synthesis: {
+        status: "unconfigured",
+        settingsTarget: { section: "voice", setting: "synthesis" as never },
+      },
+      expressivePlayback: {
+        status: "unavailable",
+        reason: "Expressive playback works only in Octant's windows on this computer.",
+        settingsTarget: { section: "voice", setting: "expressive-playback" as never },
+      },
+    }));
+
+    function ExpressiveProbe() {
+      const speech = useSpeechCapability();
+      return <output>{speech.expressivePlayback.status}</output>;
+    }
+
+    render(
+      <SpeechCapabilityProvider
+        client={{ ...fake.client, status }}
+        instances={[openAiInstance]}
+        settings={speechTestSettings({ expressivePlayback: true })}
+      >
+        <ExpressiveProbe />
+      </SpeechCapabilityProvider>,
+    );
+
+    await waitFor(() => expect(status).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("unavailable"));
+  });
 });

@@ -3140,6 +3140,42 @@ describe("useShellController", () => {
     expect(result.current.settings?.voice).toEqual({ language: "sv" });
   });
 
+  it("strips voice.expressivePlayback first when saving to an older host that does not recognize it", async () => {
+    const server = statefulClient();
+    const carriesExpressive = (command: ShellCommand) =>
+      JSON.stringify(command).includes('"expressivePlayback"');
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carriesExpressive(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const voicePatch = {
+      language: "no" as never,
+      languages: ["no", "en"] as never,
+      expressivePlayback: {
+        providerInstanceId: "00000000-0000-4000-8000-00000000c001" as never,
+        modelId: "gpt-realtime-2.1-mini" as never,
+        voice: "marin" as never,
+      },
+    };
+    await act(async () =>
+      expect(await result.current.updateSettings({ voice: voicePatch })).toBe(true),
+    );
+    // Expressive playback is stripped first while newer supported fields (languages) stay intact.
+    expect(result.current.settings?.voice).toEqual({ language: "no", languages: ["no", "en"] });
+    expect(result.current.errorMessage).toBeUndefined();
+    expect(execute.mock.calls.map(([command]) => carriesExpressive(command))).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it.each([
     ["invalid", "That workspace operation is invalid."],
     ["unsupported", "That workspace operation is unsupported."],

@@ -120,6 +120,42 @@ describe("createSpeechClient", () => {
       category: "protocol",
     });
   });
+
+  it("calls /api/speech/expressive for opt-in expressive playback and enforces audio output and abort cancellation", async () => {
+    const controller = new AbortController();
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      expect(url).toBe("http://127.0.0.1:3100/api/speech/expressive");
+      const body = JSON.parse(String(init?.body)) as { text: string };
+      if (body.text === "bad-type") {
+        return new Response("not-audio", { status: 200, headers: { "content-type": "text/plain" } });
+      }
+      if (body.text === "abort-me") {
+        controller.abort();
+        throw new DOMException("Aborted", "AbortError");
+      }
+      return new Response(Uint8Array.from([82, 73, 70, 70]), {
+        status: 200,
+        headers: { "content-type": "audio/wav" },
+      });
+    });
+    const client = createSpeechClient({
+      baseUrl: "http://127.0.0.1:3100",
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      windowCapability: "cap",
+    });
+
+    const audio = await client.synthesizeExpressive!({ text: "Expressive hello" });
+    expect(audio.mediaType).toBe("audio/wav");
+    expect(audio.bytes.size).toBe(4);
+
+    await expect(client.synthesizeExpressive!({ text: "bad-type" })).rejects.toMatchObject({
+      category: "protocol",
+    });
+    await expect(
+      client.synthesizeExpressive!({ text: "abort-me", signal: controller.signal }),
+    ).rejects.toMatchObject({ category: "interrupted" });
+  });
   it("names an abort during the transcript body a cancellation", async () => {
     const controller = new AbortController();
     const fetch = vi.fn(async () => {

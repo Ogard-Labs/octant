@@ -29,7 +29,11 @@ export function speechTestInstances(): ReadonlyArray<ProviderInstance> {
 }
 
 export function speechTestSettings(
-  directions: { readonly transcription?: boolean; readonly synthesis?: boolean } = {
+  directions: {
+    readonly transcription?: boolean;
+    readonly synthesis?: boolean;
+    readonly expressivePlayback?: boolean;
+  } = {
     transcription: true,
   },
 ): VoiceSettings {
@@ -51,6 +55,15 @@ export function speechTestSettings(
           },
         }
       : {}),
+    ...(directions.expressivePlayback === true
+      ? {
+          expressivePlayback: {
+            providerInstanceId: SPEECH_TEST_INSTANCE_ID as never,
+            modelId: "gpt-realtime-2.1-mini" as never,
+            voice: "marin" as never,
+          },
+        }
+      : {}),
   };
 }
 
@@ -58,6 +71,7 @@ export function fakeSpeechClient(
   behaviour: {
     readonly transcript?: string;
     readonly transcribeFailure?: SpeechClientFailure;
+    readonly expressiveFailure?: SpeechClientFailure;
   } = {},
 ) {
   const transcribe = vi.fn(async () => {
@@ -68,16 +82,26 @@ export function fakeSpeechClient(
     bytes: new Blob([Uint8Array.from([1, 2, 3])], { type: "audio/mpeg" }),
     mediaType: "audio/mpeg",
   }));
+  const synthesizeExpressive = vi.fn(async () => {
+    if (behaviour.expressiveFailure !== undefined) throw behaviour.expressiveFailure;
+    return {
+      bytes: new Blob([Uint8Array.from([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4])], {
+        type: "audio/wav",
+      }),
+      mediaType: "audio/wav",
+    };
+  });
   const client: SpeechClient = {
     status: async () => {
       throw new Error("status is decided locally in these tests");
     },
     transcribe: transcribe as unknown as SpeechClient["transcribe"],
     synthesize: synthesize as unknown as SpeechClient["synthesize"],
+    synthesizeExpressive: synthesizeExpressive as unknown as SpeechClient["synthesizeExpressive"],
     localEngine: async () => ({ status: "unsupported", reason: "Not a Mac." }),
     downloadLocalModel: async () => ({ status: "unsupported", reason: "Not a Mac." }),
   };
-  return { client, transcribe, synthesize };
+  return { client, transcribe, synthesize, synthesizeExpressive };
 }
 
 /**

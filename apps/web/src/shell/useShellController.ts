@@ -1120,7 +1120,7 @@ export function useShellController(options: ShellControllerOptions) {
       const result = await sendWithNewField(
         client,
         settings,
-        [withoutVoiceLanguages, withoutHiddenDisplays],
+        [withoutVoiceExpressivePlayback, withoutVoiceLanguages, withoutHiddenDisplays],
         (sent) =>
           client.execute({
             kind: "replace-settings",
@@ -2208,6 +2208,13 @@ function withoutHiddenDisplays(settings: ShellSettings): ShellSettings {
   const { hiddenDisplays: _projects, ...projects } = layouts.projects;
   const { hiddenDisplays: _activity, ...activity } = layouts.activity;
   return { ...settings, sidebarRowLayouts: { projects, activity } };
+}
+
+/** The settings as a host from before opt-in expressive Realtime playback was saved reads them. */
+function withoutVoiceExpressivePlayback(settings: ShellSettings): ShellSettings {
+  if (settings.voice.expressivePlayback === undefined) return settings;
+  const { expressivePlayback: _expressivePlayback, ...voice } = settings.voice;
+  return { ...settings, voice };
 }
 
 /** The settings as a host from before multiple dictation languages were saved reads them. */

@@ -3772,6 +3772,16 @@ CREATE INDEX validation_evidence_authority_idx
     // the store instead of failing to replay its journal.
     sql: "SELECT 1;",
   },
+  {
+    version: 166,
+    name: "accept_voice_expressive_playback",
+    // Changes no table. VoiceSettings now accepts an optional `expressivePlayback`
+    // object for opt-in OpenAI Realtime playback (`gpt-realtime-2.1-mini`),
+    // which an older build's strict VoiceSettings decoder refuses; advancing
+    // the version makes an older build refuse the store as too new instead of
+    // reporting saved settings as damaged.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   decodeLiveVoiceSessionStartRequest,
   decodeLiveVoiceSessionStartResponse,
+  decodeSpeechExpressiveRequest,
   decodeSpeechFailureResponse,
   decodeSpeechLocalEngineStatus,
   decodeSpeechStatusResponse,
@@ -29,6 +30,7 @@ import {
 import {
   admitRemoteSynthesis,
   admitRemoteTranscription,
+  EXPRESSIVE_PLAYBACK_PAIRED_REASON,
   isElevenLabsApiBaseUrl,
   isMistralApiBaseUrl,
   LOCAL_SPEECH_PAIRED_REASON,
@@ -36,11 +38,13 @@ import {
   PAIRED_READ_ALOUD_REASON,
   pairedDeviceSpeechStatusOf,
   REMOTE_TRANSCRIPTION_MAX_AUDIO_BYTES,
+  resolveExpressivePlaybackEndpoint,
   resolveSpeechEndpoint,
   resolveTranscriptionEndpoint,
   speechStatusOf,
   streamingTranscriptionRouteOf,
   subscriptionDescriptorIdOf,
+  VOICE_EXPRESSIVE_PLAYBACK_TARGET,
   VOICE_SYNTHESIS_TARGET,
   VOICE_TRANSCRIPTION_TARGET,
   type CoordinatorVoiceEvidenceItem,
@@ -63,8 +67,11 @@ import { createAppleSpeechEngine, type AppleSpeechEngine } from "./appleSpeechEn
 import { listElevenLabsVoices } from "./elevenLabsSpeechAdapter";
 import {
   makeOpenAiCompatibleSpeechAdapter,
+  synthesizeExpressiveRealtime,
   transcriptionPreferencesOf,
+  type ExpressiveRealtimeOptions,
   type SpeechAdapter,
+  type SpeechSynthesisResult,
 } from "./speechAdapter";
 import {
   startLiveVoiceSession,
@@ -90,6 +97,7 @@ const VOICES_PATH = "/api/speech/voices";
 const COORDINATOR_BRIEFING_PATH = "/api/speech/coordinator/briefing";
 const COORDINATOR_FOLLOW_UP_PATH = "/api/speech/coordinator/follow-up";
 const SYNTHESIS_PATH = "/api/speech/synthesis";
+const EXPRESSIVE_PATH = "/api/speech/expressive";
 const LOCAL_ENGINE_PATH = "/api/speech/local-engine";
 // Multipart framing around a maximal clip: boundaries, part headers, model
 // and language fields. Anything beyond this is refused before it is buffered.
@@ -138,6 +146,10 @@ export interface SpeechRouteDependencies {
   readonly makeAdapter?: (
     resolution: SpeechEndpointResolution & { status: "ready" },
   ) => SpeechAdapter;
+  /** Test seam: replace expressive Realtime playback synthesis on a ready OpenAI endpoint. */
+  readonly synthesizeExpressive?: (
+    options: ExpressiveRealtimeOptions,
+  ) => Promise<SpeechSynthesisResult>;
   /** Test seam: replace the WebSocket constructor for authorized cloud live STT. */
   readonly createWebSocket?: SpeechWebSocketFactory;
   /**
@@ -544,6 +556,13 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
         return refuse(PAIRED_READ_ALOUD_REASON, "unsupported", 403, origin);
       }
       return synthesize(request, origin, pairedDeviceId);
+    }
+
+    if (url.pathname === EXPRESSIVE_PATH && request.method === "POST") {
+      if (pairedDeviceId !== undefined || isAgentGrantSession(principal)) {
+        return refuse(EXPRESSIVE_PLAYBACK_PAIRED_REASON, "unsupported", 403, origin);
+      }
+      return synthesizeExpressive(request, origin);
     }
 
     return refuse("Speech request is invalid.", "invalid", 405, origin);
@@ -1611,6 +1630,66 @@ export function createSpeechRouteHandler(dependencies: SpeechRouteDependencies) 
     }
   }
 
+  async function synthesizeExpressive(
+    request: Request,
+    origin: string | null,
+  ): Promise<Response> {
+    const resolution = resolveExpressivePlaybackEndpoint(
+      dependencies.readVoiceSettings().expressivePlayback,
+      dependencies.listInstances(),
+    );
+    if (resolution.status !== "ready") {
+      return refuseEndpoint(resolution, VOICE_EXPRESSIVE_PLAYBACK_TARGET, origin);
+    }
+    if (resolution.voice === undefined) {
+      return refuseEndpoint(
+        { status: "unavailable", reason: "The chosen voice is missing." },
+        VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+        origin,
+      );
+    }
+    const release = gates.synthesis.tryAcquire("local");
+    if (release === null) return busy(origin);
+    try {
+      const decoded = await readJson(request, SYNTHESIS_BODY_LIMIT);
+      if (decoded.kind === "too-large") {
+        return refuse("Request body is too large.", "invalid", 413, origin);
+      }
+      if (decoded.kind === "invalid") {
+        return refuse("Request body must be valid JSON.", "invalid", 400, origin);
+      }
+      let body;
+      try {
+        body = decodeSpeechExpressiveRequest(decoded.value);
+      } catch {
+        return refuse("Expressive playback request is invalid.", "invalid", 400, origin);
+      }
+      const runExpressive = dependencies.synthesizeExpressive ?? synthesizeExpressiveRealtime;
+      const result = await runExpressive({
+        instance: resolution.instance,
+        modelId: resolution.modelId,
+        voice: resolution.voice,
+        text: body.text,
+        credentialResolver: dependencies.credentialResolver,
+        createWebSocket: dependencies.createWebSocket,
+        signal: request.signal,
+      });
+      if (result.status === "failed") {
+        return providerFailure(result.providerFailure, origin);
+      }
+      return new Response(Uint8Array.from(result.bytes), {
+        status: 200,
+        headers: {
+          ...corsHeaders(origin),
+          "content-type": result.mediaType,
+          "cache-control": "private, max-age=0, no-store",
+        },
+      });
+    } finally {
+      release();
+    }
+  }
+
   function resolve(
     ref: SpeechEndpointRef | SpeechSynthesisEndpointRef | undefined,
   ): SpeechEndpointResolution {
@@ -1635,7 +1714,12 @@ function refuseEndpoint(
   settingsTarget: SettingsDeepLink,
   origin: string | null,
 ): Response {
-  const direction = settingsTarget.setting === "synthesis" ? "Text to speech" : "Transcription";
+  const direction =
+    settingsTarget.setting === "synthesis"
+      ? "Text to speech"
+      : settingsTarget.setting === "expressive-playback"
+        ? "Expressive playback"
+        : "Transcription";
   return json(
     decodeSpeechFailureResponse({
       error:

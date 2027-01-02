@@ -7,11 +7,15 @@ import {
   analyzeTranscriptionDictionary,
   applyTranscriptionLanguages,
   effectiveTranscriptionLanguages,
+  EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+  expressivePlaybackStatusOf,
   isOpenAiApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
+  isOpenAiExpressiveRealtimeModelId,
   isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTranscriptionModelId,
   isRetiredOpenAiTtsModelId,
+  listExpressivePlaybackEligibleInstances,
   listSpeechEligibleInstances,
   LOCAL_SPEECH_PAIRED_REASON,
   normalizeOpenAiTranscriptionLanguage,
@@ -19,6 +23,7 @@ import {
   OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
   OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_AT_MS,
+  openAiExpressivePricingDisclosure,
   openAiSpeechAuthenticationProblem,
   openAiTranscriptionPricingDisclosure,
   openAiTranscriptionRetirementCutoffForModel,
@@ -29,10 +34,12 @@ import {
   readAloudPieces,
   REMOTE_SYNTHESIS_BUDGET,
   REMOTE_TRANSCRIPTION_BUDGET,
+  resolveExpressivePlaybackEndpoint,
   resolveSpeechEndpoint,
   resolveTranscriptionEndpoint,
   speechStatusOf,
   transcriptionPromptOf,
+  VOICE_EXPRESSIVE_PLAYBACK_TARGET,
   VOICE_SYNTHESIS_TARGET,
   VOICE_TRANSCRIPTION_TARGET,
 } from "./speechPolicy";
@@ -876,5 +883,153 @@ describe("OpenAI transcription retirement, bilingual languages, and pricing poli
         targetModelId: "gpt-transcribe",
       }),
     ).toContain("$0.0045/min");
+  });
+});
+
+describe("OpenAI expressive Realtime playback policy", () => {
+  const openAiApi = compatible(compatibleId, true, {
+    displayName: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+  });
+  const jpOpenAi = compatible("00000000-0000-4000-8000-00000000c021", true, {
+    displayName: "OpenAI Japan",
+    baseUrl: "https://jp.api.openai.com/v1",
+  });
+  const chatGptPlan = compatible(chatGptPlanId, true, {
+    displayName: "ChatGPT plan",
+    baseUrl: "https://api.openai.com/v1",
+    oauthDescriptorId: "chatgpt-plan",
+  });
+  const customHost = compatible(customHostId, true, {
+    displayName: "Private endpoint",
+    baseUrl: "http://127.0.0.1:7401/v1",
+    authentication: "none",
+  });
+  const disabledOpenAi = compatible(disabledId, false, {
+    displayName: "OpenAI (off)",
+    baseUrl: "https://api.openai.com/v1",
+  });
+  const all = [openAiApi, jpOpenAi, chatGptPlan, customHost, disabledOpenAi, imageProfile()];
+
+  it("matches only gpt-realtime-2.1-mini models and lists only official OpenAI API key endpoints", () => {
+    expect(isOpenAiExpressiveRealtimeModelId("gpt-realtime-2.1-mini")).toBe(true);
+    expect(isOpenAiExpressiveRealtimeModelId("gpt-realtime-2.1-mini-2026-12-01")).toBe(true);
+    expect(isOpenAiExpressiveRealtimeModelId("gpt-4o-mini-tts")).toBe(false);
+    expect(isOpenAiExpressiveRealtimeModelId("gpt-realtime")).toBe(false);
+
+    expect(listExpressivePlaybackEligibleInstances(all).map((item) => item.id)).toEqual([
+      openAiApi.id,
+      jpOpenAi.id,
+    ]);
+  });
+
+  it("resolves ready on official OpenAI API hosts, refuses ChatGPT plan/custom/wrong-model, and stays unavailable on paired devices", () => {
+    expect(resolveExpressivePlaybackEndpoint(undefined, all)).toEqual({
+      status: "unconfigured",
+    });
+    expect(expressivePlaybackStatusOf({}, all)).toEqual({
+      status: "unconfigured",
+      settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+    });
+    expect(speechStatusOf({}, all).expressivePlayback).toBeUndefined();
+    expect(
+      pairedDeviceSpeechStatusOf({}, all, { actsAsHostPerson: true }).expressivePlayback,
+    ).toBeUndefined();
+
+    const readyRef = {
+      providerInstanceId: jpOpenAi.id,
+      modelId: "gpt-realtime-2.1-mini" as never,
+      voice: "marin" as never,
+    };
+    const readySettings = { expressivePlayback: readyRef };
+    expect(resolveExpressivePlaybackEndpoint(readyRef, all)).toMatchObject({
+      status: "ready",
+      instance: jpOpenAi,
+      modelId: "gpt-realtime-2.1-mini",
+      voice: "marin",
+    });
+    expect(expressivePlaybackStatusOf(readySettings, all)).toEqual({
+      status: "ready",
+      providerInstanceId: jpOpenAi.id,
+      modelId: "gpt-realtime-2.1-mini",
+      voice: "marin",
+    });
+    expect(speechStatusOf(readySettings, all).expressivePlayback).toEqual({
+      status: "ready",
+      providerInstanceId: jpOpenAi.id,
+      modelId: "gpt-realtime-2.1-mini",
+      voice: "marin",
+    });
+    expect(
+      pairedDeviceSpeechStatusOf(readySettings, all, { actsAsHostPerson: true }).expressivePlayback,
+    ).toEqual({
+      status: "unavailable",
+      reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+      settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+    });
+
+    expect(
+      resolveExpressivePlaybackEndpoint(
+        {
+          providerInstanceId: chatGptPlan.id,
+          modelId: "gpt-realtime-2.1-mini" as never,
+          voice: "marin" as never,
+        },
+        all,
+      ),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/ChatGPT plan/),
+    });
+
+    expect(
+      resolveExpressivePlaybackEndpoint(
+        {
+          providerInstanceId: customHost.id,
+          modelId: "gpt-realtime-2.1-mini" as never,
+          voice: "marin" as never,
+        },
+        all,
+      ),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/OpenAI API key endpoint/),
+    });
+
+    expect(
+      resolveExpressivePlaybackEndpoint(
+        {
+          providerInstanceId: openAiApi.id,
+          modelId: "tts-1" as never,
+          voice: "marin" as never,
+        },
+        all,
+      ),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: expect.stringMatching(/gpt-realtime-2\.1-mini/),
+    });
+
+    expect(
+      resolveExpressivePlaybackEndpoint(
+        {
+          providerInstanceId: disabledOpenAi.id,
+          modelId: "gpt-realtime-2.1-mini" as never,
+          voice: "marin" as never,
+        },
+        all,
+      ),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: "The chosen provider is disabled.",
+    });
+
+    const disclosure = openAiExpressivePricingDisclosure({
+      accountName: "OpenAI",
+      modelId: "gpt-realtime-2.1-mini",
+    });
+    expect(disclosure).toContain("$20.00/1M");
+    expect(disclosure).toContain("$0.60/1M");
+    expect(disclosure).toContain("paraphrase");
   });
 });

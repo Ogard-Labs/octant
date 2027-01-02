@@ -807,6 +807,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "voice speech text to speech read aloud tts model voice speed rate pause system voice sample brief short",
         },
         {
+          id: settingId("expressive-playback"),
+          label: "Expressive playback (may paraphrase)",
+          scope: "app",
+          keywords:
+            "voice speech expressive playback realtime openai gpt-realtime-2.1-mini paraphrase",
+        },
+        {
           id: settingId("system-voice"),
           label: "This computer's voice",
           scope: "app",

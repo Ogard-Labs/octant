@@ -1147,4 +1147,60 @@ describe("Apple Speech in Voice settings", () => {
     await user.click(screen.getByRole("button", { name: "Guided setup" }));
     expect(await screen.findByText(/Codex sign-in native voice/)).toBeVisible();
   });
+
+  it("configures and turns off opt-in expressive playback with pricing and paraphrase disclosure without altering verbatim synthesis", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
+    const existingSynthesis = {
+      providerInstanceId: "00000000-0000-4000-8000-00000000c009" as never,
+      modelId: "voxtral-mini-tts-3-0" as never,
+      voice: "voice_3134" as never,
+    };
+    const { rerender } = render(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot()}
+        settings={{ synthesis: existingSynthesis }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Enable expressive playback…" }));
+    const dialog = screen.getByRole("dialog", { name: "Expressive playback (may paraphrase)" });
+    expect(dialog.textContent).toContain("$20.00/1M");
+    expect(dialog.textContent).toContain("$0.60/1M");
+    expect(dialog.textContent).toContain("paraphrase");
+    expect(dialog.textContent).toContain("this computer");
+
+    await user.click(within(dialog).getByRole("button", { name: "Enable expressive playback" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: {
+        synthesis: existingSynthesis,
+        expressivePlayback: {
+          providerInstanceId: compatibleId,
+          modelId: "gpt-realtime-2.1-mini",
+          voice: "alloy",
+        },
+      },
+    });
+
+    rerender(
+      <VoiceSettingsView
+        onSettingsChange={onSettingsChange}
+        providerSnapshot={providerSnapshot()}
+        settings={{
+          synthesis: existingSynthesis,
+          expressivePlayback: {
+            providerInstanceId: compatibleId as never,
+            modelId: "gpt-realtime-2.1-mini" as never,
+            voice: "alloy" as never,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText(/Opt-in expressive playback uses gpt-realtime-2\.1-mini/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({
+      voice: { synthesis: existingSynthesis },
+    });
+  });
 });

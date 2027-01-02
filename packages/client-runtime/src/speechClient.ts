@@ -132,6 +132,11 @@ export interface SpeechClient {
     readonly format?: SpeechSynthesisFormat;
     readonly signal?: AbortSignal;
   }): Promise<SpeechSynthesisAudio>;
+  /** Opt-in, host-only expressive Realtime playback (`gpt-realtime-2.1-mini`). */
+  synthesizeExpressive?(input: {
+    readonly text: string;
+    readonly signal?: AbortSignal;
+  }): Promise<SpeechSynthesisAudio>;
   /** Whether the host's own engine can transcribe in `language` (absent: the Mac's own). */
   localEngine(language?: string): Promise<SpeechLocalEngineStatus>;
   /** Asks the host to fetch the engine's model; only a person's press calls this. */
@@ -271,6 +276,37 @@ export function createSpeechClient(options: SpeechClientOptions): SpeechClient {
       if (!mediaType.startsWith("audio/")) {
         throw new SpeechClientFailure({
           message: "Speech synthesis returned something that is not audio.",
+          status: response.status,
+          category: "protocol",
+        });
+      }
+      let bytes: Blob;
+      try {
+        bytes = await response.blob();
+      } catch {
+        throw (
+          cancelled(input.signal) ??
+          new SpeechClientFailure({
+            message: "Voice returned an invalid response.",
+            status: response.status,
+            category: "protocol",
+          })
+        );
+      }
+      return { bytes, mediaType };
+    },
+    async synthesizeExpressive(input) {
+      const response = await sendSpeechRequest(options, "/api/speech/expressive", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ text: input.text }),
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
+      });
+      if (!response.ok) throw await speechFailureOf(response, input.signal);
+      const mediaType = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+      if (!mediaType.startsWith("audio/")) {
+        throw new SpeechClientFailure({
+          message: "Expressive playback returned something that is not audio.",
           status: response.status,
           category: "protocol",
         });

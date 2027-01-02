@@ -1,4 +1,4 @@
-import { Check, Copy, GitFork, Pause, Play, RotateCcw, Stop, Volume2 } from "../ui/icons";
+import { Check, Copy, GitFork, Pause, Play, RotateCcw, Sparkles, Stop, Volume2 } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import type { PickerGroup } from "@octant/domain";
 
@@ -209,6 +209,39 @@ export function TurnActions(props: TurnActionsProps) {
             variant="ghost"
           >
             <Volume2 aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
+        {text.length === 0 ||
+        readAloud.active ||
+        readAloud.expressiveVoice === "unconfigured" ? null : readAloud.expressiveVoice ===
+          "unavailable" ? (
+          <OctantIconButton
+            disabled={readAloud.openExpressiveSettings === undefined}
+            label={`Change expressive playback — ${readAloud.expressiveUnavailableReason ?? "Expressive playback unavailable."}`}
+            onClick={() => readAloud.openExpressiveSettings?.()}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Sparkles aria-hidden="true" size={16} />
+          </OctantIconButton>
+        ) : (
+          <OctantIconButton
+            label="Expressive playback (may paraphrase)"
+            onClick={() =>
+              void readAloud.speakExpressive(text, {
+                outcome:
+                  props.outcome === "completed" ||
+                  props.outcome === "failed" ||
+                  props.outcome === "interrupted" ||
+                  props.outcome === "cancelled"
+                    ? props.outcome
+                    : undefined,
+              })
+            }
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Sparkles aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
         {props.onRegenerate === undefined ? null : (

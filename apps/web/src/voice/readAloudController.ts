@@ -21,11 +21,17 @@ import {
 import { readSystemVoiceCatalog } from "./systemVoices";
 
 export type ReadAloudVoice = "provider" | "system" | "unavailable" | "none";
+export type ReadAloudExpressiveVoice = "ready" | "unavailable" | "unconfigured";
+export type ReadAloudTransport = "synthesis" | "expressive";
 export type ReadAloudPhase = "idle" | "loading" | "speaking" | "paused";
+
+const EXPRESSIVE_PARAPHRASE_NOTICE = "Expressive playback (may paraphrase)";
 
 export interface ReadAloudCapabilitySnapshot {
   readonly voice: ReadAloudVoice;
   readonly unavailableReason: string | undefined;
+  readonly expressiveVoice?: ReadAloudExpressiveVoice | undefined;
+  readonly expressiveUnavailableReason?: string | undefined;
   readonly client: SpeechClient | undefined;
   readonly preferredLocale: string | undefined;
 }
@@ -36,6 +42,7 @@ export interface ReadAloudSpeakRequest {
   readonly text: string;
   readonly outcome?: ReadAloudTurnOutcome | undefined;
   readonly mode?: ReadAloudMode | undefined;
+  readonly transport?: ReadAloudTransport | undefined;
   readonly canSwitchMode?: boolean | undefined;
   readonly voiceOverride?: SavedSystemVoice | undefined;
   readonly onReturn?: (() => void) | undefined;
@@ -47,7 +54,7 @@ export interface ReadAloudSnapshot {
   readonly sourceId: string | undefined;
   readonly originLabel: string | undefined;
   readonly canReturn: boolean;
-  readonly engine: "provider" | "system" | undefined;
+  readonly engine: "provider" | "expressive" | "system" | undefined;
   readonly mode: ReadAloudMode;
   readonly canSwitchMode: boolean;
   readonly speed: number;
@@ -60,6 +67,7 @@ export interface ReadAloudSnapshot {
 
 interface ProviderSession {
   readonly engine: "provider";
+  readonly transport: ReadAloudTransport;
   readonly runId: number;
   readonly sourceId: string;
   readonly originLabel: string;
@@ -346,6 +354,7 @@ export class ReadAloudController {
       text: session.rawText,
       outcome: session.outcome,
       mode: normalized,
+      ...(session.engine === "provider" ? { transport: session.transport } : {}),
       canSwitchMode: session.canSwitchMode,
       ...(session.engine === "system" && session.voiceOverride !== undefined
         ? { voiceOverride: session.voiceOverride }
@@ -368,6 +377,97 @@ export class ReadAloudController {
     const speed = prefs.speed;
     const mode: ReadAloudMode = request.mode ?? prefs.mode;
     const canSwitchMode = request.canSwitchMode !== false;
+
+    if (request.transport === "expressive") {
+      if (request.capability.expressiveVoice === "unavailable") {
+        this.#setSnapshot({
+          ...this.#snapshot,
+          phase: "idle",
+          sourceId: undefined,
+          originLabel: undefined,
+          canReturn: false,
+          engine: undefined,
+          mode,
+          canSwitchMode: false,
+          speed,
+          segmentIndex: 0,
+          segmentCount: 0,
+          notice: undefined,
+          error:
+            request.capability.expressiveUnavailableReason ??
+            "Expressive playback is unavailable. Check Settings › Voice, images & video.",
+          errorSourceId: request.sourceId,
+        });
+        return;
+      }
+      if (
+        request.capability.expressiveVoice !== "ready" ||
+        request.capability.client?.synthesizeExpressive === undefined
+      ) {
+        this.#setSnapshot({
+          ...this.#snapshot,
+          phase: "idle",
+          sourceId: undefined,
+          originLabel: undefined,
+          canReturn: false,
+          engine: undefined,
+          mode,
+          canSwitchMode: false,
+          speed,
+          segmentIndex: 0,
+          segmentCount: 0,
+          notice: undefined,
+          error: undefined,
+          errorSourceId: undefined,
+        });
+        return;
+      }
+      const spokenText =
+        mode === "brief" ? briefSpokenReply(rawText, { outcome: request.outcome }) : rawText;
+      if (spokenText.trim().length === 0) return;
+      const pieces = readAloudPieces(spokenText);
+      if (pieces.length === 0) return;
+      this.#claimForegroundAcrossWindows();
+      const session: ProviderSession = {
+        engine: "provider",
+        transport: "expressive",
+        runId,
+        sourceId: request.sourceId,
+        originLabel: request.originLabel,
+        rawText,
+        outcome: request.outcome,
+        mode,
+        canSwitchMode,
+        onReturn: request.onReturn,
+        capability: request.capability,
+        client: request.capability.client,
+        pieces,
+        abortController: new AbortController(),
+        buffered: new Map(),
+        inFlight: new Map(),
+        index: 0,
+        pausedWhileLoading: false,
+        currentAudio: undefined,
+      };
+      this.#session = session;
+      this.#setSnapshot({
+        phase: "loading",
+        sourceId: session.sourceId,
+        originLabel: session.originLabel,
+        canReturn: session.onReturn !== undefined,
+        engine: "expressive",
+        mode,
+        canSwitchMode,
+        speed,
+        segmentIndex: 0,
+        segmentCount: pieces.length,
+        notice: EXPRESSIVE_PARAPHRASE_NOTICE,
+        error: undefined,
+        errorSourceId: undefined,
+      });
+      await this.#loadAndPlayProviderPiece(session, 0);
+      return;
+    }
 
     if (request.capability.voice === "unavailable") {
       this.#setSnapshot({
@@ -422,6 +522,7 @@ export class ReadAloudController {
       if (pieces.length === 0) return;
       const session: ProviderSession = {
         engine: "provider",
+        transport: "synthesis",
         runId,
         sourceId: request.sourceId,
         originLabel: request.originLabel,
@@ -542,8 +643,22 @@ export class ReadAloudController {
     const existing = session.inFlight.get(index);
     if (existing !== undefined) return existing;
     const piece = session.pieces[index] ?? "";
-    const promise = session.client
-      .synthesize({ text: piece, signal: session.abortController.signal })
+    const requestPromise =
+      session.transport === "expressive"
+        ? session.client.synthesizeExpressive !== undefined
+          ? session.client.synthesizeExpressive({
+              text: piece,
+              signal: session.abortController.signal,
+            })
+          : Promise.reject(
+              new SpeechClientFailure({
+                message: "Expressive playback is unavailable.",
+                status: 0,
+                category: "unavailable",
+              }),
+            )
+        : session.client.synthesize({ text: piece, signal: session.abortController.signal });
+    const promise = requestPromise
       .then((result) => {
         session.inFlight.delete(index);
         if (session.runId === this.#runId) {
@@ -562,6 +677,9 @@ export class ReadAloudController {
   }
 
   #prefetchNextProviderPiece(session: ProviderSession): void {
+    // Expressive Realtime playback stays strictly one piece at a time so Stop
+    // never pays for an unplayed prefetched response.
+    if (session.transport === "expressive") return;
     if (session.runId !== this.#runId || this.#snapshot.phase !== "speaking") return;
     const nextIndex = session.index + 1;
     if (nextIndex >= session.pieces.length) return;

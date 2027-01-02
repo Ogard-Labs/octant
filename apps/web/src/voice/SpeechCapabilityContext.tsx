@@ -7,6 +7,7 @@ import type {
   VoiceSettings,
 } from "@octant/contracts";
 import {
+  expressivePlaybackStatusOf,
   LOCAL_SPEECH_DOWNLOADING_REASON,
   OPENAI_TRANSCRIPTION_RETIREMENT_AT_MS,
   OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
@@ -14,6 +15,7 @@ import {
   openAiTranscriptionRetirementFor,
   openAiTtsRetirementFor,
   speechStatusOf,
+  VOICE_EXPRESSIVE_PLAYBACK_TARGET,
 } from "@octant/domain";
 import {
   createContext,
@@ -84,6 +86,8 @@ export interface SpeechCapability {
    * still resolves and enforces on every call.
    */
   readonly status: SpeechStatusResponse;
+  /** Readiness of opt-in, host-only expressive Realtime playback (`gpt-realtime-2.1-mini`). */
+  readonly expressivePlayback: SpeechCapabilityStatus;
   /** Asks the host again, after something that may have made its engine ready. */
   readonly refresh: () => void;
   /** Opens Settings at the given voice target, where this host supports it. */
@@ -97,6 +101,10 @@ export interface SpeechCapability {
 const NO_SPEECH: SpeechCapability = {
   client: undefined,
   status: speechStatusOf({}, []),
+  expressivePlayback: {
+    status: "unconfigured",
+    settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+  },
   refresh: () => undefined,
 };
 
@@ -124,10 +132,34 @@ export interface SpeechCapabilityProviderProps {
  * the host is asked, and asked again when the window regains focus. Until it
  * answers ready, no microphone is offered.
  */
+function sameSpeechCapabilityStatus(
+  left: SpeechCapabilityStatus | undefined,
+  right: SpeechCapabilityStatus | undefined,
+): boolean {
+  if (left === right) return true;
+  if (left === undefined || right === undefined || left.status !== right.status) return false;
+  if (left.status === "ready" && right.status === "ready") {
+    return (
+      ("providerInstanceId" in left ? left.providerInstanceId : undefined) ===
+        ("providerInstanceId" in right ? right.providerInstanceId : undefined) &&
+      ("modelId" in left ? left.modelId : undefined) ===
+        ("modelId" in right ? right.modelId : undefined) &&
+      ("engine" in left ? left.engine : undefined) ===
+        ("engine" in right ? right.engine : undefined)
+    );
+  }
+  if (left.status === "unavailable" && right.status === "unavailable") {
+    return left.reason === right.reason;
+  }
+  return left.status === "unconfigured" && right.status === "unconfigured";
+}
+
 export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   const local = props.settings.transcriptionEngine !== undefined;
+  const expressiveConfigured = props.settings.expressivePlayback !== undefined;
   const client = props.client;
   const [hostTranscription, setHostTranscription] = useState<SpeechCapabilityStatus>();
+  const [hostExpressive, setHostExpressive] = useState<SpeechCapabilityStatus>();
   const [asked, setAsked] = useState(0);
   const refresh = useCallback(() => setAsked((count) => count + 1), []);
   const hasOpenSettings = props.onOpenSettings !== undefined;
@@ -139,20 +171,31 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   );
 
   useEffect(() => {
-    if (!local || client === undefined) {
+    if ((!local && !expressiveConfigured) || client === undefined) {
       setHostTranscription(undefined);
+      setHostExpressive(undefined);
       return undefined;
     }
     let live = true;
     const read = (upgradeOnly: boolean) => {
       // A read on focus only ever turns the microphone on. A slow or busy
       // helper must not take it away mid-dictation; a model that is gone is
-      // said by the host when the clip is sent.
+      // said by the host when the clip is sent. Expressive playback also reads
+      // authoritative host status so paired browsers see it as unavailable.
       client.status().then(
         (status) => {
           if (!live) return;
-          if (upgradeOnly && status.transcription.status !== "ready") return;
-          setHostTranscription(status.transcription);
+          if (local && (!upgradeOnly || status.transcription.status === "ready")) {
+            setHostTranscription((prev) =>
+              sameSpeechCapabilityStatus(prev, status.transcription) ? prev : status.transcription,
+            );
+          }
+          if (expressiveConfigured && status.expressivePlayback !== undefined) {
+            const nextExpressive = status.expressivePlayback;
+            setHostExpressive((prev) =>
+              sameSpeechCapabilityStatus(prev, nextExpressive) ? prev : nextExpressive,
+            );
+          }
         },
         () => undefined,
       );
@@ -164,7 +207,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
       live = false;
       window.removeEventListener("focus", onFocus);
     };
-  }, [client, local, props.settings.language, asked]);
+  }, [client, local, expressiveConfigured, props.settings.language, asked]);
 
   // A download outlives the Settings page that started it. While the host says
   // one is under way, ask again now and then, so the microphone appears when
@@ -207,6 +250,10 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
       local && hostTranscription !== undefined
         ? { ...status, transcription: hostTranscription }
         : status;
+    const expressivePlayback =
+      expressiveConfigured && hostExpressive !== undefined
+        ? hostExpressive
+        : expressivePlaybackStatusOf(props.settings, props.instances);
     const streamingSupported =
       effectiveStatus.transcription.status === "ready" &&
       ("engine" in effectiveStatus.transcription
@@ -224,6 +271,7 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
             }
           : client,
       status: effectiveStatus,
+      expressivePlayback,
       refresh,
       ...(hasOpenSettings ? { openSettings } : {}),
       ...(props.settings.language === undefined
@@ -234,7 +282,9 @@ export function SpeechCapabilityProvider(props: SpeechCapabilityProviderProps) {
   }, [
     client,
     local,
+    expressiveConfigured,
     hostTranscription,
+    hostExpressive,
     policyNow,
     props.settings,
     props.instances,

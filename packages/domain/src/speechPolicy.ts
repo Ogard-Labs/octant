@@ -1,6 +1,7 @@
 import {
   MAX_VOICE_DICTIONARY_TERMS,
   MAX_VOICE_TRANSCRIPTION_LANGUAGES,
+  OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
   OPENAI_TRANSCRIPTION_MODEL_PRESET,
   SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS,
   type OpenAiCompatibleProviderInstance,
@@ -30,6 +31,12 @@ export const VOICE_SYNTHESIS_TARGET: SettingsDeepLink = {
   setting: "synthesis",
 };
 
+/** Deep link to the opt-in Voice expressive Realtime playback setting. */
+export const VOICE_EXPRESSIVE_PLAYBACK_TARGET: SettingsDeepLink = {
+  section: "voice",
+  setting: "expressive-playback",
+};
+
 /**
  * OpenAI retires its classic `/audio/speech` text-to-speech models
  * (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` and their snapshots) at this instant.
@@ -56,9 +63,100 @@ export const OPENAI_GPT_TRANSCRIBE_MODEL_ID = OPENAI_TRANSCRIPTION_MODEL_PRESET;
 const RETIRED_OPENAI_TTS_MODEL_PATTERN =
   /^(?:tts-1(?:-hd)?(?:-[a-z0-9-]+)?|gpt-4o-mini-tts(?:-[a-z0-9-]+)?)$/;
 const OPENAI_GPT_TRANSCRIBE_MODEL_PATTERN = /^gpt-transcribe(?:-[a-z0-9-]+)?$/;
+const OPENAI_EXPRESSIVE_REALTIME_MODEL_PATTERN = /^gpt-realtime-2\.1-mini(?:-[a-z0-9-]+)?$/;
 const RETIRED_OPENAI_TRANSCRIPTION_SNAPSHOT_ID = "gpt-4o-mini-transcribe-2025-03-20";
 const RETIRED_OPENAI_TRANSCRIPTION_MODEL_PATTERN =
   /^(?:whisper-1(?:-[a-z0-9-]+)?|gpt-4o-transcribe(?:-[a-z0-9-]+)?|gpt-4o-mini-transcribe(?:-[a-z0-9-]+)?)$/;
+
+/** Whether `modelId` is OpenAI's `gpt-realtime-2.1-mini` expressive playback model (or snapshot). */
+export function isOpenAiExpressiveRealtimeModelId(modelId: string): boolean {
+  return OPENAI_EXPRESSIVE_REALTIME_MODEL_PATTERN.test(modelId.trim().toLowerCase());
+}
+
+/** Why paired devices and agent grants cannot call host-only expressive Realtime playback. */
+export const EXPRESSIVE_PLAYBACK_PAIRED_REASON =
+  "Expressive playback works only in Octant's windows on this computer.";
+
+/**
+ * Honest pricing and paraphrase disclosure shown before enabling opt-in
+ * expressive Realtime playback (`gpt-realtime-2.1-mini`) on an OpenAI API
+ * endpoint. Reflects OpenAI's documented Realtime token rates: $20.00/1M audio
+ * output tokens and $0.60/1M text input tokens (audio input unused).
+ */
+export function openAiExpressivePricingDisclosure(input: {
+  readonly accountName: string;
+  readonly modelId?: string;
+}): string {
+  const model = input.modelId?.trim() || OPENAI_EXPRESSIVE_REALTIME_MODEL_ID;
+  return `Expressive playback uses ${model} on ${input.accountName} over OpenAI Realtime ($20.00/1M audio output tokens and $0.60/1M text input tokens) and may paraphrase or alter exact code and wording.`;
+}
+
+/** Enabled OpenAI API-key endpoints eligible for opt-in expressive Realtime playback. */
+export function listExpressivePlaybackEligibleInstances(
+  instances: ReadonlyArray<ProviderInstance>,
+): ReadonlyArray<OpenAiCompatibleProviderInstance> {
+  return instances.filter(
+    (instance): instance is OpenAiCompatibleProviderInstance =>
+      instance.enabled && isOpenAiApiSpeechEndpoint(instance),
+  );
+}
+
+/**
+ * Resolves the opt-in expressive Realtime playback setting strictly against
+ * enabled OpenAI API-key endpoints and `gpt-realtime-2.1-mini` models. Never
+ * substitutes verbatim `synthesis`, ChatGPT plan sign-in, or system voices.
+ */
+export function resolveExpressivePlaybackEndpoint(
+  ref: SpeechSynthesisEndpointRef | undefined,
+  instances: ReadonlyArray<ProviderInstance>,
+): SpeechEndpointResolution {
+  if (ref === undefined) return { status: "unconfigured" };
+  const instance = instances.find(
+    (candidate) => String(candidate.id) === String(ref.providerInstanceId),
+  );
+  if (instance === undefined) {
+    return { status: "unavailable", reason: "The chosen provider no longer exists." };
+  }
+  if (!isSpeechEligibleInstance(instance) || !isOpenAiApiBaseUrl(instance.configuration.baseUrl)) {
+    return {
+      status: "unavailable",
+      reason: "Expressive playback requires an OpenAI API key endpoint.",
+    };
+  }
+  if (!instance.enabled) {
+    return { status: "unavailable", reason: "The chosen provider is disabled." };
+  }
+  const authProblem = openAiSpeechAuthenticationProblem(instance);
+  if (authProblem !== undefined) {
+    return { status: "unavailable", reason: authProblem };
+  }
+  if (!isOpenAiExpressiveRealtimeModelId(String(ref.modelId))) {
+    return {
+      status: "unavailable",
+      reason: `Expressive playback requires ${OPENAI_EXPRESSIVE_REALTIME_MODEL_ID}.`,
+    };
+  }
+  if (ref.voice === undefined) {
+    return { status: "unavailable", reason: "No voice is chosen." };
+  }
+  return {
+    status: "ready",
+    instance,
+    modelId: ref.modelId,
+    voice: ref.voice,
+  };
+}
+
+/** Wire readiness of opt-in expressive Realtime playback on the local computer. */
+export function expressivePlaybackStatusOf(
+  settings: VoiceSettings,
+  instances: ReadonlyArray<ProviderInstance>,
+): SpeechCapabilityStatus {
+  return speechCapabilityStatus(
+    resolveExpressivePlaybackEndpoint(settings.expressivePlayback, instances),
+    VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+  );
+}
 
 const ELEVENLABS_API_HOSTS: ReadonlySet<string> = new Set([
   "api.elevenlabs.io",
@@ -528,13 +626,20 @@ export function speechStatusOf(
   instances: ReadonlyArray<ProviderInstance>,
   local: SpeechLocalEngineStatus = { status: "failed" },
   options?: SpeechPolicyClockOptions,
-): { readonly transcription: SpeechCapabilityStatus; readonly synthesis: SpeechCapabilityStatus } {
+): {
+  readonly transcription: SpeechCapabilityStatus;
+  readonly synthesis: SpeechCapabilityStatus;
+  readonly expressivePlayback?: SpeechCapabilityStatus;
+} {
   return {
     transcription: transcriptionStatusOf(settings, instances, local, options),
     synthesis: speechCapabilityStatus(
       resolveSpeechEndpoint(settings.synthesis, instances, options),
       VOICE_SYNTHESIS_TARGET,
     ),
+    ...(settings.expressivePlayback === undefined
+      ? {}
+      : { expressivePlayback: expressivePlaybackStatusOf(settings, instances) }),
   };
 }
 
@@ -573,7 +678,11 @@ export function pairedDeviceSpeechStatusOf(
   instances: ReadonlyArray<ProviderInstance>,
   access: { readonly actsAsHostPerson: boolean },
   options?: SpeechPolicyClockOptions,
-): { readonly transcription: SpeechCapabilityStatus; readonly synthesis: SpeechCapabilityStatus } {
+): {
+  readonly transcription: SpeechCapabilityStatus;
+  readonly synthesis: SpeechCapabilityStatus;
+  readonly expressivePlayback?: SpeechCapabilityStatus;
+} {
   const hostStatus = speechStatusOf(settings, instances, undefined, options);
   const sttInstance =
     settings.transcription === undefined
@@ -625,6 +734,15 @@ export function pairedDeviceSpeechStatusOf(
             settingsTarget: VOICE_SYNTHESIS_TARGET,
           }
         : hostStatus.synthesis,
+    ...(settings.expressivePlayback === undefined
+      ? {}
+      : {
+          expressivePlayback: {
+            status: "unavailable" as const,
+            reason: EXPRESSIVE_PLAYBACK_PAIRED_REASON,
+            settingsTarget: VOICE_EXPRESSIVE_PLAYBACK_TARGET,
+          },
+        }),
   };
 }
 

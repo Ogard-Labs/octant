@@ -1,5 +1,7 @@
 import {
   MAX_VOICE_TRANSCRIPTION_LANGUAGES,
+  OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
+  OPENAI_EXPRESSIVE_VOICE_PRESETS,
   OPENAI_TRANSCRIPTION_MODEL_PRESET,
   SPEECH_SYNTHESIS_VOICE_PRESETS,
   type ProviderInstanceId,
@@ -23,8 +25,10 @@ import {
   effectiveTranscriptionLanguages,
   isElevenLabsApiBaseUrl,
   isOpenAiApiSpeechEndpoint,
+  isOpenAiExpressiveRealtimeModelId,
   isOpenAiGptTranscribeModelId,
   isRetiredOpenAiTtsModelId,
+  listExpressivePlaybackEligibleInstances,
   listSpeechEligibleInstances,
   LOCAL_SPEECH_PAIRED_REASON,
   localSpeechProblem,
@@ -35,11 +39,13 @@ import {
   OPENAI_TRANSCRIPTION_SNAPSHOT_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_AT_MS,
   OPENAI_TTS_RETIREMENT_DATE_LABEL,
+  openAiExpressivePricingDisclosure,
   openAiSpeechAuthenticationProblem,
   openAiTranscriptionPricingDisclosure,
   openAiTranscriptionRetirementCutoffForModel,
   openAiTranscriptionRetirementFor,
   openAiTtsRetirementFor,
+  resolveExpressivePlaybackEndpoint,
   resolveSpeechEndpoint,
   type SpeechEndpointResolution,
   type TranscriptionDictionaryMode,
@@ -82,6 +88,7 @@ const SPEECH_SETTINGS: ReadonlySet<string> = new Set([
   "dictation-language",
   "dictation-dictionary",
   "synthesis",
+  "expressive-playback",
 ]);
 
 /**
@@ -107,6 +114,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
     );
   });
   const eligible = listSpeechEligibleInstances(instances);
+  const expressiveEligible = listExpressivePlaybackEligibleInstances(instances);
   const choices = transcriptionChoices(instances, observedStates);
   const hasOpenAiInstance = instances.some((instance) => isOpenAiApiSpeechEndpoint(instance));
   const watchCutoffs = useMemo(() => {
@@ -150,6 +158,13 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
   const synthesisResolution = resolveSpeechEndpoint(props.settings.synthesis, instances, {
     now: policyNow,
   });
+  const expressiveResolution = resolveExpressivePlaybackEndpoint(
+    props.settings.expressivePlayback,
+    instances,
+  );
+  const expressiveNeedsChange =
+    props.settings.expressivePlayback !== undefined &&
+    expressiveResolution.status === "unavailable";
   const synthesisRetirement = openAiTtsRetirementFor(
     props.settings.synthesis,
     instances,
@@ -175,9 +190,12 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
 
   const apply = (next: VoiceSettings) => props.onSettingsChange({ voice: next });
   const [speechOpen, setSpeechOpen] = useState(false);
+  const [expressiveOpen, setExpressiveOpen] = useState(false);
   const [setupGuideOpen, setSetupGuideOpen] = useState(false);
   const hasConfiguredEndpoint =
-    props.settings.transcription !== undefined || props.settings.synthesis !== undefined;
+    props.settings.transcription !== undefined ||
+    props.settings.synthesis !== undefined ||
+    props.settings.expressivePlayback !== undefined;
   const showEndpoints = eligible.length > 0 || hasConfiguredEndpoint;
   const local = useLocalEngine(props.settings.language);
   const localOffered =
@@ -454,6 +472,55 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                   >
                     {mistralSynthesisRetirement.reason}
                   </OctantAlert>
+                )}
+                {expressiveEligible.length === 0 &&
+                props.settings.expressivePlayback === undefined ? null : (
+                  <SettingRow
+                    description={describeExpressiveResolution(expressiveResolution)}
+                    focused={props.focusedSetting === settingId("expressive-playback")}
+                    label="Expressive playback (may paraphrase)"
+                    scope="app"
+                    settingId="expressive-playback"
+                  >
+                    <div className="voice-settings__test-controls">
+                      {props.settings.expressivePlayback === undefined ? null : (
+                        <OctantButton
+                          onClick={() => {
+                            const { expressivePlayback: _cleared, ...rest } = props.settings;
+                            apply(rest);
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Turn off
+                        </OctantButton>
+                      )}
+                      <OctantButton
+                        onClick={() => setExpressiveOpen(true)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        {props.settings.expressivePlayback === undefined
+                          ? "Enable expressive playback…"
+                          : expressiveNeedsChange
+                            ? "Change expressive playback"
+                            : "Change…"}
+                      </OctantButton>
+                    </div>
+                    <ExpressivePlaybackDialog
+                      current={props.settings.expressivePlayback}
+                      eligible={expressiveEligible}
+                      instances={instances}
+                      onClose={() => setExpressiveOpen(false)}
+                      onSave={(ref) => {
+                        setExpressiveOpen(false);
+                        apply({ ...props.settings, expressivePlayback: ref });
+                      }}
+                      open={expressiveOpen}
+                    />
+                  </SettingRow>
                 )}
                 <SystemVoiceSettings
                   preferredLanguage={props.settings.language}
@@ -1080,6 +1147,16 @@ function DictionaryEditor(props: {
   );
 }
 
+function describeExpressiveResolution(resolution: SpeechEndpointResolution): string {
+  if (resolution.status === "ready") {
+    return `Opt-in expressive playback uses ${String(resolution.modelId)} on ${resolution.instance.displayName}${resolution.voice === undefined ? "" : ` with the voice ${resolution.voice}`} on this computer only. It may paraphrase wording and stays separate from verbatim Read aloud and audio file narration.`;
+  }
+  if (resolution.status === "unconfigured") {
+    return `Off. Optional OpenAI Realtime playback (${OPENAI_EXPRESSIVE_REALTIME_MODEL_ID}) on this computer only; may paraphrase wording and never replaces verbatim Read aloud.`;
+  }
+  return `Expressive playback is unavailable: ${resolution.reason} Verbatim Read aloud stays separate.`;
+}
+
 function describeResolution(
   direction: "transcription" | "synthesis",
   resolution: SpeechEndpointResolution,
@@ -1248,6 +1325,14 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         : modelPresets.length > 0
           ? `Suggested models: ${modelPresets.join(", ")}. Choose a voice supported by your model.`
           : "Enter a text-to-speech model ID and voice supported by your provider.";
+  const voicePresetOptions = OPENAI_EXPRESSIVE_VOICE_PRESETS.map((preset) => ({
+    id: preset,
+    label: preset,
+  }));
+  const voiceOptions =
+    selectedVoice.length > 0 && !voicePresetOptions.some((option) => option.id === selectedVoice)
+      ? [...voicePresetOptions, { id: selectedVoice, label: selectedVoice }]
+      : voicePresetOptions;
   const canSave = props.eligible.length > 0;
   const close = () => {
     setProblem(undefined);
@@ -1424,6 +1509,214 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
           {fieldError("voice")}
         </OctantField>
       ) : null}
+    </SettingsFormDialog>
+  );
+}
+
+interface ExpressivePlaybackDialogProps {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly current: SpeechSynthesisEndpointRef | undefined;
+  readonly onSave: (ref: SpeechSynthesisEndpointRef) => void;
+  readonly eligible: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
+  readonly instances: ReadonlyArray<ProviderRegistrySnapshot["instances"][number]>;
+}
+
+/**
+ * Explicit opt-in confirmation for host-only OpenAI Realtime expressive
+ * playback (`gpt-realtime-2.1-mini`). Shows the chosen OpenAI account, model,
+ * token-based Realtime pricing, and paraphrase disclosure before saving.
+ */
+function ExpressivePlaybackDialog(props: ExpressivePlaybackDialogProps) {
+  const [problem, setProblem] = useState<
+    { readonly field: "provider" | "model" | "voice"; readonly text: string } | undefined
+  >(undefined);
+  const fieldId = useId();
+  const options = props.eligible.map((instance) => ({
+    id: String(instance.id),
+    label: instance.displayName,
+  }));
+  const currentInstanceId =
+    props.current === undefined ? undefined : String(props.current.providerInstanceId);
+  const selectOptions =
+    currentInstanceId !== undefined && !options.some((option) => option.id === currentInstanceId)
+      ? [
+          ...options,
+          {
+            id: currentInstanceId,
+            label:
+              props.instances.find((instance) => String(instance.id) === currentInstanceId)
+                ?.displayName ?? "Removed provider",
+          },
+        ]
+      : options;
+  const initialProviderId = currentInstanceId ?? selectOptions[0]?.id ?? "";
+  const initialModelId =
+    props.current?.modelId === undefined
+      ? OPENAI_EXPRESSIVE_REALTIME_MODEL_ID
+      : String(props.current.modelId);
+  const initialVoice =
+    props.current?.voice === undefined
+      ? OPENAI_EXPRESSIVE_VOICE_PRESETS[0]
+      : String(props.current.voice);
+  const [selectedProviderId, setSelectedProviderId] = useState(initialProviderId);
+  const [typedModelId, setTypedModelId] = useState(initialModelId);
+  const [selectedVoice, setSelectedVoice] = useState(initialVoice);
+
+  useEffect(() => {
+    if (props.open) {
+      setSelectedProviderId(initialProviderId);
+      setTypedModelId(initialModelId);
+      setSelectedVoice(initialVoice);
+      setProblem(undefined);
+    }
+  }, [props.open, initialProviderId, initialModelId, initialVoice]);
+
+  const selectedInstance = props.instances.find(
+    (instance) => String(instance.id) === selectedProviderId,
+  );
+  const disclosure = openAiExpressivePricingDisclosure({
+    accountName: selectedInstance?.displayName ?? "your OpenAI account",
+    modelId: typedModelId.trim() || OPENAI_EXPRESSIVE_REALTIME_MODEL_ID,
+  });
+  const voicePresetOptions = OPENAI_EXPRESSIVE_VOICE_PRESETS.map((preset) => ({
+    id: preset,
+    label: preset,
+  }));
+  const voiceOptions =
+    selectedVoice.length > 0 && !voicePresetOptions.some((option) => option.id === selectedVoice)
+      ? [...voicePresetOptions, { id: selectedVoice, label: selectedVoice }]
+      : voicePresetOptions;
+  const canSave = props.eligible.length > 0;
+
+  const close = () => {
+    setProblem(undefined);
+    props.onClose();
+  };
+  const clear = (field: "provider" | "model" | "voice") => {
+    if (problem?.field === field) setProblem(undefined);
+  };
+  const invalid = (field: "provider" | "model" | "voice") =>
+    problem?.field === field
+      ? { "aria-describedby": `${fieldId}-${field}-error`, "aria-invalid": true as const }
+      : {};
+  const fieldError = (field: "provider" | "model" | "voice") =>
+    problem?.field === field ? (
+      <OctantFieldError id={`${fieldId}-${field}-error`}>{problem.text}</OctantFieldError>
+    ) : null;
+
+  return (
+    <SettingsFormDialog
+      description={`${disclosure} Runs only in Octant windows on this computer, with no microphone, tools, or saved session history, and never replaces verbatim Read aloud, paired read-aloud, or audio file narration.`}
+      onClose={close}
+      onSubmit={(event) => {
+        const data = new FormData(event.currentTarget);
+        const providerInstanceId = String(data.get("providerInstanceId") ?? "").trim();
+        const modelId = String(data.get("modelId") ?? "").trim();
+        const voice = String(data.get("voice") ?? "").trim();
+        if (providerInstanceId.length === 0) {
+          setProblem({ field: "provider", text: "Choose an OpenAI API key provider." });
+          return;
+        }
+        const submittedInstance = props.instances.find(
+          (instance) => String(instance.id) === providerInstanceId,
+        );
+        if (submittedInstance === undefined || !isOpenAiApiSpeechEndpoint(submittedInstance)) {
+          const authProblem =
+            submittedInstance !== undefined && submittedInstance.driverKind === "openai-compatible"
+              ? openAiSpeechAuthenticationProblem(submittedInstance)
+              : undefined;
+          setProblem({
+            field: "provider",
+            text: authProblem ?? "Expressive playback requires an OpenAI API key endpoint.",
+          });
+          return;
+        }
+        if (!isOpenAiExpressiveRealtimeModelId(modelId)) {
+          setProblem({
+            field: "model",
+            text: `Expressive playback requires ${OPENAI_EXPRESSIVE_REALTIME_MODEL_ID}.`,
+          });
+          return;
+        }
+        if (voice.length === 0) {
+          setProblem({ field: "voice", text: "Choose a voice." });
+          return;
+        }
+        setProblem(undefined);
+        props.onSave({
+          providerInstanceId: providerInstanceId as ProviderInstanceId,
+          modelId: modelId as ProviderModelId,
+          voice: voice as SpeechSynthesisVoice,
+        });
+      }}
+      open={props.open}
+      reason="Add an OpenAI API key endpoint first to enable expressive playback."
+      submitDisabled={!canSave}
+      submitLabel="Enable expressive playback"
+      title="Expressive playback (may paraphrase)"
+    >
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-provider`}>OpenAI account</OctantFieldLabel>
+        <OctantSelectField
+          aria-label="Expressive playback provider"
+          {...(problem?.field === "provider"
+            ? { "aria-describedby": `${fieldId}-provider-error` }
+            : {})}
+          className="settings-view__select window-no-drag"
+          disabled={selectOptions.length === 0}
+          id={`${fieldId}-provider`}
+          name="providerInstanceId"
+          onValueChange={(value) => {
+            setSelectedProviderId(value);
+            clear("provider");
+          }}
+          options={
+            selectOptions.length === 0
+              ? [{ id: "", label: "No OpenAI API key provider" }]
+              : selectOptions
+          }
+          value={selectedProviderId}
+        />
+        {fieldError("provider")}
+      </OctantField>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-model`}>Model</OctantFieldLabel>
+        <OctantInput
+          aria-label="Expressive playback model"
+          className="window-no-drag"
+          {...invalid("model")}
+          id={`${fieldId}-model`}
+          name="modelId"
+          onChange={(event) => {
+            setTypedModelId(event.currentTarget.value);
+            clear("model");
+          }}
+          placeholder={OPENAI_EXPRESSIVE_REALTIME_MODEL_ID}
+          spellCheck={false}
+          value={typedModelId}
+        />
+        {fieldError("model")}
+      </OctantField>
+      <OctantField>
+        <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
+        <OctantSelectField
+          aria-label="Expressive playback voice"
+          {...(problem?.field === "voice"
+            ? { "aria-describedby": `${fieldId}-voice-error` }
+            : {})}
+          className="settings-view__select window-no-drag"
+          id={`${fieldId}-voice`}
+          name="voice"
+          onValueChange={(value) => {
+            setSelectedVoice(value);
+            clear("voice");
+          }}
+          options={voiceOptions}
+          value={selectedVoice}
+        />
+        {fieldError("voice")}
+      </OctantField>
     </SettingsFormDialog>
   );
 }

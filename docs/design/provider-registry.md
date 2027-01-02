@@ -913,10 +913,33 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   choose one. The host serves `/api/speech/status`, `/api/speech/transcriptions`,
   `/api/speech/transcriptions/streams*`, `/api/speech/live-sessions*`,
   `/api/speech/voices`, `/api/speech/coordinator/briefing`,
-  `/api/speech/coordinator/follow-up`, and `/api/speech/synthesis` behind
+  `/api/speech/coordinator/follow-up`, `/api/speech/synthesis`, and
+  `/api/speech/expressive` behind
   window authority, sniffs and bounds the audio, persists nothing, and reports
   each direction `ready`, `unconfigured`, or `unavailable` with the Settings
-  link that fixes it. Mistral presets default to Voxtral 3
+  link that fixes it.
+  **Expressive playback** (`voice.expressivePlayback`) is an explicit, opt-in,
+  host-only OpenAI Realtime playback path (`gpt-realtime-2.1-mini`, API-key
+  authenticated across OpenAI's official `*.api.openai.com` hosts, never
+  ChatGPT plan sign-in) served solely to the host's own local windows through
+  `POST /api/speech/expressive` (paired devices and agent-grant sessions are
+  refused with `403` and reported `unavailable`). Each call opens one fresh
+  stateless WebSocket (`conversation: "none"`, `output_modalities: ["audio"]`,
+  `tools: []`, `tool_choice: "none"`, `max_output_tokens: 4096`, 24 kHz mono
+  PCM16, zero microphone/`audio.input` or VAD), bounds input text to 4,096
+  characters, audio output to 6 MiB, and connect/idle/total time to 10s/15s/90s,
+  wraps validated PCM16 into an in-memory `audio/wav` response with `no-store`,
+  immediately cancels and fails closed on tool calls, non-audio text, malformed
+  PCM, or Stop with zero retries or fallback, and zeroes partial buffers on
+  error or cancellation. Settings › Voice, images & video discloses Realtime
+  pricing (`$20.00/1M` audio output tokens + `$0.60/1M` text input tokens) and
+  the paraphrase caveat before opt-in; playback surfaces label expressive
+  playback as `(may paraphrase)` and never prefetch extra pieces or replace
+  verbatim Read aloud, paired read-aloud, or `octant_narrate`. Advancing the
+  SQLite store version for `voice.expressivePlayback` (migration 166) means a
+  data directory opened by this build cannot be downgraded to an older Octant
+  build, while newer windows talking to an older host strip
+  `voice.expressivePlayback` first on save fallback. Mistral presets default to Voxtral 3
   (`voxtral-mini-transcribe-3-0`, `voxtral-mini-transcribe-realtime-3-0`,
   `voxtral-mini-tts-3-0`, and Norwegian voice Lars `voice_3134`), while retiring
   Voxtral 2 models on `api.mistral.ai` warn before 30 April 2027 UTC and fail

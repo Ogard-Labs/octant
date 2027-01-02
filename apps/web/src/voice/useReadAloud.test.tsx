@@ -115,6 +115,7 @@ function Reader(props: {
   return (
     <div data-testid={props.id ?? "reader"}>
       <button onClick={() => void readAloud.speak(props.text)}>read</button>
+      <button onClick={() => void readAloud.speakExpressive(props.text)}>expressive</button>
       <button onClick={readAloud.pause}>pause</button>
       <button onClick={readAloud.resume}>resume</button>
       <button onClick={readAloud.stop}>stop</button>
@@ -584,5 +585,53 @@ describe("reading a reply aloud on the computer", () => {
     await user.click(screen.getByRole("button", { name: "Dictate message" }));
     await waitFor(() => expect(screen.getByTestId("window-a-state").textContent).toBe("quiet"));
     expect(systemCancel).toHaveBeenCalled();
+  });
+
+  it("plays opt-in expressive playback with paraphrase label, zero prefetch, Stop cancellation, and zero fallback on failure", async () => {
+    const systemSpeak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak: systemSpeak, cancel: vi.fn() });
+    const fake = fakeSpeechClient();
+    const openAiInstance = {
+      ...speechTestInstances()[0]!,
+      displayName: "OpenAI",
+      configuration: {
+        ...speechTestInstances()[0]!.configuration,
+        baseUrl: "https://api.openai.com/v1",
+      },
+    };
+    const longReply = `${"First paragraph sentence. ".repeat(200)}\n\n${"Second paragraph sentence. ".repeat(200)}`;
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={fake.client}
+        instances={[openAiInstance as never]}
+        settings={speechTestSettings({ synthesis: true, expressivePlayback: true })}
+      >
+        <Reader id="expr" label="Release check" text={longReply} />
+        <ReadAloudBar />
+      </SpeechCapabilityProvider>,
+    );
+
+    await user.click(screen.getByText("expressive"));
+    await waitFor(() => expect(FakeAudio.instances).toHaveLength(1));
+    // Expressive playback must NOT prefetch the next piece while piece 1 plays.
+    expect(fake.synthesizeExpressive).toHaveBeenCalledTimes(1);
+    expect(fake.synthesize).not.toHaveBeenCalled();
+    expect(systemSpeak).not.toHaveBeenCalled();
+    const bar = screen.getByRole("region", { name: "Read aloud playback" });
+    expect(bar.textContent).toContain("Expressive playback");
+    expect(bar.textContent).toContain("may paraphrase");
+
+    // Stop cancels playback immediately without fetching the second piece.
+    await user.click(within(bar).getByRole("button", { name: "Stop reading" }));
+    expect(FakeAudio.instances[0]?.paused).toBe(true);
+    expect(fake.synthesizeExpressive).toHaveBeenCalledTimes(1);
+
+    // Failures never fall back to verbatim synthesis or system speech.
+    fake.synthesizeExpressive.mockRejectedValueOnce(new Error("boom"));
+    await user.click(screen.getByText("expressive"));
+    await waitFor(() => expect(screen.getByTestId("error").textContent).toBeTruthy());
+    expect(fake.synthesize).not.toHaveBeenCalled();
+    expect(systemSpeak).not.toHaveBeenCalled();
   });
 });

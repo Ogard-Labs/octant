@@ -9,6 +9,7 @@ import { SettingsDeepLink } from "./settings";
  * suggestions are never rewritten on save.
  */
 export const OPENAI_TRANSCRIPTION_MODEL_PRESET = "gpt-transcribe" as const;
+export const OPENAI_EXPRESSIVE_REALTIME_MODEL_ID = "gpt-realtime-2.1-mini" as const;
 export const SPEECH_TRANSCRIPTION_MODEL_PRESETS = [
   "gpt-transcribe",
   "gpt-4o-mini-transcribe",
@@ -27,6 +28,16 @@ export const SPEECH_SYNTHESIS_VOICE_PRESETS = [
   "sage",
   "shimmer",
 ] as const;
+export const OPENAI_EXPRESSIVE_VOICE_PRESETS = [
+  "alloy",
+  "ash",
+  "ballad",
+  "coral",
+  "echo",
+  "sage",
+  "shimmer",
+  "verse",
+] as const;
 
 export const MISTRAL_VOXTRAL_3_TRANSCRIPTION_PRESETS = [
   "voxtral-mini-transcribe-3-0",
@@ -42,6 +53,10 @@ export const SPEECH_TRANSCRIPTION_MAX_AUDIO_BYTES = 10_485_760;
 export const SPEECH_TRANSCRIPT_MAX_CHARACTERS = 100_000;
 export const SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS = 4_096;
 export const SPEECH_SYNTHESIS_MAX_AUDIO_BYTES = 10_485_760;
+/** Maximum PCM16 bytes buffered per opt-in expressive Realtime piece (6 MiB, ~2.1 min at 24 kHz). */
+export const SPEECH_EXPRESSIVE_MAX_AUDIO_BYTES = 6 * 1_024 * 1_024;
+/** Sample rate (Hz) of uncompressed mono PCM16 returned by OpenAI Realtime expressive playback. */
+export const SPEECH_EXPRESSIVE_PCM_SAMPLE_RATE = 24_000;
 /** Concurrent voice requests one host serves per direction; the rest are refused, not queued. */
 export const SPEECH_HOST_CONCURRENCY = 2;
 
@@ -143,6 +158,12 @@ export const VoiceSettings = Schema.Struct({
   transcriptionEngine: Schema.optional(SpeechLocalEngine),
   transcription: Schema.optional(SpeechEndpointRef),
   synthesis: Schema.optional(SpeechSynthesisEndpointRef),
+  /**
+   * Optional, host-only expressive Realtime playback (`gpt-realtime-2.1-mini`).
+   * Strictly separate from verbatim `synthesis`, paired read-aloud, and
+   * `octant_narrate` file synthesis: absent means expressive playback stays off.
+   */
+  expressivePlayback: Schema.optional(SpeechSynthesisEndpointRef),
   /** The primary language dictation assumes when a request names none; absent lets the model detect it. */
   language: Schema.optional(SpeechTranscriptionLanguage),
   /**
@@ -183,6 +204,14 @@ export const SpeechSynthesisRequest = Schema.Struct({
 });
 export type SpeechSynthesisRequest = typeof SpeechSynthesisRequest.Type;
 
+export const SpeechExpressiveRequest = Schema.Struct({
+  text: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(SPEECH_SYNTHESIS_MAX_TEXT_CHARACTERS),
+  ),
+});
+export type SpeechExpressiveRequest = typeof SpeechExpressiveRequest.Type;
+
 /**
  * Honest readiness of one speech direction. `ready` names the endpoint the
  * host would call, or the engine that runs on the host itself. `unconfigured` means Settings holds nothing for it, and
@@ -218,6 +247,7 @@ export type SpeechCapabilityStatus = typeof SpeechCapabilityStatus.Type;
 export const SpeechStatusResponse = Schema.Struct({
   transcription: SpeechCapabilityStatus,
   synthesis: SpeechCapabilityStatus,
+  expressivePlayback: Schema.optional(SpeechCapabilityStatus),
 });
 export type SpeechStatusResponse = typeof SpeechStatusResponse.Type;
 
@@ -369,6 +399,10 @@ export const decodeSpeechTranscript = Schema.decodeUnknownSync(
 );
 export const decodeSpeechSynthesisRequest = Schema.decodeUnknownSync(
   SpeechSynthesisRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeSpeechExpressiveRequest = Schema.decodeUnknownSync(
+  SpeechExpressiveRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeSpeechCapabilityStatus = Schema.decodeUnknownSync(

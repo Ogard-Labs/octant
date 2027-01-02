@@ -235,4 +235,91 @@ describe("TurnActions", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("shows opt-in Expressive playback only when configured and invokes synthesizeExpressive without touching verbatim synthesis", async () => {
+    class FakeAudio {
+      static instances: Array<FakeAudio> = [];
+      paused = false;
+      constructor(_src: string) {
+        FakeAudio.instances.push(this);
+      }
+      addEventListener() {}
+      async play() {}
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal("Audio", FakeAudio);
+    const prevCreate = URL.createObjectURL;
+    const prevRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => "blob:expressive");
+    URL.revokeObjectURL = vi.fn();
+    try {
+      const openAiInstance = {
+        ...speechTestInstances()[0]!,
+        displayName: "OpenAI",
+        configuration: {
+          ...speechTestInstances()[0]!.configuration,
+          baseUrl: "https://api.openai.com/v1",
+        },
+      };
+      const { client, synthesize, synthesizeExpressive } = fakeSpeechClient();
+      const onOpenSettings = vi.fn();
+
+      // Unconfigured: no expressive button is shown.
+      const view = render(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={[openAiInstance as never]}
+          onOpenSettings={onOpenSettings}
+          settings={speechTestSettings({ synthesis: true })}
+        >
+          <TurnActions copyValue="Hello expressive." latest outcome="completed" />
+        </SpeechCapabilityProvider>,
+      );
+      expect(screen.queryByRole("button", { name: /Expressive playback/i })).toBeNull();
+
+      // Configured: separate opt-in button calls synthesizeExpressive, never verbatim synthesize.
+      view.rerender(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={[openAiInstance as never]}
+          onOpenSettings={onOpenSettings}
+          settings={speechTestSettings({ synthesis: true, expressivePlayback: true })}
+        >
+          <TurnActions copyValue="Hello expressive." latest outcome="completed" />
+        </SpeechCapabilityProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Expressive playback (may paraphrase)" }));
+      await waitFor(() => expect(synthesizeExpressive).toHaveBeenCalledTimes(1));
+      expect(synthesize).not.toHaveBeenCalled();
+
+      // Stop reading pauses audio immediately.
+      fireEvent.click(screen.getByRole("button", { name: "Stop reading" }));
+      expect(FakeAudio.instances[0]?.paused).toBe(true);
+
+      // Unavailable expressive route opens Settings at expressive-playback.
+      view.rerender(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={[{ ...openAiInstance, enabled: false } as never]}
+          onOpenSettings={onOpenSettings}
+          settings={speechTestSettings({ expressivePlayback: true })}
+        >
+          <TurnActions copyValue="Hello expressive." latest outcome="completed" />
+        </SpeechCapabilityProvider>,
+      );
+      const repair = screen.getByRole("button", { name: /Change expressive playback/i });
+      expect(repair).toBeEnabled();
+      fireEvent.click(repair);
+      expect(onOpenSettings).toHaveBeenCalledWith({
+        section: "voice",
+        setting: "expressive-playback",
+      });
+    } finally {
+      URL.createObjectURL = prevCreate;
+      URL.revokeObjectURL = prevRevoke;
+      vi.unstubAllGlobals();
+    }
+  });
 });

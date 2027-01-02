@@ -51,6 +51,13 @@ import {
   type CompatibleHttpLimits,
 } from "../providers/openAiCompatibleEndpoint";
 
+export {
+  expressiveRealtimeSocketUrlFor,
+  synthesizeExpressiveRealtime,
+  type ExpressiveRealtimeLimits,
+  type ExpressiveRealtimeOptions,
+} from "./openaiRealtimeExpressiveAdapter";
+
 export type SpeechTranscriptionResult =
   | { readonly status: "completed"; readonly text: string }
   | { readonly status: "failed"; readonly providerFailure: ProviderFailure };
