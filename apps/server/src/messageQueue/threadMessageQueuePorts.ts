@@ -30,6 +30,7 @@ import {
   type CleanedUpWorktreeStanding,
   standingAttemptOutcome,
 } from "@octant/domain";
+import { OCTANT_HARNESS_OFF_MESSAGE } from "@octant/domain/octant-harness-policy";
 import { Effect } from "effect";
 import type {
   FolderlessThreadService,
@@ -372,6 +373,18 @@ function readFacts(
   };
 }
 
+/**
+ * What a send that threw tells the queue. While Octant Harness is off a mode
+ * refuses before it records anything, so the queue holds for the person to
+ * resume. After any other error only the mode's own record can say whether the
+ * message started.
+ */
+function thrownAdmission(error: unknown): Awaited<ReturnType<ThreadMessageQueueModePort["admit"]>> {
+  return error instanceof Error && error.message === OCTANT_HARNESS_OFF_MESSAGE
+    ? { status: "refused", reason: "admission-refused" }
+    : { status: "unknown" };
+}
+
 export function createThreadMessageQueuePort(
   deps: ThreadMessageQueuePortDependencies,
 ): ThreadMessageQueueModePort {
@@ -699,7 +712,7 @@ export function createThreadMessageQueuePort(
                     resolve({ status: "unknown" });
                   }
                 },
-                () => resolve({ status: "unknown" }),
+                (error: unknown) => resolve(thrownAdmission(error)),
               );
           });
         }
@@ -784,8 +797,8 @@ export function createThreadMessageQueuePort(
         return result.kind === "provider-turn-state"
           ? { status: "accepted" }
           : { status: "refused", reason: "admission-refused" };
-      } catch {
-        return { status: "unknown" };
+      } catch (error) {
+        return thrownAdmission(error);
       }
     },
   };

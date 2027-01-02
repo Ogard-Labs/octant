@@ -54,7 +54,8 @@ and remove the endpoints.
   conversation, whose model is fixed. Any other thread without a folder can be
   made and read, since its model can still be changed. Its send is refused, or
   runs on Chat's fallback where the person chose one on another account.
-  A refused message leaves a snoozed or settled thread as it was.
+  A refused message leaves a snoozed or settled thread as it was, and one from
+  the thread's queue stays there, held as refused, until the person resumes it.
   Compact on a Code thread would open its session, so it is refused as
   `provider-unavailable`.
 - **What runs, finishes.** Turning it off ends no turn that is running and its
