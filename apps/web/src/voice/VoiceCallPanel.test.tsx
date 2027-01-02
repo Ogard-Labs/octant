@@ -7,7 +7,11 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpeechCapabilityProvider } from "./SpeechCapabilityContext";
 import { fakeSpeechClient, speechTestInstances, speechTestSettings } from "./speechTestSupport";
-import { useRegisterVoiceCallTarget, useVoiceCall } from "./VoiceCallContext";
+import {
+  useRegisterVoiceCallTarget,
+  useVoiceCall,
+  type VoiceCallThreadBridge,
+} from "./VoiceCallContext";
 import { VoiceCallPanel } from "./VoiceCallPanel";
 
 afterEach(() => {
@@ -875,76 +879,6 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Listening"));
   });
 
-  it("says why an open thread holds its messages, and listens again once it takes them", async () => {
-    const off =
-      "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
-    function HeldThread() {
-      const call = useVoiceCall()!;
-      const [held, setHeld] = useState<string>();
-      useRegisterVoiceCallTarget({
-        target: {
-          mode: "code",
-          threadId: "thread-held",
-          title: "Fix voice calls",
-          agentLabel: "Octant",
-          hostLabel: "This computer",
-        },
-        canSubmit: held === undefined,
-        heldReason: held,
-        pendingDecisions: 0,
-        submitUtterance: async () => ({ ok: true }),
-      });
-      const thread = call.getTargetBridge("code", "thread-held");
-      return (
-        <div>
-          <button
-            onClick={() =>
-              thread !== undefined &&
-              call.requestStartCall({
-                target: thread.target,
-                consent: {
-                  audioDestination: "This Mac",
-                  transcriptRecipient: thread.target.title,
-                  agentLabel: thread.target.agentLabel,
-                  submissionBehavior: "Submits finalized turns once.",
-                  billingDisclosure: "Standard.",
-                },
-              })
-            }
-            type="button"
-          >
-            Open call
-          </button>
-          <button onClick={() => setHeld(off)} type="button">
-            Hold messages
-          </button>
-          <button onClick={() => setHeld(undefined)} type="button">
-            Take messages
-          </button>
-          <VoiceCallPanel />
-        </div>
-      );
-    }
-
-    const user = userEvent.setup();
-    render(
-      <SpeechCapabilityProvider client={undefined} instances={[]} settings={{}}>
-        <HeldThread />
-      </SpeechCapabilityProvider>,
-    );
-    await user.click(screen.getByRole("button", { name: "Open call" }));
-    await user.click(screen.getByRole("button", { name: "Start call" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Listening");
-
-    await user.click(screen.getByRole("button", { name: "Hold messages" }));
-    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
-    expect(screen.getByRole("status")).toHaveTextContent("Needs you");
-
-    await user.click(screen.getByRole("button", { name: "Take messages" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Listening"));
-    expect(screen.queryByText(off)).not.toBeInTheDocument();
-  });
-
   it("sends 'Tell me how to...' normally to the coordinator, updates live consent audioDestination, and drops late briefings from ended calls", async () => {
     const submitCoord = vi.fn(async () => ({ ok: true as const }));
     const coordinatorFollowUp = vi.fn();
@@ -1212,5 +1146,197 @@ describe("VoiceCallPanel and foreground call lifecycle", () => {
       "aria-pressed",
       "true",
     );
+  });
+});
+
+describe("a call to a thread that holds its messages", () => {
+  const off =
+    "Octant Harness is off. Turn it on in Settings › Octant Harness, or choose another model.";
+  const status = () => screen.getByRole("status");
+  const press = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+    user.click(screen.getByRole("button", { name }));
+
+  /** An open thread whose hold, answer and approval card the test decides. */
+  function HeldThread(props: { readonly submit: VoiceCallThreadBridge["submitUtterance"] }) {
+    const call = useVoiceCall()!;
+    const [held, setHeld] = useState<string>();
+    const [cards, setCards] = useState(0);
+    const [answer, setAnswer] = useState<string>();
+    useRegisterVoiceCallTarget({
+      target: {
+        mode: "code",
+        threadId: "thread-held",
+        title: "Fix voice calls",
+        agentLabel: "Octant",
+        hostLabel: "This computer",
+      },
+      canSubmit: held === undefined,
+      heldReason: held,
+      pendingDecisions: cards,
+      ...(answer === undefined ? {} : { latestCommittedReply: { key: answer, text: answer } }),
+      submitUtterance: props.submit,
+    });
+    const thread = call.getTargetBridge("code", "thread-held");
+    const does = {
+      "Open call": () =>
+        thread !== undefined &&
+        call.requestStartCall({
+          target: thread.target,
+          consent: {
+            audioDestination: "This Mac",
+            transcriptRecipient: thread.target.title,
+            agentLabel: thread.target.agentLabel,
+            submissionBehavior: "Submits finalized turns once.",
+            billingDisclosure: "Standard.",
+          },
+        }),
+      "Hold messages": () => setHeld(off),
+      "Take messages": () => setHeld(undefined),
+      "Raise card": () => setCards(1),
+      "Answer card": () => setCards(0),
+      "Finish turn": () => setAnswer("All 42 tests passed cleanly."),
+      "Speak turn": () =>
+        void call.receiveFinalUtterance({
+          utteranceId: "u-held",
+          spokenText: "Check the failing tests.",
+        }),
+    };
+    return (
+      <div>
+        {Object.entries(does).map(([name, run]) => (
+          <button key={name} onClick={run} type="button">
+            {name}
+          </button>
+        ))}
+        <VoiceCallPanel />
+      </div>
+    );
+  }
+
+  async function startCall(
+    submit: VoiceCallThreadBridge["submitUtterance"] = async () => ({ ok: true }),
+    client?: SpeechClient,
+  ) {
+    const user = userEvent.setup();
+    render(
+      <SpeechCapabilityProvider
+        client={client}
+        instances={client === undefined ? [] : speechTestInstances()}
+        settings={client === undefined ? {} : speechTestSettings({ transcription: true })}
+      >
+        <HeldThread submit={submit} />
+      </SpeechCapabilityProvider>,
+    );
+    await press(user, "Open call");
+    await press(user, "Start call");
+    expect(status()).toHaveTextContent("Listening");
+    return user;
+  }
+
+  it("says why whatever is pressed meanwhile, and listens again once the thread takes messages", async () => {
+    const user = await startCall();
+    await press(user, "Hold messages");
+    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+    expect(status()).toHaveTextContent("Needs you");
+    expect(screen.getByRole("button", { name: "Finish now" })).toBeDisabled();
+
+    await press(user, "Mute");
+    expect(status()).toHaveTextContent("Muted");
+    await press(user, "Unmute");
+    expect(status()).toHaveTextContent("Needs you");
+    await press(user, "Hold to talk");
+    expect(screen.getByRole("button", { name: "Press and hold to speak" })).toBeDisabled();
+    expect(screen.getByText(off)).toBeVisible();
+
+    await press(user, "Take messages");
+    await waitFor(() => expect(status()).toHaveTextContent("Listening"));
+    expect(screen.queryByText(off)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Press and hold to speak" })).toBeEnabled();
+  });
+
+  it("keeps a turn that was still being written down as the hold began, and sends it once", async () => {
+    const submit = vi.fn(async () => ({ ok: true as const }));
+    const user = await startCall(submit);
+    await press(user, "Hold messages");
+    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+    await press(user, "Speak turn");
+    expect(await screen.findByLabelText("Confirm spoken request")).toHaveTextContent(
+      "Check the failing tests.",
+    );
+    expect(screen.getByRole("button", { name: "Send to agent" })).toBeDisabled();
+    expect(screen.getByText(off)).toBeVisible();
+    expect(submit).not.toHaveBeenCalled();
+
+    await press(user, "Take messages");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Send to agent" })).toBeEnabled(),
+    );
+    await press(user, "Send to agent");
+    await waitFor(() => expect(status()).toHaveTextContent("Working"));
+    expect(submit).toHaveBeenCalledOnce();
+    expect(submit).toHaveBeenCalledWith("u-held", "Check the failing tests.");
+  });
+
+  it("keeps the words of a message the thread refused, and drops the old reason with the hold", async () => {
+    const submit = vi
+      .fn<VoiceCallThreadBridge["submitUtterance"]>()
+      .mockResolvedValueOnce({ ok: false, message: off })
+      .mockResolvedValue({ ok: true });
+    const user = await startCall(submit);
+    await press(user, "Speak turn");
+    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+    const review = screen.getByLabelText("Confirm spoken request");
+    expect(review).toHaveTextContent("Check the failing tests.");
+    // Nothing was said in the thread, and the microphone may hand the turn over twice.
+    expect(screen.queryByLabelText("Call captions")).not.toBeInTheDocument();
+    await press(user, "Speak turn");
+
+    await press(user, "Hold messages");
+    await press(user, "Take messages");
+    await waitFor(() => expect(screen.queryByText(off)).not.toBeInTheDocument());
+    await press(user, "Send to agent");
+    await waitFor(() => expect(status()).toHaveTextContent("Working"));
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenLastCalledWith(expect.any(String), "Check the failing tests.");
+    expect(screen.queryByLabelText("Confirm spoken request")).not.toBeInTheDocument();
+  });
+
+  it("still reads out the answer of a turn that was running when the hold began", async () => {
+    const user = await startCall();
+    await press(user, "Speak turn");
+    await waitFor(() => expect(status()).toHaveTextContent("Working"));
+    await press(user, "Hold messages");
+    await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+    expect(status()).toHaveTextContent("Working");
+
+    await press(user, "Finish turn");
+    await waitFor(() => expect(status()).toHaveTextContent("Speaking"));
+    expect(screen.getByText(/All 42 tests passed cleanly/)).toBeVisible();
+    await press(user, "Interrupt");
+    expect(status()).toHaveTextContent("Needs you");
+    expect(screen.getByText(off)).toBeVisible();
+  });
+
+  it("opens no microphone when a card is answered during the hold, only once the hold ends", async () => {
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] }));
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia } });
+    try {
+      const user = await startCall(undefined, fakeSpeechClient().client);
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledOnce());
+      await press(user, "Raise card");
+      await waitFor(() => expect(screen.getByText(/paused for approval/)).toBeVisible());
+      await press(user, "Hold messages");
+      // The card comes first: the turn that runs waits for it.
+      expect(screen.getByText(/paused for approval/)).toBeVisible();
+      await press(user, "Answer card");
+      await waitFor(() => expect(screen.getByText(off)).toBeVisible());
+      expect(getUserMedia).toHaveBeenCalledOnce();
+
+      await press(user, "Take messages");
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+      expect(status()).toHaveTextContent("Listening");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

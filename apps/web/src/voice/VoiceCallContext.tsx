@@ -136,6 +136,12 @@ export interface ActiveVoiceCall {
   readonly pendingUtterance: VoiceCallPendingUtterance | undefined;
   readonly briefingSources: ReadonlyArray<VoiceCallBriefingSource>;
   readonly statusNote: string | undefined;
+  /**
+   * Why the thread takes no message now, with the microphone paused. It stands
+   * beside `state` and `statusNote`, which go on following the call, so nothing
+   * the person presses meanwhile takes the reason away.
+   */
+  readonly heldReason: string | undefined;
   readonly pendingApprovals: number;
   readonly canReturn: boolean;
   readonly canRequestBriefing: boolean;
@@ -189,6 +195,42 @@ function makeId(prefix: string): string {
 
 function targetKey(mode: string, threadId: string): string {
   return `${mode}:${threadId}`;
+}
+
+const APPROVAL_NOTE = "Action needed on screen. Microphone paused for approval.";
+const REVIEW_NOTE = "Review before sending to the thread.";
+const CLOSED_NOTE = "This thread is no longer open for new turns.";
+
+/** The call as its thread starts to hold messages, or takes them again. */
+function withHold(call: ActiveVoiceCall, heldReason: string | undefined): ActiveVoiceCall {
+  if (heldReason !== undefined) return { ...call, heldReason, holdingToTalk: false };
+  // A turn that still runs, or is being read aloud, goes on saying so.
+  if (call.state === "working" || call.state === "speaking") return { ...call, heldReason };
+  if (call.muted) {
+    return { ...call, heldReason, state: "muted", statusNote: "Microphone muted." };
+  }
+  if (call.pendingApprovals > 0) {
+    return { ...call, heldReason, state: "needs-you", statusNote: APPROVAL_NOTE };
+  }
+  const statusNote = call.pendingUtterance === undefined ? "Listening." : REVIEW_NOTE;
+  return { ...call, heldReason, state: "listening", statusNote };
+}
+
+/**
+ * The call after the thread refused a message. Nothing was sent, so its words
+ * go back to where the person sends or discards them. They get a new id: the
+ * driver may hand the first one over twice, and it counts only once.
+ */
+function withWordsKept(
+  call: ActiveVoiceCall,
+  utteranceId: string,
+  words: Omit<VoiceCallPendingUtterance, "utteranceId">,
+): ActiveVoiceCall {
+  return {
+    ...call,
+    captions: call.captions.filter((caption) => caption.id !== utteranceId),
+    pendingUtterance: call.pendingUtterance ?? { ...words, utteranceId: makeId("kept") },
+  };
 }
 
 const NON_WORKER_TARGET_WORDS = new Set([
@@ -510,6 +552,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         pendingUtterance: undefined,
         briefingSources: [],
         statusNote: undefined,
+        heldReason: undefined,
         pendingApprovals: bridge?.pendingDecisions ?? 0,
         canReturn: (input.onReturn ?? bridge?.onReturn) !== undefined,
         canRequestBriefing:
@@ -582,7 +625,14 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   }, []);
 
   const dispatchUtterance = useCallback(
-    async (utteranceId: string, text: string) => {
+    async (
+      utteranceId: string,
+      text: string,
+      words: Omit<VoiceCallPendingUtterance, "utteranceId"> = {
+        spokenText: text,
+        scopeChanged: false,
+      },
+    ) => {
       const currentCallAtDispatch = activeCallRef.current;
       if (
         callUsedBridgeRef.current &&
@@ -714,7 +764,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             current === undefined || current.callId !== originCallId
               ? current
               : {
-                  ...current,
+                  ...withWordsKept(current, utteranceId, words),
                   state: current.muted
                     ? "muted"
                     : current.pendingApprovals > 0
@@ -731,7 +781,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
           current === undefined || current.callId !== currentCallAtDispatch?.callId
             ? current
             : {
-                ...current,
+                ...withWordsKept(current, utteranceId, words),
                 state: current.muted
                   ? "muted"
                   : current.pendingApprovals > 0
@@ -841,7 +891,9 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         reformulated !== undefined &&
         reformulated.length > 0 &&
         reformulated.toLowerCase() !== clean.toLowerCase();
+      // While the thread holds its messages the words wait on screen as well.
       const needsReview =
+        latestAfterLoad.heldReason !== undefined ||
         latestAfterLoad.reviewBeforeSend ||
         input.scopeChanged === true ||
         input.requiresReview === true ||
@@ -864,7 +916,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
                 },
                 statusNote: altered
                   ? "Voice model reworded your request — review before sending."
-                  : "Review before sending to the thread.",
+                  : REVIEW_NOTE,
               },
         );
         return true;
@@ -890,7 +942,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             state: blocked ? "needs-you" : "listening",
             startedAtMs: Date.now(),
             statusNote: blocked
-              ? "Action needed on screen. Microphone paused for approval."
+              ? APPROVAL_NOTE
               : prev.holdToTalk
                 ? "Hold to talk enabled — press and hold to speak."
                 : "Listening — speak naturally or use Hold to talk.",
@@ -1052,6 +1104,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       current === undefined ||
       current.consentPending ||
       current.muted ||
+      current.heldReason !== undefined ||
       current.pendingApprovals > 0
     ) {
       return;
@@ -1100,6 +1153,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
       current === undefined ||
       current.consentPending ||
       current.muted ||
+      current.heldReason !== undefined ||
       current.pendingApprovals > 0
     ) {
       return;
@@ -1135,9 +1189,11 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
   }, []);
 
   const confirmPendingUtterance = useCallback(async () => {
-    const pending = activeCallRef.current?.pendingUtterance;
-    if (pending === undefined) return;
-    await dispatchUtterance(pending.utteranceId, pending.reformulatedText ?? pending.spokenText);
+    const call = activeCallRef.current;
+    const pending = call?.pendingUtterance;
+    if (pending === undefined || call?.heldReason !== undefined) return;
+    const text = pending.reformulatedText ?? pending.spokenText;
+    await dispatchUtterance(pending.utteranceId, text, pending);
   }, [dispatchUtterance]);
 
   const dismissPendingUtterance = useCallback(() => {
@@ -1297,7 +1353,8 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
 
   const setNeedsYou = useCallback((pendingApprovals: number, reason?: string) => {
     const blocked = pendingApprovals > 0;
-    driverRef.current?.setPaused(blocked);
+    // Answering the last card opens no microphone that the thread's hold keeps closed.
+    driverRef.current?.setPaused(blocked || activeCallRef.current?.heldReason !== undefined);
     setActiveCall((current) => {
       if (current === undefined || current.consentPending) return current;
       return {
@@ -1305,9 +1362,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
         pendingApprovals,
         holdingToTalk: false,
         state: blocked ? "needs-you" : current.muted ? "muted" : "listening",
-        statusNote: blocked
-          ? (reason ?? "Action needed on screen. Microphone paused for approval.")
-          : "Ready to listen.",
+        statusNote: blocked ? (reason ?? APPROVAL_NOTE) : "Ready to listen.",
       };
     });
   }, []);
@@ -1329,6 +1384,7 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             ? prev
             : {
                 ...prev,
+                heldReason: undefined,
                 holdingToTalk: false,
                 state: prev.muted ? "muted" : "needs-you",
                 statusNote: "Paused while viewing another thread — click Return to continue.",
@@ -1343,20 +1399,31 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
     submitRef.current = bridge.submitUtterance;
     if (bridge.onReturn !== undefined) returnRef.current = bridge.onReturn;
 
-    if (!bridge.canSubmit) {
-      const note = bridge.heldReason ?? "This thread is no longer open for new turns.";
+    const { heldReason } = bridge;
+    if (!bridge.canSubmit && heldReason === undefined) {
       driverRef.current?.setPaused(true);
       setActiveCall((prev) =>
-        prev === undefined || prev.statusNote === note
+        prev === undefined || (prev.statusNote === CLOSED_NOTE && prev.heldReason === undefined)
           ? prev
-          : { ...prev, holdingToTalk: false, state: "needs-you", statusNote: note },
+          : {
+              ...prev,
+              heldReason: undefined,
+              holdingToTalk: false,
+              state: "needs-you",
+              statusNote: CLOSED_NOTE,
+            },
       );
       return;
     }
 
+    if (heldReason !== current.heldReason) {
+      setActiveCall((prev) =>
+        prev === undefined || prev.consentPending ? prev : withHold(prev, heldReason),
+      );
+    }
+
     // Resume capture cleanly when returning to the pinned thread or when canSubmit recovers.
-    const shouldPause = bridge.pendingDecisions > 0;
-    driverRef.current?.setPaused(shouldPause);
+    const shouldPause = heldReason !== undefined || bridge.pendingDecisions > 0;
     if (bridge.pendingDecisions !== current.pendingApprovals) {
       setNeedsYou(bridge.pendingDecisions);
     } else if (!shouldPause && current.state === "needs-you") {
@@ -1370,7 +1437,10 @@ export function VoiceCallProvider(props: VoiceCallProviderProps) {
             },
       );
     }
+    // After `setNeedsYou`, which goes by the hold as the call last showed it.
+    driverRef.current?.setPaused(shouldPause);
 
+    // A turn that was running when the hold began is still answered aloud.
     const latestReply = bridge.latestCommittedReply;
     if (
       latestReply !== undefined &&
