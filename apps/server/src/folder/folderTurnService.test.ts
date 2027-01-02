@@ -3,6 +3,7 @@ import { FolderTurnFileObserver } from "./folderTurnFileObserver";
 import { decodeProjectHookId, decodeAutomationId, decodeAutomationRunId } from "@octant/contracts";
 import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
 import { toSummary } from "../projectService";
+import type { currentUsageLimitStop } from "@octant/domain";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
   OCTANT_HARNESS_OFF_MESSAGE,
@@ -11,6 +12,7 @@ import {
 import {
   decodeSideTaskReportOwed,
   decodeStartFolderThreadTurnCommand,
+  decodeUsageResumeThreadState,
   decodeUtcTimestamp,
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
@@ -181,6 +183,21 @@ afterEach(async () => {
 });
 
 const now = "2026-08-11T12:00:00.000Z" as UtcTimestamp;
+
+function stoppedAtUsageLimit(reset: { readonly resetsAt?: string } = {}) {
+  return {
+    kind: "waiting",
+    failure: {
+      category: "rate-limited",
+      message: "Usage limit reached.",
+      usageLimit: {
+        kind: "exhausted",
+        ...(reset.resetsAt === undefined ? {} : { resetsAt: decodeUtcTimestamp(reset.resetsAt) }),
+      },
+    },
+  } as const;
+}
+
 const ids = {
   window: decodeWindowId("72000000-0000-4000-8000-000000000001"),
   project: decodeProjectId("72000000-0000-4000-8000-000000000002"),
@@ -870,6 +887,7 @@ describe("FolderTurnService", () => {
     await fixture.service.startFirstTurn(ids.window, startCommand());
     await fixture.waitForIdle();
     expect(fixture.service.isTurnActive(ids.thread)).toBe(true);
+    expect(fixture.service.waitsAtUsageLimit(ids.thread)).toBe(false);
     const next = decodeFolderTurnRequestId(randomUUID());
     await fixture.service.startFirstTurn(ids.window, {
       ...startCommand(),
@@ -880,6 +898,56 @@ describe("FolderTurnService", () => {
     expect(fixture.projection.lookup(ids.request)?.status).toBe("waiting");
     expect(fixture.projection.lookup(next)?.status).toBe("completed");
     expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+  });
+
+  it.each([
+    ["names a reset ahead", true, { resetsAt: "2026-08-11T17:00:00.000Z" }],
+    ["names a reset that has passed", false, { resetsAt: "2026-08-11T11:00:00.000Z" }],
+    ["names no reset", false, {}],
+  ] as const)(
+    "has no turn under way at a usage limit that %s, and still waits for it: %s",
+    async (_limit, waits, reset) => {
+      const fixture = serviceFixture({
+        turnRuntime: { run: async () => stoppedAtUsageLimit(reset) },
+        stopKeptSession: async () => true,
+      });
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+
+      expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+      expect(await fixture.service.releaseSessionForCompaction(ids.thread)).toBe(true);
+      expect(fixture.service.waitsAtUsageLimit(ids.thread)).toBe(waits);
+    },
+  );
+
+  it("waits at a usage limit until the thread leaves the account, and for a resume the person chose", async () => {
+    const resetsAt = "2026-08-11T17:00:00.000Z";
+    const stopId = String(startCommand().turnId);
+    let recorded: Parameters<typeof currentUsageLimitStop>[0] = {};
+    const fixture = serviceFixture({
+      turnRuntime: { run: async () => stoppedAtUsageLimit({ resetsAt }) },
+      threadAtLimit: () => recorded,
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+    expect(fixture.service.waitsAtUsageLimit(ids.thread)).toBe(true);
+
+    recorded = { providerHandoff: { releasedStopId: stopId } };
+    expect(fixture.service.waitsAtUsageLimit(ids.thread)).toBe(false);
+
+    const usageResume = decodeUsageResumeThreadState({
+      status: "scheduled",
+      record: {
+        threadId: ids.thread,
+        turnId: stopId,
+        providerInstanceId: ids.provider,
+        usageLimit: { kind: "exhausted", resetsAt },
+        scheduledAt: now,
+        resetsAt,
+      },
+    });
+    recorded = { ...recorded, usageResume };
+    expect(fixture.service.waitsAtUsageLimit(ids.thread)).toBe(true);
   });
 
   it("hands the thread's runtime scratch to its turn", async () => {
@@ -7255,6 +7323,16 @@ describe("FolderTurnService", () => {
       expect(fixture.persistence.journal.append.mock.calls).toHaveLength(appends);
     });
 
+    it("rewinds past a turn that stopped at a usage limit", async () => {
+      const fixture = serviceFixture({ turnRuntime: { run: async () => stoppedAtUsageLimit() } });
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+
+      await expect(
+        fixture.service.rewindThread(ids.window, rewindFrom(ids.request)),
+      ).resolves.toMatchObject({ removedTurns: 1, prompt: startCommand().prompt });
+    });
+
     it("refuses to rewind while a turn of the thread runs, and keeps every turn", async () => {
       let release: () => void = () => undefined;
       const run = vi.fn(
@@ -9205,6 +9283,8 @@ function serviceFixture(
     readonly admitPrompt?: FolderTurnServiceDependencies["admitPrompt"];
     /** Read on every thread read, so a test can adopt a session between reads. */
     readonly adoptedSession?: () => FolderThreadAdoptedSession | undefined;
+    /** What the thread has recorded of its usage-limit stop: a move that released it, a resume. */
+    readonly threadAtLimit?: () => Parameters<typeof currentUsageLimitStop>[0];
   } = {},
 ) {
   const projection = new FolderTurnProjection();
@@ -9340,6 +9420,7 @@ function serviceFixture(
         updatedAt: now,
       }),
     ),
+    ...(options.threadAtLimit === undefined ? {} : { readForHostExport: options.threadAtLimit }),
   };
   const projects = {
     bootstrap: vi.fn(async () => ({

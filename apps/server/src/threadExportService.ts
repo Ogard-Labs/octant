@@ -41,6 +41,7 @@ import {
   buildThreadExportBundle,
   collectOmissions,
   decideThreadExportAccess,
+  folderTurnEnded,
   threadExportContainsForbiddenKey,
   transcriptWithCounts,
   type ThreadExportActorKind,
@@ -586,7 +587,7 @@ export class ThreadExportService {
     const entries: ThreadExportTranscriptEntry[] = [];
     let inProgress = 0;
     for (const turn of read.turns) {
-      if (IN_PROGRESS.has(turn.status)) inProgress += 1;
+      if (!folderTurnEnded(turn)) inProgress += 1;
       if (turn.transcript.length === 0) {
         entries.push({
           role: "user",

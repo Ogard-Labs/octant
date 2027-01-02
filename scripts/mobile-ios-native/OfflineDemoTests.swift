@@ -1,5 +1,11 @@
 import XCTest
 
+/// How long something the test needs may take to show, or to go. A hosted
+/// Simulator has stood still for up to 73 seconds in the middle of a test, most
+/// often at its first keyboard. A wait ends as soon as it is met, so a passing
+/// run takes no longer for it.
+private let patience: TimeInterval = 90
+
 final class OfflineDemoTests: XCTestCase {
     @MainActor
     private var app: XCUIApplication { XCUIApplication(bundleIdentifier: "app.octant.mobile") }
@@ -16,7 +22,7 @@ final class OfflineDemoTests: XCTestCase {
 
     @MainActor
     private func tap(_ control: XCUIElement) {
-        XCTAssertTrue(control.waitForExistence(timeout: 15))
+        XCTAssertTrue(control.waitForExistence(timeout: patience))
         XCTAssertTrue(control.isEnabled)
         XCTAssertTrue(control.isHittable)
         XCTAssertGreaterThan(control.frame.width, 0)
@@ -51,7 +57,7 @@ final class OfflineDemoTests: XCTestCase {
         noteRepeat(name)
         perform()
         XCTAssertTrue(
-            effect.waitForExistence(timeout: 15),
+            effect.waitForExistence(timeout: patience),
             "OCTANT_GESTURE \(name): no effect after 2 attempts; \(screenFacts())"
         )
     }
@@ -84,7 +90,7 @@ final class OfflineDemoTests: XCTestCase {
         noteRepeat(name, "opened a row")
         tap(app.navigationBars.buttons["BackButton"].firstMatch)
         XCTAssertTrue(
-            place.waitForExistence(timeout: 15),
+            place.waitForExistence(timeout: patience),
             "OCTANT_GESTURE \(name): the place did not come back; \(screenFacts())"
         )
         swipe()
@@ -111,7 +117,7 @@ final class OfflineDemoTests: XCTestCase {
     @MainActor
     private func enterDemo() {
         let demo = element("mobile-entry-demo")
-        XCTAssertTrue(demo.waitForExistence(timeout: 15))
+        XCTAssertTrue(demo.waitForExistence(timeout: patience))
         // At the largest text sizes the demo starts below the fold. The drag keeps
         // to the page's margin, so it cannot land as a tap on a way to connect.
         let window = app.windows.firstMatch
@@ -137,11 +143,11 @@ final class OfflineDemoTests: XCTestCase {
             tap(demo)
         }
         XCTAssertTrue(
-            banner.waitForExistence(timeout: 15),
+            banner.waitForExistence(timeout: patience),
             "OCTANT_GESTURE entry-demo: no demo after the tap; \(screenFacts())"
         )
         // The place mounts after the banner on a slow runner.
-        XCTAssertTrue(element("mobile-threads").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("mobile-threads").waitForExistence(timeout: patience))
     }
 
     /// Every place in the system's bar, photographed and left on Threads again.
@@ -154,7 +160,7 @@ final class OfflineDemoTests: XCTestCase {
         ] {
             // By the name VoiceOver says: the system bar's items carry no identifier.
             tap(placeTab(tab))
-            XCTAssertTrue(element(screen).waitForExistence(timeout: 15))
+            XCTAssertTrue(element(screen).waitForExistence(timeout: patience))
             let evidence = XCTAttachment(screenshot: app.screenshot())
             evidence.name = "Place \(screen)"
             evidence.lifetime = .keepAlways
@@ -176,7 +182,7 @@ final class OfflineDemoTests: XCTestCase {
         let filter = element("mobile-threads-filter-host")
         tap(filter)
         let host = app.buttons["Studio Mac"].firstMatch
-        let opened = host.waitForExistence(timeout: 15)
+        let opened = host.waitForExistence(timeout: patience)
         let evidence = XCTAttachment(screenshot: app.screenshot())
         evidence.name = "Filter menu"
         evidence.lifetime = .keepAlways
@@ -186,10 +192,10 @@ final class OfflineDemoTests: XCTestCase {
         let row = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "mobile-home-thread-row-code")
         ).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15))
+        XCTAssertTrue(row.waitForExistence(timeout: patience))
         row.press(forDuration: 1.2)
         let settle = app.buttons["Settle"].firstMatch
-        let offered = settle.waitForExistence(timeout: 15)
+        let offered = settle.waitForExistence(timeout: patience)
         let menu = XCTAttachment(screenshot: app.screenshot())
         menu.name = "Row menu"
         menu.lifetime = .keepAlways
@@ -199,7 +205,7 @@ final class OfflineDemoTests: XCTestCase {
         XCTAssertTrue(offered, "OCTANT_GESTURE row-long-press: no menu after 1 attempt; \(screenFacts())")
         // Outside the menu, the lifted row, and the Dynamic Island, which closes it and changes nothing.
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()
-        XCTAssertTrue(settle.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(settle.waitForNonExistence(timeout: patience))
     }
 
     private enum ContextControl: String {
@@ -233,7 +239,7 @@ final class OfflineDemoTests: XCTestCase {
         tap(revealedBarButton(app.buttons["New thread"].firstMatch))
         let input = element("mobile-composer-input")
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 15))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: patience))
         tap(input)
         XCTAssertLessThanOrEqual(input.frame.maxY, keyboard.frame.minY)
         XCTAssertLessThanOrEqual(element("mobile-composer-send").frame.maxY, keyboard.frame.minY)
@@ -270,11 +276,11 @@ final class OfflineDemoTests: XCTestCase {
         composer.lifetime = .keepAlways
         add(composer)
         tap(element("mobile-composer-send"))
-        XCTAssertTrue(element("mobile-thread-screen").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("mobile-thread-screen").waitForExistence(timeout: patience))
         let reply = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS %@", "This is a sample reply to \"" + prompt + "\"")
         ).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 15))
+        XCTAssertTrue(reply.waitForExistence(timeout: patience))
         let transcript = element("mobile-thread-transcript")
         let followUpComposer = element("mobile-thread-composer")
         XCTAssertTrue(transcript.exists)
@@ -328,7 +334,7 @@ final class OfflineDemoTests: XCTestCase {
         createReply("Native iOS sample reply")
         XCUIDevice.shared.press(.home)
         app.activate()
-        XCTAssertTrue(element("mobile-thread-screen").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("mobile-thread-screen").waitForExistence(timeout: patience))
         XCTAssertTrue(element("mobile-mock-banner").exists)
         tap(element("mobile-demo-leave"))
         enterDemo()
@@ -337,7 +343,7 @@ final class OfflineDemoTests: XCTestCase {
         ).firstMatch.exists)
         app.terminate()
         app.launch()
-        XCTAssertTrue(element("mobile-entry-demo").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("mobile-entry-demo").waitForExistence(timeout: patience))
         app.terminate()
     }
 
@@ -358,7 +364,7 @@ final class OfflineDemoTests: XCTestCase {
         visitPlaces()
         createReply("Native iOS large text reply")
         tap(element("mobile-demo-leave"))
-        XCTAssertTrue(element("mobile-entry-demo").waitForExistence(timeout: 15))
+        XCTAssertTrue(element("mobile-entry-demo").waitForExistence(timeout: patience))
         app.terminate()
     }
 
@@ -381,10 +387,10 @@ final class OfflineDemoTests: XCTestCase {
             ("2.0.1", "Updated to 2.0.1.", "2.0.1"),
         ] {
             tap(check)
-            XCTAssertTrue(apply.waitForExistence(timeout: 15))
+            XCTAssertTrue(apply.waitForExistence(timeout: patience))
             XCTAssertEqual(apply.label, "Update to \(target) on Linux Studio")
             tap(apply)
-            XCTAssertTrue(element("mobile-host-updates-retry-\(host)").waitForExistence(timeout: 15))
+            XCTAssertTrue(element("mobile-host-updates-retry-\(host)").waitForExistence(timeout: patience))
             XCTAssertTrue(phone.descendants(matching: .any).matching(
                 NSPredicate(format: "label BEGINSWITH %@", "Waiting for the computer to confirm this update")
             ).firstMatch.exists)
@@ -393,12 +399,12 @@ final class OfflineDemoTests: XCTestCase {
             XCTAssertTrue(phone.wait(for: .runningBackground, timeout: 5) || phone.state == .runningBackgroundSuspended)
             phone.activate()
             let prompt = "Reconnect to check the update to \(target). No new update will start."
-            XCTAssertTrue(phone.staticTexts[prompt].waitForExistence(timeout: 15))
+            XCTAssertTrue(phone.staticTexts[prompt].waitForExistence(timeout: patience))
             XCTAssertFalse(apply.exists)
             tap(element("mobile-host-reconnect-\(host)"))
             // The two intermediate progress messages are checked with a
             // controlled clock. A slow Simulator may skip either one.
-            XCTAssertTrue(phone.staticTexts[result].waitForExistence(timeout: 30))
+            XCTAssertTrue(phone.staticTexts[result].waitForExistence(timeout: patience))
             XCTAssertTrue(phone.staticTexts.matching(
                 NSPredicate(format: "label BEGINSWITH %@", "Octant \(running) ·")
             ).firstMatch.exists)
@@ -429,10 +435,10 @@ final class OfflineDemoTests: XCTestCase {
         let question = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Where is your Octant Connect?")
         ).firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 15))
+        XCTAssertTrue(question.waitForExistence(timeout: patience))
         // The choice does not open a keyboard; the address tap must open it.
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: patience))
         let atRest = settledTop(question)
         gesture("connect-address-tap", until: keyboard) { tap(address) }
         // The page once jumped up behind the bar as the keyboard opened.
@@ -522,7 +528,7 @@ final class OfflineDemoTests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(1))
         }
-        XCTAssertTrue(screen.waitForExistence(timeout: 15), "Still locked; \(screenFacts())")
+        XCTAssertTrue(screen.waitForExistence(timeout: patience), "Still locked; \(screenFacts())")
     }
 
     /// Drives the app through steps a person writes, for looking at a screen by

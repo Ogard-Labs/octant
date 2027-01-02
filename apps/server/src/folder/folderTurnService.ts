@@ -187,6 +187,9 @@ import {
   accumulateTurnUsage,
   decideConversationSession,
   decideFolderTurnAuthority,
+  currentUsageLimitStop,
+  folderTurnEnded,
+  usageLimitStillHolds,
   describedImageText,
   assertProviderAllowedByProjectPolicy,
   ProjectProviderPolicyRejected,
@@ -5282,16 +5285,38 @@ export class FolderTurnService {
     });
   }
 
-  /** Whether a turn on this thread is accepted, running, or waiting on the person. */
+  /**
+   * Whether a turn on this thread has yet to end: accepted, running, or
+   * waiting on the person. One that stopped at a usage limit has ended; what
+   * the thread then still waits for is `waitsAtUsageLimit`.
+   */
   isTurnActive(threadId: ThreadId): boolean {
     if (this.#turns.active.has(threadId) || this.#runningAccess.has(threadId)) return true;
     // A waiting turn keeps its historical status when a later one takes
     // over. Only a wait on the latest turn still holds the thread.
     const turns = this.#projection.listForThread(threadId);
+    const latest = turns.at(-1);
     return (
-      turns.at(-1)?.status === "waiting" ||
+      (latest !== undefined && !folderTurnEnded(latest)) ||
       turns.some((turn) => turn.status === "accepted" || turn.status === "running")
     );
+  }
+
+  /**
+   * Whether the thread still waits for the usage limit its latest turn stopped
+   * at. A wake-up, a message's wake and a Project hook's follow-up ask here
+   * before they start a turn: it would stop at the limit again, and end a
+   * Resume at reset the person chose.
+   */
+  waitsAtUsageLimit(threadId: ThreadId): boolean {
+    const latest = this.#projection.latestForThread(threadId);
+    if (latest === undefined) return false;
+    const stop = currentUsageLimitStop(this.#threads.readForHostExport?.(threadId) ?? {}, {
+      state: latest.status,
+      limit: latest.failure?.usageLimit,
+      turnId: String(latest.turnId),
+    });
+    return stop !== undefined && usageLimitStillHolds(stop, Date.parse(this.#clock()));
   }
 
   async #sideChatReturnContributions(

@@ -154,6 +154,7 @@ function harness(
     readonly canAccessProject?: (windowId: WindowId, projectId: ProjectId) => boolean;
     readonly readModelOptions?: WorkCoordinatorServiceOptions["readModelOptions"];
     readonly latestTurn?: WorkCoordinatorServiceOptions["latestTurn"];
+    readonly usageLimitCleared?: WorkCoordinatorServiceOptions["usageLimitCleared"];
     readonly onWorkerNotice?: WorkCoordinatorServiceOptions["onWorkerNotice"];
     readonly onWorkerStarted?: WorkCoordinatorServiceOptions["onWorkerStarted"];
     readonly workerChangeWouldWake?: WorkCoordinatorServiceOptions["workerChangeWouldWake"];
@@ -264,6 +265,9 @@ function harness(
         const id = latestTurns.get(threadId);
         return id === undefined ? undefined : { id, failed: false };
       }),
+    ...(overrides.usageLimitCleared === undefined
+      ? {}
+      : { usageLimitCleared: overrides.usageLimitCleared }),
     ...(overrides.onWorkerNotice === undefined ? {} : { onWorkerNotice: overrides.onWorkerNotice }),
     ...(overrides.onWorkerStarted === undefined
       ? {}
@@ -806,6 +810,49 @@ describe("WorkCoordinatorService", () => {
       coordinatorThreadId: ids.coordinator,
       workerThreadId: worker.id,
       state: "idle",
+    });
+  });
+
+  it("wakes a coordinator that stopped at a usage limit once the limit has cleared", async () => {
+    const cleared = new Set<string>();
+    const onWorkerNotice = vi.fn(async () => true);
+    const h = harness({ onWorkerNotice, usageLimitCleared: (threadId) => cleared.has(threadId) });
+    await h.designateCoordinator();
+    const worker = makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator });
+    h.threads.set(worker.id, worker);
+    h.threadStates.set(ids.coordinator, "waiting-for-person");
+    h.threadStates.set(worker.id, "working");
+    await h.service.sweep();
+    h.threadStates.set(worker.id, "idle");
+    await h.service.sweep();
+    expect(onWorkerNotice).not.toHaveBeenCalled();
+    cleared.add(ids.coordinator);
+    await h.service.sweep();
+    await h.service.sweep();
+    expect(onWorkerNotice).toHaveBeenCalledExactlyOnceWith({
+      coordinatorThreadId: ids.coordinator,
+      workerThreadId: worker.id,
+      state: "idle",
+    });
+  });
+
+  it("tells a coordinator when a worker stops at a usage limit, and not again once the limit clears", async () => {
+    const cleared = new Set<string>();
+    const onWorkerNotice = vi.fn(async () => true);
+    const h = harness({ onWorkerNotice, usageLimitCleared: (threadId) => cleared.has(threadId) });
+    await h.designateCoordinator();
+    const worker = makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator });
+    h.threads.set(worker.id, worker);
+    h.threadStates.set(worker.id, "working");
+    await h.service.sweep();
+    h.threadStates.set(worker.id, "waiting-for-person");
+    await h.service.sweep();
+    cleared.add(worker.id);
+    await h.service.sweep();
+    expect(onWorkerNotice).toHaveBeenCalledExactlyOnceWith({
+      coordinatorThreadId: ids.coordinator,
+      workerThreadId: worker.id,
+      state: "waiting-for-person",
     });
   });
 

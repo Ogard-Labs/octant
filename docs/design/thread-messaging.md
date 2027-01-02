@@ -559,11 +559,12 @@ worker thread under the rules in
   to carry it, under the same decision and the same bounds as checkout threads (30 wake
   turns a thread in any hour, 10 rounds by hop count), counted in the same
   host store so a restart keeps them. Idle means an active thread that is not
-  completed and has no turn accepted, running, or waiting on a person. The
-  turn is started by the host as itself through ordinary folder admission, at
-  the thread's own level, so capacity, spend ceilings and usage limits apply
-  and every approval waits for a person; its prompt is a host sentence naming
-  the sender. Built by `WorkMessageWake`, which watches committed
+  completed, has no turn accepted, running, or waiting on a person, and does not
+  wait for a [usage limit](provider-sessions.md#interrupted-and-usage-limited-turns)
+  to reset. The turn is started by the host as itself through ordinary folder
+  admission, at the thread's own level, so capacity, spend ceilings and usage
+  limits apply and every approval waits for a person; its prompt is a host
+  sentence naming the sender. Built by `WorkMessageWake`, which watches committed
   `agent.message-sent@1` events. The host refuses a
   message between a folder thread and a checkout thread as unreachable at admission and
   again at delivery, whatever Project their records name.

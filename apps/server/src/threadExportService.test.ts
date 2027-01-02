@@ -842,6 +842,35 @@ describe("ThreadExportService", () => {
     expect(outcome.bundle.evidence.completion?.satisfactionEvidence).toBe("The brief is on disk.");
   });
 
+  it("does not count a folder turn a usage limit stopped as in progress, and counts one that waits on the person", async () => {
+    const fixture = workFixture();
+    const omissions = async (stop: Pick<FolderTurnState, "failure">) => {
+      const turns = fixture.turns.map((turn) => ({
+        ...turn,
+        status: "waiting" as const,
+        ...stop,
+      }));
+      const outcome = await service({ work: { ...fixture, turns } }).exportThread(
+        windowId as never,
+        "local-window",
+        { mode: "work", threadId: folderThreadId },
+      );
+      if (outcome.kind !== "exported") throw new Error("Not exported.");
+      return outcome.bundle.omissions;
+    };
+
+    expect(
+      await omissions({
+        failure: {
+          category: "rate-limited",
+          message: "Usage limit reached.",
+          usageLimit: { kind: "exhausted" },
+        },
+      }),
+    ).toEqual([]);
+    expect(await omissions({})).toEqual([{ kind: "in-progress", count: 1 }]);
+  });
+
   it("exports a message the person steered into a running turn after that turn's prompt, at the time it was sent", async () => {
     const fixture = workFixture();
     const steeredAt = "2026-10-03T18:00:05.000Z";

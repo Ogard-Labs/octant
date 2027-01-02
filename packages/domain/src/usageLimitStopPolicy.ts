@@ -12,6 +12,17 @@ export interface UsageLimitStopCandidate {
   readonly attemptId?: string | undefined;
 }
 
+/**
+ * Whether a folder or checkout turn stopped at a usage limit. Such a turn has
+ * ended, though it stays `waiting` so that Resume at reset still finds it.
+ */
+export function turnStoppedAtUsageLimit(turn: {
+  readonly status: string;
+  readonly failure?: { readonly usageLimit?: unknown } | undefined;
+}): boolean {
+  return turn.status === "waiting" && turn.failure?.usageLimit !== undefined;
+}
+
 export interface CurrentUsageLimitStop {
   readonly limit: ProviderUsageLimit;
   /** The thread's resume record, only when it names this stop. */
@@ -47,6 +58,19 @@ export function currentUsageLimitStop(
   const released = parkedStopReleased(thread, stopId === undefined ? undefined : String(stopId));
   if (released && resume?.status !== "scheduled") return undefined;
   return { limit: stop.limit, resume, released };
+}
+
+/**
+ * Whether a current stop still keeps the turns a host starts by itself waiting:
+ * a resume is scheduled for it, or the reset it named lies ahead. One that named
+ * no reset keeps none of them waiting, since no clock would ever let them go.
+ */
+export function usageLimitStillHolds(stop: CurrentUsageLimitStop, nowMs: number): boolean {
+  const { resetsAt } = limitedThreadFact(stop.limit);
+  return (
+    stop.resume?.status === "scheduled" ||
+    (resetsAt !== undefined && Date.parse(resetsAt) > nowMs)
+  );
 }
 
 /**

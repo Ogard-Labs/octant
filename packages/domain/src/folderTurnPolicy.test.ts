@@ -1,7 +1,7 @@
 import { decodeProjectWorkingFolderId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { decodeFolderTurnAuthority } from "@octant/contracts/folder-turns";
-import { decideFolderTurnAuthority } from "./folderTurnPolicy";
+import { decideFolderTurnAuthority, folderTurnEnded, folderTurnsToStop } from "./folderTurnPolicy";
 
 const ids = {
   project: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
@@ -136,5 +136,41 @@ describe("decideFolderTurnAuthority", () => {
         thread: { ...thread, workingDirectory: "docs" },
       }),
     ).toMatchObject({ kind: "deny", category: "stale" });
+  });
+});
+
+describe("folderTurnEnded", () => {
+  it("counts a stop at a usage limit as ended, and a wait on the person as still going", () => {
+    expect(
+      folderTurnEnded({ status: "waiting", failure: { usageLimit: { kind: "exhausted" } } }),
+    ).toBe(true);
+    expect(folderTurnEnded({ status: "waiting", failure: {} })).toBe(false);
+    expect(folderTurnEnded({ status: "waiting" })).toBe(false);
+  });
+
+  it("answers from the status of any other turn", () => {
+    const statuses = ["accepted", "running", "completed", "cancelled", "failed"] as const;
+    expect(statuses.filter((status) => folderTurnEnded({ status }))).toEqual([
+      "completed",
+      "cancelled",
+      "failed",
+    ]);
+  });
+});
+
+describe("folderTurnsToStop", () => {
+  it("names what is under way and a wait on the latest turn, never an earlier wait", () => {
+    const waitedEarlier = { status: "waiting" } as const;
+    const running = { status: "running" } as const;
+    const accepted = { status: "accepted" } as const;
+    const waitsNow = { status: "waiting" } as const;
+    expect(folderTurnsToStop([waitedEarlier, { status: "failed" }, running, accepted])).toEqual([
+      running,
+      accepted,
+    ]);
+    expect(folderTurnsToStop([waitedEarlier, { status: "completed" }, waitsNow])).toEqual([
+      waitsNow,
+    ]);
+    expect(folderTurnsToStop([waitedEarlier, { status: "completed" }])).toEqual([]);
   });
 });

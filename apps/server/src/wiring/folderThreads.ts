@@ -250,6 +250,8 @@ import {
   folderProjectNewThreadAccess,
   folderAccessOf,
   folderAccessOfMode,
+  folderTurnEnded,
+  folderTurnsToStop,
 } from "@octant/domain";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
@@ -1139,13 +1141,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         },
         cancelRunningTurn: async (windowId, threadId) => {
           let cancelled = false;
-          for (const turn of turnsOf(threadId)) {
-            if (
-              turn.status === "completed" ||
-              turn.status === "cancelled" ||
-              turn.status === "failed"
-            )
-              continue;
+          for (const turn of folderTurnsToStop(turnsOf(threadId))) {
             await folderTurnService.cancelFirstTurn(windowId, {
               kind: THREAD_COMMAND.folder.cancelTurn,
               requestId: turn.requestId,
@@ -1617,6 +1613,7 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               !current() ||
               folderTurnService.isTurnActive(thread.id) ||
               folderTurnService.isTurnStarting(thread.id) ||
+              folderTurnService.waitsAtUsageLimit(thread.id) ||
               folderTurnProjection.latestForThread(thread.id)?.requestId !== input.requestId
             )
               return false;
@@ -4345,8 +4342,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     });
     // A wake-up's turn starts the way a message wake's does: the host starts
     // it as itself and admission rechecks the thread, its Project and its
-    // authority, at the thread's own level. A thread with a turn running is
-    // busy, and the wake-up waits for it.
+    // authority, at the thread's own level. A thread with a turn running, or
+    // one that waits for a usage limit to reset, is busy, and the wake-up waits
+    // for it.
     const folderThreadWakeupPort: ThreadWakeupModePort = {
       threadOpen: (threadId) => {
         try {
@@ -4376,7 +4374,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         }
         if (
           folderTurnService.isTurnActive(thread.id) ||
-          folderTurnService.isTurnStarting(thread.id)
+          folderTurnService.isTurnStarting(thread.id) ||
+          folderTurnService.waitsAtUsageLimit(thread.id)
         ) {
           return { status: "busy" };
         }
@@ -4593,7 +4592,10 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
               ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
             };
       },
-      turnActive: (threadId) => folderTurnService.isTurnActive(decodeThreadId(threadId)),
+      turnActive: (threadId) => {
+        const id = decodeThreadId(threadId);
+        return folderTurnService.isTurnActive(id) || folderTurnService.waitsAtUsageLimit(id);
+      },
       latestTurnId: (threadId) => {
         const latest = folderTurnProjection.latestForThread(decodeThreadId(threadId));
         return latest === undefined ? undefined : String(latest.requestId);
@@ -4648,6 +4650,15 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
           activity: observeFolderThreadRuntime,
           turnUpdates: (id) => folderTurnProjection.listForThread(id),
         }).state;
+      },
+      usageLimitCleared: (threadId) => {
+        const latest = folderTurnProjection.latestForThread(threadId);
+        return (
+          latest !== undefined &&
+          folderTurnEnded(latest) &&
+          observeFolderThreadRuntime(threadId, latest).waitsOnTurnAlone === true &&
+          !folderTurnService.waitsAtUsageLimit(threadId)
+        );
       },
       latestTurn: (threadId) => {
         const latest = folderTurnProjection.latestForThread(threadId);

@@ -23,6 +23,8 @@ import {
   type CheckoutRuntimeWork,
   type ThreadWithCheckout,
   type ProjectId,
+  type ProviderUsageLimit,
+  type UsageResumeThreadState,
   type UtcTimestamp,
 } from "@octant/contracts";
 import {
@@ -30,8 +32,11 @@ import {
   buildAutomationWeeklyResolution,
   buildScheduledAutomationOccurrenceKey,
   canExhaustOnceAutomation,
+  currentUsageLimitStop,
   isAutomationRunLifecycleActive,
   reconcileMissedAutomationOccurrences,
+  turnStoppedAtUsageLimit,
+  usageLimitStillHolds,
 } from "@octant/domain";
 import { Duration, Effect, Fiber } from "effect";
 import type { AutomationDispatchPort } from "./automationDispatchPort";
@@ -161,11 +166,20 @@ export interface AutomationSchedulerServiceOptions {
   /** Only the persisted text thread; never starts or recovers a provider call. */
   readonly readThreadWithoutFolder?: (threadId: ThreadId) =>
     | {
-        readonly thread: { readonly id: ThreadId; readonly projectId?: ProjectId | undefined };
+        readonly thread: {
+          readonly id: ThreadId;
+          readonly projectId?: ProjectId | undefined;
+          readonly usageResume?: UsageResumeThreadState | undefined;
+        };
         readonly turns: ReadonlyArray<{
+          readonly id: string;
           readonly threadId: ThreadId;
           readonly submissionId?: FolderlessSubmissionId | undefined;
-          readonly attempts: ReadonlyArray<{ readonly outcome: FolderlessAttemptOutcome }>;
+          readonly attempts: ReadonlyArray<{
+            readonly id: string;
+            readonly outcome: FolderlessAttemptOutcome;
+            readonly usageLimit?: ProviderUsageLimit | undefined;
+          }>;
         }>;
       }
     | undefined;
@@ -613,13 +627,15 @@ export class AutomationSchedulerService {
           String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)))
     )
       return;
+    // A usage limit ends the run. What continues its thread later is another
+    // turn, so a run that waited for this one would hold the routine for good.
     const lifecycle =
       turn.status === "completed"
         ? "completed"
         : turn.status === "cancelled" ||
             (turn.status === "failed" && turn.failure?.category === "interrupted")
           ? "interrupted"
-          : turn.status === "failed"
+          : turn.status === "failed" || turnStoppedAtUsageLimit(turn)
             ? "failed"
             : turn.status === "waiting"
               ? "waiting"
@@ -670,7 +686,13 @@ export class AutomationSchedulerService {
       observed.prompt !== prompt
     )
       return;
-    const lifecycle = turn.status === "incomplete" ? "running" : turn.status;
+    // A usage limit ends this run too, for the same reason as in a folder thread.
+    const lifecycle =
+      turn.status === "incomplete"
+        ? "running"
+        : turnStoppedAtUsageLimit(turn)
+          ? "failed"
+          : turn.status;
     // Code journals provider completion before cleanup. A cleanup failure
     // can still replace it with waiting. After ownership ends, a stale
     // running record means the terminal write was lost. Complete loudly.
@@ -722,14 +744,25 @@ export class AutomationSchedulerService {
     const turn = view.turns.find(
       (entry) => String(entry.submissionId) === submissionId && String(entry.threadId) === threadId,
     );
-    const outcome = turn?.attempts.at(-1)?.outcome;
-    if (outcome === undefined) return;
+    const attempt = turn?.attempts.at(-1);
+    if (turn === undefined || attempt === undefined) return;
+    const { outcome } = attempt;
+    // Here a resume sends this same turn again, so the run waits while the
+    // limit's reset lies ahead or a resume is scheduled. After that nothing may
+    // ever continue the turn, and the run would hold the routine for good.
+    const stop = currentUsageLimitStop(
+      { usageResume: view.thread.usageResume },
+      { state: outcome, limit: attempt.usageLimit, turnId: turn.id, attemptId: attempt.id },
+    );
+    const leftAtLimit = stop !== undefined && !usageLimitStillHolds(stop, parseUtc(now));
     const lifecycle =
-      outcome === "completed" || outcome === "failed" || outcome === "waiting"
-        ? outcome
-        : outcome === "cancelled" || outcome === "interrupted"
-          ? "interrupted"
-          : "running";
+      outcome === "failed" || leftAtLimit
+        ? "failed"
+        : outcome === "completed" || outcome === "waiting"
+          ? outcome
+          : outcome === "cancelled" || outcome === "interrupted"
+            ? "interrupted"
+            : "running";
     this.#recordTurnLifecycle(run, lifecycle, now);
   }
 

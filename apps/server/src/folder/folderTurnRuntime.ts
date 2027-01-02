@@ -1395,16 +1395,32 @@ function outcomeFromEvents(
   }
   if (terminal?.kind === "failed") {
     const usageLimit = terminal.failure.usageLimit;
+    const category = terminal.failure.category === "rate-limited" ? "rate-limited" : "failed";
     return {
-      kind: "failed",
+      kind: stopsAtUsageLimit({ category, usageLimit }) ? "waiting" : "failed",
       failure: {
-        category: terminal.failure.category === "rate-limited" ? "rate-limited" : "failed",
+        category,
         message: truncateMessage(terminal.failure.message || "Provider turn failed."),
         ...(usageLimit === undefined ? {} : { usageLimit }),
       },
     };
   }
   return { kind: "failed", failure: { category: "failed", message: agentStoppedEarly() } };
+}
+
+/**
+ * Whether a turn waits for its limit's reset, as it does in every thread. A
+ * billing stop comes as an ordinary failure, since no clock lifts it, and a
+ * refusal that names no limit would hold the thread with nothing to resume.
+ */
+function stopsAtUsageLimit(failure: {
+  readonly category: FolderTurnFailure["category"];
+  readonly usageLimit: FolderTurnFailure["usageLimit"];
+}): boolean {
+  return (
+    failure.usageLimit !== undefined &&
+    (failure.category === "rate-limited" || failure.category === "interrupted")
+  );
 }
 
 function failureOutcome(error: unknown): FolderTurnRuntimeOutcome {
@@ -1422,7 +1438,7 @@ function failureOutcome(error: unknown): FolderTurnRuntimeOutcome {
                 ? "failed"
                 : "unavailable";
     return {
-      kind: category === "interrupted" && error.usageLimit !== undefined ? "waiting" : "failed",
+      kind: stopsAtUsageLimit({ category, usageLimit: error.usageLimit }) ? "waiting" : "failed",
       failure: {
         category,
         message: truncateMessage(error.message),

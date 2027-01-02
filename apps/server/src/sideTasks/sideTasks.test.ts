@@ -817,6 +817,27 @@ describe("side tasks", () => {
         ),
       ).toBe("settled");
     });
+
+    it("counts a folder thread's reply a usage limit stopped as finished, and one that waits on the person as not", () => {
+      const waiting = { turnId: offeringTurnId, status: "waiting" } as const;
+      const standing = (turn: ReturnType<SideTaskTurnReaders["folderTurns"]>[number]) =>
+        offeringTurnStanding(
+          { ...turns("ended"), folderTurns: () => [turn] },
+          { mode: "work", threadId, turnId: offeringTurnId },
+        );
+
+      expect(
+        standing({
+          ...waiting,
+          failure: {
+            category: "rate-limited",
+            message: "Usage limit reached.",
+            usageLimit: { kind: "exhausted" },
+          },
+        }),
+      ).toBe("settled");
+      expect(standing(waiting)).toBe("running");
+    });
   });
 
   describe("the journal of both kinds of start", () => {

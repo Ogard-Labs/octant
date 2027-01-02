@@ -31,7 +31,10 @@ export interface FolderMessageWakeThread {
 export interface WorkMessageWakePorts {
   /** A folder thread this host holds, or `undefined` (a checkout thread is not woken here). */
   readonly readThread: (threadId: string) => FolderMessageWakeThread | undefined;
-  /** Whether a turn on the thread is accepted, running, or waiting on the person. */
+  /**
+   * Whether a turn on the thread is accepted, running, or waiting on the
+   * person, or the thread waits for a usage limit to reset.
+   */
   readonly turnActive: (threadId: string) => boolean;
   /** The id of the thread's latest turn, if it has one. */
   readonly latestTurnId: (threadId: string) => string | undefined;

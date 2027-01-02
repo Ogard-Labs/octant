@@ -1,5 +1,35 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { FolderTurnAuthority } from "@octant/contracts/folder-turns";
+import type { FolderTurnAuthority, FolderTurnState } from "@octant/contracts/folder-turns";
+
+/**
+ * Whether a folder turn has ended. One stopped at a usage limit has: it stays
+ * `waiting`, so that Resume at reset still finds it, but nothing of it runs and
+ * it asks the person nothing. Such a stop keeps that status for good, also once
+ * later turns have followed it.
+ */
+export function folderTurnEnded(turn: {
+  readonly status: FolderTurnState["status"];
+  readonly failure?: { readonly usageLimit?: unknown } | undefined;
+}): boolean {
+  if (turn.status === "waiting") return turn.failure?.usageLimit !== undefined;
+  return turn.status !== "accepted" && turn.status !== "running";
+}
+
+/**
+ * The turns a Stop on the thread ends, of all its turns with the oldest first:
+ * those under way, and the latest when it waits. An earlier wait holds nothing
+ * any more, so it keeps how it ended.
+ */
+export function folderTurnsToStop<Turn extends { readonly status: FolderTurnState["status"] }>(
+  turns: ReadonlyArray<Turn>,
+): ReadonlyArray<Turn> {
+  return turns.filter(
+    (turn, index) =>
+      turn.status === "accepted" ||
+      turn.status === "running" ||
+      (turn.status === "waiting" && index === turns.length - 1),
+  );
+}
 
 export type FolderTurnAuthorityDecision =
   | { readonly kind: "allow" }

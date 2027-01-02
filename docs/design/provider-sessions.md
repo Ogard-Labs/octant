@@ -37,10 +37,26 @@ did not say when the limit clears rather than fabricating a countdown, and a
 billing stop gets no reset line at all. The fact is bound to the single
 affected turn: each later attempt transition, successful recovery, provider or
 account switch, and replacement error clears it. In text threads the fact rides the
-parked `waiting` attempt (which records no failure); in folder threads it rides the
-turn's `rate-limited` failure category; in checkout threads it rides the journaled turn
-failure and parks the turn as `waiting`. Drafts, queued input, and completed
-tool results are untouched.
+parked `waiting` attempt (which records no failure); in folder and checkout threads it
+rides the journaled turn failure and parks the turn as `waiting`. Drafts, queued
+input, and completed tool results are untouched.
+
+A folder thread's turn parked this way has ended: rewind, fork and compaction take
+it as a finished one. The thread still waits while the reset the provider named
+lies ahead or a resume is scheduled. Until then a wake-up and a worker's news for
+its coordinator are held back, a message wakes nothing and is carried by the next
+turn, and a Project hook's follow-up is refused: a turn they started would stop
+at the limit again, and end the resume. A stop that named no reset holds none of
+them, since no clock would let them go, and neither does one that a change of
+account or model released. A checkout thread starts none of these turns until it
+is continued, whether the limit has reset or not, because there a turn that could
+not go on waits for the person. A helper's result, a side task's report and a
+routine's run in the thread go ahead at once in every thread.
+
+A routine's own run that meets the limit never holds its routine for good. In a
+folder or checkout thread the run has failed, since a resume there is another
+turn. In a text thread a resume sends the same turn again, so the run waits while
+the reset lies ahead or a resume is scheduled, and fails once neither holds.
 
 A refused resume is the other fact that parks a checkout turn as `waiting`: the
 provider's `stale-resume` failure journals as a checkout thread's own `stale` failure

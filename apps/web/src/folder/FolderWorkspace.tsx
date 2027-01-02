@@ -107,6 +107,7 @@ import { ThreadNativeSetupControl } from "../providers/ThreadNativeSetupControl"
 import { useProjectTrustNotice } from "../providers/ProjectTrustNotice";
 import { browserApprovalDetail, browserApprovalSummary } from "../browser/browserProfileCopy";
 import {
+  folderTurnEnded,
   parkedStopReleased,
   currentUsageLimitStop,
   prependEarlierTurns,
@@ -893,7 +894,7 @@ function WorkToolGroup(props: {
       }
       running={status === "accepted" || status === "running"}
       heldOn={props.heldOn}
-      settled={status === "completed" || status === "failed" || status === "cancelled"}
+      settled={folderTurnEnded(props.turn)}
       {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
       connectorApps={{
         client: canvasClient,
@@ -1742,9 +1743,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const queueKeys = useQueueComposerKeys(messageQueue);
   // A rewind or fork acts on settled turns only, so either waits while any
   // turn of the thread is still going.
-  const anyTurnActive = turns.some(
-    (turn) => turn.status === "accepted" || turn.status === "running" || turn.status === "waiting",
-  );
+  const anyTurnActive = turns.some((turn) => !folderTurnEnded(turn));
   const [rewind, setRewind] = useState<{
     readonly fromRequestId: FolderTurnRequestId;
     /** Absent when the person did not write the message, so nothing returns. */
@@ -1941,8 +1940,10 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   const queueFollowUp = shouldQueueFollowUp(followUpRoute);
   const preparingQueue = useRef(false);
   const runningTurn = turns.at(-1);
+  // One that waits, also at a usage limit, takes a Stop like one that runs.
   const stoppableTurn =
-    (runningTurn?.status === "accepted" || runningTurn?.status === "running") &&
+    turnRunning &&
+    runningTurn !== undefined &&
     String(runningTurn.threadId) === String(props.threadId)
       ? runningTurn
       : undefined;
@@ -2332,9 +2333,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   // Without a turn client there is no read to wait for.
   const firstPageSettled =
     props.turnClient === undefined || loaded.threadKey === String(props.threadId);
-  const settledTurnCount = turns.filter(
-    (turn) => turn.status !== "accepted" && turn.status !== "running" && turn.status !== "waiting",
-  ).length;
+  const settledTurnCount = turns.filter((turn) => folderTurnEnded(turn)).length;
   const revealTurnId = props.revealTurnId;
   const revealTurn =
     revealTurnId === undefined
@@ -2414,8 +2413,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           key: `${String(turn.requestId)}-${entry.role}-${String(index)}`,
           entry,
           turn,
-          streaming:
-            turn.status === "running" || turn.status === "accepted" || turn.status === "waiting",
+          streaming: !folderTurnEnded(turn),
           ...(entry.role === "user" ? { at: turn.acceptedAt } : {}),
           ...(entry.role === "user" && turn.delivery !== undefined
             ? { delivered: true as const }
@@ -2491,8 +2489,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         rows.push({
           kind: "side-tasks",
           key: `${String(turn.requestId)}-side-tasks`,
-          running:
-            turn.status === "running" || turn.status === "accepted" || turn.status === "waiting",
+          running: !folderTurnEnded(turn),
           ...placement,
         });
       }
@@ -4029,7 +4026,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     reconnecting: recoveringTranscript === props.threadId,
     // A running turn keeps its admitted level even when the next turn's
     // default changes. Plan records both shell and Git as denied.
-    canEditOffice: thread?.access !== "plan" && stoppableTurn?.capabilities.shell !== "denied",
+    canEditOffice:
+      thread?.access !== "plan" &&
+      (latestStatus === "waiting" || stoppableTurn?.capabilities.shell !== "denied"),
     officeOpen,
     enabled:
       !readOnly &&

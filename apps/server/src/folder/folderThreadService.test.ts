@@ -5209,8 +5209,13 @@ describe("forking a folder thread from one of its turns", () => {
   const first = decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000041");
   const second = decodeFolderTurnRequestId("72000000-0000-4000-8000-000000000042");
 
-  /** A source thread with two turns, in a real turn projection; the second may still run. */
-  function sourceTurns(options: { readonly secondRunning?: boolean } = {}) {
+  /**
+   * A source thread with two turns, in a real turn projection; the second may
+   * still run, or a usage limit may have stopped both.
+   */
+  function sourceTurns(
+    options: { readonly secondRunning?: boolean; readonly limited?: boolean } = {},
+  ) {
     const turns = new FolderTurnProjection();
     for (const [requestId, turn, prompt, response] of [
       [first, "72000000-0000-4000-8000-000000000051", "Draft the brief", "Here is a draft"],
@@ -5257,8 +5262,22 @@ describe("forking a folder thread from one of its turns", () => {
         requestId,
         threadId: ids.thread,
         turnId: decodeFolderTurnId(turn),
-        status: requestId === second && options.secondRunning === true ? "running" : "completed",
+        status:
+          options.limited === true
+            ? "waiting"
+            : requestId === second && options.secondRunning === true
+              ? "running"
+              : "completed",
         response,
+        ...(options.limited === true
+          ? {
+              failure: {
+                category: "rate-limited" as const,
+                message: "Usage limit reached.",
+                usageLimit: { kind: "exhausted" as const },
+              },
+            }
+          : {}),
         updatedAt: now,
       });
     }
@@ -5269,6 +5288,7 @@ describe("forking a folder thread from one of its turns", () => {
     options: {
       readonly marked?: boolean;
       readonly secondRunning?: boolean;
+      readonly limited?: boolean;
       readonly windowReachesProject?: boolean;
     } = {},
   ) {
@@ -5409,6 +5429,27 @@ describe("forking a folder thread from one of its turns", () => {
     });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     expect(fixture.projection.read(forkId)).toBeUndefined();
+  });
+
+  it("forks through turns a usage limit stopped, which wait in the source and read as failed in the copy", async () => {
+    const fixture = forkFixture({ limited: true });
+
+    await fixture.service.execute(ids.window, forkThrough(second));
+
+    const copies = fixture.turns.listForThread(forkId);
+    expect(copies.map((turn) => [turn.status, turn.failure?.message])).toEqual([
+      ["failed", "Usage limit reached."],
+      ["failed", "Usage limit reached."],
+    ]);
+    expect(copies.map((turn) => turn.transcript.at(-1))).toEqual([
+      { role: "assistant", text: "Here is a draft", status: "failed" },
+      { role: "assistant", text: "A longer draft", status: "failed" },
+    ]);
+    // The source still waits for its reset.
+    expect(fixture.turns.listForThread(ids.thread).map((turn) => turn.status)).toEqual([
+      "waiting",
+      "waiting",
+    ]);
   });
 
   it("refuses a fork for a window that cannot reach the source's Project, creating nothing", async () => {

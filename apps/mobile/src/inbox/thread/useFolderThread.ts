@@ -535,14 +535,15 @@ export function useFolderThread(input: ThreadHookInput, focusTurnId?: string) {
     void loadEarlierRef.current();
   }, [earlier, focusTurnId, held, run, threadId]);
 
-  const waits = (turns ?? []).some(
-    (turn) =>
-      turn.status === "waiting" &&
-      !(
-        turn.failure?.usageLimit !== undefined &&
-        parkedStopReleased(thread ?? {}, String(turn.turnId))
-      ),
-  );
+  // Only the newest turn can still wait. One stopped at a usage limit keeps
+  // that status when later turns follow it.
+  const newest = turns?.at(-1);
+  const waits =
+    newest?.status === "waiting" &&
+    !(
+      newest.failure?.usageLimit !== undefined &&
+      parkedStopReleased(thread ?? {}, String(newest.turnId))
+    );
   return {
     thread,
     fromMemory: held !== undefined,
