@@ -13,7 +13,6 @@ import {
   type CurrentAppBackground,
   type LandscapeDots,
 } from "@octant/domain/theme-policy";
-import { useRef } from "react";
 import { DrawnTile, GroundPicker, PictureTile, PlainGround } from "../theme/GroundPicker";
 import { ABSTRACT_PICTURES, FIELDS, SCENERIES } from "../theme/groundChoices";
 import { NO_PHOTO } from "../theme/noPhoto";
@@ -77,6 +76,13 @@ const PHOTO_EFFECTS: Effects = [...PICTURE_EFFECTS, { id: "two-tone", label: "Tw
 const FAINTEST = 30;
 
 /**
+ * How many backgrounds have been chosen in this window. Counted, since a person can go
+ * back to the one they came from, and for as long as the window is open, since a photo
+ * can be on its way while the page is left and opened again.
+ */
+let choices = 0;
+
+/**
  * Background on Settings › Appearance: sceneries, abstract ones and photos to
  * choose from, and a plain page; then how the chosen one is drawn and where it
  * shows.
@@ -94,21 +100,18 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
   const print = effectDials(background);
 
   const photos = usePhotos(library);
-  // Counted, since a person can go back to the background they came from.
-  const choices = useRef(0);
   const addPhoto = async (file: File) => {
-    const choice = choices.current;
+    const before = choices;
     const added = await photos.add(file);
     if (added === undefined) return;
     // A dial may have been turned meanwhile. Another background that was chosen, here or
     // elsewhere, is the later choice, and the photo only gets its tile.
     const now = currentAppBackground(latest());
-    if (choice === choices.current && isSameTile(background, now))
-      onChange(photoGround(now, added));
+    if (before === choices && isSameTile(background, now)) onChange(photoGround(now, added));
   };
   /** Another background. What was said about a photo is over with it. */
   const choose = (next: AppBackground) => {
-    choices.current += 1;
+    choices += 1;
     photos.hush();
     onChange(next);
   };

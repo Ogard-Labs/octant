@@ -1148,9 +1148,10 @@ describe("AppBackgroundSettings", () => {
       second.view.leave();
       second.view.comeBack();
       await second.view.bring("Dunes");
+      await second.view.bring("harbour");
       await second.arrive();
-      expect(second.view.saved).toHaveLength(1);
-      expect(tile("Dunes")).toBeChecked();
+      expect(second.view.saved).toHaveLength(2);
+      expect(tile("harbour")).toBeChecked();
     });
 
     it("lands on a photo with Tab as soon as it has been added", async () => {
