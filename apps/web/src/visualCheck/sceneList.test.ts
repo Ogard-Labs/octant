@@ -102,6 +102,7 @@ it("measures a thread of a few words under Environment's card, a desk where four
     ["settings-harness-empty", [NARROW]],
     ["settings-harness-provider-off", [NARROW]],
     ["settings-harness-experimental", [NARROW]],
+    ["settings-harness-add-provider", [NARROW]],
     ["settings-harness-server-project", [NARROW]],
     ["thread-model-picker-harness", [NARROW]],
     ["thread-harness-off", [NARROW]],

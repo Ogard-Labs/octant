@@ -515,6 +515,11 @@ export const HARNESS_RENDERERS = [
     settled: drawn('[data-setting-id="octant-harness"]'),
   },
   {
+    id: "settings-harness-add-provider",
+    render: () => <HarnessScene enabled={false} endpoints={[]} link={{ section: "providers" }} />,
+    settled: drawn('.provider-settings button[aria-haspopup="dialog"]'),
+  },
+  {
     id: "settings-harness-server-project",
     render: () => (
       <HarnessScene

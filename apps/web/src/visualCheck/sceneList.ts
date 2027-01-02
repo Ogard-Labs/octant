@@ -928,6 +928,13 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "settings-harness-empty", measureAt: [NARROW] },
   { id: "settings-harness-provider-off", measureAt: [NARROW] },
   { id: "settings-harness-experimental", measureAt: [NARROW] },
+  // Add provider's first step: the harness beside the accounts found on the computer.
+  {
+    id: "settings-harness-add-provider",
+    open: '.provider-settings button[aria-haspopup="dialog"]',
+    waitFor: '[aria-describedby="wizard-card-octant-harness-detail"]',
+    measureAt: [NARROW],
+  },
   // The form that puts a Project on a server, offering the harness its threads run on.
   {
     id: "settings-harness-server-project",
