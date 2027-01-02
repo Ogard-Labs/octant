@@ -5173,6 +5173,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     return this.#ownership.holdsOperation(operationId);
   }
 
+  liveTurnState(operationId: CodeOperationId): ActiveTurn["state"] | undefined {
+    return this.#ownership.running(operationId)?.state;
+  }
+
   hasUnattendedHostTurn(threadId: string): boolean {
     const active = this.#ownership.active.get(threadId);
     if (active === undefined) return false;

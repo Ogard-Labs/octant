@@ -28659,10 +28659,12 @@ describe("continuing a checkout turn a restart cut off", () => {
   it("answers a request with the turn it already took after Octant Harness has gone off", async () => {
     const endpoint = provider();
     const octantHarness = { current: true };
+    const carryAgentMessages = vi.fn(async () => []);
     const host = runtimeFixture({
       provider: providerDriver(endpoint.connection),
       octantHarness,
       readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      carryAgentMessages,
     });
     const taken = { kind: "provider-turn-state", state: "running" };
     try {
@@ -28680,6 +28682,71 @@ describe("continuing a checkout turn a restart cut off", () => {
         expect(statuses(host)).toEqual([[String(operationId(79)), "completed"]]),
       );
       await expect(host.runtime.execute(windowId, start(79))).resolves.toMatchObject(taken);
+      expect(endpoint.connection.send).toHaveBeenCalledOnce();
+      // Nor was anything prepared again, such as the messages a turn takes along.
+      expect(carryAgentMessages).toHaveBeenCalledOnce();
+    } finally {
+      await host.runtime.close();
+      host.close();
+    }
+  });
+
+  it("starts no turn anew for a repeated request while Octant Harness is off", async () => {
+    const endpoint = provider();
+    const octantHarness = { current: true };
+    let whileChecked: () => Promise<void> = async () => {};
+    const host = runtimeFixture({
+      provider: providerDriver(endpoint.connection),
+      octantHarness,
+      readProviderInstance: () => ({ driverKind: "openai-compatible", enabled: true }) as never,
+      // What a turn with a chosen effort waits for after its request is let through.
+      probeProvider: async () => {
+        await whileChecked();
+        return {
+          readiness: "ready",
+          models: [
+            {
+              id: thread().modelId,
+              displayName: "Model A",
+              reasoning: "supported",
+              inputModalities: ["text"],
+              source: "discovered",
+              verification: "verified",
+              options: [
+                { id: "effort", displayName: "Effort", kind: "selection", values: ["high"] },
+              ],
+            },
+          ],
+        };
+      },
+    });
+    host.setThread({ ...thread(), modelOptionValues: { effort: "high" } });
+    const refused = { failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE } };
+    try {
+      await expect(host.runtime.execute(windowId, start(80))).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(endpoint.connection.send).toHaveBeenCalledOnce());
+      octantHarness.current = false;
+
+      // The turn still runs when its request comes in again, and ends without a
+      // word before the request is answered.
+      whileChecked = async () => {
+        await Effect.runPromise(
+          Queue.offer(
+            endpoint.queue,
+            providerEvent({ kind: "failed", message: "Provider failed." }),
+          ),
+        );
+        await vi.waitFor(() => expect(host.runtime.operationLive?.(operationId(80))).toBe(false));
+      };
+      await expect(host.runtime.execute(windowId, start(80))).rejects.toMatchObject(refused);
+      expect(statuses(host)).toEqual([[String(operationId(80)), "failed"]]);
+
+      // Nor does one that comes in after the turn has ended.
+      whileChecked = async () => {};
+      await expect(host.runtime.execute(windowId, start(80))).rejects.toMatchObject(refused);
       expect(endpoint.connection.send).toHaveBeenCalledOnce();
     } finally {
       await host.runtime.close();

@@ -1547,6 +1547,10 @@ export interface CodeOperationTurnPort {
    * included), and has not journaled how it ended.
    */
   readonly holdsOperation?: (operationId: CodeOperationId) => boolean;
+  /** How the turn this operation started stands, while the runtime still holds it. */
+  readonly liveTurnState?: (
+    operationId: CodeOperationId,
+  ) => CodeOperationTurnResult["state"] | undefined;
   readonly reviewPreview?: (input: {
     readonly windowId: WindowId;
     readonly thread: ThreadWithCheckout;
@@ -1865,9 +1869,13 @@ export interface CodeOperationServiceOptions {
    * person. Asked in the step that journals a turn's start, after everything
    * its preparation waited for: refused there, nothing is recorded, so what
    * the turn carries stays owed and the same operation can start later. A
-   * turn whose start is recorded is not asked again, and runs to its end.
+   * turn whose start is recorded runs to its end. A repeated request names
+   * the operation and is asked only where it would launch that start anew.
    */
-  readonly requireAccountRunsThreads?: (thread: ThreadWithCheckout) => void;
+  readonly requireAccountRunsThreads?: (
+    thread: ThreadWithCheckout,
+    requested?: CodeOperationId,
+  ) => void;
   /**
    * The highest level the thread's Project allows, read as each turn starts:
    * it holds a routine's own level and a recovered start as it holds the
@@ -3433,6 +3441,14 @@ export class CodeOperationService {
         "This provider or model is not allowed by this Project's provider policy.",
       );
     }
+    // A turn the runtime still holds is the answer, and nothing is launched.
+    // One that ended without a word would be launched anew, so its account is
+    // asked as for a new turn, in the same step: a turn can end while this
+    // request is on its way here.
+    const live = this.#options.turns.liveTurnState?.(command.operationId);
+    if (live !== undefined && admissionCurrent?.() !== false)
+      return this.#providerResult(command.operationId, { state: live });
+    this.#options.requireAccountRunsThreads?.(thread, command.operationId);
     const root = await this.#options.authority.resolveCheckoutRoot(windowId, thread, checkout);
     if (root === undefined) {
       return this.#failed(command.operationId, "unavailable", "Checkout authority is unavailable.");
