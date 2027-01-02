@@ -234,13 +234,16 @@ describe("FolderTurnService", () => {
       kind: "completed",
       response: "Done",
     });
-    const fixture = serviceFixture({ octantHarness, turnRuntime: { run } });
+    const onTurnRequested = vi.fn();
+    const fixture = serviceFixture({ octantHarness, onTurnRequested, turnRuntime: { run } });
 
     await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toMatchObject({
       failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
     });
     expect(run).not.toHaveBeenCalled();
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    // A snoozed or settled thread rests on: nothing was sent in it.
+    expect(onTurnRequested).not.toHaveBeenCalled();
 
     octantHarness.current = true;
     await expect(fixture.service.startFirstTurn(ids.window, startCommand())).resolves.toMatchObject(
@@ -248,6 +251,38 @@ describe("FolderTurnService", () => {
     );
     await fixture.waitForIdle();
     expect(run).toHaveBeenCalledOnce();
+    expect(onTurnRequested).toHaveBeenCalledOnce();
+  });
+
+  it("answers a child result it already took while Octant Harness is off, and takes no new one", async () => {
+    const taken = workRunFor(ids.thread);
+    const waiting = workRunFor(ids.thread, { id: "d4a1b000-0000-4000-8000-000000000005" });
+    const runs = new Map([taken, waiting].map((run) => [run.id, run]));
+    const octantHarness = { current: true };
+    const fixture = serviceFixture({ octantHarness, agentRuns: { getById: (id) => runs.get(id) } });
+    const offer = (run: AgentRun, turn: Record<string, unknown> = {}) =>
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        ...turn,
+        delivery: { kind: "agent-result", runId: run.id },
+      });
+    await expect(offer(taken)).resolves.toMatchObject({ kind: "accepted" });
+    await fixture.waitForIdle();
+
+    octantHarness.current = false;
+    await expect(offer(taken)).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { turnId: ids.turn },
+    });
+    await expect(
+      offer(waiting, {
+        requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "unavailable", message: OCTANT_HARNESS_OFF_MESSAGE },
+    });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(1);
   });
 
   it("refuses a Windows turn on a Full access thread that keeps the sandbox, naming the kept sandbox", async () => {

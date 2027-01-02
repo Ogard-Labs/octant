@@ -2296,6 +2296,17 @@ export class FolderTurnService {
         `${admission.status === "paused-by-advisor" ? "The advisor paused this thread" : "This thread is paused"}: ${admission.detail} Resume the harness session to continue.`,
       );
     }
+    // Asked before the turn request below, so a message Octant Harness keeps
+    // back leaves a snoozed or settled thread as it was. A request whose turn
+    // was already taken goes on, and is answered with that turn.
+    const harnessOff =
+      thread === undefined ? undefined : harnessOffRefusal(this.#persistence, providerInstance);
+    if (
+      harnessOff !== undefined &&
+      this.#priorTurn(command, authenticatedWindowId, externalInput) === undefined
+    ) {
+      throw this.#failure("unavailable", harnessOff);
+    }
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
     // would; the spent limit-owned snooze goes in the settle instead.
@@ -2385,8 +2396,6 @@ export class FolderTurnService {
     if (provider === undefined || !provider.enabled) {
       throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
-    const harnessOff = harnessOffRefusal(this.#persistence, provider);
-    if (harnessOff !== undefined) throw this.#failure("unavailable", harnessOff);
     try {
       if (project !== undefined) {
         assertProviderAllowedByProjectPolicy(
