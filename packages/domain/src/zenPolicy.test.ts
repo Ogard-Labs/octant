@@ -29,6 +29,7 @@ import {
   decodeZenSpace,
 } from "@octant/contracts/zen";
 import type {
+  ZenAppearance,
   ZenSpace,
   ZenSpaceId,
   ZenElementId,
@@ -862,24 +863,14 @@ describe("resolveAccessibilityFallbacks", () => {
     expect(result.increasedContrast).toBe(true);
   });
 
-  it("replaces an animated built-in with its still fallback when Reduced Motion is on", () => {
-    const appearance = {
-      ...DEFAULT_ZEN_APPEARANCE,
-      background: {
-        kind: "builtin" as const,
-        presetId: "perspective-dot-plane-animated" as const,
-        overlay: 20,
-        fill: "cover" as const,
-      },
-    };
-    const result = resolveAccessibilityFallbacks(appearance, true, false, false);
-    expect(result.reducedMotion).toBe(true);
-    expect(result.background).toEqual({
-      kind: "builtin",
-      presetId: "perspective-dot-plane",
-      overlay: 20,
-      fill: "cover",
-    });
+  it("holds a drawn scene on one frame when Reduced Motion is on, and leaves a picture as it is", () => {
+    const behind = (background: ZenAppearance["background"]) =>
+      resolveAccessibilityFallbacks({ ...DEFAULT_ZEN_APPEARANCE, background }, true, false, false)
+        .background;
+    const burst = { kind: "scene", scene: "burst", dots: "fine", still: false } as const;
+    expect(behind(burst)).toEqual({ ...burst, still: true });
+    const picture = { kind: "builtin", presetId: "tide", overlay: 20, fill: "cover" } as const;
+    expect(behind(picture)).toEqual(picture);
   });
 
   it("replaces a custom animated upload with its still frame when Reduced Motion is on", () => {

@@ -8,6 +8,12 @@ import {
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import {
+  ZEN_BUILTIN_BACKGROUNDS,
+  ZenBuiltinBackgroundId,
+  type ZenDots,
+  type ZenScene,
+} from "@octant/contracts/zen";
+import {
   currentAppBackground,
   enforceSidebarBackgroundAccessibility,
   resolveEffectiveSidebarBackground,
@@ -15,6 +21,7 @@ import {
   resolveTypographyFallback,
   resolveVibrancyOverlayAdjustment,
   resolveAppBackground,
+  resolveZenScene,
 } from "./themePolicy";
 
 const baseSettings: ThemeSettings = {
@@ -255,7 +262,6 @@ describe("application background policy", () => {
     scope: "everywhere",
     coversSidebar: true,
     backgroundUrl: null,
-    backgroundStillUrl: null,
     backgroundLightUrl: null,
     backgroundAnimated: false,
     effect: { kind: "none", cell: 3, levels: 8 },
@@ -298,28 +304,66 @@ describe("application background policy", () => {
     });
   });
 
-  it("resolves a built-in workspace background to its still or animated asset", () => {
-    const settings: ThemeSettings = {
-      ...baseSettings,
-      appBackground: {
-        ...baseSettings.appBackground,
-        kind: "builtin",
-        presetId: "perspective-dot-plane-animated",
-      },
-    };
-    expect(resolveAppBackground(settings)).toEqual({
+  const builtin = (presetId: ZenBuiltinBackgroundId): ThemeSettings => ({
+    ...baseSettings,
+    appBackground: { ...baseSettings.appBackground, kind: "builtin", presetId, motion: "wave" },
+  });
+
+  it("resolves a built-in picture to its two prints, with nothing in it that moves", () => {
+    expect(resolveAppBackground(builtin("tide"))).toEqual({
       ...resolvedDefaults,
       kind: "builtin",
-      backgroundId: "perspective-dot-plane-animated",
-      backgroundUrl: "zen-backgrounds/perspective-dot-plane-dark.webp",
-      backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-      backgroundAnimated: true,
+      backgroundId: "tide",
+      backgroundUrl: "zen-backgrounds/tide.jpg",
+      backgroundLightUrl: "zen-backgrounds/tide-light.jpg",
     });
-    expect(resolveAppBackground({ ...settings, reducedMotion: true })).toMatchObject({
-      backgroundUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-      backgroundStillUrl: "zen-backgrounds/perspective-dot-plane.jpg",
-      backgroundAnimated: false,
+  });
+
+  it("draws Signal for a picture Octant no longer has", () => {
+    const kept = new Set<string>(ZEN_BUILTIN_BACKGROUNDS.map(({ id }) => id));
+    const retired = ZenBuiltinBackgroundId.literals.filter((id) => !kept.has(id));
+    expect(retired).toContain("waving-dot-field-light-animated");
+    for (const presetId of retired) {
+      const settings = builtin(presetId);
+      expect(currentAppBackground(settings.appBackground)).toEqual({
+        ...settings.appBackground,
+        presetId: "signal",
+      });
+      expect(resolveAppBackground(settings)).toMatchObject({
+        backgroundId: "signal",
+        backgroundUrl: "zen-backgrounds/signal.jpg",
+      });
+    }
+  });
+
+  it("draws the scene of a Zen space as the ground draws it, in its dots, and moves it unless it is held", () => {
+    const scene = (name: ZenScene, dots: ZenDots = "medium", still = false) =>
+      ({ kind: "scene", scene: name, dots, still }) as const;
+    const look = { mono: false, reducedMotion: false };
+    for (const kind of AppBackgroundLandscape.literals)
+      expect(resolveZenScene(scene(kind), look)).toMatchObject({
+        kind: "pixels",
+        scene: kind,
+        landscape: { kind, strength: 1, grey: false },
+        effect: { kind: "dither", cell: 4, levels: 8 },
+      });
+    expect(resolveZenScene(scene("orbit", "coarse"), { ...look, mono: true })).toMatchObject({
+      landscape: { kind: "orbit", grey: true },
+      effect: { cell: 6 },
     });
+    expect(resolveZenScene(scene("burst", "coarse"), look)).toMatchObject({
+      kind: "pixels",
+      scene: "burst",
+      effect: { kind: "dither", cell: 5, levels: 4 },
+    });
+    expect(resolveZenScene(scene("flowing"), look).kind).toBe("flowing");
+    for (const name of ["burst", "drift", "flowing"] as const) {
+      expect(resolveZenScene(scene(name), look).backgroundAnimated).toBe(true);
+      expect(resolveZenScene(scene(name, "medium", true), look).backgroundAnimated).toBe(false);
+      expect(
+        resolveZenScene(scene(name), { ...look, reducedMotion: true }).backgroundAnimated,
+      ).toBe(false);
+    }
   });
 
   it("draws a saved field of characters as the pixel ground, in the same place", () => {

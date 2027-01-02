@@ -15,7 +15,11 @@ import {
   ProviderModelId,
   ProviderReadiness,
 } from "./providers";
-import { ZenBuiltinBackgroundId } from "./backgroundCatalog";
+import {
+  AppBackgroundLandscape,
+  ZenBuiltinBackgroundId,
+  type ZEN_BUILTIN_BACKGROUND_IDS,
+} from "./backgroundCatalog";
 
 export { ZenBuiltinBackgroundId } from "./backgroundCatalog";
 
@@ -512,6 +516,7 @@ export const ZenBackgroundKind = Schema.Literals([
   "gradient",
   "image",
   "builtin",
+  "scene",
   "theme",
 ]);
 export type ZenBackgroundKind = typeof ZenBackgroundKind.Type;
@@ -526,241 +531,163 @@ export const ZenHexColor = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6
 export type ZenHexColor = typeof ZenHexColor.Type;
 
 export interface ZenBuiltinBackgroundPreset {
-  readonly id: ZenBuiltinBackgroundId;
+  readonly id: (typeof ZEN_BUILTIN_BACKGROUND_IDS)[number];
   readonly title: string;
-  readonly group: "gradient" | "landscape" | "forest" | "wood" | "abstract";
-  readonly tone: "dark" | "light";
-  readonly motion: "still" | "animated";
+  /** Where a person looks for it: among the abstract pictures or the photographs. */
+  readonly group: "abstract" | "photo";
   /**
    * Document-relative: the packaged renderer loads from a `file:` URL, where a
    * root-absolute path resolves to the filesystem root and the picture never loads.
    */
   readonly src: `zen-backgrounds/${string}`;
-  readonly stillSrc?: `zen-backgrounds/${string}`;
   /**
    * The same picture for a light theme. The app ground follows the window's
    * scheme, so one default works in both: a dark glow behind a light page is
    * a black rectangle, and a pastel behind a dark one glares. A photograph's
-   * light print is made from its own file, and Signal's is the same wave in
+   * light print is made from its own file, and a wave's is the same wave in
    * darker inks (docs/design/application-ground.md).
    */
-  readonly lightSrc?: `zen-backgrounds/${string}`;
+  readonly lightSrc: `zen-backgrounds/${string}`;
 }
 
+/** The first-party pictures, in the order a picker shows them. */
 export const ZEN_BUILTIN_BACKGROUNDS = [
+  {
+    id: "signal",
+    title: "Signal",
+    group: "abstract",
+    src: "zen-backgrounds/signal.jpg",
+    lightSrc: "zen-backgrounds/signal-light.jpg",
+  },
+  {
+    id: "tide",
+    title: "Tide",
+    group: "abstract",
+    src: "zen-backgrounds/tide.jpg",
+    lightSrc: "zen-backgrounds/tide-light.jpg",
+  },
+  {
+    id: "relief",
+    title: "Relief",
+    group: "abstract",
+    src: "zen-backgrounds/relief.jpg",
+    lightSrc: "zen-backgrounds/relief-light.jpg",
+  },
+  {
+    id: "helix",
+    title: "Helix",
+    group: "abstract",
+    src: "zen-backgrounds/helix.jpg",
+    lightSrc: "zen-backgrounds/helix-light.jpg",
+  },
+  {
+    id: "halo",
+    title: "Halo",
+    group: "abstract",
+    src: "zen-backgrounds/halo.jpg",
+    lightSrc: "zen-backgrounds/halo-light.jpg",
+  },
+  {
+    id: "bloom",
+    title: "Bloom",
+    group: "abstract",
+    src: "zen-backgrounds/bloom.jpg",
+    lightSrc: "zen-backgrounds/bloom-light.jpg",
+  },
   {
     id: "soft-glow",
     title: "Soft glow",
-    group: "gradient",
-    tone: "dark",
-    motion: "still",
+    group: "abstract",
     src: "zen-backgrounds/soft-glow.jpg",
     lightSrc: "zen-backgrounds/soft-glow-light.jpg",
   },
   {
     id: "soft-graphite",
     title: "Graphite",
-    group: "gradient",
-    tone: "dark",
-    motion: "still",
+    group: "abstract",
     src: "zen-backgrounds/soft-graphite.jpg",
     lightSrc: "zen-backgrounds/soft-graphite-light.jpg",
   },
   {
     id: "soft-sunset",
     title: "Sunset",
-    group: "gradient",
-    tone: "dark",
-    motion: "still",
+    group: "abstract",
     src: "zen-backgrounds/soft-sunset.jpg",
     lightSrc: "zen-backgrounds/soft-sunset-light.jpg",
   },
   {
     id: "nordic-fjord-aurora",
     title: "Nordic fjord",
-    group: "landscape",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/nordic-fjord-aurora.jpg",
     lightSrc: "zen-backgrounds/nordic-fjord-aurora-light.jpg",
   },
   {
     id: "lofoten-night",
     title: "Lofoten night",
-    group: "landscape",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/lofoten-night.jpg",
     lightSrc: "zen-backgrounds/lofoten-night-light.jpg",
   },
   {
     id: "aurora-crimson-ridge",
     title: "Crimson ridge",
-    group: "landscape",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/aurora-crimson-ridge.jpg",
     lightSrc: "zen-backgrounds/aurora-crimson-ridge-light.jpg",
   },
   {
     id: "rain-black-valley",
     title: "Rain-black valley",
-    group: "forest",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/rain-black-valley.jpg",
     lightSrc: "zen-backgrounds/rain-black-valley-light.jpg",
   },
   {
     id: "spruce-wall-dusk",
     title: "Spruce wall",
-    group: "forest",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/spruce-wall-dusk.jpg",
     lightSrc: "zen-backgrounds/spruce-wall-dusk-light.jpg",
   },
   {
     id: "weathered-ash-planks",
     title: "Weathered ash",
-    group: "wood",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/weathered-ash-planks.jpg",
     lightSrc: "zen-backgrounds/weathered-ash-planks-light.jpg",
   },
   {
     id: "near-black-oak-planks",
     title: "Near-black oak",
-    group: "wood",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/near-black-oak-planks.jpg",
     lightSrc: "zen-backgrounds/near-black-oak-planks-light.jpg",
   },
   {
     id: "warm-walnut-planks",
     title: "Warm walnut",
-    group: "wood",
-    tone: "dark",
-    motion: "still",
+    group: "photo",
     src: "zen-backgrounds/warm-walnut-planks.jpg",
     lightSrc: "zen-backgrounds/warm-walnut-planks-light.jpg",
   },
-  {
-    id: "signal",
-    title: "Signal",
-    group: "abstract",
-    tone: "dark",
-    motion: "still",
-    src: "zen-backgrounds/signal.jpg",
-    lightSrc: "zen-backgrounds/signal-light.jpg",
-  },
-  {
-    id: "perspective-dot-plane",
-    title: "Perspective dots",
-    group: "abstract",
-    tone: "dark",
-    motion: "still",
-    src: "zen-backgrounds/perspective-dot-plane.jpg",
-  },
-  {
-    id: "perspective-dot-plane-light",
-    title: "Perspective dots light",
-    group: "abstract",
-    tone: "light",
-    motion: "still",
-    src: "zen-backgrounds/perspective-dot-plane-light.jpg",
-  },
-  {
-    id: "waving-dot-field",
-    title: "Waving dots",
-    group: "abstract",
-    tone: "dark",
-    motion: "still",
-    src: "zen-backgrounds/waving-dot-field.jpg",
-  },
-  {
-    id: "waving-dot-field-light",
-    title: "Waving dots light",
-    group: "abstract",
-    tone: "light",
-    motion: "still",
-    src: "zen-backgrounds/waving-dot-field-light.jpg",
-  },
-  {
-    id: "curling-dash-wave",
-    title: "Curling dashes",
-    group: "abstract",
-    tone: "dark",
-    motion: "still",
-    src: "zen-backgrounds/curling-dash-wave.jpg",
-  },
-  {
-    id: "curling-dash-wave-light",
-    title: "Curling dashes light",
-    group: "abstract",
-    tone: "light",
-    motion: "still",
-    src: "zen-backgrounds/curling-dash-wave-light.jpg",
-  },
-  {
-    id: "perspective-dot-plane-animated",
-    title: "Perspective dots animated",
-    group: "abstract",
-    tone: "dark",
-    motion: "animated",
-    src: "zen-backgrounds/perspective-dot-plane-dark.webp",
-    stillSrc: "zen-backgrounds/perspective-dot-plane.jpg",
-  },
-  {
-    id: "perspective-dot-plane-light-animated",
-    title: "Perspective dots light animated",
-    group: "abstract",
-    tone: "light",
-    motion: "animated",
-    src: "zen-backgrounds/perspective-dot-plane-light.webp",
-    stillSrc: "zen-backgrounds/perspective-dot-plane-light.jpg",
-  },
-  {
-    id: "waving-dot-field-animated",
-    title: "Waving dots animated",
-    group: "abstract",
-    tone: "dark",
-    motion: "animated",
-    src: "zen-backgrounds/waving-dot-field-dark.webp",
-    stillSrc: "zen-backgrounds/waving-dot-field.jpg",
-  },
-  {
-    id: "waving-dot-field-light-animated",
-    title: "Waving dots light animated",
-    group: "abstract",
-    tone: "light",
-    motion: "animated",
-    src: "zen-backgrounds/waving-dot-field-light.webp",
-    stillSrc: "zen-backgrounds/waving-dot-field-light.jpg",
-  },
-  {
-    id: "curling-dash-wave-animated",
-    title: "Curling dashes animated",
-    group: "abstract",
-    tone: "dark",
-    motion: "animated",
-    src: "zen-backgrounds/curling-dash-wave-dark.webp",
-    stillSrc: "zen-backgrounds/curling-dash-wave.jpg",
-  },
-  {
-    id: "curling-dash-wave-light-animated",
-    title: "Curling dashes light animated",
-    group: "abstract",
-    tone: "light",
-    motion: "animated",
-    src: "zen-backgrounds/curling-dash-wave-light.webp",
-    stillSrc: "zen-backgrounds/curling-dash-wave-light.jpg",
-  },
 ] as const satisfies ReadonlyArray<ZenBuiltinBackgroundPreset>;
 
-export type ZenBuiltinBackgroundIdSchema = typeof ZenBuiltinBackgroundId.Type;
+/**
+ * What a space can have drawn behind it: a landscape in colours of its own, or
+ * in the theme's ink Burst, Drift and the flowing colour field.
+ */
+export const ZenScene = Schema.Literals([
+  ...AppBackgroundLandscape.literals,
+  "burst",
+  "drift",
+  "flowing",
+]);
+export type ZenScene = typeof ZenScene.Type;
+
+/** The sizes a scene's dots come in. Flowing has none and reads none. */
+export const ZenDots = Schema.Literals(["fine", "medium", "coarse"]);
+export type ZenDots = typeof ZenDots.Type;
 
 export const ZenBackground = Schema.Union([
   Schema.Struct({
@@ -794,19 +721,26 @@ export const ZenBackground = Schema.Union([
     fill: ZenBackgroundFill.pipe(Schema.withDecodingDefaultType(Effect.succeed("cover" as const))),
   }),
   Schema.Struct({
+    kind: Schema.Literal("scene"),
+    scene: ZenScene,
+    dots: ZenDots.pipe(Schema.withDecodingDefaultType(Effect.succeed("medium" as const))),
+    /** Holds Burst, Drift and Flowing on one frame. A landscape stands still in Zen. */
+    still: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("theme"),
   }),
 ]);
 export type ZenBackground = typeof ZenBackground.Type;
 
+/** The picture an id stands for, which for one Octant no longer has is Signal. */
 export function getZenBuiltinBackground(
   presetId: ZenBuiltinBackgroundId,
 ): (typeof ZEN_BUILTIN_BACKGROUNDS)[number] {
-  const preset = ZEN_BUILTIN_BACKGROUNDS.find((candidate) => candidate.id === presetId);
-  if (preset === undefined) {
-    throw new Error(`Unknown Zen built-in background: ${presetId}`);
-  }
-  return preset;
+  return (
+    ZEN_BUILTIN_BACKGROUNDS.find((candidate) => candidate.id === presetId) ??
+    ZEN_BUILTIN_BACKGROUNDS[0]
+  );
 }
 
 /**

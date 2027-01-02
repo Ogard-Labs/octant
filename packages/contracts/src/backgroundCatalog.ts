@@ -19,6 +19,12 @@ export type AppBackgroundLandscape = typeof AppBackgroundLandscape.Type;
 
 /** Stable ids for the first-party image catalog shared by Zen and the app ground. */
 export const ZEN_BUILTIN_BACKGROUND_IDS = [
+  "signal",
+  "tide",
+  "relief",
+  "helix",
+  "halo",
+  "bloom",
   "soft-glow",
   "soft-graphite",
   "soft-sunset",
@@ -30,7 +36,13 @@ export const ZEN_BUILTIN_BACKGROUND_IDS = [
   "weathered-ash-planks",
   "near-black-oak-planks",
   "warm-walnut-planks",
-  "signal",
+] as const;
+
+/**
+ * Fields of dots and dashes Octant no longer has, and the moving copies of them.
+ * A row that names one still decodes, and Signal is drawn in its place.
+ */
+export const RETIRED_BUILTIN_BACKGROUND_IDS = [
   "perspective-dot-plane",
   "perspective-dot-plane-light",
   "waving-dot-field",
@@ -45,6 +57,8 @@ export const ZEN_BUILTIN_BACKGROUND_IDS = [
   "curling-dash-wave-light-animated",
 ] as const;
 
-export type ZenBuiltinBackgroundId = (typeof ZEN_BUILTIN_BACKGROUND_IDS)[number];
-
-export const ZenBuiltinBackgroundId = Schema.Literals(ZEN_BUILTIN_BACKGROUND_IDS);
+export const ZenBuiltinBackgroundId = Schema.Literals([
+  ...ZEN_BUILTIN_BACKGROUND_IDS,
+  ...RETIRED_BUILTIN_BACKGROUND_IDS,
+]);
+export type ZenBuiltinBackgroundId = typeof ZenBuiltinBackgroundId.Type;
