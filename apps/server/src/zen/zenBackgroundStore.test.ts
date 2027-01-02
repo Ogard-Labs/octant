@@ -212,6 +212,36 @@ describe("ZenBackgroundStore", () => {
     expect(still.bytes.byteLength).toBeLessThan(animated.bytes.byteLength);
   });
 
+  it.each([
+    ["an empty file", Buffer.alloc(0), "That file is empty."],
+    [
+      "another kind of file",
+      Buffer.from("%PDF-1.7"),
+      "That file is not a PNG, JPEG, WebP or GIF picture.",
+    ],
+    [
+      "a picture named as another kind",
+      gifAnimated(),
+      "That file is really a GIF. Give it a name ending in .gif and add it again.",
+    ],
+    ["a picture with no size", png(0, 0), "That file is damaged, so Octant cannot read it."],
+    [
+      "a picture that is too big",
+      png(8064, 6048),
+      "That picture is 8064×6048. It can be up to 4096×4096",
+    ],
+  ])("tells the person who added it what is wrong with %s", async (_, bytes, said) => {
+    await expect(
+      store.stage({
+        bytes,
+        mediaType: "image/png",
+        displayName: "picture.png",
+        ownerWindowId: owner,
+        spaceId,
+      }),
+    ).rejects.toThrow(said);
+  });
+
   it("rejects decompression-sized dimensions before writing an asset", async () => {
     await expect(
       store.stage({

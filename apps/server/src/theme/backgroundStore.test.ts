@@ -106,6 +106,30 @@ describe("SidebarBackgroundStore", () => {
     ).rejects.toThrow(SidebarBackgroundInvalidFormat);
   });
 
+  it.each([
+    ["an empty file", Buffer.alloc(0), "That file is empty."],
+    ["another kind of file", Buffer.from("GIF89a"), "That file is not a PNG, JPEG or WebP photo."],
+    [
+      "a photo named as another kind",
+      makeWebp(),
+      "That file is really a WebP. Give it a name ending in .webp and add it again.",
+    ],
+    [
+      "a photo cut short",
+      makePng().subarray(0, 12),
+      "That file is damaged, so Octant cannot read it.",
+    ],
+    [
+      "a photo that is too big",
+      makePng(8064, 6048),
+      "That photo is 8064×6048. It can be up to 4096×4096.",
+    ],
+  ])("tells the person who added it what is wrong with %s", async (_, bytes, said) => {
+    await expect(
+      store.stage({ bytes, mediaType: "image/png", displayName: "photo.png" }),
+    ).rejects.toThrow(said);
+  });
+
   it("rejects RIFF file that is not WebP", async () => {
     const riffNotWebp = Buffer.alloc(32, 0);
     riffNotWebp.write("RIFF", 0);

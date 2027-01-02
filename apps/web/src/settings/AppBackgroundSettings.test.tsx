@@ -472,7 +472,7 @@ describe("AppBackgroundSettings", () => {
 
   it("reports a refused upload in the row instead of pretending it worked", async () => {
     const upload = vi.fn(async () => {
-      throw new Error("Sidebar background is too large.");
+      throw new Error("That photo is too large. It can be up to 8 MB.");
     });
     const { onChange, user } = show(PHOTO_IN_USE, library({ upload }));
 
@@ -501,13 +501,17 @@ describe("AppBackgroundSettings", () => {
     expect(addYourOwn()).not.toBeDisabled();
 
     await look(user, "Scenery");
-    await act(async () => refuse(new Error("Sidebar background is too large.")));
-    expect(screen.getByRole("status")).toHaveTextContent("Sidebar background is too large.");
+    await act(async () => refuse(new Error("That photo is too large. It can be up to 8 MB.")));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "That photo is too large. It can be up to 8 MB.",
+    );
 
     // It is still there for a person who goes to see what became of the photo,
     // and is over with once they have been there.
     await look(user, "Photo");
-    expect(screen.getByRole("status")).toHaveTextContent("Sidebar background is too large.");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "That photo is too large. It can be up to 8 MB.",
+    );
     await look(user, "Scenery");
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });

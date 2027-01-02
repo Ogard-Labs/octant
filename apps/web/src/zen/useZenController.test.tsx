@@ -899,7 +899,7 @@ describe("useZenController", () => {
     expect(result.current.message).toBe("This computer is not answering.");
   });
 
-  it("rejects oversized background selections before allocating bytes or calling the client", async () => {
+  it("says why it will not take a file, before allocating bytes or calling the client", async () => {
     const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
     const uploadBackground = vi.fn(async (): Promise<ZenSpace> => makeSpace());
     const file = {
@@ -923,7 +923,17 @@ describe("useZenController", () => {
       await result.current.enterZen();
     });
 
-    await expect(result.current.uploadBackground(file)).rejects.toThrow("too large");
+    await act(async () => {
+      await expect(result.current.uploadBackground(file)).rejects.toThrow("too large");
+    });
+    expect(result.current.message).toBe("That picture is too large. It can be up to 8 MB.");
+
+    await act(async () => {
+      await expect(
+        result.current.uploadBackground({ ...file, name: "notes.pdf", size: 1, type: "" } as File),
+      ).rejects.toThrow("not a PNG, JPEG, WebP or GIF");
+    });
+    expect(result.current.message).toBe("That file is not a PNG, JPEG, WebP or GIF picture.");
     expect(arrayBuffer).not.toHaveBeenCalled();
     expect(uploadBackground).not.toHaveBeenCalled();
   });

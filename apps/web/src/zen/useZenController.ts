@@ -1599,6 +1599,11 @@ export function useZenController(options: UseZenControllerOptions) {
     async (file: File) => {
       if (client === undefined || presentationSpace.current === null)
         throw new Error("Zen background is unavailable.");
+      // Said where a refusal from the host is said. The caller only learns that it failed.
+      const refused = (reason: string): Error => {
+        setMessage(reason);
+        return new Error(reason);
+      };
       const mediaType =
         file.type === "image/png" ||
         file.type === "image/jpeg" ||
@@ -1607,14 +1612,16 @@ export function useZenController(options: UseZenControllerOptions) {
           ? file.type
           : undefined;
       if (mediaType === undefined) {
-        throw new Error("Choose a PNG, JPEG, WebP, or GIF image.");
+        throw refused("That file is not a PNG, JPEG, WebP or GIF picture.");
       }
       if (
         !Number.isSafeInteger(file.size) ||
         file.size < 0 ||
         file.size > MAX_ZEN_BACKGROUND_BYTES
       ) {
-        throw new Error("Zen background is too large. Choose an image up to 8 MiB.");
+        throw refused(
+          `That picture is too large. It can be up to ${MAX_ZEN_BACKGROUND_BYTES / 1_048_576} MB.`,
+        );
       }
       await enqueueSpaceMutation(async () => {
         const current = presentationSpace.current;

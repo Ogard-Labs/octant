@@ -6,6 +6,7 @@ import type { ZenService } from "./zen/zenService";
 import type { WindowId, ZenSpaceId } from "@octant/contracts";
 import {
   MAX_ZEN_BACKGROUND_BYTES,
+  ZEN_BACKGROUND_TOO_LARGE,
   ZenBackgroundStore,
   ZenBackgroundStoreError,
 } from "./zen/zenBackgroundStore";
@@ -105,7 +106,7 @@ export function createZenBackgroundRouteHandler(dependencies: ZenBackgroundRoute
         return failure(
           error.reason,
           error.reason === "too-large"
-            ? "Zen background is too large."
+            ? ZEN_BACKGROUND_TOO_LARGE
             : "Zen background upload was interrupted.",
           error.reason === "too-large" ? 413 : 499,
           origin,
@@ -114,9 +115,9 @@ export function createZenBackgroundRouteHandler(dependencies: ZenBackgroundRoute
       if (error instanceof ZenBackgroundStoreError) {
         return failure(
           error.reason,
-          error.reason === "too-large"
-            ? "Zen background is too large."
-            : "Zen background is unavailable.",
+          // What is wrong with a file is for the person who added it. Why a stored one
+          // cannot be had is not told, since it may be another window's.
+          error.reason === "unavailable" ? "Zen background is unavailable." : error.message,
           error.reason === "too-large" ? 413 : error.reason === "invalid" ? 400 : 404,
           origin,
         );
@@ -134,7 +135,7 @@ async function upload(
 ): Promise<Response> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_ZEN_BACKGROUND_BYTES)
-    return failure("too-large", "Zen background is too large.", 413, origin);
+    return failure("too-large", ZEN_BACKGROUND_TOO_LARGE, 413, origin);
   const spaceId = decodeZenSpaceId(request.headers.get("x-octant-zen-space-id") ?? "");
   const expectedVersion = Number(request.headers.get("x-octant-zen-expected-version"));
   if (!Number.isInteger(expectedVersion) || expectedVersion < 0)

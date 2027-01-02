@@ -1,6 +1,7 @@
 import { decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
+import { ZenBackgroundStoreError } from "./zen/zenBackgroundStore";
 import { createZenBackgroundRouteHandler } from "./zenBackgroundRoutes";
 import { MAX_ZEN_BACKGROUND_BYTES, readRequestBodyWithinLimit } from "./zenBackgroundRoutes";
 
@@ -190,6 +191,46 @@ describe("Zen background routes", () => {
     });
     expect(deleteAsset).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["invalid", 400, "That file is empty.", "That file is empty."],
+    ["unavailable", 404, "Kept for another window.", "Zen background is unavailable."],
+  ] as const)(
+    "says what is wrong with a file that is %s, and never why a stored one cannot be had",
+    async (reason, status, known, said) => {
+      const authority = new WindowAuthorityStore();
+      authority.register({ windowId, capability, now: 0 });
+      const response = await createZenBackgroundRouteHandler({
+        store: {
+          reconcile: vi.fn(async () => undefined),
+          stage: vi.fn(async () => {
+            throw new ZenBackgroundStoreError(reason, known);
+          }),
+        } as never,
+        zenService: {
+          bootstrap: vi.fn(() => ({ space: { spaceId: zenSpaceId, version: 1 } })),
+        } as never,
+        windowAuthorityStore: authority,
+        liveAssets: () => new Map(),
+        now: () => 0,
+      })(
+        new Request("http://127.0.0.1/api/zen/backgrounds", {
+          method: "POST",
+          headers: {
+            "content-type": "image/png",
+            "x-octant-window-capability": capability,
+            "x-octant-zen-space-id": zenSpaceId,
+            "x-octant-zen-expected-version": "1",
+            "x-octant-zen-background-display-name": "background.png",
+          },
+          body: new Uint8Array([1]),
+        }),
+      );
+
+      expect(response?.status).toBe(status);
+      expect(await response?.json()).toEqual({ category: reason, message: said });
+    },
+  );
 
   it("does not call the store for an unauthenticated asset request", async () => {
     const read = vi.fn();
