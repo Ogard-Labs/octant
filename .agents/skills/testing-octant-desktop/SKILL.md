@@ -207,7 +207,7 @@ description: How to test the packaged Octant macOS desktop app end-to-end — la
 - A checkout thread's snooze gate reads STANDALONE `provider-turn-state` frames — an `operation-result` frame
   carrying the field nested is seen by the renderer but honestly refused by the server.
 - A waiting+limited folder turn cannot survive restart injection: `markInterruptedOnRestart` rewrites
-  all its non-terminal turns to `interrupted`. Prove a folder thread through the text-thread path
+  all non-terminal folder turns to `interrupted`. Prove a folder thread through the text-thread path
   (shared machinery) and verify folder and checkout threads at render level.
 - Offer vs gate: the client offers "Snooze until reset" on any usageLimit-bearing resumable stop, but
   the server requires the latest stop to be `waiting` — a failed+limited stop shows a button that can

@@ -672,8 +672,7 @@ mechanisms are:
     Where no reviewer can run for a thread (for example, no reachable Shield
     model), that thread falls back to Ask first and the picker says why.
     There is no separate switch below Full access. The answer becomes the
-    default for every new thread, folder and checkout threads; Settings › Threads changes it, a Project, folder or checkout threads, may override
-    it, and any thread can switch access at any time from the composer in one
+    default for every new folder or checkout thread; Settings › Threads changes it, a folder or checkout Project may override it, and any thread can switch access at any time from the composer in one
     click (maintainer decision, 2026-10-31). A Plan answer starts new folder
     threads in Plan too (maintainer decision, 2026-11-21; before, it left
     them at Ask first). A new folder thread takes its Project's mode, else
@@ -975,7 +974,7 @@ is granted in place of what was taken away.
   ordinary folder turn path still rechecks the thread, its active folder Project,
   and the round's authority. A loop pauses while folder threads are turned off, since no
   window stands in for the visibility switch, and a round's turn rechecks the switch
-  at admission, so turning folder off while a round is being prepared refuses
+  at admission, so turning folder threads off while a round is being prepared refuses
   it. An approval a round raises is
   offered the way a routine's is, to the local windows bound to its Project and
   to a device the host's own person paired.
@@ -2065,7 +2064,7 @@ is granted in place of what was taken away.
   `answer-provider-input` pass first (thread and checkout identity, the window's
   bound checkout Project, an available checkout, an active thread); a text thread lists a
   question on an active, listed thread filed under no Project or an active memory
-  Project. A disabled text or folder thread is not asked. A request in a checkout
+  Project. While text or folder threads are turned off, they are not asked. A request in a checkout
   Project the window may browse but has not opened is listed only for the
   person's own local window, without its answers, and its `deferralKey` stands
   in `answerInThread`: the window may show and snooze it, and the host refuses
@@ -2216,8 +2215,7 @@ is granted in place of what was taken away.
   `code-navigation` itself. A subagent's or a routine run's request or state change, and a thread session's pause or resume (which holds or releases its subagents), publishes navigation topics, since each can move the work lists while its thread journals nothing.
 
   Where one of those, or a harness approval, belongs to a folder or checkout thread,
-  only that binding's navigation topic is published, so windows showing other threads
-  do not re-read their lists. The binding comes from the event, or from the
+  only that binding's navigation topic is published, so windows following the other bindings do not re-read their lists. The binding comes from the event, or from the
   request or session start this process saw earlier; all three topics are
   published when neither names it, and always for a text thread, whose own
   topic the window's pending-request read does not follow. A decision's second

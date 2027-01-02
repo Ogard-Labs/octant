@@ -192,7 +192,7 @@ An agent grant records:
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | Name          | Shown on its threads and in Needs you                                                                                                                              | Required                                                           |
 | Projects      | An explicit list of active Projects                                                                                                                                | Required for folder and checkout threads                           |
-| Modes         | Any; text threads it starts are filed under no Project unless one is named                                                                                         | The listed Projects' types                                         |
+| Modes         | Any of text, folder and checkout; text threads it starts are filed under no Project unless one is named                                                            | The listed Projects' types                                         |
 | Highest level | Ask first, Accept edits, Auto, Plan, or Full access when the person chooses it for this grant; never above the Project's own                                       | Ask first                                                          |
 | Threads       | Its own threads only, or every thread in its Projects                                                                                                              | Its own                                                            |
 | Tools         | `start_work`, `send_message`, `read_thread`, `answer_question`, `stop_turn`, `list_projects`, `list_threads`, `list_waiting`, `archive_thread`, `set_thread_model` | All but `answer_question`, `archive_thread` and `set_thread_model` |
@@ -571,7 +571,7 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   grants. Each row includes its current `status` (`running`,
   `waiting-for-answer` only when the summary proves an
   external-caller-answerable question, `waiting-for-person` for approvals and
-  waits where the summary cannot prove external answerability — including a folder, checkout or text thread's waits whose summary does not distinguish protected
+  waits where the summary cannot prove external answerability — including every folder or checkout thread's wait, and a text thread's wait whose summary does not distinguish protected
   secret or person-only questions from ordinary questions, leaving detailed
   `read_thread` to classify ordinary text questions as `waiting-for-answer` and
   protected ones as `waiting-for-person` — `idle`, or `unknown` when the summary

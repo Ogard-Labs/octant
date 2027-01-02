@@ -404,7 +404,7 @@
   journal are listed as omissions. The thread's generated images and retained
   Browser captures appear as attachment records without bytes. A local owner
   can also take one `octant.host-export/1` cut of what this host holds: a thread bundle for
-  every thread of every thread, Projects, Project memory, every Canvas (one a
+  every thread whatever its binding, Projects, Project memory, every Canvas (one a
   text thread owns outside every Project names no Project), a
   non-secret settings summary, usage export rows, and retention windows
   with purge tombstones. That call is a host-control read on the loopback
@@ -593,7 +593,7 @@
   and current-authority checks still precede admission.
   A text, folder or checkout message sent while the thread's turn runs steers that
   turn where its runtime steers (maintainer decision, 2026-11-21; text threads since
-  maintainer decision, 2026-12-13, which replaced the earlier rule that text thread takes no steering). The dispatcher,
+  maintainer decision, 2026-12-13, which replaced the earlier rule that a text thread takes no steering). The dispatcher,
   once its next message has passed every dispatch check and found the thread
   busy, offers it to the running turn's provider connection (`steer`, as the
   person's note, `source: "person"`), only when the turn runs on the thread's

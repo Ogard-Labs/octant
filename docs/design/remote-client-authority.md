@@ -409,7 +409,7 @@
   - **What a person-paired device does.** As at a local window, a person
     can set a thread, a Project or the default to Full access and start
     a folder or checkout thread there. The same device
-    changes a Project's access, actions, folder threads Developer tools, desktop
+    changes a Project's access, actions, a folder Project's Developer tools, desktop
     recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
@@ -477,7 +477,7 @@
     and revoking every device takes the asking one with the rest. The paired
     browser offers these where its shell has a control: the thread access
     picker, Default access (including "Ask again" for retained Project image and
-    video generation choices, and a text thread's generation choices when retained),
+    video generation choices, and a memory Project's generation choices when retained),
     starting a folder or checkout thread, tool prompts, Project memory confirmation
     cards, one-use credential cards and saved-command run approvals, a
     coordinator's proposed workers, checkout thread Terminal with the Browser grant

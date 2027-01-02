@@ -768,7 +768,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
   with "Ask again", which drops it. A local window or a Full person-paired
   device sets or drops it and answers the card (maintainer decision,
   2026-11-12; built for local windows and Full person-paired browsers under
-  Default access and text generation choices, journaled as that device, while
+  Default access and memory Project generation choices, journaled as that device, while
   restricted, read-only, unproved, and agent-grant sessions are refused).
   A text thread
   outside a Project has no Project to hold a choice and keeps it for that

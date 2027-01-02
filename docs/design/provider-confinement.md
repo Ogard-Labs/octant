@@ -161,7 +161,7 @@
   Plan and text threads also load a seccomp filter that denies process-creating
   fork/clone (while allowing `clone` with `CLONE_THREAD` for pthreads) and
   `execveat` after start, because Bubblewrap cannot block the first `execve`,
-  except a launch whose text threads and Plan capsule admits processes, which keeps
+  except a launch whose text-thread or Plan capsule admits processes, which keeps
   the read-only binds and leaves the filter off
   ([Plan and text tool parity](approvals.md#approval-policies)).
   A launch that needs that filter fails closed as `incompatible` on a CPU
@@ -524,10 +524,9 @@
   ([Codex sign-ins](approvals.md#approval-policies)).
   `providerProcessConfinement.test.ts` refuses a new module that launches
   without the shared builder unless it is named here. The ACP/OpenCode/Pi row has one
-  carve-out from "no exec or fork". On macOS, an OpenCode 2 text threads, Plan or folder
-  launch may fork and may exec exactly `/usr/bin/false`, which is its Git
+  carve-out from "no exec or fork". On macOS, an OpenCode 2 text, Plan or folder launch may fork and may exec exactly `/usr/bin/false`, which is its Git
   stand-in (described below). On Linux, where one exec cannot be granted
-  alone, an OpenCode 2 text threads or Plan launch may start processes inside its
+  alone, an OpenCode 2 text or Plan launch may start processes inside its
   read-only capsule, with the same stand-in first on its `PATH`
   ([Plan and text tool parity](approvals.md#approval-policies)). The
   [Oh My Pi](provider-runtimes.md#oh-my-pi) readiness probe is separate

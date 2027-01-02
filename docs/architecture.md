@@ -698,7 +698,7 @@ Owning topic specifications:
 - [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting)
 - [Compacting a session on request](design/provider-sessions.md#compacting-a-session-on-request)
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
-- [folder fork](design/thread-lifecycle.md#work-fork)
+- [Folder fork](design/thread-lifecycle.md#work-fork)
 - [Harness tool egress rules](design/network-egress.md#harness-tool-egress-rules)
 - [Providers and model endpoints](design/model-endpoints.md)
 

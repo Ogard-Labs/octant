@@ -52,7 +52,7 @@ branches.
   thread without a folder has no filesystem or shell authority. A folder thread
   binds one confined folder. A checkout thread binds one confined folder and
   starts approval-gated; Plan access is read-only.
-- **Approvals.** Tool calls, promotions from Work to Code, pairing, and
+- **Approvals.** Tool calls, promotions from a folder thread to a checkout thread, pairing, and
   extension installs require explicit user approval on the host, not only in
   the renderer.
 - **Extensions.** Installation never implies trust or activation. Packages

@@ -253,7 +253,7 @@ server reauthorizes `issues-read`, performs the issue detail read, and returns
 `{ status: "ready", framed } | { status: "refused", reason }`. Refusal fails creation visibly.
 The block enters the first turn only through `externalContentFraming.ts` and the server appends
 `thread.external-content-ingested@1` via `apps/server/src/context/externalContentIngestionStore.ts`.
-The thread is ordinary text, folder or checkout threads with normal authority. Nothing links back to GitHub;
+The thread is an ordinary text, folder or checkout thread with normal authority. Nothing links back to GitHub;
 no write-back path exists in the contracts.
 
 Injected fields, exactly: repository `owner`/`name`, issue `number`, `state`, `title` (≤256 chars),
