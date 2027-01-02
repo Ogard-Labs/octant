@@ -3002,6 +3002,7 @@ export function startOctantServer(
       liveTurns,
       persistence,
       projectService,
+      providerRuntimeRegistry,
       resolveThreadStrict,
       routeCheckoutThreadService,
       routineProposalService,

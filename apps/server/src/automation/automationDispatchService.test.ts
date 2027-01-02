@@ -3236,6 +3236,21 @@ describe("one-time follow-ups into their own thread", () => {
     session.connection.close();
   });
 
+  it("does not offer a follow-up again within seconds where only its launch sees that it waits", async () => {
+    const waiting = waitingFollowUp();
+    const { session, definition, run, launch, dispatcher } = waiting;
+    waiting.setThread(idleThread);
+    const waits = { kind: "waiting-capacity", message: OCTANT_HARNESS_OFF_POOL_MESSAGE };
+    launch.mockResolvedValueOnce(waits as never);
+    await dispatcher.dispatchNow(definition.id, run.id);
+    expect(session.projection.getThreadRun(run.id)?.runtimeLaunchClaim).toBeDefined();
+    waiting.setNow("2026-08-10T13:00:30.000Z");
+    for (const offer of waiting.pass())
+      await dispatcher.dispatchNow(offer.definition.id, offer.run.id);
+    expect(launch).toHaveBeenCalledTimes(1);
+    session.connection.close();
+  });
+
   it("never runs a waiting follow-up whose thread was archived meanwhile", async () => {
     const waiting = waitingFollowUp();
     const { session, definition, run, launch, dispatcher } = waiting;
@@ -3366,7 +3381,6 @@ describe("recurring routines in their own thread", () => {
     let thread: AutomationFollowUpThreadFacts = idleThread;
     const create = vi.fn();
     let launchWaits = false;
-    let harnessOff = false;
     const launch = vi.fn(
       async (_input: {
         readonly threadId: string;
@@ -3417,7 +3431,6 @@ describe("recurring routines in their own thread", () => {
           providerInstance: removedProviders.has(providerInstanceId)
             ? undefined
             : ({ id: providerInstanceId, enabled: true } as never),
-          ...(harnessOff ? { providerRefusal: OCTANT_HARNESS_OFF_POOL_MESSAGE } : {}),
         };
       },
       personalSignInRefusals: (instance) =>
@@ -3461,9 +3474,6 @@ describe("recurring routines in their own thread", () => {
       },
       setLaunchWaits: (next: boolean) => {
         launchWaits = next;
-      },
-      turnHarnessOff: () => {
-        harnessOff = true;
       },
       editPrompt: (taskPrompt: string) => {
         const current = session.projection.getDefinition(definition.id);
@@ -3625,9 +3635,10 @@ describe("recurring routines in their own thread", () => {
     const h = harness();
     const run = h.pass().claimedRunIds[0];
     if (run === undefined) throw new Error("expected a claimed run");
-    h.launch.mockImplementationOnce(async () => {
-      h.turnHarnessOff();
-      return { kind: "waiting-capacity", message: OCTANT_HARNESS_OFF_POOL_MESSAGE };
+    // Only the launch knows: it checked each account, and the host's facts name none.
+    h.launch.mockResolvedValueOnce({
+      kind: "waiting-capacity",
+      message: OCTANT_HARNESS_OFF_POOL_MESSAGE,
     });
     await h.dispatcher.dispatchNow(h.definition.id, run);
     expect(h.session.projection.getRun(run)).toMatchObject({

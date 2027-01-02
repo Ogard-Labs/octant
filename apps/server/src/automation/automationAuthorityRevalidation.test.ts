@@ -190,14 +190,15 @@ describe("revalidateAutomationAuthority", () => {
   it("asks the conversation a run goes into why nothing answers there, and the account for any other run", () => {
     const definition = { ...automationDefinitionFixture(), originThreadId: "its own" as never };
     const { definitionSnapshot } = automationRunForDefinition(definition);
-    const refusal = (mode: string, targetPolicy: string, recorded?: string) =>
+    const refusal = (mode: string, targetPolicy: string, recorded?: string, kind = "once") =>
       resolveAutomationAuthorityLiveFacts(
         {
           hostId: "local",
           readProject: () => undefined,
           readProviderInstance: () => facts().providerInstance,
           providerRefusal: () => "the account",
-          conversationRefusal: (threadId) => threadId,
+          conversationRefusal: (threadId, followUp) =>
+            followUp ? `${threadId}, for a follow-up` : threadId,
           providerSupportsModel: () => true,
           readExecutionProfileVersion: () => undefined,
           readCodeCheckoutAvailable: () => true,
@@ -205,14 +206,22 @@ describe("revalidateAutomationAuthority", () => {
         {
           definition,
           run: {
-            definitionSnapshot: { ...definitionSnapshot, mode, targetPolicy } as never,
+            definitionSnapshot: {
+              ...definitionSnapshot,
+              mode,
+              targetPolicy,
+              trigger: { kind },
+            } as never,
             ...(recorded === undefined ? {} : { dispatchIntent: { threadId: recorded } as never }),
           },
         },
       ).providerRefusal;
 
-    expect(refusal("chat", "same-thread")).toBe("its own");
-    expect(refusal("chat", "same-thread", "the one it recorded")).toBe("the one it recorded");
+    expect(refusal("chat", "same-thread")).toBe("its own, for a follow-up");
+    expect(refusal("chat", "same-thread", "the one it recorded")).toBe(
+      "the one it recorded, for a follow-up",
+    );
+    expect(refusal("chat", "same-thread", undefined, "interval")).toBe("its own");
     expect(refusal("chat", "new-thread")).toBe("the account");
     expect(refusal("work", "same-thread")).toBe("the account");
   });

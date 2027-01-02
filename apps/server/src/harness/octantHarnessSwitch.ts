@@ -3,6 +3,7 @@ import type {
   OctantHarnessSettings,
   ProviderInstance,
   ProviderInstanceId,
+  ProviderObservedState,
   ShellSettings,
   ThreadWithoutFolder,
 } from "@octant/contracts";
@@ -99,12 +100,13 @@ export function harnessOffRouteRefusal(
 /**
  * Why a conversation takes no turn of a routine or a follow-up now, where that
  * is Octant Harness being off: its pool waits for it, or without a pool its
- * account does. It asks no account, and counts on each one of a pool that the
- * harness does not keep back.
+ * account does. It checks no account. It goes by the reports it is given, and
+ * counts on each account without one that the harness does not keep back.
  */
 export function harnessOffConversationRefusal(
   store: OctantHarnessAccountStore,
   thread: Pick<ThreadWithoutFolder, "providerInstanceId" | "modelId" | "multiModelPool">,
+  observedStates: ReadonlyArray<ProviderObservedState>,
 ): string | undefined {
   if (thread.multiModelPool === undefined)
     return harnessOffRefusal(store, store.readProviderInstance(thread.providerInstanceId));
@@ -113,7 +115,7 @@ export function harnessOffConversationRefusal(
   ];
   const accounts = {
     instances: ids.flatMap((id) => store.readProviderInstance(id) ?? []),
-    observedStates: [],
+    observedStates,
     threadsOffInstanceIds: ids.filter((id) => keptBackByHarness(store, id)),
   };
   return folderlessPoolWaitsForOctantHarness(accounts, thread)

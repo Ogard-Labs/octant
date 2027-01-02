@@ -23,6 +23,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { decideAutomationFollowUp, type AutomationFollowUpThreadFacts } from "@octant/domain";
+import { isOctantHarnessOffRefusal } from "@octant/domain/octant-harness-policy";
 import {
   automationPromptDigest,
   revalidateAutomationAuthority,
@@ -535,10 +536,14 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         // A conversation whose models all wait for Octant Harness says it
         // waits, as it does when they are only busy. The harness may stay off
         // for good, and a kept launch would be tried again without end.
-        const refusal = this.#refusalNow(definition, run);
-        if (refusal === undefined) return;
-        if (automationIsFollowUp(run.definitionSnapshot)) this.#takeBackLaunch(run);
-        else this.#failRun(run, "provider-capability-mismatch", refusal);
+        if (automationIsFollowUp(run.definitionSnapshot)) {
+          // Back before its launch it is offered every few seconds, so only
+          // where those offers see the same and launch nothing.
+          if (this.#refusalNow(definition, run) !== undefined) this.#takeBackLaunch(run);
+        } else if (isOctantHarnessOffRefusal(launch.message)) {
+          // The launch has just checked each account, so its word counts.
+          this.#failRun(run, "provider-capability-mismatch", launch.message);
+        }
         return;
       }
       launchReturned = true;

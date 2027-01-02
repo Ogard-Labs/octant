@@ -336,6 +336,7 @@ export type AutomationDependencies = {
     | "codeEvidence"
     | "codeBoardEventStore"
     | "personDevices"
+    | "providerRuntimeRegistry"
     | "resolveThreadStrict"
   >;
 
@@ -435,6 +436,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     liveTurns,
     persistence,
     projectService,
+    providerRuntimeRegistry,
     resolveThreadStrict,
     routeCheckoutThreadService,
     routineProposalService,
@@ -1194,9 +1196,13 @@ export function wireAutomation(deps: AutomationDependencies) {
     readProviderInstance: (providerInstanceId) =>
       persistence.readProviderInstance(providerInstanceId as never),
     providerRefusal: (instance) => harnessOffRefusal(persistence, instance),
-    conversationRefusal: (threadId) => {
+    conversationRefusal: (threadId, followUp) => {
       const thread = persistence.readThreadWithoutFolder(decodeThreadId(threadId));
-      return thread === undefined ? undefined : harnessOffConversationRefusal(persistence, thread);
+      if (thread === undefined) return undefined;
+      // A routine's launch checks each account itself and is believed. A
+      // follow-up is not launched only to hear that it waits on.
+      const reports = followUp ? providerRuntimeRegistry.observedStates() : [];
+      return harnessOffConversationRefusal(persistence, thread, reports);
     },
     providerSupportsModel: (providerInstanceId, modelId) => {
       const instance = persistence.readProviderInstance(providerInstanceId as never);

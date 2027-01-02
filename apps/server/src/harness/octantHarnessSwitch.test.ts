@@ -140,11 +140,25 @@ describe("Octant Harness's switch on the host", () => {
     it("waits for the harness where that would give its pool a model, whichever account it shows", () => {
       for (const own of ["endpoint", "codex"]) {
         const pooled = thread(own, ["endpoint", "endpoint-off"]);
-        expect(harnessOffConversationRefusal(host(false), pooled)).toBe(
+        expect(harnessOffConversationRefusal(host(false), pooled, [])).toBe(
           OCTANT_HARNESS_OFF_POOL_MESSAGE,
         );
-        expect(harnessOffConversationRefusal(host(true), pooled)).toBeUndefined();
+        expect(harnessOffConversationRefusal(host(true), pooled, [])).toBeUndefined();
       }
+    });
+
+    it("counts an account by what it last reported, and on one that has reported nothing", () => {
+      const pooled = thread("endpoint", ["endpoint", "codex"]);
+      const codexIs = (readiness: string) =>
+        [{ instanceId: "codex", readiness, models: [{ id: "model-1" }] }] as never;
+
+      for (const reports of [[], codexIs("ready")])
+        expect(harnessOffConversationRefusal(host(false), pooled, reports)).toBeUndefined();
+      const signedOut = codexIs("unauthenticated");
+      expect(harnessOffConversationRefusal(host(false), pooled, signedOut)).toBe(
+        OCTANT_HARNESS_OFF_POOL_MESSAGE,
+      );
+      expect(harnessOffConversationRefusal(host(true), pooled, signedOut)).toBeUndefined();
     });
 
     it("waits for nothing where its pool has a model, or where the harness would give it none", () => {
@@ -154,15 +168,15 @@ describe("Octant Harness's switch on the host", () => {
         ["codex-off", "gone"],
       ])
         expect(
-          harnessOffConversationRefusal(host(false), thread("endpoint", pool)),
+          harnessOffConversationRefusal(host(false), thread("endpoint", pool), []),
         ).toBeUndefined();
     });
 
     it("goes by its own account where it has no pool", () => {
-      expect(harnessOffConversationRefusal(host(false), thread("endpoint"))).toBe(
+      expect(harnessOffConversationRefusal(host(false), thread("endpoint"), [])).toBe(
         OCTANT_HARNESS_OFF_MESSAGE,
       );
-      expect(harnessOffConversationRefusal(host(false), thread("codex"))).toBeUndefined();
+      expect(harnessOffConversationRefusal(host(false), thread("codex"), [])).toBeUndefined();
     });
 
     it("reads the same out of a route that found no model", () => {

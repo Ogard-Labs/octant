@@ -1,12 +1,13 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type {
-  AutomationAuthorPrincipal,
-  AutomationDefinition,
-  AutomationThreadDefinition,
-  AutomationThreadRun,
-  Project,
-  ProviderInstance,
-  ProviderModelId,
+import {
+  automationIsFollowUp,
+  type AutomationAuthorPrincipal,
+  type AutomationDefinition,
+  type AutomationThreadDefinition,
+  type AutomationThreadRun,
+  type Project,
+  type ProviderInstance,
+  type ProviderModelId,
 } from "@octant/contracts";
 import {
   buildAutomationAuthorityFactsFromHost,
@@ -49,9 +50,10 @@ export interface ResolveAutomationAuthorityLiveFactsDeps {
   readonly providerRefusal?: (instance: ProviderInstance) => string | undefined;
   /**
    * The same for a run that goes into a conversation. One that uses several
-   * models goes by those and not by the account it shows.
+   * models goes by those and not by the account it shows. A follow-up is told
+   * apart because it waits, and is offered again every few seconds meanwhile.
    */
-  readonly conversationRefusal?: (threadId: string) => string | undefined;
+  readonly conversationRefusal?: (threadId: string, followUp: boolean) => string | undefined;
   readonly providerSupportsModel: (providerInstanceId: string, modelId: ProviderModelId) => boolean;
   readonly readExecutionProfileVersion: (
     profileId: string,
@@ -96,7 +98,7 @@ export function resolveAutomationAuthorityLiveFacts(
       : undefined;
   const providerRefusal =
     conversation !== undefined && deps.conversationRefusal !== undefined
-      ? deps.conversationRefusal(String(conversation))
+      ? deps.conversationRefusal(String(conversation), automationIsFollowUp(snapshot))
       : providerInstance === undefined
         ? undefined
         : deps.providerRefusal?.(providerInstance);
