@@ -44,11 +44,11 @@ const MARKS = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pi
 );
 
 /**
- * What lies on a panel under its words, as shares of the strong ink: the tint of
- * a control, a file's head and the tray of a switch, and the wash of a chosen row.
+ * The deepest tint on a panel under its words, as a share of the strong ink: a
+ * chosen row's. A control, a field, a file's head and the open row lie between it
+ * and the bare glass.
  */
-const TINT = 0.07;
-const CHOSEN_WASH = 0.095;
+const DEEPEST_TINT = 0.12;
 
 /** What the panels beside the stage are drawn in while a picture lies behind the whole window. */
 export interface SidePanels {
@@ -56,7 +56,7 @@ export interface SidePanels {
   readonly coat: number;
   /** The panel where the picture troubles its words most: its lightest spot in dark, its darkest in light. */
   readonly ground: string;
-  /** Every ink that speaks on the panels, by its role, as it reads on that ground and its tints. */
+  /** Every ink and mark on the panels, by its role, as it reads on that ground and its tints. */
   readonly inks: Readonly<Record<string, string>>;
 }
 
@@ -64,10 +64,11 @@ export interface SidePanels {
  * The side panels over a picture's frost, given its darkest and lightest spot.
  * The coat is the one Glass asks for, and thicker only where the picture is so
  * bright, or so dark in a light window, that the theme's second ink or one of
- * its marks would not read on it. The quieter and the coloured words are then
- * lifted to read on what is left, so a panel can be thinner than the sheet a
- * page is read on. `strength` is how strongly the person has the picture drawn,
- * where the frost was made of the whole of it.
+ * its marks would not read on it. The quieter and the coloured words, and the
+ * marks, are then lifted to read on what is left and on a chosen row there, so a
+ * panel can be thinner than the sheet a page is read on. `strength` is how
+ * strongly the person has the picture drawn, where the frost was made of the
+ * whole of it.
  */
 export function sidePanels(
   [darkest, lightest]: PictureExtremes,
@@ -89,21 +90,23 @@ export function sidePanels(
   let coat = wanted;
   while (coat < THICKEST_FOR_AN_INK && !reads(coat)) coat += 1;
   const ground = under(coat);
-  const washed = (share: number): string => mixHex(ground, role("text-strong"), share);
-  const grounds = [ground, washed(TINT)];
+  const grounds = [ground, mixHex(ground, role("text-strong"), DEEPEST_TINT)];
   const quiet = quietInksOn(painted, mode, grounds);
-  const spoken = (color: string, under = grounds): string => readableAccent(color, mode, under);
+  const words = [...HUED_TEXT_ROLES, "progress-text"].map((id) => [id, role(id)] as const);
   return {
     coat,
     ground,
     inks: {
       "text-secondary": quiet.secondary,
       "text-muted": quiet.muted,
-      ...Object.fromEntries(HUED_TEXT_ROLES.map((id) => [id, spoken(role(id))])),
-      // A thread at work says so on the open row too.
-      "progress-text": spoken(role("progress-text"), [ground, washed(CHOSEN_WASH)]),
       ...Object.fromEntries(
-        Object.entries(REQUEST_INKS[mode]).map(([id, color]) => [id, spoken(color)]),
+        [...words, ...Object.entries(REQUEST_INKS[mode])].map(([id, color]) => [
+          id,
+          readableAccent(color, mode, grounds),
+        ]),
+      ),
+      ...Object.fromEntries(
+        MARKS.map((id) => [id, readableAccent(role(id), mode, grounds, "non-text")]),
       ),
     },
   };

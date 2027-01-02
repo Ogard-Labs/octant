@@ -95,8 +95,8 @@ In dark a sunset out of focus lay behind the words as a brown stain. So the fros
 **How thin the panels are** is what Glass says ([DESIGN.md: Translucency](../../DESIGN.md#translucency)). Half of the sidebar's tone lies over the frost where its slider rests, from 30% at one end to 90% at the other, and all of it with Glass off (`packages/theme/src/sidePanels.ts`).
 
 - A panel is thicker than asked only where the picture is so bright, or so dark in a light window, that the theme's second ink would read under 4.5:1 there or one of its marks under 3:1.
-- The quietest ink, the coloured words, a pull request's colours and a link's are lifted on the panels alone, as far as the spot that troubles them most asks, and on a control's tint too. Every preset keeps 4.5:1 over every landscape (`sidePanels.test.ts`). A terminal and the code editor measure their own colours on that spot.
-- What stays in place while a panel scrolls is a piece of the same sheet, so it hides what goes under it and shows no band. Lines and tints on a panel are shares of the ink.
+- The quiet inks, the coloured words, a pull request's colours, a link's and the marks are lifted on the panels alone, as far as the spot that troubles them most asks, and on a chosen row there too. Every preset keeps 4.5:1 for words and 3:1 for marks over every landscape (`sidePanels.test.ts`). A terminal and the code editor measure their own colours on that spot.
+- What stays in place while a panel scrolls is a piece of the same sheet, so it hides what goes under it and shows no band. Lines and tints on a panel are shares of the ink. An artifact keeps the theme's solid cards there, which cover what lies under them.
 
 A ground in the theme's ink and Flowing have no frost, and one sheet for them all: 90% in dark and 80% in light, set by the brightest of them. The panels stay nearly solid over these, at 94% and 89%, and Glass in Settings says so.
 

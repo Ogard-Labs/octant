@@ -2,7 +2,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { WorkspaceTab } from "@octant/contracts/shell";
-import { parseHexColor, relativeLuminance, type RgbChannels } from "@octant/theme/color";
+import { resolveThemePresetTokens, THEME_PRESETS } from "@octant/theme";
+import {
+  hexToOklch,
+  oklchToHex,
+  parseHexColor,
+  relativeLuminance,
+  type RgbChannels,
+} from "@octant/theme/color";
+import { mixHex, paintedRoles, workspaceSurfaces } from "@octant/theme/contrast";
 import { USUAL_VEIL } from "@octant/theme/reading-veil";
 import { sidePanels } from "@octant/theme/side-panels";
 import { afterAll, describe, expect, it } from "vitest";
@@ -451,16 +459,6 @@ describe("window glass", () => {
     }
   });
 
-  it("draws a card over the ground at least 92% opaque under Glass in the desktop app", () => {
-    const shell = read("styles/shell.css");
-    const rule =
-      /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell\.shell--app-backdrop\.shell--material-translucent \{([^}]*)\}/.exec(
-        shell,
-      )?.[1] ?? "";
-    const alpha = /\)\s+(\d+)%,\s*transparent\s*\)/.exec(rule)?.[1];
-    expect(Number(alpha)).toBeGreaterThanOrEqual(92);
-  });
-
   it("blurs nothing behind Settings or a dialog where transparency is reduced or contrast increased", () => {
     const css = read("styles/components.css");
     const softened = String.raw`html:not\(([^)]*)\):is\(\s*\[data-octant-sheet-open="true"\],\s*\[data-octant-native-host="true"\]\[data-octant-dialog-open="true"\]\s*\)\s*\.shell-frame\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
@@ -750,6 +748,10 @@ describe("the ground behind the whole window", () => {
     const forced = /@media \(forced-colors: active\) \{(.*?\} )\}/.exec(ground)?.[1] ?? "";
     expect(forced).toContain('.app-backdrop[data-placement="shell"] { display: none; }');
     expect(forced).toContain("--octant-ground-frost: none;");
+    // A sheet is made of pictures too, and a part that hides what scrolls under
+    // it is a piece of one: here it is filled with a colour.
+    expect(forced).toContain("--octant-page-sheet: var(--octant-stage-page);");
+    expect(forced).toContain("--octant-side-sheet: var(--octant-ground-opaque);");
   });
 
   const GLASS =
@@ -781,6 +783,82 @@ describe("the ground behind the whole window", () => {
         said.has(role) && !said.has(name) ? [name] : [],
       ),
     ).toEqual([]);
+    // One mixed from a quiet ink is such a name too, as a field's hint is. A float
+    // and an artifact's picture stand on grounds of their own.
+    const quiet =
+      /var\(--(?:octant-text-(?:secondary|muted)|oct-(?:fg-2|muted|meta)|muted-foreground)\)/;
+    const mixed = everyRule().flatMap(({ file, selector, body }) =>
+      /^(?::root|html)\S*$/.test(selector) && !file.endsWith("octant.css")
+        ? [...body.matchAll(/(--[\w-]+):([^;]*)/g)].flatMap(([, name = "", value = ""]) =>
+            quiet.test(value) && !/^--(?:octant-float|artifact)-/.test(name) ? [name] : [],
+          )
+        : [],
+    );
+    expect(mixed).toContain("--oct-field-hint");
+    expect(mixed.filter((name) => !said.has(name))).toEqual([]);
+  });
+
+  it("says a lifted name on the panels as Mono and a window out of front say it at the root", () => {
+    for (const [state, sheet] of [
+      ['[data-octant-style="mono"]', "styles/octant.css"],
+      ['[data-octant-window-inactive="true"]', "styles/window-inactive.css"],
+    ] as const) {
+      const atRoot = everyRule().find(
+        ({ file, selector }) =>
+          file === sheet && /^(?:html)?:root\[[^\]]*\]$/.test(selector) && selector.endsWith(state),
+      );
+      const again = [...(atRoot?.body ?? "").matchAll(/(--[\w-]+): [^;]*;/g)].flatMap(
+        ([declaration, name = ""]) => (onGlass?.body.includes(` ${name}:`) ? [declaration] : []),
+      );
+      expect(again.length, state).toBeGreaterThan(0);
+      const onPanels = rules.find(({ selector }) =>
+        selector.startsWith(`html:root${state} .shell`),
+      );
+      for (const declaration of again) expect(onPanels?.body, state).toContain(declaration);
+      for (const panel of PANELS)
+        expect(onPanels?.selector, state).toContain(/\.[\w-]+/.exec(panel)?.[0]);
+    }
+  });
+
+  it("draws a file's mark at 3:1 on the glass of a light window and on a chosen row there, in every theme", () => {
+    // On a page the mark is paler than its hue. The glass is darker than a page.
+    expect(onGlass?.body).toContain("--file-mark-lift: 0;");
+    const [, lift, chroma] =
+      /--file-mark: oklch\(from var\(--hue\) calc\(l \+ var\(--file-mark-lift, ([\d.]+)\)\) calc\(c \* ([\d.]+)\) h\);/.exec(
+        flatten(read("styles/colour.css")),
+      ) ?? [];
+    expect(Number(lift)).toBeGreaterThan(0);
+    for (const { id } of THEME_PRESETS) {
+      const tokens = resolveThemePresetTokens(id, "light");
+      const painted = paintedRoles(tokens, workspaceSurfaces(tokens, "light"), "light");
+      const { ground, inks } = sidePanels(["#93bdc2", "#f2fbf8"], { mode: "light", painted });
+      const chosen = mixHex(ground, painted["text-strong"] ?? "", 0.12);
+      for (const [role, hue] of Object.entries(inks)) {
+        if (!role.startsWith("palette-")) continue;
+        const { l, c, h } = hexToOklch(hue);
+        const mark = parseHexColor(oklchToHex({ l, c: c * Number(chroma), h }));
+        for (const under of [ground, chosen])
+          expect(
+            contrast(mark, parseHexColor(under)),
+            `${role} in ${id} on ${under}`,
+          ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("keeps an artifact's cards solid on the glass, and covers what stays in place while its tables scroll", () => {
+    const inShell = (rest: string) =>
+      rules.find(({ selector }) => selector === `.shell--app-backdrop.shell-frame ${rest}`)?.body;
+    const panels = ":is(.right-utility-dock, .bottom-utility-panel)";
+    const cards = inShell(`${panels} .canvas-view:not([data-look])`);
+    expect(cards).toContain("--octant-card: var(--octant-card-surface);");
+    expect(cards).toContain("--card: var(--octant-card);");
+    expect(cards).toContain("--oct-surface: var(--octant-card);");
+    // A look, and a document in a thread, have a page of their own.
+    const ownPage =
+      ".canvas-workspace-tab .canvas-view:not([data-look], .canvas-view--thread, .canvas-view--studio)";
+    expect(inShell(ownPage)).toContain("--canvas-cover: var(--octant-page-sheet);");
+    expect(inShell(`${panels} ${ownPage}`)).toContain("--canvas-cover: var(--octant-pane-cover);");
   });
 
   it("lays the glass's tints and its lifted inks on the same panels, a pinned Environment too", () => {

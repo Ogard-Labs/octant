@@ -215,12 +215,15 @@ export function labelSurfaces(paint: WorkspaceSurfaces): ReadonlyArray<string> {
 function inkShare(
   strengthen: (amount: number) => string,
   surfaces: ReadonlyArray<string>,
+  level: ContrastLevel = "normal-text",
 ): number | undefined {
   const luminance = (color: string) => relativeLuminance(parseHexColor(color));
   const grounds = surfaces.map(luminance);
   const passes = (amount: number) => {
     const ink = luminance(strengthen(amount));
-    return grounds.every((ground) => luminanceContrast(ink, ground) >= 4.55);
+    return grounds.every(
+      (ground) => luminanceContrast(ink, ground) >= MINIMUM_CONTRAST[level] + 0.05,
+    );
   };
   if (passes(0)) return 0;
   if (!passes(1)) return undefined;
@@ -238,8 +241,13 @@ function readableInk(
   candidate: string,
   surfaces: ReadonlyArray<string>,
   strengthen: (amount: number) => string,
+  level?: ContrastLevel,
 ): string {
-  const share = inkShare((amount) => (amount === 0 ? candidate : strengthen(amount)), surfaces);
+  const share = inkShare(
+    (amount) => (amount === 0 ? candidate : strengthen(amount)),
+    surfaces,
+    level,
+  );
   return share === undefined || share === 0 ? candidate : strengthen(share);
 }
 
@@ -255,11 +263,15 @@ export function readableAccent(
   fill: string,
   mode: "light" | "dark",
   surfaces: ReadonlyArray<string>,
+  level?: ContrastLevel,
 ): string {
   const colour = hexToOklch(fill);
   const target = mode === "light" ? 0 : 1;
-  return readableInk(fill, surfaces, (amount) =>
-    oklchToHex({ ...colour, l: colour.l + (target - colour.l) * amount }),
+  return readableInk(
+    fill,
+    surfaces,
+    (amount) => oklchToHex({ ...colour, l: colour.l + (target - colour.l) * amount }),
+    level,
   );
 }
 

@@ -144,23 +144,6 @@
   --octant-veil-surface: var(--octant-workspace-translucent-strong);
 }
 
-/* Over a ground in the desktop app a card is near opaque even under Glass: a
-   4% ink wash let the ground read through the text on it, and a card on a page has no blur of
-   its own to calm it. The card keeps
-   its one step of ink, mixed into the page colour at 94%. */
-html[data-octant-desktop-window="true"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  .shell.shell--app-backdrop.shell--material-translucent {
-  --octant-card: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--octant-text-strong) 4%, var(--octant-workspace)) 94%,
-    transparent
-  );
-  --card: var(--octant-card);
-}
-
 /* Glass: over a bright desktop the quiet inks fall under 4.5:1, so under Glass
    the shell takes them as the theme provider lifts them: both toward the
    reading ink by one share, as far as the level's density asks and no further.
@@ -551,7 +534,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 .sidebar-rail--beside {
-  --sidebar-rail-ground: var(--octant-sidebar);
+  --sidebar-rail-ground: var(--octant-pane-tone, var(--octant-sidebar));
 }
 
 .sidebar-rail__column {

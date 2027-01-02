@@ -119,6 +119,7 @@
    app's own controls around it keep the app's face. */
 .canvas-view[data-look],
 .canvas-share__snapshot-document[data-look] {
+  --canvas-ground: var(--oct-surface);
   background: var(--oct-bg);
 }
 
@@ -1262,7 +1263,8 @@
   z-index: 1;
   align-self: start;
   padding-block: var(--oct-space-2);
-  background: var(--octant-card, var(--oct-surface));
+  background: var(--canvas-cover, none);
+  background-color: var(--canvas-ground, var(--octant-card, var(--oct-surface)));
 }
 
 .canvas-story__pin > .canvas-block__chart {
@@ -2663,12 +2665,15 @@
    header row scrolls with its rows. */
 
 /* The header row is the rows' own ground with its rule under it: a grey
-   band with a column divider the body lacks read as a second table. */
+   band with a column divider the body lacks read as a second table. Over a
+   picture it is covered with a piece of the sheet the rows lie on
+   (ground.css). */
 .canvas-block__table-grid thead th {
   position: sticky;
   top: 0;
   z-index: var(--oct-z-sticky);
-  background: var(--canvas-ground, var(--oct-surface));
+  background: var(--canvas-cover, none);
+  background-color: var(--canvas-ground, var(--oct-surface));
   box-shadow: inset 0 -1px 0 var(--oct-border);
 }
 
@@ -2747,13 +2752,14 @@
 
 /* A pinned column stays at the leading edge, after the comment gutter and the
    columns pinned before it; its offset is measured from the drawn header and
-   set inline. Like the gutter it must be opaque, so it takes the same warm
-   surface and extends that frame; a hairline marks the last pinned edge. A
-   pinned heat cell layers its tint over that ground. */
+   set inline. Like the gutter it must be opaque, so it takes the header's
+   ground; a hairline marks the last pinned edge. A pinned heat cell layers its
+   tint over the colour of that ground. */
 
 .canvas-block__table-grid [data-pinned] {
   position: sticky;
   z-index: 1;
+  background: var(--canvas-cover, none);
   background-color: var(--canvas-ground, var(--oct-surface));
 }
 
@@ -2849,11 +2855,12 @@
    left edge, so a marker stays in view while a wide table scrolls sideways.
    A pinned cell must be opaque or the columns scroll through it, and the
    surface behind a table differs between the main tab, the dock, and its
-   sheet, so the gutter takes the header's warm surface: one frame along the
-   top and the left edge. The corner cell rides above both the header and the
-   gutter. Like a block's marker it shows on hover or focus and always once
-   the row holds an open thread; a row without an id has an empty gutter cell
-   because nothing could keep a comment on it. */
+   sheet, so the gutter lays its warm surface, a tint on glass, over the
+   header's ground: one frame along the top and the left edge. The corner cell
+   rides above both the header and the gutter. Like a block's marker it shows
+   on hover or focus and always once the row holds an open thread; a row
+   without an id has an empty gutter cell because nothing could keep a comment
+   on it. */
 
 .canvas-block__table-grid .canvas-block__table-comment {
   position: sticky;
@@ -2862,7 +2869,8 @@
   width: 1px;
   padding-inline: var(--oct-space-1);
   white-space: nowrap;
-  background: var(--oct-surface-warm);
+  background: linear-gradient(var(--oct-surface-warm) 0 0), var(--canvas-cover, none);
+  background-color: var(--canvas-ground, var(--oct-surface));
   box-shadow: inset -1px 0 0 var(--oct-border);
 }
 

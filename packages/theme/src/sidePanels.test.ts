@@ -81,23 +81,15 @@ describe("the panels beside the stage, over a picture's frost", () => {
         const { rgba } = frostOf(print, 4, { mode, page });
         for (const asked of [SIDE_COAT.thinnest, SIDE_COAT.rests]) {
           const { coat, inks } = sidePanels(extremesOf(rgba), { mode, painted }, asked);
-          // A control's tint and a switch's tray, and the open row with a thread at work in it.
-          for (const [share, roles] of [
-            [0, Object.keys(inks)],
-            [0.07, Object.keys(inks)],
-            [0.095, ["progress-text"]],
-          ] as const) {
+          // The bare glass, and a chosen row, the deepest tint a word or a mark stands on.
+          for (const share of [0, 0.12]) {
             const panel = panelOver(rgba, painted, coat, share);
             const worst = mode === "dark" ? Math.max(...panel) : Math.min(...panel);
-            const contrast = (color: string) =>
-              luminanceContrast(relativeLuminance(parseHexColor(color)), worst);
-            const where = `${name} at ${String(coat)}% under ${String(share * 100)}% of the ink`;
-            for (const role of roles)
-              expect(contrast(inks[role] ?? ""), `${role}, ${where}`).toBeGreaterThanOrEqual(4.45);
-            if (share > 0) continue;
-            for (const [role, color] of Object.entries(painted))
-              if (role.startsWith("palette-"))
-                expect(contrast(color), `${role}, ${where}`).toBeGreaterThanOrEqual(2.95);
+            for (const [role, ink] of Object.entries(inks))
+              expect(
+                luminanceContrast(relativeLuminance(parseHexColor(ink)), worst),
+                `${role}, ${name} at ${String(coat)}% under ${String(share * 100)}% of the ink`,
+              ).toBeGreaterThanOrEqual(role.startsWith("palette-") ? 3 : 4.5);
           }
         }
       }
@@ -131,10 +123,10 @@ describe("the panels beside the stage, over a picture's frost", () => {
     );
   });
 
-  it("leave an ink that reads as the theme has it, and keep the quietest a step under the second", () => {
+  it("leave an ink and a mark that read as the theme has them, and keep the quietest a step under the second", () => {
     const { ground, inks } = sidePanels(NIGHT, DARK);
-    expect(inks["accent-text"]).toBe(DARK.painted["accent-text"]);
-    expect(inks["success-text"]).toBe(DARK.painted["success-text"]);
+    for (const role of ["accent-text", "success-text", "palette-blue", "palette-orange"])
+      expect(inks[role], role).toBe(DARK.painted[role]);
     const [secondary, muted] = ["text-secondary", "text-muted"].map((role) =>
       contrastRatio(inks[role] ?? "", ground),
     );

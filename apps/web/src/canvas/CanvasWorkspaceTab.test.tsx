@@ -2154,7 +2154,18 @@ describe("CanvasWorkspaceTab", () => {
     // must ride above both the sticky header and the pinned gutter.
     const gutter = cssDeclarations(".canvas-block__table-grid .canvas-block__table-comment");
     expect(gutter).toMatchObject({ position: "sticky", left: "0" });
-    expect(gutter.background).toBe("var(--oct-surface-warm)");
+    // Its warm surface is a tint on glass, so the header's own ground lies under it:
+    // a solid colour, covered over a picture with a piece of the sheet.
+    const ground = { "background-color": "var(--canvas-ground, var(--oct-surface))" };
+    expect(gutter).toMatchObject({
+      ...ground,
+      background: "linear-gradient(var(--oct-surface-warm) 0 0), var(--canvas-cover, none)",
+    });
+    expect(cssDeclarations(".canvas-block__table-grid thead th")).toMatchObject({
+      ...ground,
+      background: "var(--canvas-cover, none)",
+    });
+    expect(cssDeclarations(".canvas-block__table-grid [data-pinned]")).toMatchObject(ground);
     expect(
       cssDeclarations(".canvas-block__table-grid th.canvas-block__table-comment")["z-index"],
     ).toBe("calc(var(--oct-z-sticky) + 1)");
